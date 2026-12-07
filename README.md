@@ -1,5 +1,7 @@
 # React + TypeScript + Vite
 
+DentalLife's Google Calendar synchronization setup and deployment steps are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

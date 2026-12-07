@@ -73,9 +73,17 @@ export function redirect(path: string): Response {
   return Response.redirect(appUrl(path), 302);
 }
 
-export async function requireDentist(
+export type ClinicRole = "admin" | "staff";
+
+export async function requireClinicMember(
   request: Request,
-): Promise<{ user: User; admin: ReturnType<typeof serviceClient> }> {
+  requiredRole?: ClinicRole,
+): Promise<{
+  user: User;
+  role: ClinicRole;
+  clinicId: string;
+  admin: ReturnType<typeof serviceClient>;
+}> {
   const authorization = request.headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) {
     throw new Error("Authentication required");
@@ -90,11 +98,40 @@ export async function requireDentist(
     },
   );
   const { data, error } = await client.auth.getUser(token);
-  if (error || !data.user || data.user.app_metadata?.role !== "dentist") {
-    throw new Error("Authorized dentist account required");
+  if (error || !data.user) {
+    throw new Error("Authentication required");
   }
-  return { user: data.user, admin: serviceClient() };
+
+  const admin = serviceClient();
+  const { data: member, error: memberError } = await admin
+    .from("clinic_members")
+    .select("clinic_id, role, status")
+    .eq("user_id", data.user.id)
+    .maybeSingle();
+
+  if (memberError || !member) {
+    throw new Error("Authorized clinic membership required");
+  }
+  if (member.status !== "active") {
+    throw new Error("Account has been deactivated");
+  }
+  if (requiredRole && member.role !== requiredRole) {
+    throw new Error("Administrator access required");
+  }
+
+  return {
+    user: data.user,
+    role: member.role as ClinicRole,
+    clinicId: member.clinic_id,
+    admin,
+  };
 }
+
+export async function requireClinicAdmin(request: Request) {
+  return await requireClinicMember(request, "admin");
+}
+
+export const requireDentist = requireClinicAdmin;
 
 export function base64(bytes: Uint8Array): string {
   let binary = "";

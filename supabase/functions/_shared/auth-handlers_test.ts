@@ -1,0 +1,356 @@
+import {
+  approveAccessRequest,
+  listAccessRequests,
+  manageStaff,
+  rejectAccessRequest,
+  submitAccessRequest,
+} from "./auth-handlers.ts";
+
+const TEST_ENV: Record<string, string> = {
+  SUPABASE_URL: "https://example.supabase.co",
+  SUPABASE_ANON_KEY: "anon-key",
+  SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+  DENTALLIFE_APP_URL: "https://clinic.example.test",
+};
+
+function setupEnv() {
+  for (const [key, value] of Object.entries(TEST_ENV)) {
+    Deno.env.set(key, value);
+  }
+}
+
+function jsonResponse(body: unknown, init: ResponseInit = {}) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+}
+
+Deno.test("submitAccessRequest validates input and avoids leaking existing accounts", async () => {
+  setupEnv();
+  const prevFetch = globalThis.fetch;
+  let existingMember = false;
+  let inserted = false;
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const method = input instanceof Request ? input.method : (init.method ?? "GET");
+    if (url.includes("/rest/v1/access_requests")) {
+      if (method === "HEAD") {
+        return new Response(null, { status: 200, headers: { "content-range": "0-0/0" } });
+      }
+      if (method === "GET") return jsonResponse(null);
+      if (method === "POST") {
+        inserted = true;
+        return new Response(null, { status: 201 });
+      }
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      return jsonResponse(existingMember ? { id: "m-1" } : null);
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  try {
+    const bad = await submitAccessRequest(
+      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name: "A", email: "bad-email" }),
+      }),
+    );
+    if (bad.status !== 400) throw new Error(`Expected 400, got ${bad.status}`);
+
+    existingMember = true;
+    const dupRes = await submitAccessRequest(
+      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: "Existing Staff",
+          email: "staff@example.test",
+        }),
+      }),
+    );
+    if (dupRes.status !== 200 || inserted) {
+      throw new Error("Existing member should return generic 200 without inserting");
+    }
+
+    existingMember = false;
+    const okRes = await submitAccessRequest(
+      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: "Priya Sharma",
+          email: "priya@example.test",
+          designation: "Receptionist",
+        }),
+      }),
+    );
+    if (okRes.status !== 200 || !inserted) {
+      throw new Error("Valid request should return 200 and insert row");
+    }
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated callers", async () => {
+  setupEnv();
+  const prevFetch = globalThis.fetch;
+  let memberRole = "staff";
+  let memberStatus = "active";
+
+  globalThis.fetch = async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes("/auth/v1/user")) return jsonResponse({ id: "user-1" });
+    if (url.includes("/rest/v1/clinic_members")) {
+      return jsonResponse({
+        clinic_id: "00000000-0000-0000-0000-000000000001",
+        role: memberRole,
+        status: memberStatus,
+      });
+    }
+    return jsonResponse([]);
+  };
+
+  try {
+    const unauth = await listAccessRequests(
+      new Request("https://example.supabase.co/functions/v1/list-access-requests"),
+    );
+    if (unauth.status !== 401) throw new Error(`Expected 401, got ${unauth.status}`);
+
+    const staffRes = await listAccessRequests(
+      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+        headers: { Authorization: "Bearer staff-jwt" },
+      }),
+    );
+    if (staffRes.status !== 403) throw new Error(`Expected 403 for staff, got ${staffRes.status}`);
+
+    memberRole = "admin";
+    memberStatus = "deactivated";
+    const deactivatedRes = await listAccessRequests(
+      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+        headers: { Authorization: "Bearer deactivated-jwt" },
+      }),
+    );
+    if (deactivatedRes.status !== 403) {
+      throw new Error(`Expected 403 for deactivated, got ${deactivatedRes.status}`);
+    }
+
+    memberStatus = "active";
+    const adminRes = await listAccessRequests(
+      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+        headers: { Authorization: "Bearer admin-jwt" },
+      }),
+    );
+    if (adminRes.status !== 200) throw new Error(`Expected 200 for admin, got ${adminRes.status}`);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+Deno.test("approveAccessRequest invites staff, creates membership, and marks approved", async () => {
+  setupEnv();
+  const prevFetch = globalThis.fetch;
+  let invitedEmail = "";
+  let createdRole = "";
+  let updatedStatus = "";
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const method = input instanceof Request ? input.method : (init.method ?? "GET");
+
+    if (url.includes("/auth/v1/user")) {
+      return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      if (method === "GET") {
+        if (url.includes("user_id=eq.")) {
+          return jsonResponse({
+            clinic_id: "00000000-0000-0000-0000-000000000001",
+            role: "admin",
+            status: "active",
+          });
+        }
+        return jsonResponse(null);
+      }
+      if (method === "POST") {
+        const body = JSON.parse(String(init.body)) as { role: string };
+        createdRole = body.role;
+        return new Response(null, { status: 201 });
+      }
+    }
+    if (url.includes("/rest/v1/access_requests")) {
+      if (method === "GET") {
+        return jsonResponse({
+          id: "22222222-2222-2222-2222-222222222222",
+          clinic_id: "00000000-0000-0000-0000-000000000001",
+          full_name: "Priya Sharma",
+          email: "priya@example.test",
+          designation: "Receptionist",
+          status: "pending",
+        });
+      }
+      if (method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as { status: string };
+        updatedStatus = body.status;
+        return jsonResponse({ id: "22222222-2222-2222-2222-222222222222" });
+      }
+    }
+    if (url.includes("/auth/v1/admin/users")) {
+      return jsonResponse({ users: [] });
+    }
+    if (url.includes("/auth/v1/invite")) {
+      const body = JSON.parse(String(init.body)) as { email: string };
+      invitedEmail = body.email;
+      return jsonResponse({ id: "33333333-3333-3333-3333-333333333333" });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  try {
+    const res = await approveAccessRequest(
+      new Request("https://example.supabase.co/functions/v1/approve-access-request", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-jwt",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          request_id: "22222222-2222-2222-2222-222222222222",
+        }),
+      }),
+    );
+    if (
+      res.status !== 200 ||
+      invitedEmail !== "priya@example.test" ||
+      createdRole !== "staff" ||
+      updatedStatus !== "approved"
+    ) {
+      throw new Error("Approval workflow did not invite, add staff, and approve");
+    }
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+Deno.test("rejectAccessRequest and manageStaff enforce admin rules and single-admin protection", async () => {
+  setupEnv();
+  const prevFetch = globalThis.fetch;
+  let targetRole = "admin";
+  let bannedDuration = "";
+  let memberStatusUpdated = "";
+  let rejectedStatus = "";
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const method = input instanceof Request ? input.method : (init.method ?? "GET");
+
+    if (url.includes("/auth/v1/user")) {
+      return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      if (method === "GET") {
+        if (url.includes("user_id=eq.")) {
+          return jsonResponse({
+            clinic_id: "00000000-0000-0000-0000-000000000001",
+            role: "admin",
+            status: "active",
+          });
+        }
+        return jsonResponse({
+          id: "44444444-4444-4444-4444-444444444444",
+          user_id: "55555555-5555-5555-5555-555555555555",
+          role: targetRole,
+          status: "active",
+        });
+      }
+      if (method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as { status: string };
+        memberStatusUpdated = body.status;
+        return new Response(null, { status: 204 });
+      }
+    }
+    if (url.includes("/auth/v1/admin/users/55555555-5555-5555-5555-555555555555")) {
+      const body = JSON.parse(String(init.body)) as { ban_duration: string };
+      bannedDuration = body.ban_duration;
+      return jsonResponse({ id: "55555555-5555-5555-5555-555555555555" });
+    }
+    if (url.includes("/rest/v1/access_requests")) {
+      if (method === "GET") {
+        return jsonResponse({
+          id: "22222222-2222-2222-2222-222222222222",
+          status: "pending",
+        });
+      }
+      if (method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as { status: string };
+        rejectedStatus = body.status;
+        return jsonResponse({ id: "22222222-2222-2222-2222-222222222222" });
+      }
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  try {
+    const rejRes = await rejectAccessRequest(
+      new Request("https://example.supabase.co/functions/v1/reject-access-request", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-jwt",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          request_id: "22222222-2222-2222-2222-222222222222",
+        }),
+      }),
+    );
+    if (rejRes.status !== 200 || rejectedStatus !== "rejected") {
+      throw new Error("Expected request rejection to succeed");
+    }
+
+    const adminDeactivate = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-jwt",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "deactivate",
+          member_id: "44444444-4444-4444-4444-444444444444",
+        }),
+      }),
+    );
+    if (adminDeactivate.status !== 400) {
+      throw new Error("Main Admin deactivation must be rejected");
+    }
+
+    targetRole = "staff";
+    const staffDeactivate = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-jwt",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "deactivate",
+          member_id: "44444444-4444-4444-4444-444444444444",
+        }),
+      }),
+    );
+    if (
+      staffDeactivate.status !== 200 ||
+      memberStatusUpdated !== "deactivated" ||
+      !bannedDuration
+    ) {
+      throw new Error("Staff deactivation should update status and ban auth user");
+    }
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

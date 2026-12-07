@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CalendarDays, ChevronUp, LogOut, Settings, User, Users } from "lucide-react"
+import { CalendarDays, ChevronUp, LogOut, Settings, ShieldCheck, User, Users } from "lucide-react"
 import {
   Link,
   Outlet,
@@ -97,27 +97,49 @@ interface QuickPatientResult {
 
 interface ShellLayoutProps {
   userEmail?: string
+  userRole?: "admin" | "staff"
   onSignOut: () => void
 }
 
-const NAVIGATION: DashboardShellNavSection[] = [
-  {
-    id: "clinic",
-    title: "Practice",
-    items: [
-      { id: "patients", label: "Patients", href: "/patients", icon: Users },
+export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellLayoutProps) {
+  const navigation = React.useMemo<DashboardShellNavSection[]>(() => {
+    const sections: DashboardShellNavSection[] = [
       {
-        id: "calendar",
-        label: "Calendar",
-        href: "/calendar",
-        icon: CalendarDays,
+        id: "clinic",
+        title: "Practice",
+        items: [
+          { id: "patients", label: "Patients", href: "/patients", icon: Users },
+          {
+            id: "calendar",
+            label: "Calendar",
+            href: "/calendar",
+            icon: CalendarDays,
+          },
+        ],
       },
-      { id: "settings", label: "Settings", href: "/settings", icon: Settings },
-    ],
-  },
-]
-
-export function ShellLayout({ userEmail, onSignOut }: ShellLayoutProps) {
+    ]
+    if (userRole === "admin") {
+      sections.push({
+        id: "admin",
+        title: "Administration",
+        items: [
+          {
+            id: "team",
+            label: "Team & Access",
+            href: "/team",
+            icon: ShieldCheck,
+          },
+          {
+            id: "settings",
+            label: "Settings",
+            href: "/settings",
+            icon: Settings,
+          },
+        ],
+      })
+    }
+    return sections
+  }, [userRole])
   const location = useLocation()
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -137,7 +159,11 @@ export function ShellLayout({ userEmail, onSignOut }: ShellLayoutProps) {
 
   const activeItemId = location.pathname.startsWith("/calendar")
     ? "calendar"
-    : "patients"
+    : location.pathname.startsWith("/team")
+      ? "team"
+      : location.pathname.startsWith("/settings")
+        ? "settings"
+        : "patients"
 
   // Global Cmd/Ctrl+K shortcut for quick patient search.
   React.useEffect(() => {
@@ -243,7 +269,7 @@ export function ShellLayout({ userEmail, onSignOut }: ShellLayoutProps) {
               />
             ),
           }}
-          navigation={NAVIGATION}
+          navigation={navigation}
           activeItemId={activeItemId}
           linkComponent={ShellRouterLink}
           defaultSidebarWidth={defaultSidebarWidth}

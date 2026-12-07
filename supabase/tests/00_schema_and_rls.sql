@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(21);
+select plan(29);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -157,6 +157,86 @@ select throws_ok(
   '42501',
   null,
   'Authenticated users cannot read internal synchronization jobs'
+);
+
+-- 10. RBAC & Single-Admin invariant tests
+reset role;
+insert into auth.users (id, email)
+values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cloud.dentallife@gmail.com'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'staff.active@example.test'),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'staff.inactive@example.test')
+on conflict (id) do nothing;
+
+insert into public.clinic_members (user_id, full_name, email, role, status)
+values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Main Admin', 'cloud.dentallife@gmail.com', 'admin', 'active'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Active Staff', 'staff.active@example.test', 'staff', 'active'),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Inactive Staff', 'staff.inactive@example.test', 'staff', 'deactivated');
+
+insert into public.access_requests (full_name, email, designation, status)
+values ('Pending User', 'pending@example.test', 'Receptionist', 'pending');
+
+select throws_ok(
+  $$insert into public.clinic_members (user_id, full_name, email, role, status)
+    values ('99999999-9999-9999-9999-999999999999', 'Fake Admin', 'fake.admin@example.test', 'admin', 'active')$$,
+  'P0001',
+  null,
+  'Non-Main-Admin email cannot be assigned admin role'
+);
+
+select throws_ok(
+  $$update public.clinic_members set status = 'deactivated'
+    where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'P0001',
+  null,
+  'Active Main Admin cannot be deactivated'
+);
+
+-- Active staff can read patients and cannot read access_requests or update clinic_members
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
+
+select ok(
+  (select count(*)::int from public.patients) >= 2,
+  'Active staff member can read clinic patients'
+);
+
+select is(
+  (select count(*)::int from public.access_requests),
+  0,
+  'Staff member cannot view access requests'
+);
+
+select throws_ok(
+  $$update public.clinic_members set role = 'admin' where user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
+  '42501',
+  null,
+  'Staff member cannot promote themselves to admin'
+);
+
+-- Deactivated staff loses access immediately
+set local request.jwt.claims to '{"sub":"cccccccc-cccc-cccc-cccc-cccccccccccc","role":"authenticated","app_metadata":{}}';
+
+select is(
+  (select count(*)::int from public.patients),
+  0,
+  'Deactivated staff sees 0 rows in patients'
+);
+
+-- Admin can view access requests
+set local request.jwt.claims to '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated","app_metadata":{}}';
+
+select is(
+  (select count(*)::int from public.access_requests),
+  1,
+  'Active Main Admin can view access requests'
+);
+
+select is(
+  (select public.is_clinic_admin()),
+  true,
+  'is_clinic_admin returns true for Main Admin'
 );
 
 select * from finish();

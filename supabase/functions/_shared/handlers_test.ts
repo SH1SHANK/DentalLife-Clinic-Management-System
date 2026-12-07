@@ -62,14 +62,23 @@ Deno.test("getGoogleEvent returns event data or null on 404", async () => {
   }
 });
 
-Deno.test("connect rejects unauthenticated and non-dentist callers", async () => {
+Deno.test("connect rejects unauthenticated and non-admin callers", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = async () =>
-    jsonResponse({
-      id: "user-1",
-      app_metadata: { role: "receptionist" },
-    });
+  globalThis.fetch = async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes("/auth/v1/user")) {
+      return jsonResponse({ id: "staff-1", app_metadata: {} });
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      return jsonResponse({
+        clinic_id: "00000000-0000-0000-0000-000000000001",
+        role: "staff",
+        status: "active",
+      });
+    }
+    return new Response("Not found", { status: 404 });
+  };
 
   try {
     const unauth = await connect(
@@ -81,14 +90,14 @@ Deno.test("connect rejects unauthenticated and non-dentist callers", async () =>
       throw new Error(`Expected 401 for unauthenticated, got ${unauth.status}`);
     }
 
-    const nonDentist = await connect(
+    const nonAdmin = await connect(
       new Request("https://example.supabase.co/functions/v1/google-calendar-connect", {
         method: "POST",
-        headers: { Authorization: "Bearer user-jwt" },
+        headers: { Authorization: "Bearer staff-jwt" },
       }),
     );
-    if (nonDentist.status !== 401) {
-      throw new Error(`Expected 401 for non-dentist, got ${nonDentist.status}`);
+    if (nonAdmin.status !== 403) {
+      throw new Error(`Expected 403 for staff caller, got ${nonAdmin.status}`);
     }
   } finally {
     globalThis.fetch = prevFetch;
@@ -104,9 +113,13 @@ Deno.test("connect creates hashed OAuth state and returns authorization URL", as
     const url = input instanceof Request ? input.url : String(input);
     const method = input instanceof Request ? input.method : (init.method ?? "GET");
     if (url.includes("/auth/v1/user")) {
+      return jsonResponse({ id: "admin-1" });
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
-        id: "dentist-1",
-        app_metadata: { role: "dentist" },
+        clinic_id: "00000000-0000-0000-0000-000000000001",
+        role: "admin",
+        status: "active",
       });
     }
     if (url.includes("/rest/v1/google_calendar_oauth_states")) {
@@ -155,10 +168,10 @@ Deno.test("callback handles invalid/expired state, denial, mismatch, missing ref
       if (mode === "invalid_state") return jsonResponse(null);
       return jsonResponse({ user_id: dentistId });
     }
-    if (url.includes(`/auth/v1/admin/users/${dentistId}`)) {
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
-        id: dentistId,
-        app_metadata: { role: "dentist" },
+        role: "admin",
+        status: "active",
       });
     }
     if (url === "https://oauth2.googleapis.com/token") {
@@ -251,7 +264,14 @@ Deno.test("status and retryAppointment validate auth and request payloads", asyn
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("/auth/v1/user")) {
-      return jsonResponse({ id: "dentist-1", app_metadata: { role: "dentist" } });
+      return jsonResponse({ id: "admin-1" });
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      return jsonResponse({
+        clinic_id: "00000000-0000-0000-0000-000000000001",
+        role: "admin",
+        status: "active",
+      });
     }
     if (url.includes("/rest/v1/google_calendar_connections")) {
       return jsonResponse({

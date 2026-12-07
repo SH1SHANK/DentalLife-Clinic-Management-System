@@ -21,7 +21,11 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 
-export type AuthMode = "sign_in" | "forgot_password" | "update_password"
+export type AuthMode =
+  | "sign_in"
+  | "forgot_password"
+  | "update_password"
+  | "request_access"
 
 const signInSchema = z.object({
   email: z
@@ -50,9 +54,28 @@ const updatePasswordSchema = z
     path: ["confirmPassword"],
   })
 
+const requestAccessSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter your full name.")
+    .max(120, "Full name must be 120 characters or fewer."),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Enter your email address.")
+    .email("Enter a valid email address."),
+  designation: z
+    .string()
+    .trim()
+    .max(100, "Designation must be 100 characters or fewer.")
+    .optional(),
+})
+
 type SignInValues = z.infer<typeof signInSchema>
 type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
 type UpdatePasswordValues = z.infer<typeof updatePasswordSchema>
+type RequestAccessValues = z.infer<typeof requestAccessSchema>
 
 function mapAuthError(message: string, status?: number): string {
   const normalized = message.toLowerCase()
@@ -68,6 +91,9 @@ function mapAuthError(message: string, status?: number): string {
     normalized.includes("invalid_credentials")
   ) {
     return "The email or password is incorrect."
+  }
+  if (normalized.includes("banned")) {
+    return "This account has been deactivated. Contact the clinic administrator."
   }
   if (normalized.includes("network") || normalized.includes("fetch")) {
     return "Unable to reach the authentication service. Check your connection and try again."
@@ -131,6 +157,12 @@ export function LoginCard({
     defaultValues: { password: "", confirmPassword: "" },
   })
 
+  const requestForm = useForm<RequestAccessValues>({
+    resolver: zodResolver(requestAccessSchema),
+    mode: "onBlur",
+    defaultValues: { fullName: "", email: "", designation: "" },
+  })
+
   React.useEffect(() => {
     setMode(initialMode)
   }, [initialMode])
@@ -143,8 +175,12 @@ export function LoginCard({
     signInForm.clearErrors()
     forgotForm.clearErrors()
     updateForm.clearErrors()
+    requestForm.clearErrors()
     if (next === "forgot_password") {
       forgotForm.setValue("email", signInForm.getValues("email"))
+    }
+    if (next === "request_access" && signInForm.getValues("email")) {
+      requestForm.setValue("email", signInForm.getValues("email"))
     }
     setMode(next)
   }
@@ -230,10 +266,49 @@ export function LoginCard({
     }
   }
 
+  const onRequestAccessSubmit = async (values: RequestAccessValues) => {
+    setFormError(null)
+    setInfoMessage(null)
+
+    if (!isSupabaseConfigured || !supabase) {
+      setFormError(
+        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment."
+      )
+      return
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "submit-access-request",
+        {
+          body: {
+            full_name: values.fullName.trim(),
+            email: values.email.trim(),
+            designation: values.designation?.trim() || undefined,
+          },
+        }
+      )
+      if (error) {
+        setFormError("Unable to submit your access request. Please try again.")
+        return
+      }
+      requestForm.reset()
+      setInfoMessage(
+        (data as { message?: string } | null)?.message ||
+          "Your access request has been submitted. The clinic administrator will review your request."
+      )
+    } catch {
+      setFormError(
+        "Unable to reach the service. Check your connection and try again."
+      )
+    }
+  }
+
   const isBusy =
     signInForm.formState.isSubmitting ||
     forgotForm.formState.isSubmitting ||
-    updateForm.formState.isSubmitting
+    updateForm.formState.isSubmitting ||
+    requestForm.formState.isSubmitting
 
   return (
     <div className="grid min-h-dvh bg-background lg:grid-cols-2">
@@ -278,6 +353,7 @@ export function LoginCard({
               {mode === "sign_in" && "Sign in"}
               {mode === "forgot_password" && "Reset password"}
               {mode === "update_password" && "Set new password"}
+              {mode === "request_access" && "Request access"}
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               {mode === "sign_in" &&
@@ -286,6 +362,8 @@ export function LoginCard({
                 "Enter your email to receive a password reset link."}
               {mode === "update_password" &&
                 "Choose a new password for your clinic account."}
+              {mode === "request_access" &&
+                "Submit your details for clinic administrator approval."}
             </p>
           </div>
 
@@ -419,6 +497,144 @@ export function LoginCard({
                     <span>Sign in</span>
                   )}
                 </Button>
+
+                <div className="border-t border-border pt-4 text-center">
+                  <span className="text-xs text-muted-foreground">
+                    Need staff access?{" "}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => switchMode("request_access")}
+                    disabled={isBusy}
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    Request access
+                  </button>
+                </div>
+              </FieldGroup>
+            </form>
+          )}
+
+          {mode === "request_access" && infoMessage && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 md:h-10 w-full"
+              onClick={() => switchMode("sign_in")}
+            >
+              <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+              Back to sign in
+            </Button>
+          )}
+
+          {mode === "request_access" && !infoMessage && (
+            <form
+              onSubmit={requestForm.handleSubmit(onRequestAccessSubmit)}
+              noValidate
+            >
+              <FieldGroup className="gap-4">
+                <Field
+                  data-invalid={
+                    Boolean(requestForm.formState.errors.fullName) || undefined
+                  }
+                >
+                  <FieldLabel htmlFor="req-full-name">Full name</FieldLabel>
+                  <Input
+                    id="req-full-name"
+                    type="text"
+                    autoComplete="name"
+                    autoFocus
+                    placeholder="Priya Sharma"
+                    className="h-11 md:h-10 px-3"
+                    disabled={isBusy}
+                    aria-invalid={Boolean(requestForm.formState.errors.fullName)}
+                    {...requestForm.register("fullName")}
+                  />
+                  {requestForm.formState.errors.fullName && (
+                    <FieldError>
+                      {requestForm.formState.errors.fullName.message}
+                    </FieldError>
+                  )}
+                </Field>
+
+                <Field
+                  data-invalid={
+                    Boolean(requestForm.formState.errors.email) || undefined
+                  }
+                >
+                  <FieldLabel htmlFor="req-email">Email</FieldLabel>
+                  <Input
+                    id="req-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    placeholder="staff@clinic.example"
+                    className="h-11 md:h-10 px-3"
+                    disabled={isBusy}
+                    aria-invalid={Boolean(requestForm.formState.errors.email)}
+                    {...requestForm.register("email")}
+                  />
+                  {requestForm.formState.errors.email && (
+                    <FieldError>
+                      {requestForm.formState.errors.email.message}
+                    </FieldError>
+                  )}
+                </Field>
+
+                <Field
+                  data-invalid={
+                    Boolean(requestForm.formState.errors.designation) ||
+                    undefined
+                  }
+                >
+                  <FieldLabel htmlFor="req-designation">
+                    Designation (optional)
+                  </FieldLabel>
+                  <Input
+                    id="req-designation"
+                    type="text"
+                    placeholder="Receptionist"
+                    className="h-11 md:h-10 px-3"
+                    disabled={isBusy}
+                    aria-invalid={Boolean(
+                      requestForm.formState.errors.designation
+                    )}
+                    {...requestForm.register("designation")}
+                  />
+                  {requestForm.formState.errors.designation && (
+                    <FieldError>
+                      {requestForm.formState.errors.designation.message}
+                    </FieldError>
+                  )}
+                </Field>
+
+                <div className="flex flex-col gap-2 pt-1">
+                  <Button
+                    type="submit"
+                    className="h-11 md:h-10 w-full"
+                    disabled={isBusy}
+                    aria-busy={isBusy}
+                  >
+                    {isBusy ? (
+                      <>
+                        <Spinner data-icon="inline-start" aria-hidden="true" />
+                        <span>Submitting...</span>
+                      </>
+                    ) : (
+                      <span>Submit request</span>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 md:h-10 w-full text-muted-foreground"
+                    onClick={() => switchMode("sign_in")}
+                    disabled={isBusy}
+                  >
+                    <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+                    Back to sign in
+                  </Button>
+                </div>
               </FieldGroup>
             </form>
           )}

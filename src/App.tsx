@@ -5,6 +5,10 @@ import {
   Navigate,
   RouterProvider,
 } from "react-router"
+import {
+  AccessStatusScreen,
+  type BlockedAccessReason,
+} from "@/components/auth/AccessStatusScreen"
 import { LoginCard } from "@/components/auth/LoginCard"
 import { ShellLayout } from "@/components/layout/ShellLayout"
 import { Toaster } from "@/components/ui/sonner"
@@ -23,6 +27,18 @@ const PatientsPage = React.lazy(() =>
 const SettingsPage = React.lazy(() =>
   import("@/pages/SettingsPage").then((module) => ({ default: module.SettingsPage }))
 )
+const TeamPage = React.lazy(() =>
+  import("@/pages/TeamPage").then((module) => ({ default: module.TeamPage }))
+)
+
+interface ClinicAccessState {
+  clinic_id: string | null
+  role: "admin" | "staff" | null
+  member_status: "active" | "deactivated" | null
+  full_name: string | null
+  email: string | null
+  access_request_status: "pending" | "approved" | "rejected" | "none" | null
+}
 
 function PageLoading() {
   return (
@@ -36,7 +52,37 @@ function PageLoading() {
 export function App() {
   const [session, setSession] = React.useState<Session | null>(null)
   const [authLoading, setAuthLoading] = React.useState(isSupabaseConfigured)
+  const [accessLoading, setAccessLoading] = React.useState(false)
+  const [access, setAccess] = React.useState<ClinicAccessState | null>(null)
   const [isRecovery, setIsRecovery] = React.useState(false)
+
+  const resolveAccess = React.useCallback(async (nextSession: Session | null) => {
+    if (!supabase || !nextSession) {
+      setAccess(null)
+      setAccessLoading(false)
+      return
+    }
+    setAccessLoading(true)
+    try {
+      const { data, error } = await supabase.rpc("current_clinic_access")
+      if (error || !Array.isArray(data) || data.length === 0) {
+        setAccess({
+          clinic_id: null,
+          role: null,
+          member_status: null,
+          full_name: null,
+          email: nextSession.user.email ?? null,
+          access_request_status: "none",
+        })
+      } else {
+        setAccess(data[0] as ClinicAccessState)
+      }
+    } catch {
+      setAccess(null)
+    } finally {
+      setAccessLoading(false)
+    }
+  }, [])
 
   React.useEffect(() => {
     if (!supabase) {
@@ -50,6 +96,7 @@ export function App() {
       if (!mounted) return
       setSession(data.session)
       setAuthLoading(false)
+      void resolveAccess(data.session)
     })
 
     const {
@@ -61,20 +108,31 @@ export function App() {
         setIsRecovery(true)
       } else if (event === "SIGNED_OUT") {
         setIsRecovery(false)
+        setAccess(null)
       }
       setAuthLoading(false)
+      void resolveAccess(nextSession)
     })
 
     return () => {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [resolveAccess])
+
+  React.useEffect(() => {
+    if (!session) return
+    const onFocus = () => void resolveAccess(session)
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [session, resolveAccess])
 
   const handleSignOut = async () => {
     if (!supabase) return
     await supabase.auth.signOut()
   }
+
+  const userRole = access?.role ?? "staff"
 
   const router = React.useMemo(
     () =>
@@ -83,6 +141,7 @@ export function App() {
           element: (
             <ShellLayout
               userEmail={session?.user.email}
+              userRole={userRole}
               onSignOut={handleSignOut}
             />
           ),
@@ -119,22 +178,34 @@ export function App() {
                 </React.Suspense>
               ),
             },
-            {
-              path: "/settings",
-              element: (
-                <React.Suspense fallback={<PageLoading />}>
-                  <SettingsPage />
-                </React.Suspense>
-              ),
-            },
+            ...(userRole === "admin"
+              ? [
+                  {
+                    path: "/team",
+                    element: (
+                      <React.Suspense fallback={<PageLoading />}>
+                        <TeamPage />
+                      </React.Suspense>
+                    ),
+                  },
+                  {
+                    path: "/settings",
+                    element: (
+                      <React.Suspense fallback={<PageLoading />}>
+                        <SettingsPage />
+                      </React.Suspense>
+                    ),
+                  },
+                ]
+              : []),
             { path: "*", element: <Navigate to="/patients" replace /> },
           ],
         },
       ]),
-    [session?.user.email]
+    [session?.user.email, userRole]
   )
 
-  if (authLoading) {
+  if (authLoading || (session && accessLoading && !access)) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background">
         <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
@@ -155,7 +226,31 @@ export function App() {
   }
 
   if (!session) {
-    return <LoginCard initialMode="sign_in" />
+    const initialMode =
+      window.location.pathname === "/request-access"
+        ? "request_access"
+        : "sign_in"
+    return <LoginCard initialMode={initialMode} />
+  }
+
+  if (!access || access.member_status !== "active" || !access.role) {
+    const reason: BlockedAccessReason =
+      access?.member_status === "deactivated"
+        ? "deactivated"
+        : access?.access_request_status === "pending"
+          ? "pending"
+          : access?.access_request_status === "rejected"
+            ? "rejected"
+            : "unauthorized"
+    return (
+      <AccessStatusScreen
+        reason={reason}
+        userEmail={session.user.email}
+        refreshing={accessLoading}
+        onRefreshStatus={() => void resolveAccess(session)}
+        onSignOut={handleSignOut}
+      />
+    )
   }
 
   return (

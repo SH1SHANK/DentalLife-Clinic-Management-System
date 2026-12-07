@@ -1,34 +1,27 @@
-# React + TypeScript + Vite
+# DentalLife Clinic Management System
 
-DentalLife's Google Calendar synchronization setup and deployment steps are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
+Internal clinic management application for DentalLife (React 19, Vite, TypeScript, Shadcn UI, Supabase Auth, PostgreSQL RLS, and Supabase Edge Functions).
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Architecture & Security
 
-Currently, two official plugins are available:
+- **Authentication & RBAC**: Two-role model (`admin` and `staff`) backed by `public.clinics`, `public.clinic_members`, and `public.access_requests`. Public sign-ups are disabled; staff submit access requests on `/request-access` and are invited only after Main Admin approval (`cloud.dentallife@gmail.com`). See [docs/SECURITY.md](docs/SECURITY.md).
+- **Database & Migrations**: PostgreSQL schema, RLS policies, and pgTAP tests live in `supabase/`. See [docs/DATABASE.md](docs/DATABASE.md).
+- **Google Calendar Sync**: Outbox-backed appointment synchronization and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Local Development
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`). Never expose `SUPABASE_SERVICE_ROLE_KEY` or Google OAuth secrets in frontend environment variables.
+
+## Verification
+
+```bash
+npm run build
+npm run lint
+deno test --allow-env supabase/functions/_shared/
+supabase test db   # requires Docker
+```

@@ -12,7 +12,8 @@ import {
   json,
   patientFor,
   redirect,
-  requireDentist,
+  requireClinicAdmin,
+  requireClinicMember,
   requiredEnv,
   retryDelaySeconds,
   safeErrorMessage,
@@ -30,9 +31,15 @@ function preflight(request: Request) {
 
 function authenticatedError(request: Request, error: unknown) {
   const message = error instanceof Error ? error.message : "Request failed";
-  const status = message.includes("required") ? 401 : 500;
+  const status = message === "Authentication required"
+    ? 401
+    : message.includes("required") || message.includes("deactivated")
+    ? 403
+    : 500;
   return json(request, {
-    error: status === 401 ? message : "Google Calendar request failed.",
+    error: status === 401 || status === 403
+      ? message
+      : "Google Calendar request failed.",
   }, status);
 }
 
@@ -43,7 +50,7 @@ export async function connect(request: Request): Promise<Response> {
     if (request.method !== "POST") {
       return json(request, { error: "Method not allowed." }, 405);
     }
-    const { user, admin } = await requireDentist(request);
+    const { user, admin } = await requireClinicAdmin(request);
     const state = crypto.randomUUID() + crypto.randomUUID();
     const state_hash = await hashState(state);
     await admin.from("google_calendar_oauth_states").delete().lt(
@@ -81,10 +88,12 @@ export async function callback(request: Request): Promise<Response> {
     if (url.searchParams.get("error")) {
       return redirect("/settings?google_calendar=denied");
     }
-    const { data: dentist } = await admin.auth.admin.getUserById(
-      stateRow.user_id,
-    );
-    if (dentist.user?.app_metadata?.role !== "dentist") {
+    const { data: adminMember } = await admin
+      .from("clinic_members")
+      .select("role, status")
+      .eq("user_id", stateRow.user_id)
+      .maybeSingle();
+    if (adminMember?.role !== "admin" || adminMember.status !== "active") {
       return redirect("/settings?google_calendar=invalid_state");
     }
 
@@ -174,7 +183,7 @@ export async function status(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
   try {
-    const { admin } = await requireDentist(request);
+    const { admin } = await requireClinicAdmin(request);
     const { data, error } = await admin
       .from("google_calendar_connections")
       .select("account_email, status, last_synced_at, last_error")
@@ -200,7 +209,7 @@ export async function disconnect(request: Request): Promise<Response> {
     if (request.method !== "POST") {
       return json(request, { error: "Method not allowed." }, 405);
     }
-    const { admin } = await requireDentist(request);
+    const { admin } = await requireClinicAdmin(request);
     const { data: connection } = await admin
       .from("google_calendar_connections")
       .select("encrypted_refresh_token, token_iv")
@@ -233,7 +242,7 @@ export async function retryAppointment(request: Request): Promise<Response> {
     if (request.method !== "POST") {
       return json(request, { error: "Method not allowed." }, 405);
     }
-    const { admin } = await requireDentist(request);
+    const { admin } = await requireClinicMember(request);
     const body = await request.json().catch(() => null) as {
       appointment_id?: string;
     } | null;

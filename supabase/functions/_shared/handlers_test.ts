@@ -70,7 +70,7 @@ Deno.test("connect rejects unauthenticated and non-admin callers", async () => {
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "staff-1", app_metadata: {} });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       return jsonResponse({
         clinic_id: "00000000-0000-0000-0000-000000000001",
         role: "staff",
@@ -115,7 +115,7 @@ Deno.test("connect creates hashed OAuth state and returns authorization URL", as
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "admin-1" });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       return jsonResponse({
         clinic_id: "00000000-0000-0000-0000-000000000001",
         role: "admin",
@@ -168,7 +168,7 @@ Deno.test("callback handles invalid/expired state, denial, mismatch, missing ref
       if (mode === "invalid_state") return jsonResponse(null);
       return jsonResponse({ user_id: dentistId });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       return jsonResponse({
         role: "admin",
         status: "active",
@@ -266,7 +266,7 @@ Deno.test("status and retryAppointment validate auth and request payloads", asyn
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "admin-1" });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       return jsonResponse({
         clinic_id: "00000000-0000-0000-0000-000000000001",
         role: "admin",

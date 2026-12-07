@@ -4,7 +4,7 @@ Internal clinic management application for DentalLife (React 19, Vite, TypeScrip
 
 ## Architecture & Security
 
-- **Authentication & RBAC**: Two-role model (`admin` and `staff`) backed by `public.clinics`, `public.clinic_members`, and `public.access_requests`. Public sign-ups are disabled; staff submit access requests on `/request-access` and are invited only after Main Admin approval (`cloud.dentallife@gmail.com`). See [docs/SECURITY.md](docs/SECURITY.md).
+- **Authentication & RBAC**: Three-role hierarchy (`super_admin`, `admin`, and `staff`) backed by `public.users`, `public.clinic_members`, and `public.access_requests`. Public sign-ups are disabled; staff submit access requests on `/request-access`, complete setup via `/create-account`, and manage their profile on `/profile`. Only the single Super Admin (`cloud.dentallife@gmail.com`) can promote/demote or deactivate Admins. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Database & Migrations**: PostgreSQL schema, RLS policies, and pgTAP tests live in `supabase/`. See [docs/DATABASE.md](docs/DATABASE.md).
 - **Google Calendar Sync**: Outbox-backed appointment synchronization and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
 

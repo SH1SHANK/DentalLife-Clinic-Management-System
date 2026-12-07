@@ -73,11 +73,12 @@ export function redirect(path: string): Response {
   return Response.redirect(appUrl(path), 302);
 }
 
-export type ClinicRole = "admin" | "staff";
+export type ClinicRole = "super_admin" | "admin" | "staff";
+const SINGLE_CLINIC_ID = "00000000-0000-0000-0000-000000000001";
 
 export async function requireClinicMember(
   request: Request,
-  requiredRole?: ClinicRole,
+  requiredRoles?: ClinicRole[],
 ): Promise<{
   user: User;
   role: ClinicRole;
@@ -104,9 +105,9 @@ export async function requireClinicMember(
 
   const admin = serviceClient();
   const { data: member, error: memberError } = await admin
-    .from("clinic_members")
-    .select("clinic_id, role, status")
-    .eq("user_id", data.user.id)
+    .from("users")
+    .select("id, role, status")
+    .eq("id", data.user.id)
     .maybeSingle();
 
   if (memberError || !member) {
@@ -115,20 +116,31 @@ export async function requireClinicMember(
   if (member.status !== "active") {
     throw new Error("Account has been deactivated");
   }
-  if (requiredRole && member.role !== requiredRole) {
-    throw new Error("Administrator access required");
+  if (
+    requiredRoles &&
+    !requiredRoles.includes(member.role as ClinicRole)
+  ) {
+    throw new Error(
+      requiredRoles.length === 1 && requiredRoles[0] === "super_admin"
+        ? "Super Admin access required"
+        : "Administrator access required",
+    );
   }
 
   return {
     user: data.user,
     role: member.role as ClinicRole,
-    clinicId: member.clinic_id,
+    clinicId: SINGLE_CLINIC_ID,
     admin,
   };
 }
 
 export async function requireClinicAdmin(request: Request) {
-  return await requireClinicMember(request, "admin");
+  return await requireClinicMember(request, ["super_admin", "admin"]);
+}
+
+export async function requireSuperAdmin(request: Request) {
+  return await requireClinicMember(request, ["super_admin"]);
 }
 
 export const requireDentist = requireClinicAdmin;

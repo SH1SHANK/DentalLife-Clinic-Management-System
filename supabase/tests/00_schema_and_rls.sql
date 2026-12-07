@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(29);
+select plan(32);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -159,18 +159,20 @@ select throws_ok(
   'Authenticated users cannot read internal synchronization jobs'
 );
 
--- 10. RBAC & Single-Admin invariant tests
+-- 10. Hierarchical RBAC, public.users & Single Super Admin invariant tests
 reset role;
 insert into auth.users (id, email)
 values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cloud.dentallife@gmail.com'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'clinic.admin@example.test'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'staff.active@example.test'),
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'staff.inactive@example.test')
 on conflict (id) do nothing;
 
-insert into public.clinic_members (user_id, full_name, email, role, status)
+insert into public.users (id, full_name, email, role, status)
 values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Main Admin', 'cloud.dentallife@gmail.com', 'admin', 'active'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Super Admin', 'cloud.dentallife@gmail.com', 'super_admin', 'active'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Clinic Admin', 'clinic.admin@example.test', 'admin', 'active'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Active Staff', 'staff.active@example.test', 'staff', 'active'),
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Inactive Staff', 'staff.inactive@example.test', 'staff', 'deactivated');
 
@@ -178,22 +180,22 @@ insert into public.access_requests (full_name, email, designation, status)
 values ('Pending User', 'pending@example.test', 'Receptionist', 'pending');
 
 select throws_ok(
-  $$insert into public.clinic_members (user_id, full_name, email, role, status)
-    values ('99999999-9999-9999-9999-999999999999', 'Fake Admin', 'fake.admin@example.test', 'admin', 'active')$$,
+  $$insert into public.users (id, full_name, email, role, status)
+    values ('99999999-9999-9999-9999-999999999999', 'Fake Super', 'fake.super@example.test', 'super_admin', 'active')$$,
   'P0001',
   null,
-  'Non-Main-Admin email cannot be assigned admin role'
+  'Non-Super-Admin email cannot be assigned super_admin role'
 );
 
 select throws_ok(
-  $$update public.clinic_members set status = 'deactivated'
-    where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  $$update public.users set status = 'deactivated'
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
   'P0001',
   null,
-  'Active Main Admin cannot be deactivated'
+  'Active Super Admin cannot be deactivated'
 );
 
--- Active staff can read patients and cannot read access_requests or update clinic_members
+-- Active staff can read patients, update own name, cannot view other users or promote self
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
 
@@ -208,11 +210,29 @@ select is(
   'Staff member cannot view access requests'
 );
 
+select is(
+  (select count(*)::int from public.users),
+  1,
+  'Staff member can only view their own profile in public.users'
+);
+
+select lives_ok(
+  $$update public.users set full_name = 'Active Staff Updated' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
+  'Staff member can update their own profile name'
+);
+
 select throws_ok(
-  $$update public.clinic_members set role = 'admin' where user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
+  $$update public.users set role = 'admin' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
   '42501',
   null,
   'Staff member cannot promote themselves to admin'
+);
+
+select throws_ok(
+  $$update public.users set status = 'deactivated' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
+  '42501',
+  null,
+  'Users cannot modify their own status'
 );
 
 -- Deactivated staff loses access immediately
@@ -224,19 +244,34 @@ select is(
   'Deactivated staff sees 0 rows in patients'
 );
 
--- Admin can view access requests
+-- Admin can view directory and access requests, but is_super_admin is false
+set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
+
+select is(
+  (select public.is_clinic_admin()),
+  true,
+  'is_clinic_admin returns true for Admin'
+);
+
+select is(
+  (select public.is_super_admin()),
+  false,
+  'is_super_admin returns false for Admin'
+);
+
+-- Super Admin has both is_clinic_admin and is_super_admin
 set local request.jwt.claims to '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated","app_metadata":{}}';
 
 select is(
   (select count(*)::int from public.access_requests),
   1,
-  'Active Main Admin can view access requests'
+  'Active Super Admin can view access requests'
 );
 
 select is(
-  (select public.is_clinic_admin()),
+  (select public.is_super_admin()),
   true,
-  'is_clinic_admin returns true for Main Admin'
+  'is_super_admin returns true for Super Admin'
 );
 
 select * from finish();

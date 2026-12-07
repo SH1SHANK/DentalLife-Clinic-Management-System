@@ -97,11 +97,12 @@ interface QuickPatientResult {
 
 interface ShellLayoutProps {
   userEmail?: string
-  userRole?: "admin" | "staff"
+  userRole?: "super_admin" | "admin" | "staff"
   onSignOut: () => void
 }
 
 export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellLayoutProps) {
+  const isAdminOrAbove = userRole === "super_admin" || userRole === "admin"
   const navigation = React.useMemo<DashboardShellNavSection[]>(() => {
     const sections: DashboardShellNavSection[] = [
       {
@@ -115,10 +116,16 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
             href: "/calendar",
             icon: CalendarDays,
           },
+          {
+            id: "profile",
+            label: "Profile",
+            href: "/profile",
+            icon: User,
+          },
         ],
       },
     ]
-    if (userRole === "admin") {
+    if (isAdminOrAbove) {
       sections.push({
         id: "admin",
         title: "Administration",
@@ -139,7 +146,7 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
       })
     }
     return sections
-  }, [userRole])
+  }, [isAdminOrAbove])
   const location = useLocation()
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -159,11 +166,13 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
 
   const activeItemId = location.pathname.startsWith("/calendar")
     ? "calendar"
-    : location.pathname.startsWith("/team")
-      ? "team"
-      : location.pathname.startsWith("/settings")
-        ? "settings"
-        : "patients"
+    : location.pathname.startsWith("/profile")
+      ? "profile"
+      : location.pathname.startsWith("/team")
+        ? "team"
+        : location.pathname.startsWith("/settings")
+          ? "settings"
+          : "patients"
 
   // Global Cmd/Ctrl+K shortcut for quick patient search.
   React.useEffect(() => {

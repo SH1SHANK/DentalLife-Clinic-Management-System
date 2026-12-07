@@ -89,11 +89,14 @@ export async function callback(request: Request): Promise<Response> {
       return redirect("/settings?google_calendar=denied");
     }
     const { data: adminMember } = await admin
-      .from("clinic_members")
+      .from("users")
       .select("role, status")
-      .eq("user_id", stateRow.user_id)
+      .eq("id", stateRow.user_id)
       .maybeSingle();
-    if (adminMember?.role !== "admin" || adminMember.status !== "active") {
+    if (
+      (adminMember?.role !== "super_admin" && adminMember?.role !== "admin") ||
+      adminMember.status !== "active"
+    ) {
       return redirect("/settings?google_calendar=invalid_state");
     }
 

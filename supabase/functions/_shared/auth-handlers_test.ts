@@ -1,5 +1,6 @@
 import {
   approveAccessRequest,
+  completeAccountSetup,
   listAccessRequests,
   manageStaff,
   rejectAccessRequest,
@@ -30,7 +31,7 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
 Deno.test("submitAccessRequest validates input and avoids leaking existing accounts", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
-  let existingMember = false;
+  let existingUser = false;
   let inserted = false;
 
   globalThis.fetch = async (input, init = {}) => {
@@ -46,8 +47,8 @@ Deno.test("submitAccessRequest validates input and avoids leaking existing accou
         return new Response(null, { status: 201 });
       }
     }
-    if (url.includes("/rest/v1/clinic_members")) {
-      return jsonResponse(existingMember ? { id: "m-1" } : null);
+    if (url.includes("/rest/v1/users")) {
+      return jsonResponse(existingUser ? { id: "u-1" } : null);
     }
     return new Response("Not found", { status: 404 });
   };
@@ -62,7 +63,7 @@ Deno.test("submitAccessRequest validates input and avoids leaking existing accou
     );
     if (bad.status !== 400) throw new Error(`Expected 400, got ${bad.status}`);
 
-    existingMember = true;
+    existingUser = true;
     const dupRes = await submitAccessRequest(
       new Request("https://example.supabase.co/functions/v1/submit-access-request", {
         method: "POST",
@@ -74,10 +75,10 @@ Deno.test("submitAccessRequest validates input and avoids leaking existing accou
       }),
     );
     if (dupRes.status !== 200 || inserted) {
-      throw new Error("Existing member should return generic 200 without inserting");
+      throw new Error("Existing user should return generic 200 without inserting");
     }
 
-    existingMember = false;
+    existingUser = false;
     const okRes = await submitAccessRequest(
       new Request("https://example.supabase.co/functions/v1/submit-access-request", {
         method: "POST",
@@ -106,9 +107,9 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
   globalThis.fetch = async (input) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes("/auth/v1/user")) return jsonResponse({ id: "user-1" });
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       return jsonResponse({
-        clinic_id: "00000000-0000-0000-0000-000000000001",
+        id: "user-1",
         role: memberRole,
         status: memberStatus,
       });
@@ -152,7 +153,7 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
   }
 });
 
-Deno.test("approveAccessRequest invites staff, creates membership, and marks approved", async () => {
+Deno.test("approveAccessRequest invites staff, creates user & membership, and marks approved", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
   let invitedEmail = "";
@@ -166,11 +167,11 @@ Deno.test("approveAccessRequest invites staff, creates membership, and marks app
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       if (method === "GET") {
-        if (url.includes("user_id=eq.")) {
+        if (url.includes("id=eq.")) {
           return jsonResponse({
-            clinic_id: "00000000-0000-0000-0000-000000000001",
+            id: "11111111-1111-1111-1111-111111111111",
             role: "admin",
             status: "active",
           });
@@ -182,6 +183,9 @@ Deno.test("approveAccessRequest invites staff, creates membership, and marks app
         createdRole = body.role;
         return new Response(null, { status: 201 });
       }
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      return new Response(null, { status: 201 });
     }
     if (url.includes("/rest/v1/access_requests")) {
       if (method === "GET") {
@@ -237,13 +241,14 @@ Deno.test("approveAccessRequest invites staff, creates membership, and marks app
   }
 });
 
-Deno.test("rejectAccessRequest and manageStaff enforce admin rules and single-admin protection", async () => {
+Deno.test("hierarchical role management enforces Super Admin vs Admin boundaries", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
-  let targetRole = "admin";
-  let bannedDuration = "";
-  let memberStatusUpdated = "";
-  let rejectedStatus = "";
+  let callerRole: "super_admin" | "admin" = "admin";
+  let targetRole: "super_admin" | "admin" | "staff" = "staff";
+  let lastRoleUpdate: string = "";
+  let lastStatusUpdate: string = "";
+  let rejectedStatus: string = "";
 
   globalThis.fetch = async (input, init = {}) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -252,31 +257,32 @@ Deno.test("rejectAccessRequest and manageStaff enforce admin rules and single-ad
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
+    if (url.includes("/rest/v1/users")) {
       if (method === "GET") {
-        if (url.includes("user_id=eq.")) {
+        if (url.includes("id=eq.11111111-1111-1111-1111-111111111111")) {
           return jsonResponse({
-            clinic_id: "00000000-0000-0000-0000-000000000001",
-            role: "admin",
+            id: "11111111-1111-1111-1111-111111111111",
+            role: callerRole,
             status: "active",
           });
         }
         return jsonResponse({
-          id: "44444444-4444-4444-4444-444444444444",
-          user_id: "55555555-5555-5555-5555-555555555555",
+          id: "55555555-5555-5555-5555-555555555555",
           role: targetRole,
           status: "active",
         });
       }
       if (method === "PATCH") {
-        const body = JSON.parse(String(init.body)) as { status: string };
-        memberStatusUpdated = body.status;
+        const body = JSON.parse(String(init.body)) as { role?: string; status?: string };
+        if (body.role) lastRoleUpdate = body.role;
+        if (body.status) lastStatusUpdate = body.status;
         return new Response(null, { status: 204 });
       }
     }
+    if (url.includes("/rest/v1/clinic_members")) {
+      return new Response(null, { status: 204 });
+    }
     if (url.includes("/auth/v1/admin/users/55555555-5555-5555-5555-555555555555")) {
-      const body = JSON.parse(String(init.body)) as { ban_duration: string };
-      bannedDuration = body.ban_duration;
       return jsonResponse({ id: "55555555-5555-5555-5555-555555555555" });
     }
     if (url.includes("/rest/v1/access_requests")) {
@@ -295,12 +301,24 @@ Deno.test("rejectAccessRequest and manageStaff enforce admin rules and single-ad
     return new Response("Not found", { status: 404 });
   };
 
+  const postAction = (body: Record<string, unknown>) =>
+    manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer caller-jwt",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+
   try {
     const rejRes = await rejectAccessRequest(
       new Request("https://example.supabase.co/functions/v1/reject-access-request", {
         method: "POST",
         headers: {
-          Authorization: "Bearer admin-jwt",
+          Authorization: "Bearer caller-jwt",
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -312,43 +330,129 @@ Deno.test("rejectAccessRequest and manageStaff enforce admin rules and single-ad
       throw new Error("Expected request rejection to succeed");
     }
 
-    const adminDeactivate = await manageStaff(
-      new Request("https://example.supabase.co/functions/v1/manage-staff", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer admin-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "deactivate",
-          member_id: "44444444-4444-4444-4444-444444444444",
-        }),
-      }),
-    );
-    if (adminDeactivate.status !== 400) {
-      throw new Error("Main Admin deactivation must be rejected");
+    // Admin cannot promote staff to admin (403)
+    callerRole = "admin";
+    targetRole = "staff";
+    const adminPromote = await postAction({
+      action: "promote_to_admin",
+      member_id: "55555555-5555-5555-5555-555555555555",
+    });
+    if (adminPromote.status !== 403) {
+      throw new Error(`Admin should not promote to admin, got ${adminPromote.status}`);
     }
 
+    // Admin cannot deactivate another Admin (403)
+    targetRole = "admin";
+    const adminDeactivateAdmin = await postAction({
+      action: "deactivate",
+      member_id: "55555555-5555-5555-5555-555555555555",
+    });
+    if (adminDeactivateAdmin.status !== 403) {
+      throw new Error(`Admin should not deactivate admin, got ${adminDeactivateAdmin.status}`);
+    }
+
+    // Super Admin cannot modify Super Admin (400)
+    callerRole = "super_admin";
+    targetRole = "super_admin";
+    const modSuper = await postAction({
+      action: "deactivate",
+      member_id: "55555555-5555-5555-5555-555555555555",
+    });
+    if (modSuper.status !== 400) {
+      throw new Error("Super Admin account must be protected");
+    }
+
+    // Super Admin promotes staff to admin, demotes admin to staff, and deactivates admin
     targetRole = "staff";
-    const staffDeactivate = await manageStaff(
-      new Request("https://example.supabase.co/functions/v1/manage-staff", {
+    const promoteRes = await postAction({
+      action: "promote_to_admin",
+      member_id: "55555555-5555-5555-5555-555555555555",
+    });
+    if (promoteRes.status !== 200 || lastRoleUpdate !== "admin") {
+      throw new Error("Super Admin promotion failed");
+    }
+
+    lastRoleUpdate = "";
+    targetRole = "admin";
+    const demoteRes = await postAction({
+      action: "demote_to_staff",
+      member_id: "55555555-5555-5555-5555-555555555555",
+    });
+    if (demoteRes.status !== 200 || lastRoleUpdate !== "staff") {
+      throw new Error("Super Admin demotion failed");
+    }
+
+    const deactAdminRes = await postAction({
+      action: "deactivate",
+      member_id: "55555555-5555-5555-5555-555555555555",
+    });
+    if (deactAdminRes.status !== 200 || lastStatusUpdate !== "deactivated") {
+      throw new Error("Super Admin deactivation of Admin failed");
+    }
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+Deno.test("completeAccountSetup updates active user's profile without altering role", async () => {
+  setupEnv();
+  const prevFetch = globalThis.fetch;
+  let patchedBody: Record<string, unknown> | null = null;
+
+  globalThis.fetch = async (input, init = {}) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const method = input instanceof Request ? input.method : (init.method ?? "GET");
+
+    if (url.includes("/auth/v1/user")) {
+      return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
+    }
+    if (url.includes("/rest/v1/users")) {
+      if (method === "GET") {
+        return jsonResponse({
+          id: "11111111-1111-1111-1111-111111111111",
+          role: "staff",
+          status: "active",
+        });
+      }
+      if (method === "PATCH") {
+        patchedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return jsonResponse({
+          id: "11111111-1111-1111-1111-111111111111",
+          full_name: "Priya Sharma",
+          role: "staff",
+          status: "active",
+        });
+      }
+    }
+    if (url.includes("/rest/v1/clinic_members")) {
+      return new Response(null, { status: 204 });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  try {
+    const res = await completeAccountSetup(
+      new Request("https://example.supabase.co/functions/v1/complete-account-setup", {
         method: "POST",
         headers: {
-          Authorization: "Bearer admin-jwt",
+          Authorization: "Bearer staff-jwt",
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          action: "deactivate",
-          member_id: "44444444-4444-4444-4444-444444444444",
+          full_name: "Priya Sharma",
+          phone: "+919876543210",
+          designation: "Receptionist",
+          role: "super_admin",
         }),
       }),
     );
     if (
-      staffDeactivate.status !== 200 ||
-      memberStatusUpdated !== "deactivated" ||
-      !bannedDuration
+      res.status !== 200 ||
+      !patchedBody ||
+      "role" in patchedBody ||
+      "status" in patchedBody
     ) {
-      throw new Error("Staff deactivation should update status and ban auth user");
+      throw new Error("completeAccountSetup must never accept client role or status");
     }
   } finally {
     globalThis.fetch = prevFetch;

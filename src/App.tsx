@@ -24,6 +24,16 @@ const PatientFormPage = React.lazy(() =>
 const PatientsPage = React.lazy(() =>
   import("@/pages/PatientsPage").then((module) => ({ default: module.PatientsPage }))
 )
+const CreateAccountPage = React.lazy(() =>
+  import("@/pages/CreateAccountPage").then((module) => ({
+    default: module.CreateAccountPage,
+  }))
+)
+const ProfilePage = React.lazy(() =>
+  import("@/pages/ProfilePage").then((module) => ({
+    default: module.ProfilePage,
+  }))
+)
 const SettingsPage = React.lazy(() =>
   import("@/pages/SettingsPage").then((module) => ({ default: module.SettingsPage }))
 )
@@ -33,10 +43,13 @@ const TeamPage = React.lazy(() =>
 
 interface ClinicAccessState {
   clinic_id: string | null
-  role: "admin" | "staff" | null
+  role: "super_admin" | "admin" | "staff" | null
   member_status: "active" | "deactivated" | null
   full_name: string | null
   email: string | null
+  phone: string | null
+  designation: string | null
+  avatar_url: string | null
   access_request_status: "pending" | "approved" | "rejected" | "none" | null
 }
 
@@ -72,6 +85,9 @@ export function App() {
           member_status: null,
           full_name: null,
           email: nextSession.user.email ?? null,
+          phone: null,
+          designation: null,
+          avatar_url: null,
           access_request_status: "none",
         })
       } else {
@@ -133,6 +149,7 @@ export function App() {
   }
 
   const userRole = access?.role ?? "staff"
+  const isAdminOrAbove = userRole === "super_admin" || userRole === "admin"
 
   const router = React.useMemo(
     () =>
@@ -178,13 +195,21 @@ export function App() {
                 </React.Suspense>
               ),
             },
-            ...(userRole === "admin"
+            {
+              path: "/profile",
+              element: (
+                <React.Suspense fallback={<PageLoading />}>
+                  <ProfilePage />
+                </React.Suspense>
+              ),
+            },
+            ...(isAdminOrAbove
               ? [
                   {
                     path: "/team",
                     element: (
                       <React.Suspense fallback={<PageLoading />}>
-                        <TeamPage />
+                        <TeamPage currentUserRole={userRole} />
                       </React.Suspense>
                     ),
                   },
@@ -202,7 +227,7 @@ export function App() {
           ],
         },
       ]),
-    [session?.user.email, userRole]
+    [isAdminOrAbove, session?.user.email, userRole]
   )
 
   if (authLoading || (session && accessLoading && !access)) {
@@ -213,6 +238,27 @@ export function App() {
           <span>Loading DentalLife...</span>
         </div>
       </div>
+    )
+  }
+
+  if (window.location.pathname === "/create-account") {
+    return (
+      <React.Suspense fallback={<PageLoading />}>
+        <CreateAccountPage
+          userEmail={session?.user.email}
+          initialFullName={access?.full_name}
+          initialDesignation={access?.designation}
+          assignedRole={access?.role}
+          onCompleted={() => {
+            window.history.replaceState({}, "", "/patients")
+            void resolveAccess(session)
+          }}
+          onBackToLogin={() => {
+            window.history.replaceState({}, "", "/login")
+            void handleSignOut()
+          }}
+        />
+      </React.Suspense>
     )
   }
 

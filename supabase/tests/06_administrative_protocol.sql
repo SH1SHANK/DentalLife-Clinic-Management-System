@@ -4,10 +4,7 @@ select plan(47);
 -- Phase 6.1: Administrative Transaction Protocol Tests
 -- Tests the new RPCs: admin_change_staff, admin_prepare_staff, admin_finish_staff, admin_reject_access_request
 
--- Set role to service_role for testing administrative RPCs
-set local role service_role;
-
--- Setup: Create test users and access request
+-- Setup: Create test users and access request (as postgres user)
 insert into auth.users (id, email, encrypted_password, email_confirmed_at)
 values
   ('90000000-0000-0000-0000-000000000001'::uuid, 'admin61@test.com', 'x', now()),
@@ -28,6 +25,9 @@ insert into public.clinic_members (clinic_id, user_id, role, status) values
 insert into public.access_requests (clinic_id, email, full_name, status)
 values ('00000000-0000-0000-0000-000000000001', 'requester61@test.com', 'Requester 61', 'pending');
 
+-- Switch to service_role for testing administrative RPCs
+set local role service_role;
+
 -- Test 1: admin_change_staff requires admin role
 select throws_ok(
   $$select public.admin_change_staff('90000000-0000-0000-0000-000000000002'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
@@ -45,11 +45,13 @@ select throws_ok(
 );
 
 -- Test 3: admin_change_staff prevents super_admin modification
+reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at)
 values ('90000000-0000-0000-0000-000000000099'::uuid, 'super61@test.com', 'x', now());
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000099'::uuid, 'Super 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000099', 'super_admin', 'active');
+set local role service_role;
 
 select throws_ok(
   $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000099'::uuid, 'deactivate')$$,
@@ -168,8 +170,10 @@ select results_eq(
 );
 
 -- Test 13: admin_finish_staff completes provisioning
+reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, invited_at)
 values ('90000000-0000-0000-0000-000000000010'::uuid, 'request2_61@test.com', 'x', now(), now());
+set local role service_role;
 
 select lives_ok(
   $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from internal.staff_provisioning where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
@@ -209,11 +213,14 @@ select throws_ok(
 );
 
 -- Test 16: admin_prepare_staff prevents provisioning deactivated user
+-- Setup as postgres
+reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at)
 values ('90000000-0000-0000-0000-000000000020'::uuid, 'deactivated61@test.com', 'x', now());
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000020'::uuid, 'Deactivated 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000020', 'staff', 'deactivated');
+set local role service_role;
 
 select throws_ok(
   $$select public.admin_prepare_staff('90000000-0000-0000-0000-000000000001'::uuid, null, 'deactivated61@test.com', 'Deactivated 61', null)$$,
@@ -223,11 +230,14 @@ select throws_ok(
 );
 
 -- Test 17: admin_prepare_staff prevents provisioning banned user
+-- Setup as postgres
+reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, banned_until)
 values ('90000000-0000-0000-0000-000000000021'::uuid, 'banned61@test.com', 'x', now(), now() + interval '1 year');
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000021'::uuid, 'Banned 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000021', 'staff', 'active');
+set local role service_role;
 
 select throws_ok(
   $$select public.admin_prepare_staff('90000000-0000-0000-0000-000000000001'::uuid, null, 'banned61@test.com', 'Banned 61', null)$$,
@@ -257,11 +267,14 @@ select throws_ok(
 );
 
 -- Test 20: complete_account_setup_tx works with new protocol
+-- Setup as postgres
+reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at)
 values ('90000000-0000-0000-0000-000000000030'::uuid, 'setup61@test.com', 'x', now());
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000030'::uuid, 'Setup 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000030', 'staff', 'active');
+set local role service_role;
 
 select lives_ok(
   $$select public.complete_account_setup_tx('90000000-0000-0000-0000-000000000030'::uuid, 'Setup User', '1234567890', 'Dentist')$$,
@@ -274,7 +287,8 @@ select results_eq(
   'Profile updated by complete_account_setup_tx'
 );
 
--- Cleanup
+-- Cleanup as postgres
+reset role;
 delete from public.clinic_members where user_id in ('90000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-000000000004', '90000000-0000-0000-0000-000000000010', '90000000-0000-0000-0000-000000000020', '90000000-0000-0000-0000-000000000021', '90000000-0000-0000-0000-000000000030', '90000000-0000-0000-0000-000000000099');
 delete from public.users where id in ('90000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-000000000010', '90000000-0000-0000-0000-000000000020', '90000000-0000-0000-0000-000000000021', '90000000-0000-0000-0000-000000000030', '90000000-0000-0000-0000-000000000099');
 delete from auth.users where id in ('90000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-000000000004', '90000000-0000-0000-0000-000000000010', '90000000-0000-0000-0000-000000000020', '90000000-0000-0000-0000-000000000021', '90000000-0000-0000-0000-000000000030', '90000000-0000-0000-0000-000000000099');

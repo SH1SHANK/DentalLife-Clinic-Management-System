@@ -6,12 +6,12 @@ Feature-first modular monolith. Dependencies point inward; boundaries are enforc
 
 | Layer | Path | May import |
 | --- | --- | --- |
-| Application | `src/app/**`, `src/main.tsx` (root) | app, feature public `index.ts` or feature `pages/*`, shared, infrastructure |
-| Features | `src/features/<feature>/**` | own feature internals, other features' `index.ts` only, shared, infrastructure |
-| Shared | `src/shared/**` | shared only |
+| Application | `src/app/**`, `src/main.tsx` (root) | app, feature public `index.ts` or feature `pages/*`, shared |
+| Features | `src/features/<feature>/**` | own feature internals, other features' `index.ts` only, shared, infrastructure (`api/*` only) |
+| Shared | `src/shared/**` | shared only (`ui/primitives` & `ui/composites` may not import `ui/shell`) |
 | Infrastructure | `src/infrastructure/**` | infrastructure, shared |
 
-Additional rules: no circular dependencies, no unresolved internal imports, and UI components (`src/shared/ui/**`, `src/features/*/components/**`) must not import Supabase clients. Application routes remain lazy per page.
+Additional rules: no circular dependencies, no unresolved internal imports, and direct `@supabase/supabase-js` / `infrastructure` imports are restricted to `src/infrastructure/**` and `src/features/*/api/**` (prohibited in `app`, `shared`, `pages`, `components`, `hooks`, and `model`). Application routes remain lazy per page.
 
 ## Ownership and public APIs
 
@@ -53,10 +53,8 @@ npm run arch:check   # boundaries + cycles + unresolved imports
 npm run verify       # lint, arch, typecheck, build, coverage tests
 ```
 
-The checker is regression-tested in `tests/integration/architecture.test.ts` (repository passes; a shared→feature fixture is rejected). CI runs `npm run arch:check` in the frontend job.
+The checker is regression-tested in `tests/integration/architecture.test.ts` with positive and negative fixtures for every enforced rule. CI runs `npm run arch:check` in the frontend job.
 
 ## Known follow-ups
 
-- `shared/ui/composites/*` currently import shell context/springs from `shared/ui/shell/shell-context`; shared→shared is allowed, but composite/shell coupling should be reduced in a later pass.
 - Mixed-domain services (`auth/api/clinic-auth.ts`, `patients/api/patient-record.ts`, `clinical-records/model/clinic.ts`) keep interim ownership until their feature phases.
-- Authenticated Playwright visual snapshots are still missing; the existing E2E spec has no `toHaveScreenshot` baselines.

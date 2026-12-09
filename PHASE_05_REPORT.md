@@ -126,10 +126,12 @@ See `docs/ARCHITECTURE.md` for the authoritative table. Summary: auth exports au
 - `0f7f196` feat(ci): enforce architectural dependency boundaries
 - docs commit (this report + `docs/ARCHITECTURE.md`, README/AGENTS/DESIGN/DATABASE path updates, prior `ARCHITECTURE_AUDIT.md`)
 
-## CI and remaining risks
+## CI and remaining risks (updated in Phase 5.1)
 
-- Local equivalents of all frontend/edge CI jobs pass. **GitHub Actions were not executed**: commits are local and the branch has not been pushed (remote push requires approval).
-- Playwright E2E and pgTAP were not run locally (they require `supabase start`/Docker and browser install); the DB/types/E2E CI job must be validated after push.
-- No desktop/mobile visual-regression baselines exist (`toHaveScreenshot` absent); authenticating against the local Supabase stack is required to add them.
-- Migration-history drift from the architecture audit (repo filenames vs applied versions) is untouched and remains a deployment blocker outside this phase.
-- Vitest/MSW prints a non-fatal unhandled `manage-staff` request warning in one integration suite; it predates this phase and does not fail tests.
+- **Migration history**: Verified that Phase 1 commit `172b6f3` is in `HEAD` ancestry and `supabase migration list --linked` matches 17/17 local and remote migrations with zero drift (the earlier audit note in this section was stale).
+- **Phase 5.1 hardening**:
+  - Restricted `infrastructure` / `@supabase/supabase-js` imports strictly to `src/infrastructure/**` and `src/features/*/api/**` (moved `isSupabaseConfigured` imports in pages/`ShellLayout` to `@/shared/config/env` and session helpers in `App.tsx` to `@/features/auth`).
+  - Decoupled `src/shared/ui/composites/*` from `src/shared/ui/shell/*` via `src/shared/ui/lib/layer-surface.ts`.
+  - Resolved the unhandled MSW `manage-staff` request and enabled strict `request:unhandled` failure mode in `tests/setup.ts`.
+  - Updated `vitest.config.ts` coverage exclusions to `src/infrastructure/supabase/database.types.ts` and `src/**/*.test.{ts,tsx}`.
+  - Added desktop (`1440×900`) and mobile (`390×844`) Playwright screenshot baselines against isolated local Supabase.

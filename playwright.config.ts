@@ -1,49 +1,17 @@
-import { execFileSync } from "node:child_process"
 import { defineConfig, devices } from "@playwright/test"
+import { localSupabase } from "./tests/e2e/local-supabase"
+import { assertIsolatedSupabaseEnv } from "./tests/guard/test-environment.ts"
 
-function resolveLocalSupabaseEnv(): {
-  apiUrl: string
-  anonKey: string
-  serviceRoleKey: string
-} {
-  if (
-    process.env.E2E_SUPABASE_URL &&
-    process.env.E2E_SUPABASE_ANON_KEY &&
-    process.env.E2E_SUPABASE_SERVICE_ROLE_KEY
-  ) {
-    return {
-      apiUrl: process.env.E2E_SUPABASE_URL,
-      anonKey: process.env.E2E_SUPABASE_ANON_KEY,
-      serviceRoleKey: process.env.E2E_SUPABASE_SERVICE_ROLE_KEY,
-    }
-  }
+const supabase = localSupabase()
 
-  const raw = execFileSync("supabase", ["status", "--output-format", "json"], {
-    encoding: "utf8",
-  })
-  const parsed = JSON.parse(raw) as {
-    env?: {
-      API_URL?: string
-      ANON_KEY?: string
-      SERVICE_ROLE_KEY?: string
-    }
-  }
-  const env = parsed.env ?? {}
-
-  if (!env.API_URL || !env.ANON_KEY || !env.SERVICE_ROLE_KEY) {
-    throw new Error(
-      "Local Supabase stack must be running (`supabase start`) before running E2E tests.",
-    )
-  }
-
-  return {
-    apiUrl: env.API_URL,
-    anonKey: env.ANON_KEY,
-    serviceRoleKey: env.SERVICE_ROLE_KEY,
-  }
+const browserEnv = {
+  ...process.env,
+  VITE_SUPABASE_URL: supabase.apiUrl,
+  VITE_SUPABASE_ANON_KEY: supabase.anonKey,
 }
 
-const localSupabase = resolveLocalSupabaseEnv()
+// Fail closed before the browser server or any spec is started.
+assertIsolatedSupabaseEnv(browserEnv, "playwright environment")
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -75,17 +43,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --port 5173 --strictPort",
+    command: "npm run build:test && npm run preview:test -- --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: false,
-    timeout: 30_000,
-    env: {
-      ...process.env,
-      E2E_SUPABASE_URL: localSupabase.apiUrl,
-      E2E_SUPABASE_ANON_KEY: localSupabase.anonKey,
-      E2E_SUPABASE_SERVICE_ROLE_KEY: localSupabase.serviceRoleKey,
-      VITE_SUPABASE_URL: localSupabase.apiUrl,
-      VITE_SUPABASE_ANON_KEY: localSupabase.anonKey,
-    },
+    timeout: 60_000,
+    env: browserEnv,
   },
 })

@@ -57,7 +57,7 @@ jobs:
           deno task test
 
   database-and-e2e:
-    name: Supabase Migrations, pgTAP, Type Drift & Playwright E2E
+    name: Supabase Migrations, pgTAP, Concurrency, Type Drift & Playwright E2E
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +78,10 @@ jobs:
       - run: supabase start
       - run: supabase db reset
       - run: supabase test db
+      - name: Administrative concurrency tests
+        run: ./scripts/test-administrative-concurrency.sh
+      - name: Auth ban compatibility tests
+        run: ./scripts/test-auth-ban-compatibility.sh
       - run: npm run db:types:check
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4

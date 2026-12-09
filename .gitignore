@@ -40,3 +40,5 @@ test-results/
 coverage/
 playwright-report/
 test-results/
+
+.playwright-build/

@@ -1,54 +1,16 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
-import { describe, expect, test, vi } from "vitest"
-import { ShellLayout } from "@/app/layout/ShellLayout"
-import { PatientFormPage } from "@/features/patients/pages/PatientFormPage"
-import { TeamPage } from "@/features/team/pages/TeamPage"
-import { renderWithMemoryRouter } from "../helpers/render.tsx"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import { App } from "@/app/App"
+import { router } from "@/app/router"
+import { render } from "@testing-library/react"
+import { deferred, restoreSession } from "../helpers/auth"
+import { makeClinicAccess, makeSession } from "../helpers/fixtures"
 import { TEST_SUPABASE_URL } from "../mocks/handlers.ts"
 import { server } from "../mocks/server.ts"
 
-function renderAdminTeam() {
-  return renderWithMemoryRouter(
-    [
-      {
-        element: (
-          <ShellLayout
-            userEmail="admin@dentallife.test"
-            userFullName="Dr. Admin"
-            userRole="admin"
-            onSignOut={vi.fn()}
-          />
-        ),
-        children: [{ path: "/team", element: <TeamPage currentUserRole="admin" /> }],
-      },
-    ],
-    ["/team"],
-  )
-}
-
-function renderNewPatientForm() {
-  return renderWithMemoryRouter(
-    [
-      {
-        element: (
-          <ShellLayout
-            userEmail="staff@dentallife.test"
-            userFullName="Dr. Asha Rao"
-            userRole="staff"
-            onSignOut={vi.fn()}
-          />
-        ),
-        children: [
-          { path: "/patients/new", element: <PatientFormPage /> },
-          { path: "/patients", element: <div>Patients List</div> },
-        ],
-      },
-    ],
-    ["/patients/new"],
-  )
-}
+afterEach(() => vi.restoreAllMocks())
 
 describe("TeamPage & PatientFormPage integration (MSW)", () => {
   test("TeamPage loads members and pending access requests, and handles error/retry", async () => {
@@ -95,7 +57,12 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
       ),
     )
 
-    renderAdminTeam()
+    restoreSession(makeSession("admin"))
+    server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+      HttpResponse.json([makeClinicAccess({ role: "admin" })]),
+    ))
+    await router.navigate("/team", { replace: true })
+    render(<App />)
 
     expect(
       await screen.findByText(/could not load team and access request data/i),
@@ -103,13 +70,15 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
 
     await user.click(screen.getByRole("button", { name: /refresh/i }))
 
-    expect(await screen.findByText("Dr. Asha Rao")).toBeInTheDocument()
+    expect(await screen.findByRole("cell", { name: "Dr. Asha Rao" })).toBeInTheDocument()
     expect(screen.getByText("Dr. Karthik")).toBeInTheDocument()
   })
 
   test("PatientFormPage validates required fields and shows accessible error summary", async () => {
     const user = userEvent.setup()
-    renderNewPatientForm()
+    restoreSession()
+    await router.navigate("/patients/new", { replace: true })
+    render(<App />)
 
     const saveBtn = await screen.findByRole("button", { name: /save patient/i })
     await user.click(saveBtn)
@@ -118,4 +87,48 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
       expect(screen.getAllByRole("alert").length).toBeGreaterThan(0)
     })
   })
+})
+
+test("pending request approval prevents duplicate submission and refreshes the directory", async () => {
+  const user = userEvent.setup()
+  const release = deferred()
+  const started = deferred()
+  let calls = 0
+  let status = "pending"
+  server.use(
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+      HttpResponse.json([makeClinicAccess({ role: "admin" })]),
+    ),
+    http.get(`${TEST_SUPABASE_URL}/functions/v1/list-access-requests`, () =>
+      HttpResponse.json({ requests: [{
+        id: "req-approval",
+        full_name: "Synthetic Queue Applicant",
+        email: "queue@example.com",
+        status,
+        requested_at: "2026-12-09T05:00:00.000Z",
+      }] }),
+    ),
+    http.post(`${TEST_SUPABASE_URL}/functions/v1/approve-access-request`, async ({ request }) => {
+      calls++
+      expect(await request.json()).toEqual({ request_id: "req-approval" })
+      started.resolve()
+      await release.promise
+      status = "approved"
+      return HttpResponse.json({ approved: true })
+    }),
+  )
+  restoreSession(makeSession("admin"))
+  await router.navigate("/team", { replace: true })
+  render(<App />)
+
+  await user.click(await screen.findByRole("button", { name: /^Approve$/ }))
+  await user.click(screen.getByRole("button", { name: "Approve & Invite" }))
+  await started.promise
+  const working = screen.getByRole("button", { name: "Working..." })
+  expect(working).toBeDisabled()
+  await user.click(working)
+  expect(calls).toBe(1)
+  release.resolve()
+  expect(await screen.findByRole("heading", { name: "Reviewed requests" })).toBeInTheDocument()
+  expect(screen.getByText("Synthetic Queue Applicant")).toBeInTheDocument()
 })

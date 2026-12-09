@@ -32,6 +32,7 @@ import {
   type ShellNavSection,
 } from "@/shared/ui/shell"
 import { cn } from "@/shared/lib/utils"
+import { hasCapability } from "@/features/auth"
 import {
   CommandDialog,
   CommandEmpty,
@@ -101,18 +102,18 @@ interface QuickPatientResult {
 
 interface ShellLayoutProps {
   userEmail?: string
-  userFullName?: string
   userRole?: "super_admin" | "admin" | "staff"
   onSignOut: () => void
 }
 
 export function ShellLayout({
   userEmail,
-  userFullName,
   userRole = "staff",
   onSignOut,
 }: ShellLayoutProps) {
-  const isAdminOrAbove = userRole === "super_admin" || userRole === "admin"
+  const canViewTeam = hasCapability(userRole, "team.view")
+  const canManageSettings = hasCapability(userRole, "settings.manage")
+  const isAdminOrAbove = canViewTeam || canManageSettings
   const navigation = React.useMemo<ShellNavSection[]>(() => {
     const sections: ShellNavSection[] = [
       {
@@ -142,27 +143,27 @@ export function ShellLayout({
       },
     ]
     if (isAdminOrAbove) {
-      sections.push({
-        id: "admin",
-        title: "Administration",
-        items: [
-          {
-            id: "team",
-            label: "Team & Access",
-            href: "/team",
-            icon: ShieldCheck,
-          },
-          {
-            id: "settings",
-            label: "Settings",
-            href: "/settings",
-            icon: Settings,
-          },
-        ],
-      })
+      const items: ShellNavSection["items"] = []
+      if (canViewTeam) {
+        items.push({
+          id: "team",
+          label: "Team & Access",
+          href: "/team",
+          icon: ShieldCheck,
+        })
+      }
+      if (canManageSettings) {
+        items.push({
+          id: "settings",
+          label: "Settings",
+          href: "/settings",
+          icon: Settings,
+        })
+      }
+      sections.push({ id: "admin", title: "Administration", items })
     }
     return sections
-  }, [isAdminOrAbove])
+  }, [isAdminOrAbove, canViewTeam, canManageSettings])
   const location = useLocation()
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -370,7 +371,7 @@ export function ShellLayout({
             </Menu>
           )}
         >
-          <Outlet context={{ userRole, userEmail, userName: userFullName }} />
+          <Outlet />
         </AppShell>
       </div>
 

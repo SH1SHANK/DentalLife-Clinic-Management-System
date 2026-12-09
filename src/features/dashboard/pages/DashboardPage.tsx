@@ -1,8 +1,9 @@
 import * as React from "react"
-import { Link, useOutletContext } from "react-router"
+import { Link } from "react-router"
 import { AlertCircle } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
+import { useAuth } from "@/features/auth"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
@@ -14,7 +15,6 @@ import {
   TableRow,
 } from "@/shared/ui/primitives/table"
 import type { AppointmentStatus } from "@/features/appointments"
-import type { ClinicRole } from "@/features/auth"
 import {
   CLINIC_TIMEZONE,
   OPD_END_HOUR,
@@ -223,10 +223,11 @@ function RailItem({
 
 function DayTrack({
   appointments,
+  nowMinutes,
 }: {
   appointments: DashboardSnapshot["today"]
+  nowMinutes: number
 }) {
-  const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
   const laneEnds: number[] = []
   const blocks = appointments.map((appt) => {
     const start = Math.max(
@@ -323,12 +324,9 @@ function DayTrack({
 }
 
 export function DashboardPage() {
-  const { userRole, userEmail, userName } = useOutletContext<{
-    userRole: ClinicRole
-    userEmail?: string
-    userName?: string
-  }>()
-  const isAdmin = userRole === "super_admin" || userRole === "admin"
+  const { email: userEmail, fullName: userName, can } = useAuth()
+  const canViewAccessRequests = can("team.view")
+  const [updatedAt, setUpdatedAt] = React.useState(() => new Date())
   const [snapshot, setSnapshot] = React.useState<DashboardSnapshot | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -341,9 +339,10 @@ export function DashboardPage() {
     }
     setLoading(true)
     setError(null)
+    setUpdatedAt(new Date())
     try {
       setSnapshot(
-        await loadDashboardSnapshot({ includeAccessRequests: isAdmin }),
+        await loadDashboardSnapshot({ includeAccessRequests: canViewAccessRequests }),
       )
     } catch {
       setError(
@@ -352,16 +351,17 @@ export function DashboardPage() {
     } finally {
       setLoading(false)
     }
-  }, [isAdmin])
+  }, [canViewAccessRequests])
 
   React.useEffect(() => {
-    void load()
+    const timer = window.setTimeout(() => void load(), 0)
+    return () => window.clearTimeout(timer)
   }, [load])
 
   const headerConfig = React.useMemo(() => ({ title: "Overview" }), [])
   useShellHeader(headerConfig)
 
-  const nowTime = getCurrentTimeInKolkata()
+  const nowTime = getCurrentTimeInKolkata(updatedAt)
   const nowMinutes = parseTimeToMinutes(nowTime)
   const hour = Number(nowTime.split(":")[0] ?? "9")
   const greeting =
@@ -379,7 +379,7 @@ export function DashboardPage() {
     day: "numeric",
     month: "long",
     year: "numeric",
-  }).format(new Date())
+  }).format(updatedAt)
 
   const nextAppointment = snapshot?.today.find(
     (appt) =>
@@ -431,7 +431,7 @@ export function DashboardPage() {
           href: "/calendar",
           size: "md",
         },
-        ...(isAdmin
+        ...(canViewAccessRequests
           ? [
               {
                 label: "Awaiting access",
@@ -548,7 +548,7 @@ export function DashboardPage() {
                 Nothing on the books today.
               </p>
             ) : (
-              <DayTrack appointments={snapshot.today} />
+              <DayTrack appointments={snapshot.today} nowMinutes={nowMinutes} />
             )}
           </section>
 
@@ -692,7 +692,7 @@ export function DashboardPage() {
                 )}
               </div>
 
-              {isAdmin && snapshot.pendingAccess !== null && (
+              {canViewAccessRequests && snapshot.pendingAccess !== null && (
                 <div className="border-t border-border px-4 py-4 lg:px-6">
                   <SectionHeading
                     title="Awaiting access"

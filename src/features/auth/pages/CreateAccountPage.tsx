@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import { setupSchema, type SetupValues } from "../model/forms.ts"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
@@ -24,31 +24,8 @@ import { Spinner } from "@/shared/ui/primitives/spinner"
 import {
   completeInvitedAccountSetup,
   verifyInviteLink,
-} from "@/features/auth/api/clinic-auth"
+} from "../api/auth.ts"
 import { isSupabaseConfigured } from "@/shared/config/env"
-
-const setupSchema = z
-  .object({
-    fullName: z
-      .string()
-      .trim()
-      .min(2, "Enter your full name.")
-      .max(120, "Full name must be 120 characters or fewer."),
-    phone: z.string().trim().max(30, "Phone number is too long.").optional(),
-    designation: z
-      .string()
-      .trim()
-      .max(100, "Designation must be 100 characters or fewer.")
-      .optional(),
-    password: z.string().min(8, "Password must be at least 8 characters."),
-    confirmPassword: z.string().min(1, "Confirm your password."),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match.",
-    path: ["confirmPassword"],
-  })
-
-type SetupValues = z.infer<typeof setupSchema>
 
 interface CreateAccountPageProps {
   userEmail?: string | null
@@ -67,8 +44,13 @@ export function CreateAccountPage({
   onCompleted,
   onBackToLogin,
 }: CreateAccountPageProps) {
-  const [verifying, setVerifying] = React.useState(true)
-  const [linkError, setLinkError] = React.useState<string | null>(null)
+  const invitation = React.useRef<ReturnType<typeof verifyInviteLink> | null>(null)
+  const mounted = React.useRef(false)
+  const completionTimer = React.useRef<number>(undefined)
+  const [verifying, setVerifying] = React.useState(isSupabaseConfigured)
+  const [linkError, setLinkError] = React.useState<string | null>(
+    isSupabaseConfigured ? null : "Authentication is not configured.",
+  )
   const [formError, setFormError] = React.useState<string | null>(null)
   const [success, setSuccess] = React.useState(false)
   const [showPassword, setShowPassword] = React.useState(false)
@@ -99,31 +81,25 @@ export function CreateAccountPage({
   }, [form, initialDesignation, initialFullName])
 
   React.useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setLinkError("Authentication is not configured.")
-      setVerifying(false)
-      return
-    }
-    let mounted = true
+    if (!isSupabaseConfigured) return
+    mounted.current = true
 
     const verifyInvite = async () => {
       try {
-        const res = await verifyInviteLink(
-          window.location.search,
-          window.location.hash,
-        )
-        if (!mounted) return
+        invitation.current ??= verifyInviteLink(window.location.search, window.location.hash)
+        const res = await invitation.current
+        if (!mounted.current) return
         if (!res.ok) {
           setLinkError(res.message)
         } else {
           setResolvedEmail(res.email)
         }
       } catch {
-        if (mounted) {
+        if (mounted.current) {
           setLinkError("Unable to verify your invitation link.")
         }
       } finally {
-        if (mounted) {
+        if (mounted.current) {
           setVerifying(false)
         }
       }
@@ -131,7 +107,8 @@ export function CreateAccountPage({
 
     void verifyInvite()
     return () => {
-      mounted = false
+      mounted.current = false
+      window.clearTimeout(completionTimer.current)
     }
   }, [])
 
@@ -144,18 +121,20 @@ export function CreateAccountPage({
         phone: values.phone,
         designation: values.designation,
         password: values.password,
+        invitedEmail: resolvedEmail,
       })
+      if (!mounted.current) return
       if (!res.ok) {
         setFormError(res.message)
         return
       }
 
       setSuccess(true)
-      window.setTimeout(() => {
+      completionTimer.current = window.setTimeout(() => {
         onCompleted()
       }, 900)
     } catch {
-      setFormError("Unable to complete account setup. Please try again.")
+      if (mounted.current) setFormError("Unable to complete account setup. Please try again.")
     }
   }
 
@@ -238,7 +217,7 @@ export function CreateAccountPage({
               </AlertDescription>
             </Alert>
           ) : (
-            <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            <form onSubmit={(event) => void form.handleSubmit(onSubmit)(event)} noValidate>
               {formError && (
                 <Alert variant="destructive" className="mb-5">
                   <AlertCircle aria-hidden="true" />

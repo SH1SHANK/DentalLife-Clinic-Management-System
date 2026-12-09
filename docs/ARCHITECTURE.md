@@ -17,16 +17,27 @@ Additional rules: no circular dependencies, no unresolved internal imports, and 
 
 | Owner | Contains | Public API (`index.ts`) |
 | --- | --- | --- |
-| `app` | `App.tsx` (session/access gates, router, lazy pages), `ErrorBoundary.tsx`, `layout/ShellLayout.tsx` | not importable by features |
-| `auth` | `api/clinic-auth.ts` (interim: auth + team directory + profile + Google Calendar), `components/{LoginCard,AccessStatusScreen}`, `pages/CreateAccountPage` | components/pages, access resolution, team/profile/Google Calendar operations and types |
+| `app` | Provider composition, a module-scoped router, authentication and capability guards, the shell and route error boundaries | Application entry points |
+| `auth` | Session, clinic access, credentials, recovery, account setup, `AuthProvider` and the capability model | Provider, typed `useAuth`, guard views, credential changes and capability types |
 | `patients` | `api/{patient-search,patient-record}`, `components/{DateInputWithPicker,InternationalPhoneInput}`, `pages/{PatientsPage,PatientFormPage}` | pages imported by app; `searchPatients`, `getPatientFileUrl`, `DateInputWithPicker` |
 | `appointments` | `api/appointments`, `components/{AppointmentDialog,CalendarViews}`, `pages/CalendarPage` | `supabaseAppointmentAdapter`, appointment types |
 | `clinical-records` | `model/clinic.ts` (interim shared vocabulary: blood groups, sex options, treatment types, email/image helpers) | constants, `isValidEmail`, `downscaleImage`, `TreatmentType` |
 | `treatments` | `components/TreatmentDoneSection` | `TreatmentDoneSection`, `TreatmentDraft` |
 | `patient-files` | `components/PhotosDocumentsSection` | `PhotosDocumentsSection`, `SavedPatientFile`, `StagedPatientFile` |
-| `dashboard`, `team`, `profile`, `settings` | pages only (they consume other features' public APIs) | pages imported directly by `app` router |
+| `dashboard` | Dashboard page and snapshot API | Lazy route page |
+| `team` | Directory, access requests, provisioning, membership transactions and the team UI workflow | `submitAccessRequest` and the lazy route page |
+| `profile` | Profile reads and writes, signed avatar URLs, avatar storage and rollback | Lazy route page |
+| `settings` | Google Calendar connection status, OAuth start and disconnection | Lazy route page |
 | `shared` | `ui/primitives`, `ui/composites`, `ui/shell` (+ header context/hooks), `lib`, `styles`, `config` | entire shared surface (no feature imports) |
-| `infrastructure` | `supabase/client.ts`, `supabase/database.types.ts` | typed client, `isSupabaseConfigured` |
+| `infrastructure` | Typed Supabase client, generated database types and shared Edge Function invocation | Infrastructure and feature APIs |
+
+## Authentication and routing
+
+`App.tsx` composes the router and providers. `app/router.tsx` creates the browser router once. Guards read `useAuth()` when a route renders, so role and session changes preserve router history. Protected route elements are lazy. The invitation route can verify an invitation before a session exists. The OAuth callback for settings clears its result parameter with router navigation.
+
+`AuthProvider` accepts Supabase auth events and resolves clinic access through `current_clinic_access()`. The auth-event callback schedules database work outside the Supabase callback. The provider ties access and login-activity requests to the event's token and discards responses invalidated by newer events, logout or unmount. Same-user focus and token refreshes recheck an already verified identity in the background. A new identity cannot inherit the prior role or mounted workspace.
+
+Route guards, shell navigation and action workflows use the capability model in `features/auth/model/capabilities.ts`. Membership actions also check the target role, account status and whether the target is the caller. Clinical file deletion checks ownership for staged files. RLS, grants, RPCs and Edge Function checks enforce authorization at the backend. See [Phase 6](../PHASE_06_REPORT.md) for the transition and capability matrices.
 
 ## Global tokens and shell styles
 
@@ -55,6 +66,25 @@ npm run verify       # lint, arch, typecheck, build, coverage tests
 
 The checker is regression-tested in `tests/integration/architecture.test.ts` with positive and negative fixtures for every enforced rule. CI runs `npm run arch:check` in the frontend job.
 
+Test isolation is enforced separately by `tests/guard/test-environment.ts`, which refuses any non-loopback Supabase endpoint before a test runs. See [the security model](SECURITY.md#test-environment-isolation).
+
+## Roadmap
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Engineering foundation and migration reconciliation | Complete |
+| 2 | Repository hygiene and cleanup | Complete |
+| 3 | Testing infrastructure and application resilience | Complete |
+| 4 | Design system consolidation and shell decomposition | Complete |
+| 5 | Feature-first architecture and dependency boundaries | Complete |
+| 6 | Authentication, authorization and team management | Complete; [report](../PHASE_06_REPORT.md) |
+| 6.1 | Administrative transaction protocol and concurrency verification | Complete; reviewed in PR #1 |
+| 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
+| 7 | Not started | Requires separate approval after PR #1 is merged and the production rollout is approved |
+
+Production rollout of the Phase 6.1 migration and Edge Functions is a separate decision. It requires staging compatibility verification and explicit approval; no phase in this repository deploys to production.
+
 ## Known follow-ups
 
-- Mixed-domain services (`auth/api/clinic-auth.ts`, `patients/api/patient-record.ts`, `clinical-records/model/clinic.ts`) keep interim ownership until their feature phases.
+- Mixed-domain services (`patients/api/patient-record.ts` and `clinical-records/model/clinic.ts`) keep interim ownership until their feature phases.
+- The residual security risks that no suite can prove — hosted Auth compatibility, invitation delivery, historical approval consistency and authorization revalidation — are recorded in [the security model](SECURITY.md#residual-risks).

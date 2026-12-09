@@ -48,6 +48,10 @@ npm run dev             # starts Vite at http://localhost:5173
 
 Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`). Never expose `SUPABASE_SERVICE_ROLE_KEY` or Google OAuth secrets in frontend environment variables.
 
+## Authentication and team access
+
+The auth provider restores the Supabase session and checks clinic membership before the workspace opens. Team controls follow the clinic role and target membership. Staff work with patients and appointments, admins also manage the team and calendar connection, and super-admin can change staff roles. [Architecture](docs/ARCHITECTURE.md) · [Security model](docs/SECURITY.md) · [Phase 6 report](PHASE_06_REPORT.md)
+
 ## Verification & Database Types
 
 ```bash
@@ -62,3 +66,16 @@ npm run db:types:check    # verify zero schema type drift against local Supabase
 cd supabase/functions && deno check _shared/*.ts && deno task test
 supabase test db          # pgTAP schema & RLS suite (requires Docker)
 ```
+
+
+Run role and visual tests against a dedicated local stack from the project folder. The suite reads its endpoint and credentials from the selected Supabase CLI stack, builds the production bundle against that local endpoint, and uses synthetic accounts and patients.
+
+```bash
+npx playwright install chromium
+supabase start --stack hms-auth-test --eager
+SUPABASE_STACK=hms-auth-test supabase test db
+SUPABASE_STACK=hms-auth-test npm run db:types:check
+SUPABASE_STACK=hms-auth-test npm run test:e2e
+```
+
+Automated tests fail closed against production: every Supabase endpoint a test resolves must be loopback, and the browser suite builds into `.playwright-build` through `vite.test.config.ts` instead of `dist`. See [test environment isolation](docs/SECURITY.md#test-environment-isolation).

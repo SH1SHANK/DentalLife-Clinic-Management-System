@@ -8,8 +8,7 @@ import {
 } from "@/shared/ui/primitives/card"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 
-export type BlockedAccessReason =
-  "pending" | "rejected" | "deactivated" | "unauthorized"
+import type { BlockedAccessReason } from "../api/types.ts"
 
 interface AccessStatusScreenProps {
   reason: BlockedAccessReason

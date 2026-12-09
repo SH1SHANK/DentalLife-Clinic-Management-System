@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(38);
+select plan(46);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -315,6 +315,76 @@ select is(
   1,
   'amend_visit() records append-only revision in visit_revisions'
 );
+
+-- File ownership and OP-number permissions are enforced independently of the frontend.
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
+insert into public.patient_files (
+  patient_id, category, original_file_name, storage_path, mime_type, file_size, upload_status
+) values (
+  '11111111-1111-1111-1111-111111111111',
+  'document', 'pgtap-admin.pdf',
+  '11111111-1111-1111-1111-111111111111/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1.pdf',
+  'application/pdf', 128, 'staged'
+);
+
+set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
+insert into public.patient_files (
+  patient_id, category, original_file_name, storage_path, mime_type, file_size, upload_status
+) values (
+  '11111111-1111-1111-1111-111111111111',
+  'document', 'pgtap-staff.pdf',
+  '11111111-1111-1111-1111-111111111111/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2.pdf',
+  'application/pdf', 128, 'staged'
+);
+
+select throws_ok(
+  $$select public.delete_own_unfinalized_patient_file((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
+  '42501', null, 'A staff member cannot remove someone else''s staged file'
+);
+select lives_ok(
+  $$select public.delete_own_unfinalized_patient_file((select id from public.patient_files where original_file_name = 'pgtap-staff.pdf'))$$,
+  'A staff member can remove their own staged file'
+);
+select throws_ok(
+  $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
+  '42501', null, 'A staff member cannot use the admin file deletion RPC'
+);
+select throws_ok(
+  $$update public.patients set op_number = 'OP-TEST-RESTRICTED'
+    where id = '11111111-1111-1111-1111-111111111111'$$,
+  '42501', null, 'A staff member cannot change a saved OP number'
+);
+
+set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
+select lives_ok(
+  $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
+  'An admin can use the admin file deletion RPC'
+);
+
+-- The public namespace exposes the administrative protocol only to service_role.
+reset role;
+with administrative as (
+  select oid from pg_proc
+  where pronamespace = 'public'::regnamespace and proname in (
+    'admin_change_staff', 'admin_prepare_staff', 'admin_finish_staff',
+    'admin_reject_access_request', 'complete_account_setup_tx'
+  )
+)
+select ok(count(*) = 5 and bool_and(
+  has_function_privilege('service_role', oid, 'EXECUTE')
+  and not has_function_privilege('authenticated', oid, 'EXECUTE')
+  and not has_function_privilege('anon', oid, 'EXECUTE')
+), 'Administrative mutations are reachable only through the verified service path') from administrative;
+
+select ok(not exists (
+  select from pg_proc where pronamespace = 'public'::regnamespace
+    and proname in ('set_staff_role_tx', 'set_staff_status_tx', 'provision_staff_tx')
+), 'Legacy staff write RPCs are retired');
+
+select ok(not has_table_privilege('service_role', 'internal.staff_provisioning', 'SELECT')
+  and not has_table_privilege('authenticated', 'internal.staff_provisioning', 'SELECT'),
+  'Provisioning reservations are private to their RPC owner');
 
 select * from finish();
 rollback;

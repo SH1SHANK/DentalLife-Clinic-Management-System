@@ -1,0 +1,178 @@
+import { useState } from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { Eye, EyeOff } from "lucide-react"
+import { useForm } from "react-hook-form"
+import { isSupabaseConfigured } from "@/shared/config/env"
+import { Button } from "@/shared/ui/primitives/button"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
+import { Spinner } from "@/shared/ui/primitives/spinner"
+import { updateUserPassword } from "../api/auth.ts"
+import { updatePasswordSchema, type UpdatePasswordValues } from "../model/forms.ts"
+import { AuthFeedback } from "./AuthFeedback"
+
+export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: () => void }) {
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [infoMessage, setInfoMessage] = useState<string | null>(null)
+
+  const updateForm = useForm<UpdatePasswordValues>({
+    resolver: zodResolver(updatePasswordSchema),
+    mode: "onBlur",
+    defaultValues: { password: "", confirmPassword: "" },
+  })
+
+  const onUpdateSubmit = async (values: UpdatePasswordValues) => {
+    setFormError(null)
+    setInfoMessage(null)
+
+    if (!isSupabaseConfigured) {
+      setFormError("Authentication is not configured.")
+      return
+    }
+
+    try {
+      const res = await updateUserPassword(values.password)
+      if (!res.ok) {
+        setFormError(res.message)
+      } else {
+        setInfoMessage("Password updated. Returning to the clinic workspace.")
+        onPasswordUpdated?.()
+      }
+    } catch {
+      setFormError("Unable to update your password. Please try again.")
+    }
+  }
+
+  const isBusy = updateForm.formState.isSubmitting
+
+  return (
+    <>
+      <AuthFeedback formError={formError} infoMessage={infoMessage} />
+      <form onSubmit={updateForm.handleSubmit(onUpdateSubmit)} noValidate>
+        <FieldGroup className="gap-5">
+          <Field
+            data-invalid={
+              Boolean(updateForm.formState.errors.password) || undefined
+            }
+          >
+            <FieldLabel htmlFor="new-password">New password</FieldLabel>
+            <div className="relative">
+              <Input
+                id="new-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                autoFocus
+                placeholder="At least 8 characters"
+                className="h-11 md:h-10 pl-3 pr-10"
+                disabled={isBusy}
+                aria-invalid={Boolean(
+                  updateForm.formState.errors.password,
+                )}
+                aria-describedby={
+                  updateForm.formState.errors.password
+                    ? "new-password-error"
+                    : undefined
+                }
+                {...updateForm.register("password")}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={isBusy}
+                aria-label={
+                  showPassword ? "Hide password" : "Show password"
+                }
+                aria-pressed={showPassword}
+                className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground hover:text-foreground"
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+            </div>
+            {updateForm.formState.errors.password && (
+              <FieldError id="new-password-error">
+                {updateForm.formState.errors.password.message}
+              </FieldError>
+            )}
+          </Field>
+
+          <Field
+            data-invalid={
+              Boolean(updateForm.formState.errors.confirmPassword) ||
+              undefined
+            }
+          >
+            <FieldLabel htmlFor="confirm-password">
+              Confirm password
+            </FieldLabel>
+            <div className="relative">
+              <Input
+                id="confirm-password"
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+                className="h-11 md:h-10 pl-3 pr-10"
+                disabled={isBusy}
+                aria-invalid={Boolean(
+                  updateForm.formState.errors.confirmPassword,
+                )}
+                aria-describedby={
+                  updateForm.formState.errors.confirmPassword
+                    ? "confirm-password-error"
+                    : undefined
+                }
+                {...updateForm.register("confirmPassword")}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                disabled={isBusy}
+                aria-label={
+                  showConfirmPassword ? "Hide password" : "Show password"
+                }
+                aria-pressed={showConfirmPassword}
+                className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground hover:text-foreground"
+              >
+                {showConfirmPassword ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+            </div>
+            {updateForm.formState.errors.confirmPassword && (
+              <FieldError id="confirm-password-error">
+                {updateForm.formState.errors.confirmPassword.message}
+              </FieldError>
+            )}
+          </Field>
+
+          <Button
+            type="submit"
+            className="h-11 md:h-10 w-full"
+            disabled={isBusy}
+            aria-busy={isBusy}
+          >
+            {isBusy ? (
+              <>
+                <Spinner data-icon="inline-start" aria-hidden="true" />
+                <span>Updating...</span>
+              </>
+            ) : (
+              <span>Update password</span>
+            )}
+          </Button>
+        </FieldGroup>
+      </form>
+    </>
+  )
+}

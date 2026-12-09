@@ -11,6 +11,7 @@ export type ConfirmDialogProps = {
   title: ReactNode
   description?: ReactNode
   confirmLabel?: ReactNode
+  confirmDisabled?: boolean
   cancelLabel?: ReactNode
   /** "danger" paints the confirm button red for destructive actions. */
   tone?: "default" | "danger"
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Confirm",
+  confirmDisabled = false,
   cancelLabel = "Cancel",
   tone = "default",
   onConfirm,
@@ -112,6 +114,7 @@ export function ConfirmDialog({
                         variant={tone === "danger" ? "danger" : "primary"}
                         size="md"
                         className="h-9 px-4"
+                        disabled={confirmDisabled}
                         onClick={onConfirm}
                       >
                         {confirmLabel}

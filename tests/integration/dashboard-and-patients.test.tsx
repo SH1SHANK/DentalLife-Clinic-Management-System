@@ -1,9 +1,11 @@
-import { screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
-import { describe, expect, test, vi } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { ShellLayout } from "@/app/layout/ShellLayout"
-import { DashboardPage } from "@/features/dashboard/pages/DashboardPage"
+import { App } from "@/app/App"
+import { router } from "@/app/router"
+import { restoreSession } from "../helpers/auth"
 import { PatientsPage } from "@/features/patients/pages/PatientsPage"
 import { SYNTHETIC_PATIENT } from "../helpers/fixtures.ts"
 import { renderWithMemoryRouter } from "../helpers/render.tsx"
@@ -17,7 +19,6 @@ function renderInShell(path: string, element: React.ReactElement) {
         element: (
           <ShellLayout
             userEmail="staff@dentallife.test"
-            userFullName="Dr. Asha Rao"
             userRole="staff"
             onSignOut={vi.fn()}
           />
@@ -28,6 +29,8 @@ function renderInShell(path: string, element: React.ReactElement) {
     [path],
   )
 }
+
+afterEach(() => vi.restoreAllMocks())
 
 describe("DashboardPage & PatientsPage integration (MSW)", () => {
   test("DashboardPage handles error -> retry -> empty state", async () => {
@@ -53,7 +56,9 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
       ),
     )
 
-    renderInShell("/", <DashboardPage />)
+    restoreSession()
+    await router.navigate("/", { replace: true })
+    render(<App />)
 
     expect(
       await screen.findByText(/could not load the overview/i),

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:test": "tsc -b && vite build --config vite.test.config.ts",
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "test": "vitest run",
@@ -17,6 +18,7 @@
     "db:types": "supabase gen types --lang=typescript > src/infrastructure/supabase/database.types.ts.tmp && mv src/infrastructure/supabase/database.types.ts.tmp src/infrastructure/supabase/database.types.ts",
     "db:types:check": "supabase gen types --lang=typescript | diff -u src/infrastructure/supabase/database.types.ts -",
     "preview": "vite preview",
+    "preview:test": "vite preview --config vite.test.config.ts",
     "arch:check": "node scripts/check-arch-boundaries.mjs",
     "verify": "npm run lint && npm run arch:check && npm run typecheck && npm run build && npm run test:coverage"
   },

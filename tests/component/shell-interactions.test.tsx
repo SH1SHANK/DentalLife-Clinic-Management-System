@@ -13,7 +13,6 @@ function renderShell(initialPath = "/patients") {
         element: (
           <ShellLayout
             userEmail="admin@dentallife.test"
-            userFullName="Dr. Admin"
             userRole="admin"
             onSignOut={vi.fn()}
           />

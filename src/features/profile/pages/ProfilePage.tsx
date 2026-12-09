@@ -16,17 +16,11 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-import {
-  changeUserPassword,
-  formatKolkataDateTime as formatKolkataDate,
-  formatRoleLabel as roleLabel,
-  loadUserProfile,
-  removeUserAvatar,
-  requestEmailChange,
-  updateUserProfile,
-  uploadUserAvatar,
-  type UserDirectoryRecord as UserProfileRow,
-} from "@/features/auth"
+import { changeUserPassword, requestEmailChange } from "@/features/auth"
+import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar } from "../api/profile.ts"
+import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
+import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
+import { type UserProfileRecord as UserProfileRow } from "../api/profile.ts"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 function initials(name: string) {

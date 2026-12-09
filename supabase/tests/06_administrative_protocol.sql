@@ -72,11 +72,13 @@ select results_eq(
   'Staff status is deactivated'
 );
 
+reset role;
 select results_eq(
   $$select banned_until > now() from auth.users where id = '90000000-0000-0000-0000-000000000003'$$,
   $$select true$$,
   'Auth account is banned after deactivation'
 );
+set local role service_role;
 
 -- Test 5: admin_change_staff reactivates staff and unbans Auth
 select lives_ok(
@@ -90,11 +92,13 @@ select results_eq(
   'Staff status is active after reactivation'
 );
 
+reset role;
 select results_eq(
   $$select banned_until is null from auth.users where id = '90000000-0000-0000-0000-000000000003'$$,
   $$select true$$,
   'Auth ban is removed after reactivation'
 );
+set local role service_role;
 
 -- Test 6: admin_change_staff role changes require super_admin
 select throws_ok(

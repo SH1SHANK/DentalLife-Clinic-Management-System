@@ -520,7 +520,7 @@ export function PatientFormPage() {
           {/* Letterhead in headerActions (hidden below lg, adds 0 extra vertical space) */}
           <div className="hidden lg:flex items-center gap-2 text-right">
             <img
-              src="/brand%20assets/logo-no-bg.webp"
+              src="/brand-assets/logo-no-bg.webp"
               alt="DentalLife Hospital"
               width={24}
               height={24}

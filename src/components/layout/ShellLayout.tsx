@@ -316,7 +316,7 @@ export function ShellLayout({
             description: "Clinic workspace",
             logo: (
               <img
-                src="/brand%20assets/logo-no-bg.webp"
+                src="/brand-assets/logo-no-bg.webp"
                 alt="DentalLife"
                 width={24}
                 height={24}

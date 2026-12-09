@@ -164,7 +164,7 @@ export function CreateAccountPage({
       <aside className="relative hidden overflow-hidden lg:flex flex-col justify-between bg-[var(--color-brand-tertiary)] p-12 text-[var(--color-on-brand-tertiary)]">
         <div className="flex items-center gap-2.5">
           <img
-            src="/brand%20assets/logo-no-bg.webp"
+            src="/brand-assets/logo-no-bg.webp"
             alt="DentalLife"
             width={32}
             height={32}
@@ -189,7 +189,7 @@ export function CreateAccountPage({
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
             <img
-              src="/brand%20assets/logo-no-bg.webp"
+              src="/brand-assets/logo-no-bg.webp"
               alt="DentalLife"
               width={32}
               height={32}

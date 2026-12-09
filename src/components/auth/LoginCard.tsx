@@ -78,7 +78,7 @@ function BrandLockup({ inverted = false }: { inverted?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <img
-        src="/brand%20assets/logo-no-bg.webp"
+        src="/brand-assets/logo-no-bg.webp"
         alt="DentalLife"
         width={32}
         height={32}

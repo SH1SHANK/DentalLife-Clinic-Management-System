@@ -70,7 +70,7 @@ export function AccessStatusScreen({
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4">
       <div className="mb-6 flex items-center gap-2.5">
         <img
-          src="/brand%20assets/logo-no-bg.webp"
+          src="/brand-assets/logo-no-bg.webp"
           alt="DentalLife"
           width={32}
           height={32}

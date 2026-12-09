@@ -1,0 +1,468 @@
+@import "tailwindcss";
+
+/* Self-hosted variable fonts */
+@import "@fontsource-variable/outfit";
+@import "@fontsource-variable/manrope";
+@import "tw-animate-css";
+@import "./shell.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ==========================================================
+   1. DentalLife design tokens — Blue-led clinical palette
+   ========================================================== */
+
+@theme static {
+  /* ---------- Typography ---------- */
+  --font-heading: "Outfit Variable", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-body);
+
+  /* ---------- Brand: primary (clinical blue, darkened for >= 4.5:1 AA with white) ---------- */
+  --color-primary: #2a77a3;
+  --color-primary-hover: #226287;
+  --color-primary-raw: #398dbb;
+  --color-primary-soft: #e8f3fa;
+  --color-on-primary: #ffffff;
+
+  /* ---------- Brand: secondary (pink, demoted; rare highlights only) ---------- */
+  --color-brand-secondary: #c94b86;
+  --color-brand-secondary-hover: #b33c74;
+  --color-brand-secondary-soft: #faeef4;
+  --color-on-brand-secondary: #ffffff;
+
+  /* ---------- Brand: tertiary (plum, brand panel only) ---------- */
+  --color-brand-tertiary: #603b75;
+  --color-brand-tertiary-soft: #f3edf7;
+  --color-on-brand-tertiary: #ffffff;
+
+  /* ---------- Brand: gold (decorative only) ---------- */
+  --color-brand-gold: #c69a43;
+  --color-brand-gold-soft: #fbf6eb;
+
+  /* ---------- Semantic status ---------- */
+  --color-success: #2f855a;
+  --color-success-soft: #ebf7f0;
+  --color-success-text: #2c7d55;
+
+  --color-warning: #c97a16;
+  --color-warning-soft: #fdf4e7;
+  --color-warning-text: #a06111;
+
+  --color-danger: #c53030;
+  --color-danger-soft: #fdeeee;
+  --color-danger-text: #b82c2c;
+
+  --color-info: #2a77a3;
+  --color-info-soft: #e8f3fa;
+  --color-info-text: #226287;
+
+  /* ---------- Semantic appointment & treatment status pairs (>= 4.5:1 AA) ---------- */
+  --status-scheduled-bg: #e8f3fa;
+  --status-scheduled-fg: #1d5779;
+  --status-checked-in-bg: #fdf4e7;
+  --status-checked-in-fg: #8c510a;
+  --status-in-chair-bg: #f3edf7;
+  --status-in-chair-fg: #523066;
+  --status-completed-bg: #ebf7f0;
+  --status-completed-fg: #216142;
+  --status-pending-bg: #eef2f6;
+  --status-pending-fg: #444d57;
+  --status-follow-up-due-bg: #fdf4e7;
+  --status-follow-up-due-fg: #8c510a;
+  --status-cancelled-bg: #fdeeee;
+  --status-cancelled-fg: #9b2222;
+  --status-no-show-bg: #eef2f6;
+  --status-no-show-fg: #444d57;
+
+  /* ---------- Surfaces (blue-tinted clinical neutrals) ---------- */
+  --color-background: #f6f8fa;
+  --color-surface: #ffffff;
+  --color-surface-low: #eef2f6;
+  --color-surface-high: #e3e8ee;
+  --color-surface-divider: #e7ecf2;
+
+  /* ---------- Text & borders (blue-tinted neutrals) ---------- */
+  --color-text: #272d35;
+  --color-text-muted: #5c6572;
+  --color-outline: #7b8491;
+  --color-outline-light: #dce2ea;
+  --color-input-border-hover: #5c6572;
+
+  /* ---------- Patient form high-contrast accessibility tokens ---------- */
+  --color-pf-fg: #161b22;
+  --color-pf-fg-muted: #65758b;
+  --color-pf-border: #6b7480;
+  --color-pf-disabled-bg: #eef2f6;
+
+  /* ---------- Radius ---------- */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-pill: 9999px;
+
+  /* ---------- Shadows ---------- */
+  --shadow-xs: 0 1px 2px rgba(39, 45, 53, 0.06);
+  --shadow-sm: 0 4px 14px rgba(39, 45, 53, 0.05);
+  --shadow-md: 0 14px 32px rgba(39, 45, 53, 0.09);
+  --shadow-lg: 0 24px 48px rgba(39, 45, 53, 0.14);
+  --shadow-focus: 0 0 0 0.22rem rgba(57, 141, 187, 0.22);
+}
+
+:root {
+  color-scheme: light;
+
+  --space-xs: 4px;
+  --space-sm: 12px;
+  --space-md: 24px;
+  --space-lg: 40px;
+  --space-xl: 64px;
+
+  /* ---------- shadcn/ui semantic role aliases ---------- */
+  --background: var(--color-background);
+  --foreground: var(--color-text);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-surface);
+  --popover-foreground: var(--color-text);
+  --primary: var(--color-primary);
+  --primary-foreground: var(--color-on-primary);
+  --secondary: var(--color-surface-low);
+  --secondary-foreground: var(--color-text);
+  --muted: var(--color-surface-low);
+  --muted-foreground: var(--color-text-muted);
+  --accent: var(--color-primary-soft);
+  --accent-foreground: var(--color-primary-hover);
+  --destructive: var(--color-danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--color-outline-light);
+  --input: var(--color-outline);
+  --ring: var(--color-primary);
+  --radius: var(--radius-md);
+
+  /* shadcn Sidebar component */
+  --sidebar: var(--color-surface);
+  --sidebar-foreground: var(--color-text);
+  --sidebar-primary: var(--color-primary);
+  --sidebar-primary-foreground: var(--color-on-primary);
+  --sidebar-accent: var(--color-primary-soft);
+  --sidebar-accent-foreground: var(--color-primary-hover);
+  --sidebar-border: var(--color-outline-light);
+  --sidebar-ring: var(--color-primary);
+}
+
+@theme inline {
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    height: 100%;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    min-height: 100dvh;
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    color: var(--color-text);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  h1 { font-size: 3rem; font-weight: 700; line-height: 1.1; }
+  h2 { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+  h3 { font-size: 1.5rem; font-weight: 600; line-height: 1.3; }
+  h4 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
+  h5 { font-size: 1.0625rem; font-weight: 600; }
+  h6 { font-size: 0.9375rem; font-weight: 600; }
+
+  @media (max-width: 639px) {
+    h1 { font-size: 2rem; }
+    h2 { font-size: 1.5rem; }
+  }
+
+  /* Browser autofill override (prevents blue/yellow tint on inputs & textareas) */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus,
+  select:-webkit-autofill,
+  select:-webkit-autofill:hover,
+  select:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-pf-fg) !important;
+    -webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset !important;
+    box-shadow: 0 0 0 1000px var(--color-surface) inset !important;
+    transition: background-color 9999s ease-out 0s;
+    caret-color: var(--color-pf-fg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+:root .app-shell,
+:root .app-shell-layer {
+  --shell-background: var(--color-background);
+  --shell-sidebar: #eff5f9;
+  --shell-panel: var(--color-surface);
+  --shell-control: var(--color-surface);
+  --shell-muted: var(--color-surface-low);
+  --shell-muted-hover: var(--color-surface-high);
+  --shell-border: var(--color-outline-light);
+  --shell-border-strong: #c8d1dc;
+  --shell-foreground: var(--color-text);
+  --shell-text-muted: var(--color-text-muted);
+  --shell-text-subtle: var(--color-text-muted);
+  --shell-icon: var(--color-text);
+  --shell-accent: #2a77a3;
+  --shell-accent-hover: #2c7ca8;
+  --shell-accent-soft: var(--color-primary-soft);
+  --shell-accent-foreground: #ffffff;
+  --shell-hover: rgb(42 119 163 / 0.06);
+  --shell-accent-shadow: none;
+  --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.08);
+  --shell-menu-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28);
+  --shell-ring: var(--color-primary);
+  --shell-success: var(--color-success);
+  --shell-warning: var(--color-warning);
+  --shell-danger: var(--color-danger);
+  --shell-danger-solid: var(--color-danger);
+  --shell-danger-solid-hover: #a82828;
+}
+
+/* ==========================================================
+   2. Patient Form Readability & Accessibility Tokens
+   ========================================================== */
+
+.patient-form-scope {
+  --color-primary: #a50058;
+  --color-primary-hover: #790041;
+  --color-primary-raw: #e5007d;
+  --color-primary-soft: #fff0f7;
+  --color-primary-foreground: #ffffff;
+  --pf-pink-soft: #fff0f7;
+  --pf-fg-muted: #6e7582;
+  --shell-accent: #a50058;
+  --shell-accent-hover: #790041;
+  --shell-accent-soft: #fff0f7;
+  --shell-accent-foreground: #ffffff;
+  --shell-ring: #a50058;
+  --pf-text-base: 1rem;          /* 16px minimum everywhere */
+  --pf-text-label: 1rem;         /* 16px semibold */
+  --pf-text-control: 1.0625rem;  /* 17px input & chip text */
+  --pf-text-helper: 1rem;        /* 16px */
+  --pf-control-h: 2.75rem;       /* 44px */
+  --pf-tap-min: 2.75rem;         /* 44px */
+  --pf-fg: var(--color-pf-fg);              /* >= 17:1 on white */
+  --pf-fg-muted: var(--color-pf-fg-muted);  /* >= 7.8:1 on white */
+  --pf-border: var(--color-pf-border);      /* >= 4.6:1 on white */
+  --pf-disabled-bg: var(--color-pf-disabled-bg);
+  --pf-disabled-fg: var(--color-pf-fg-muted); /* >= 7.0:1 on #eef2f6 */
+
+  font-size: var(--pf-text-base);
+  line-height: 1.45;
+  color: var(--pf-fg);
+}
+
+.patient-form-scope :is(input, select):not([type="file"]):not([type="checkbox"]):not([type="radio"]) {
+  height: var(--pf-control-h);
+  min-height: var(--pf-control-h);
+  font-size: var(--pf-text-control);
+  line-height: 1.4;
+  color: var(--pf-fg);
+  background-color: var(--color-surface);
+  border-color: var(--pf-border);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.patient-form-scope textarea {
+  font-size: var(--pf-text-control);
+  line-height: 1.4;
+  color: var(--pf-fg);
+  background-color: var(--color-surface);
+  border-color: var(--pf-border);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.patient-form-scope :is(input, textarea, select):not(:disabled):hover {
+  border-color: var(--color-primary);
+}
+
+.patient-form-scope :is(input, textarea, select)::placeholder {
+  color: var(--pf-fg-muted);
+  opacity: 1;
+}
+
+.patient-form-scope :is(input, textarea, select):disabled,
+.patient-form-scope :is(input, textarea, select)[readonly] {
+  background-color: var(--pf-disabled-bg);
+  color: var(--pf-disabled-fg);
+  opacity: 1;
+}
+
+.patient-form-scope :is(button, a, input, textarea, select, [role="radio"], [role="checkbox"], [tabindex]):focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.patient-form-scope .pf-label {
+  font-size: var(--pf-text-label);
+  font-weight: 600;
+  color: var(--pf-fg);
+  line-height: 1.35;
+}
+
+.patient-form-scope .pf-required {
+  margin-left: 0.25rem;
+  color: var(--pf-fg-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.patient-form-scope [role="radiogroup"] {
+  flex-direction: row;
+  align-items: center;
+}
+
+.patient-form-scope .pf-section-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #4b176b;
+  line-height: 1.3;
+}
+
+.patient-form-scope .pf-subsection-label {
+  border-top: 1px solid var(--color-outline-light);
+  padding-top: 0.5rem;
+  color: #4b176b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.3;
+}
+
+.patient-form-scope .pf-helper,
+.patient-form-scope .pf-error {
+  font-size: var(--pf-text-helper);
+  line-height: 1.35;
+}
+
+/* ==========================================================
+   3. Editorial register (journal world utilities)
+   ========================================================== */
+
+.editorial-kicker {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.editorial-figure {
+  font-family: var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.editorial-heading {
+  font-family: var(--font-heading);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--color-text);
+}
+
+.editorial-kicker--on-brand {
+  color: color-mix(in srgb, var(--color-on-brand-tertiary) 72%, transparent);
+}
+
+/* Form-scope controls: keep native selects and composite inputs on the same border/height as plain fields. */
+.patient-form-scope [data-slot="select-trigger"] {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.0625rem;
+  color: var(--pf-fg);
+  background-color: var(--color-surface);
+  border-color: var(--pf-border);
+  box-shadow: none;
+}
+
+.patient-form-scope [data-slot="phone-input"] {
+  border-color: var(--pf-border);
+  background-color: var(--color-surface);
+}
+
+.editorial-kicker--ink {
+  color: var(--color-primary-hover);
+}

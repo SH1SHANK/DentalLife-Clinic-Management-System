@@ -1,7 +1,7 @@
 import type { KeyboardEvent, Ref } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { EASE_OUT } from "./shell-context"
-import { SidebarContent, type SidebarContentProps } from "./shell-sidebar"
+import { EASE_OUT } from "@/shared/ui/shell/shell-context"
+import { SidebarContent, type SidebarContentProps } from "@/shared/ui/shell/shell-sidebar"
 
 /** Wraps Tab and Shift+Tab inside the drawer while main content is inert. */
 function keepFocusInside(event: KeyboardEvent<HTMLElement>) {

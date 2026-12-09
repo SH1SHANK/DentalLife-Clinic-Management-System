@@ -2,15 +2,15 @@ import { useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
 import { Menu } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { cn } from "@/lib/utils"
-import { HoverHighlightList } from "../composites/hover-highlight"
-import { Button } from "../primitives/button"
+import { cn } from "@/shared/lib/utils"
+import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   HoverHighlightContext,
   PILL_SPRING,
   type ShellStatusTone,
   type ShellTab,
-} from "./shell-context"
+} from "@/shared/ui/shell/shell-context"
 
 const statusToneClasses: Record<ShellStatusTone, string> = {
   success: "text-(--shell-success)",

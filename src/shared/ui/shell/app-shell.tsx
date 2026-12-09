@@ -10,7 +10,7 @@ import {
 } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
 import { animate, useReducedMotion } from "motion/react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/shared/lib/utils"
 import {
   EASE_OUT,
   ShellDarkContext,
@@ -18,10 +18,10 @@ import {
   useControllableState,
   useScopedDark,
   type AppShellProps,
-} from "./shell-context"
-import { MobileDrawer } from "./shell-drawer"
-import { ShellHeader, ShellTabs } from "./shell-header"
-import { DesktopSidebar } from "./shell-sidebar"
+} from "@/shared/ui/shell/shell-context"
+import { MobileDrawer } from "@/shared/ui/shell/shell-drawer"
+import { ShellHeader, ShellTabs } from "@/shared/ui/shell/shell-header"
+import { DesktopSidebar } from "@/shared/ui/shell/shell-sidebar"
 
 const RESIZE_STEP = 10
 /** Container width (in rem) at which the sidebar docks beside content (`@2xl/app-shell`). */

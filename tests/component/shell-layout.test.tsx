@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
-import { ShellLayout } from "@/components/layout/ShellLayout"
+import { ShellLayout } from "@/app/layout/ShellLayout"
 import { renderWithMemoryRouter } from "../helpers/render.tsx"
 
 function renderShell(role: "staff" | "admin" | "super_admin", initialPath = "/patients") {

@@ -1,4 +1,4 @@
-import type { ClinicAccessState, ClinicRole } from "@/lib/clinic-auth"
+import type { ClinicAccessState, ClinicRole } from "@/features/auth"
 
 export const SYNTHETIC_CLINIC_ID = "00000000-0000-0000-0000-000000000001"
 

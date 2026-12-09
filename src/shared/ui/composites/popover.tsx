@@ -1,14 +1,14 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useContext, type ComponentProps } from "react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/shared/lib/utils"
 import {
   LayerOpenContext,
   ShellDarkContext,
   layerClassName,
   layerMotion,
   useControllableState,
-} from "../shell/shell-context"
+} from "@/shared/ui/shell/shell-context"
 
 export type PopoverProps = ComponentProps<typeof PopoverPrimitive.Root>
 

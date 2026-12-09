@@ -1,13 +1,13 @@
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
-} from "./confirm-dialog"
+} from "@/shared/ui/composites/confirm-dialog"
 export {
   FilterMenu,
   type FilterMenuProps,
   type FilterOption,
-} from "./filter-menu"
-export { HoverHighlightList } from "./hover-highlight"
+} from "@/shared/ui/composites/filter-menu"
+export { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 export {
   Menu,
   MenuContent,
@@ -19,11 +19,11 @@ export {
   MenuTrigger,
   type MenuContentProps,
   type MenuProps,
-} from "./menu"
+} from "@/shared/ui/composites/menu"
 export {
   Popover,
   PopoverContent,
   PopoverTrigger,
   type PopoverContentProps,
   type PopoverProps,
-} from "./popover"
+} from "@/shared/ui/composites/popover"

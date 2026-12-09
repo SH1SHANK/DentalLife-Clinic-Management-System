@@ -5,7 +5,7 @@ import {
   AppErrorFallback,
   ErrorBoundary,
   RouteErrorFallback,
-} from "@/components/ErrorBoundary"
+} from "@/app/ErrorBoundary"
 
 function Bomb({ getShouldThrow }: { getShouldThrow: () => boolean }) {
   if (getShouldThrow()) {

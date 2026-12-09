@@ -2,7 +2,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { Check } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useContext, type ComponentProps, type FocusEvent } from "react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
   LayerOpenContext,
@@ -10,8 +10,8 @@ import {
   layerClassName,
   layerMotion,
   useControllableState,
-} from "../shell/shell-context"
-import { HoverHighlightList } from "./hover-highlight"
+} from "@/shared/ui/shell/shell-context"
+import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 
 export type MenuProps = ComponentProps<typeof DropdownMenuPrimitive.Root>
 

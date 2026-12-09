@@ -1,9 +1,9 @@
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useContext, type ReactNode } from "react"
-import { cn } from "@/lib/utils"
-import { Button } from "../primitives/button"
-import { EASE_OUT, LAYER_SPRING, ShellDarkContext } from "../shell/shell-context"
+import { cn } from "@/shared/lib/utils"
+import { Button } from "@/shared/ui/primitives/button"
+import { EASE_OUT, LAYER_SPRING, ShellDarkContext } from "@/shared/ui/shell/shell-context"
 
 export type ConfirmDialogProps = {
   open: boolean

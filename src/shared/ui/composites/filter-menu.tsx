@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react"
-import { cn } from "@/lib/utils"
-import { Button } from "../primitives/button"
+import { cn } from "@/shared/lib/utils"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   Menu,
   MenuContent,
@@ -8,7 +8,7 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuTrigger,
-} from "./menu"
+} from "@/shared/ui/composites/menu"
 
 export type FilterOption = { value: string; label: string }
 

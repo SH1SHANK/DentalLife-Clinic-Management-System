@@ -9,14 +9,16 @@
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "test:unit": "vitest run tests/unit",
-    "test:component": "vitest run tests/component",
+    "test:unit": "vitest run src/features/*/api/*.test.ts",
+    "test:component": "vitest run src/features/*/components/*.test.tsx tests/component",
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "db:types": "supabase gen types --lang=typescript > src/types/database.ts.tmp && mv src/types/database.ts.tmp src/types/database.ts",
-    "db:types:check": "supabase gen types --lang=typescript | diff -u src/types/database.ts -",
-    "preview": "vite preview"
+    "db:types": "supabase gen types --lang=typescript > src/infrastructure/supabase/database.types.ts.tmp && mv src/infrastructure/supabase/database.types.ts.tmp src/infrastructure/supabase/database.types.ts",
+    "db:types:check": "supabase gen types --lang=typescript | diff -u src/infrastructure/supabase/database.types.ts -",
+    "preview": "vite preview",
+    "arch:check": "node scripts/check-arch-boundaries.mjs",
+    "verify": "npm run lint && npm run arch:check && npm run typecheck && npm run build && npm run test:coverage"
   },
   "engines": {
     "node": ">=26.14.0 <27",

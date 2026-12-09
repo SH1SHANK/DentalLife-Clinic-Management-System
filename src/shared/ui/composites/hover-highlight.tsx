@@ -6,8 +6,8 @@ import {
   type ReactNode,
 } from "react"
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react"
-import { cn } from "@/lib/utils"
-import { FOLLOW_SPRING, HoverHighlightContext } from "../shell/shell-context"
+import { cn } from "@/shared/lib/utils"
+import { FOLLOW_SPRING, HoverHighlightContext } from "@/shared/ui/shell/shell-context"
 
 /**
  * Shared hover highlight that glides between items in a list or tab bar.

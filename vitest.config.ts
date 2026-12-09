@@ -18,9 +18,10 @@ export default defineConfig({
     },
     setupFiles: ["./tests/setup.ts"],
     include: [
-      "tests/unit/**/*.test.ts",
+      "src/features/**/*.test.ts",
+      "src/features/**/*.test.tsx",
       "tests/component/**/*.test.tsx",
-      "tests/integration/**/*.test.tsx",
+      "tests/integration/**/*.test.{ts,tsx}",
     ],
     coverage: {
       provider: "v8",

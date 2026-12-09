@@ -10,9 +10,9 @@ import {
 } from "react"
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { cn } from "@/lib/utils"
-import { HoverHighlightList } from "../composites/hover-highlight"
-import { Button } from "../primitives/button"
+import { cn } from "@/shared/lib/utils"
+import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   HoverHighlightContext,
   PILL_SPRING,
@@ -20,7 +20,7 @@ import {
   type AppShellProps,
   type ShellNavItem,
   type ShellNavSection,
-} from "./shell-context"
+} from "@/shared/ui/shell/shell-context"
 
 export type SidebarContentProps = {
   brand: AppShellProps["brand"]

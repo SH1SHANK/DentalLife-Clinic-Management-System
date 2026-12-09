@@ -1,0 +1,81 @@
+import * as React from "react"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, test, vi } from "vitest"
+import {
+  PhotosDocumentsSection,
+  type SavedPatientFile,
+  type StagedPatientFile,
+} from "@/features/patient-files/components/PhotosDocumentsSection"
+
+function Harness({
+  initialSaved = [],
+  onDeleteSavedFile = vi.fn(async () => true),
+}: {
+  initialSaved?: SavedPatientFile[]
+  onDeleteSavedFile?: (file: SavedPatientFile) => Promise<boolean>
+}) {
+  const [stagedFiles, setStagedFiles] = React.useState<StagedPatientFile[]>([])
+  return (
+    <PhotosDocumentsSection
+      patientId="a1111111-1111-4111-8111-111111111101"
+      isNew={false}
+      visits={[]}
+      savedFiles={initialSaved}
+      stagedFiles={stagedFiles}
+      setStagedFiles={setStagedFiles}
+      onDeleteSavedFile={onDeleteSavedFile}
+      onUploadStagedFiles={async (_id, items) => ({
+        succeeded: items.length,
+        failed: 0,
+      })}
+    />
+  )
+}
+
+describe("PhotosDocumentsSection staging & deletion", () => {
+  test("stages a PDF file and allows removing it from queue", async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(fileInput).not.toBeNull()
+
+    const pdf = new File(["%PDF-1.4"], "consent-form.pdf", {
+      type: "application/pdf",
+    })
+    await user.upload(fileInput, pdf)
+
+    expect(await screen.findByText("consent-form.pdf")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /remove/i }))
+    await waitFor(() => {
+      expect(screen.queryByText("consent-form.pdf")).not.toBeInTheDocument()
+    })
+  })
+
+  test("prompts confirmation before deleting a saved file", async () => {
+    const user = userEvent.setup()
+    const onDelete = vi.fn(async () => true)
+    const saved: SavedPatientFile = {
+      id: "file-1",
+      category: "xray",
+      original_file_name: "molar-xray.jpg",
+      storage_path: "p1/molar-xray.jpg",
+      mime_type: "image/jpeg",
+      file_size: 2048,
+    }
+
+    render(<Harness initialSaved={[saved]} onDeleteSavedFile={onDelete} />)
+
+    expect(screen.getByText("molar-xray.jpg")).toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: /remove photo molar-xray\.jpg/i }),
+    )
+
+    expect(await screen.findByText("Remove this photo?")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /^remove$/i }))
+    await waitFor(() => {
+      expect(onDelete).toHaveBeenCalledWith(saved)
+    })
+  })
+})

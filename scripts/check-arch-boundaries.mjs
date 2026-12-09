@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lightweight architecture boundary checker for the feature-first layout.
+// Architecture boundary checker for the feature-first modular monolith.
 // Usage: node scripts/check-arch-boundaries.mjs [--root <dir>]
 import fs from "node:fs"
 import path from "node:path"
@@ -9,8 +9,15 @@ const rootFlag = args.indexOf("--root")
 const root = path.resolve(rootFlag >= 0 ? args[rootFlag + 1] : process.cwd())
 const srcRoot = path.join(root, "src")
 
+// Matches static imports, type-only imports, re-exports (export ... from), side-effect imports, and dynamic import().
 const IMPORT_RE =
-  /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']/g
+  /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\bimport\s*["']([^"']+)["']/g
+
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1")
+}
 
 function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out
@@ -47,7 +54,9 @@ function resolveSpec(fromFile, spec) {
 
 function owner(file) {
   const rel = path.relative(srcRoot, file).split(path.sep).join("/")
-  if (rel.startsWith("features/")) return { kind: "feature", name: rel.split("/")[1], rel }
+  if (rel.startsWith("features/")) {
+    return { kind: "feature", name: rel.split("/")[1], rel }
+  }
   if (rel.startsWith("app/")) return { kind: "app", rel }
   if (rel.startsWith("shared/")) return { kind: "shared", rel }
   if (rel.startsWith("infrastructure/")) return { kind: "infrastructure", rel }
@@ -60,8 +69,11 @@ function isFeatureIndex(rel) {
 function isFeaturePage(rel) {
   return /^features\/[^/]+\/pages\/[^/]+\.(ts|tsx)$/.test(rel)
 }
-function isUiComponent(rel) {
-  return rel.startsWith("shared/ui/") || /^features\/[^/]+\/components\//.test(rel)
+function isFeatureApi(rel) {
+  return /^features\/[^/]+\/api\//.test(rel)
+}
+function isAuthorizedSupabaseModule(from) {
+  return from.kind === "infrastructure" || (from.kind === "feature" && isFeatureApi(from.rel))
 }
 
 const violations = []
@@ -69,11 +81,19 @@ const graph = new Map()
 
 for (const file of files) {
   const from = owner(file)
-  const text = fs.readFileSync(file, "utf8")
+  const text = stripComments(fs.readFileSync(file, "utf8"))
   const targets = []
   for (const match of text.matchAll(IMPORT_RE)) {
     const spec = match[1] ?? match[2] ?? match[3]
     if (!spec) continue
+
+    if (spec === "@supabase/supabase-js" && !isAuthorizedSupabaseModule(from)) {
+      violations.push(
+        `${from.rel} -> ${spec}: direct @supabase/supabase-js imports are restricted to infrastructure and features/*/api`
+      )
+      continue
+    }
+
     const resolved = resolveSpec(file, spec)
     if (resolved === null) continue
     if (resolved.unresolved) {
@@ -85,14 +105,26 @@ for (const file of files) {
     targets.push(resolved)
     const where = `${from.rel} -> ${to.rel}`
 
-    if (isUiComponent(from.rel) && to.kind === "infrastructure") {
-      violations.push(`${where}: UI components must not import infrastructure/Supabase clients`)
+    if (to.kind === "infrastructure" && !isAuthorizedSupabaseModule(from)) {
+      violations.push(
+        `${where}: direct infrastructure/Supabase imports are restricted to infrastructure and features/*/api`
+      )
     }
 
-    if (from.kind === "shared" && to.kind !== "shared") {
-      violations.push(`${where}: shared must not import ${to.kind}`)
-    } else if (from.kind === "infrastructure" && !["infrastructure", "shared"].includes(to.kind)) {
-      violations.push(`${where}: infrastructure must not import ${to.kind}`)
+    if (from.kind === "shared") {
+      if (to.kind !== "shared") {
+        violations.push(`${where}: shared must not import ${to.kind}`)
+      } else if (
+        (from.rel.startsWith("shared/ui/primitives/") ||
+          from.rel.startsWith("shared/ui/composites/")) &&
+        to.rel.startsWith("shared/ui/shell/")
+      ) {
+        violations.push(`${where}: shared UI primitives/composites must not import shared/ui/shell`)
+      }
+    } else if (from.kind === "infrastructure") {
+      if (!["infrastructure", "shared"].includes(to.kind)) {
+        violations.push(`${where}: infrastructure must not import ${to.kind}`)
+      }
     } else if (from.kind === "app") {
       if (to.kind === "feature" && !isFeatureIndex(to.rel) && !isFeaturePage(to.rel)) {
         violations.push(`${where}: app may only import a feature's public index or page file`)
@@ -113,7 +145,9 @@ for (const file of files) {
 }
 
 // Cycle detection
-const WHITE = 0, GRAY = 1, BLACK = 2
+const WHITE = 0
+const GRAY = 1
+const BLACK = 2
 const color = new Map(files.map((f) => [f, WHITE]))
 const stack = []
 function dfs(node) {
@@ -123,14 +157,20 @@ function dfs(node) {
     if (!color.has(next)) continue
     const state = color.get(next)
     if (state === GRAY) {
-      const cycle = [...stack.slice(stack.indexOf(next)), next].map((p) => path.relative(root, p))
+      const cycle = [...stack.slice(stack.indexOf(next)), next].map((p) =>
+        path.relative(root, p)
+      )
       violations.push(`circular dependency: ${cycle.join(" -> ")}`)
-    } else if (state === WHITE) dfs(next)
+    } else if (state === WHITE) {
+      dfs(next)
+    }
   }
   stack.pop()
   color.set(node, BLACK)
 }
-for (const file of files) if (color.get(file) === WHITE) dfs(file)
+for (const file of files) {
+  if (color.get(file) === WHITE) dfs(file)
+}
 
 if (violations.length > 0) {
   console.error(`Architecture boundary violations (${violations.length}):`)

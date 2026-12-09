@@ -1,5 +1,6 @@
 import { supabase } from "@/infrastructure/supabase/client"
 import { getTodayInKolkata } from "@/shared/lib/date"
+import type { PatientSaveTreatment } from "@/features/patients"
 import type { TreatmentDraft } from "../model/treatment-draft"
 import type { TreatmentStatus } from "../model/treatment-types"
 
@@ -134,6 +135,22 @@ export function buildTreatmentRows(
 ): TreatmentWritePayload[] {
   return draft.selected.map((treatment) => ({
     patient_id: patientId,
+    treatment_type: treatment,
+    description:
+      treatment === "Other" ? draft.otherDescription.trim() || null : null,
+    status: "completed",
+    treatment_date: draft.date || getTodayInKolkata(),
+  }))
+}
+
+/**
+ * Shape the patient-save RPC consumes. Patient id is implicit in the RPC
+ * call, so the rows omit it.
+ */
+export function toTreatmentSaveRows(
+  draft: TreatmentDraft,
+): PatientSaveTreatment[] {
+  return draft.selected.map((treatment) => ({
     treatment_type: treatment,
     description:
       treatment === "Other" ? draft.otherDescription.trim() || null : null,

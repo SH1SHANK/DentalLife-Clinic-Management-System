@@ -8,6 +8,6 @@ export interface SavedPatientFile {
   description?: string | null
   visit_id?: string | null
   thumbnailUrl?: string
-  upload_status?: "staged" | "finalized" | "archived"
+  upload_status?: "reserved" | "staged" | "finalized" | "archived" | "deletion_pending"
   uploaded_by?: string | null
 }

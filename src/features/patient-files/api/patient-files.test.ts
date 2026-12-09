@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
 import {
-  deletePatientFile,
   getPatientFileUrl,
   loadPatientFiles,
+  requestPatientFileDeletion,
   uploadPatientFileBatch,
   type PatientFilesAdapter,
   type SavedPatientFileRecord,
@@ -17,16 +17,26 @@ function makeAdapter(
     async listFiles() {
       return []
     },
-    async uploadAndRecordFile() {},
-    async removeFileMetadata() {
-      return null
+    async reserve() {
+      return {
+        outcome: "ok",
+        file_id: "file-1",
+        storage_path: "p-1/file-1.jpg",
+      }
     },
-    async removeStoredFile() {},
+    async upload() {},
+    async markStaged() {
+      return { outcome: "ok" }
+    },
+    async finalize() {
+      return { outcome: "ok" }
+    },
+    async requestDeletion() {
+      return { outcome: "ok" }
+    },
     async signFileUrls(paths) {
       return paths.map((p) => `https://signed.local/${p}`)
     },
-    async finalizeFile() {},
-    async archiveFile() {},
     ...overrides,
   }
 }
@@ -45,6 +55,7 @@ function makeSavedFile(
     visit_id: null,
     upload_status: "finalized",
     uploaded_by: "user-1",
+    operation_id: null,
     ...overrides,
   }
 }
@@ -62,78 +73,34 @@ test("loadPatientFiles attaches signed thumbnail URLs", async () => {
   assert.equal(files[0]?.thumbnailUrl, "https://signed.local/p-1/molar.jpg")
 })
 
-test("deletePatientFile runs the lifecycle RPC before touching Storage", async () => {
-  const calls: string[] = []
-  const result = await deletePatientFile(
-    {
-      id: "f-1",
-      storage_path: "client/claim.jpg",
-      original_file_name: "molar.jpg",
-      upload_status: "finalized",
-    },
-    makeAdapter({
-      async removeFileMetadata(_fileId, options) {
-        calls.push(`metadata:${options.isUnfinalized ? "unfinalized" : "admin"}`)
-        return "authoritative/path.jpg"
-      },
-      async removeStoredFile(path) {
-        calls.push(`storage:${path}`)
-      },
-    }),
+test("requestPatientFileDeletion maps an ok outcome to deletion_pending", async () => {
+  const result = await requestPatientFileDeletion(
+    "f-1",
+    null,
+    makeAdapter(),
   )
 
-  assert.deepEqual(calls, ["metadata:admin", "storage:authoritative/path.jpg"])
-  assert.deepEqual(result, { ok: true })
+  assert.equal(result.ok, true)
+  if (result.ok) assert.equal(result.status, "deletion_pending")
 })
 
-test("deletePatientFile never deletes Storage when the RPC rejects the delete", async () => {
-  let storageTouched = false
-  const result = await deletePatientFile(
-    {
-      id: "f-1",
-      storage_path: "p-1/molar.jpg",
-      original_file_name: "molar.jpg",
-      upload_status: "finalized",
-    },
+test("requestPatientFileDeletion maps a forbidden outcome to an error", async () => {
+  const result = await requestPatientFileDeletion(
+    "f-1",
+    null,
     makeAdapter({
-      async removeFileMetadata() {
-        throw new Error("Administrator access required")
-      },
-      async removeStoredFile() {
-        storageTouched = true
+      async requestDeletion() {
+        return { outcome: "forbidden", message: "Administrator access required" }
       },
     }),
   )
 
-  assert.equal(storageTouched, false)
   assert.equal(result.ok, false)
   if (!result.ok) assert.match(result.message, /Administrator access required/)
 })
 
-test("deletePatientFile reports orphaned-object cleanup as a warning", async () => {
-  const result = await deletePatientFile(
-    {
-      id: "f-1",
-      storage_path: "p-1/molar.jpg",
-      original_file_name: "molar.jpg",
-      upload_status: "staged",
-    },
-    makeAdapter({
-      async removeFileMetadata() {
-        return "p-1/molar.jpg"
-      },
-      async removeStoredFile() {
-        throw new Error("network down")
-      },
-    }),
-  )
-
-  assert.equal(result.ok, true)
-  if (result.ok) assert.match(result.warning ?? "", /stored copy/)
-})
-
-test("uploadPatientFileBatch tracks per-file success and failure", async () => {
-  const events: Array<{ localId: string; status: string }> = []
+test("uploadPatientFileBatch progresses through reserve, upload, staged, finalized", async () => {
+  const events: Array<{ localId: string; phase: string; status: string }> = []
   const blob = new Blob(["hello"], { type: "image/jpeg" })
   const items: StagedPatientFileInput[] = [
     {
@@ -147,10 +114,88 @@ test("uploadPatientFileBatch tracks per-file success and failure", async () => {
       description: "",
       visitId: "",
       status: "queued",
+      operationId: "op-1",
+      phase: "pending",
     },
+  ]
+
+  const result = await uploadPatientFileBatch(
+    "p-1",
+    items,
+    (event) =>
+      events.push({
+        localId: event.localId,
+        phase: event.phase,
+        status: event.status,
+      }),
+    makeAdapter(),
+  )
+
+  assert.equal(result.succeeded, 1)
+  assert.equal(result.failed, 0)
+  const phases = events.map((e) => e.phase)
+  assert.ok(phases.includes("reserved"))
+  assert.ok(phases.includes("uploaded"))
+  assert.ok(phases.includes("staged"))
+  assert.ok(phases.includes("finalized"))
+})
+
+test("uploadPatientFileBatch resumes from a saved phase on retry", async () => {
+  const calls: string[] = []
+  const blob = new Blob(["hello"], { type: "image/jpeg" })
+  const items: StagedPatientFileInput[] = [
     {
-      localId: "bad",
-      file: new File([blob], "bad.jpg", { type: "image/jpeg" }),
+      localId: "resume",
+      file: new File([blob], "resume.jpg", { type: "image/jpeg" }),
+      processedBlob: blob,
+      processedExt: "jpg",
+      processedMime: "image/jpeg",
+      previewUrl: null,
+      category: "xray",
+      description: "",
+      visitId: "",
+      status: "failed",
+      operationId: "op-1",
+      fileId: "file-1",
+      storagePath: "p-1/file-1.jpg",
+      phase: "uploaded",
+    },
+  ]
+
+  const result = await uploadPatientFileBatch(
+    "p-1",
+    items,
+    () => {},
+    makeAdapter({
+      async reserve() {
+        calls.push("reserve")
+        return { outcome: "ok", file_id: "file-1", storage_path: "p-1/file-1.jpg" }
+      },
+      async upload() {
+        calls.push("upload")
+      },
+      async markStaged() {
+        calls.push("markStaged")
+        return { outcome: "ok" }
+      },
+      async finalize() {
+        calls.push("finalize")
+        return { outcome: "ok" }
+      },
+    }),
+  )
+
+  assert.equal(result.succeeded, 1)
+  assert.deepEqual(calls, ["markStaged", "finalize"])
+})
+
+test("uploadPatientFileBatch rolls back to reserved when the object is missing", async () => {
+  const events: Array<{ phase: string; status: string }> = []
+  const blob = new Blob(["hello"], { type: "image/jpeg" })
+  const items: StagedPatientFileInput[] = [
+    {
+      localId: "missing",
+      file: new File([blob], "missing.jpg", { type: "image/jpeg" }),
       processedBlob: blob,
       processedExt: "jpg",
       processedMime: "image/jpeg",
@@ -159,25 +204,26 @@ test("uploadPatientFileBatch tracks per-file success and failure", async () => {
       description: "",
       visitId: "",
       status: "queued",
+      operationId: "op-1",
+      phase: "pending",
     },
   ]
 
   const result = await uploadPatientFileBatch(
     "p-1",
     items,
-    (event) => events.push({ localId: event.localId, status: event.status }),
+    (event) => events.push({ phase: event.phase, status: event.status }),
     makeAdapter({
-      async uploadAndRecordFile({ originalName }) {
-        if (originalName === "bad.jpg") throw new Error("DB constraint failed")
+      async markStaged() {
+        return { outcome: "validation", field: "upload", message: "Object not found" }
       },
     }),
   )
 
-  assert.deepEqual(result, { succeeded: 1, failed: 1 })
-  assert.equal(
-    events.find((e) => e.localId === "bad" && e.status === "failed")?.status,
-    "failed",
-  )
+  assert.equal(result.failed, 1)
+  const lastEvent = events[events.length - 1]
+  assert.equal(lastEvent?.phase, "reserved")
+  assert.equal(lastEvent?.status, "failed")
 })
 
 test("getPatientFileUrl returns the first signed URL", async () => {

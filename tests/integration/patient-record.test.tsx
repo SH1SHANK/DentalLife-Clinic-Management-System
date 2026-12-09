@@ -25,8 +25,8 @@ async function openPatientRoute(path: string) {
 
 interface RecordHandlersOptions {
   patient?: TestPatient
-  onInsert?: (body: Record<string, unknown>) => void
-  onUpdate?: (body: Record<string, unknown>) => void
+  onSave?: (body: Record<string, unknown>) => void
+  onArchive?: (body: Record<string, unknown>) => void
   opConflict?: { id: string; full_name: string; archived_at: string | null } | null
 }
 
@@ -46,13 +46,34 @@ function installRecordHandlers(options: RecordHandlersOptions = {}) {
       }
       return HttpResponse.json([patient])
     }),
-    http.post(`${TEST_SUPABASE_URL}/rest/v1/patients`, async ({ request }) => {
-      options.onInsert?.((await request.json()) as Record<string, unknown>)
-      return HttpResponse.json({ id: "new-patient-id" })
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/save_patient_tx`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      options.onSave?.(body)
+      if (options.opConflict) {
+        return HttpResponse.json({
+          outcome: "op_conflict",
+          op_owner: {
+            id: options.opConflict.id,
+            full_name: options.opConflict.full_name,
+            archived: Boolean(options.opConflict.archived_at),
+          },
+        })
+      }
+      return HttpResponse.json({
+        outcome: "ok",
+        patient_id: body.p_patient_id ?? "new-patient-id",
+        revision: 2,
+        treatments: 0,
+      })
     }),
-    http.patch(`${TEST_SUPABASE_URL}/rest/v1/patients`, async ({ request }) => {
-      options.onUpdate?.((await request.json()) as Record<string, unknown>)
-      return new HttpResponse(null, { status: 204 })
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/set_patient_archived_tx`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      options.onArchive?.(body)
+      return HttpResponse.json({
+        outcome: "ok",
+        revision: 3,
+        archived: body.p_archived,
+      })
     }),
   )
 }
@@ -91,9 +112,9 @@ describe("PatientFormPage record workflow (MSW)", () => {
 
   test("blocks a duplicate OP number before inserting the patient", async () => {
     const user = userEvent.setup()
-    const inserts: Record<string, unknown>[] = []
+    const saves: Record<string, unknown>[] = []
     installRecordHandlers({
-      onInsert: (body) => inserts.push(body),
+      onSave: (body) => saves.push(body),
       opConflict: {
         id: "other-patient",
         full_name: "Existing Patient",
@@ -110,13 +131,14 @@ describe("PatientFormPage record workflow (MSW)", () => {
     await waitFor(() => {
       expect(screen.getAllByText(/Existing Patient/).length).toBeGreaterThan(0)
     })
-    expect(inserts).toHaveLength(0)
+    // The save RPC is called but returns op_conflict; the UI shows the conflict.
+    expect(saves).toHaveLength(1)
   })
 
   test("creates a patient with the trimmed payload and navigates to the new record", async () => {
     const user = userEvent.setup()
-    const inserts: Record<string, unknown>[] = []
-    installRecordHandlers({ onInsert: (body) => inserts.push(body) })
+    const saves: Record<string, unknown>[] = []
+    installRecordHandlers({ onSave: (body) => saves.push(body) })
     await openPatientRoute("/patients/new")
 
     await user.type(await screen.findByLabelText(/^OP No/i), "OP-2026-0999")
@@ -124,10 +146,10 @@ describe("PatientFormPage record workflow (MSW)", () => {
     await user.type(screen.getByLabelText(/^Phone/i), "9876543210")
     await user.click(screen.getByRole("button", { name: /save patient/i }))
 
-    await waitFor(() => expect(inserts).toHaveLength(1))
-    expect(inserts[0]?.op_number).toBe("OP-2026-0999")
-    expect(inserts[0]?.full_name).toBe("Synthetic Rao")
-    expect(inserts[0]?.archived_at).toBeUndefined()
+    await waitFor(() => expect(saves).toHaveLength(1))
+    const input = saves[0]?.p_input as Record<string, unknown> | undefined
+    expect(input?.op_number).toBe("OP-2026-0999")
+    expect(input?.full_name).toBe("Synthetic Rao")
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/patients/new-patient-id"),
@@ -151,8 +173,8 @@ describe("PatientFormPage record workflow (MSW)", () => {
 
   test("archives the patient through the More menu", async () => {
     const user = userEvent.setup()
-    const updates: Record<string, unknown>[] = []
-    installRecordHandlers({ onUpdate: (body) => updates.push(body) })
+    const archives: Record<string, unknown>[] = []
+    installRecordHandlers({ onArchive: (body) => archives.push(body) })
     await openPatientRoute(`/patients/${PATIENT_ID}`)
 
     await screen.findByDisplayValue("Lakshmi Srinivasan")
@@ -162,19 +184,19 @@ describe("PatientFormPage record workflow (MSW)", () => {
     )
     await user.click(screen.getByRole("button", { name: /^archive patient$/i }))
 
-    await waitFor(() => expect(updates.length).toBeGreaterThan(0))
-    expect(typeof updates[0]?.archived_at).toBe("string")
+    await waitFor(() => expect(archives.length).toBeGreaterThan(0))
+    expect(archives[0]?.p_archived).toBe(true)
   })
 
   test("restores an archived patient and flips the menu back to Archive", async () => {
     const user = userEvent.setup()
-    const updates: Record<string, unknown>[] = []
+    const archives: Record<string, unknown>[] = []
     installRecordHandlers({
       patient: {
         ...SYNTHETIC_PATIENT,
         archived_at: "2026-12-08T10:00:00.000Z",
       },
-      onUpdate: (body) => updates.push(body),
+      onArchive: (body) => archives.push(body),
     })
     await openPatientRoute(`/patients/${PATIENT_ID}`)
 
@@ -185,7 +207,7 @@ describe("PatientFormPage record workflow (MSW)", () => {
     )
     await user.click(screen.getByRole("button", { name: /^restore patient$/i }))
 
-    await waitFor(() => expect(updates).toEqual([{ archived_at: null }]))
+    await waitFor(() => expect(archives).toEqual([{ p_archived: false, p_expected_revision: 1, p_patient_id: PATIENT_ID }]))
     // Wait for the confirm dialog to unmount before querying the shell header.
     await waitFor(() =>
       expect(screen.queryAllByRole("alertdialog")).toHaveLength(0),

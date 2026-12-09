@@ -1,7 +1,12 @@
 import { supabase } from "@/infrastructure/supabase/client"
 import type { PatientFileCategory } from "../model/file-rules"
 
-export type PatientFileUploadStatus = "staged" | "finalized" | "archived"
+export type PatientFileUploadStatus =
+  | "reserved"
+  | "staged"
+  | "finalized"
+  | "archived"
+  | "deletion_pending"
 
 export interface SavedPatientFileRecord {
   id: string
@@ -12,68 +17,83 @@ export interface SavedPatientFileRecord {
   file_size: number
   description: string | null
   visit_id: string | null
-  upload_status?: PatientFileUploadStatus
-  uploaded_by?: string | null
+  upload_status: PatientFileUploadStatus
+  uploaded_by: string | null
+  operation_id: string | null
   thumbnailUrl?: string
 }
+
+export type StagedUploadPhase =
+  | "pending"
+  | "reserved"
+  | "uploaded"
+  | "staged"
+  | "finalized"
 
 export interface StagedPatientFileInput {
   localId: string
   file: File
-  processedBlob?: Blob | null
-  processedExt?: string | null
-  processedMime?: string | null
-  previewUrl?: string | null
+  processedBlob: Blob | null
+  processedExt: string | null
+  processedMime: string | null
+  previewUrl: string | null
   category: PatientFileCategory
   description: string
   visitId: string
   status: "queued" | "uploading" | "uploaded" | "failed"
+  operationId: string
+  fileId?: string
+  storagePath?: string
+  phase: StagedUploadPhase
 }
 
 export interface PatientFileUploadProgress {
   localId: string
   status: "uploading" | "uploaded" | "failed"
   progress: number
+  phase: StagedUploadPhase
+  fileId?: string
+  storagePath?: string
   error?: string
 }
 
 export type DeletePatientFileResult =
-  | { ok: true; warning?: string }
+  | { ok: true; status: "deletion_pending" }
   | { ok: false; message: string }
 
-/**
- * Seam between Storage objects and their PostgreSQL metadata. The adapter
- * exposes the storage write and the metadata RPC separately so the workflow
- * can keep the database as the authority and treat storage as a follow-on.
- */
 export interface PatientFilesAdapter {
   listFiles: (patientId: string) => Promise<SavedPatientFileRecord[]>
-  uploadAndRecordFile: (params: {
+  reserve: (input: {
+    operationId: string
     patientId: string
-    storagePath: string
-    blob: Blob
-    mimeType: string
-    originalName: string
     category: PatientFileCategory
+    originalFileName: string
+    mimeType: string
+    declaredSize: number
     description: string | null
     visitId: string | null
-  }) => Promise<void>
-  /** Runs the lifecycle RPC and returns the authoritative storage path. */
-  removeFileMetadata: (
+  }) => Promise<Record<string, unknown>>
+  upload: (
+    storagePath: string,
+    blob: Blob,
+    contentType: string,
+  ) => Promise<void>
+  markStaged: (fileId: string) => Promise<Record<string, unknown>>
+  finalize: (fileId: string) => Promise<Record<string, unknown>>
+  requestDeletion: (
     fileId: string,
-    options: { isUnfinalized: boolean },
-  ) => Promise<string | null>
-  removeStoredFile: (storagePath: string) => Promise<void>
+    reason?: string,
+  ) => Promise<Record<string, unknown>>
   signFileUrls: (
     storagePaths: string[],
     expiresInSeconds: number,
   ) => Promise<Array<string | undefined>>
-  finalizeFile: (fileId: string) => Promise<void>
-  archiveFile: (fileId: string, reason?: string) => Promise<void>
 }
 
 const FILE_COLUMNS =
-  "id, category, original_file_name, storage_path, mime_type, file_size, description, visit_id, upload_status, uploaded_by"
+  "id, category, original_file_name, storage_path, mime_type, file_size, description, visit_id, upload_status, uploaded_by, operation_id"
+
+const ALREADY_EXISTS_PATTERN = /already exists|duplicate/i
 
 export const supabasePatientFilesAdapter: PatientFilesAdapter = {
   async listFiles(patientId) {
@@ -87,58 +107,59 @@ export const supabasePatientFilesAdapter: PatientFilesAdapter = {
     return (data ?? []) as SavedPatientFileRecord[]
   },
 
-  async uploadAndRecordFile({
-    patientId,
-    storagePath,
-    blob,
-    mimeType,
-    originalName,
-    category,
-    description,
-    visitId,
-  }) {
-    if (!supabase) throw new Error("Database not connected")
-    const { error: uploadErr } = await supabase.storage
-      .from("patient-files")
-      .upload(storagePath, blob, { contentType: mimeType, upsert: false })
-    if (uploadErr) throw new Error(uploadErr.message)
-
-    const { error: dbErr } = await supabase.from("patient_files").insert({
-      patient_id: patientId,
-      category,
-      storage_path: storagePath,
-      original_file_name: originalName,
-      mime_type: mimeType,
-      file_size: blob.size,
-      description,
-      visit_id: visitId,
+  async reserve(input) {
+    if (!supabase) throw new Error("Database client is not configured.")
+    const { data, error } = await supabase.rpc("reserve_patient_file", {
+      p_operation_id: input.operationId,
+      p_patient_id: input.patientId,
+      p_category: input.category,
+      p_original_file_name: input.originalFileName,
+      p_mime_type: input.mimeType,
+      p_declared_size: input.declaredSize,
+      p_description: input.description ?? undefined,
+      p_visit_id: input.visitId ?? undefined,
     })
-    if (dbErr) {
-      // Compensating rollback: avoid orphaned storage object when metadata insert fails.
-      await supabase.storage
-        .from("patient-files")
-        .remove([storagePath])
-        .catch(() => {})
-      throw new Error(dbErr.message)
-    }
-  },
-
-  async removeFileMetadata(fileId, options) {
-    if (!supabase) throw new Error("Database not connected")
-    const rpcName = options.isUnfinalized
-      ? "delete_own_unfinalized_patient_file"
-      : "delete_patient_file_admin"
-    const { data, error } = await supabase.rpc(rpcName, { p_file_id: fileId })
     if (error) throw new Error(error.message)
-    return (data as string | null) ?? null
+    return (data ?? {}) as Record<string, unknown>
   },
 
-  async removeStoredFile(storagePath) {
-    if (!supabase) throw new Error("Database not connected")
+  async upload(storagePath, blob, contentType) {
+    if (!supabase) throw new Error("Database client is not configured.")
     const { error } = await supabase.storage
       .from("patient-files")
-      .remove([storagePath])
+      .upload(storagePath, blob, { contentType, upsert: false })
     if (error) throw new Error(error.message)
+  },
+
+  async markStaged(fileId) {
+    if (!supabase) throw new Error("Database client is not configured.")
+    const { data, error } = await supabase.rpc("mark_patient_file_staged", {
+      p_file_id: fileId,
+    })
+    if (error) throw new Error(error.message)
+    return (data ?? {}) as Record<string, unknown>
+  },
+
+  async finalize(fileId) {
+    if (!supabase) throw new Error("Database client is not configured.")
+    const { data, error } = await supabase.rpc("finalize_patient_file", {
+      p_file_id: fileId,
+    })
+    if (error) throw new Error(error.message)
+    return (data ?? {}) as Record<string, unknown>
+  },
+
+  async requestDeletion(fileId, reason) {
+    if (!supabase) throw new Error("Database client is not configured.")
+    const { data, error } = await supabase.rpc(
+      "request_patient_file_deletion",
+      {
+        p_file_id: fileId,
+        p_reason: reason ?? undefined,
+      },
+    )
+    if (error) throw new Error(error.message)
+    return (data ?? {}) as Record<string, unknown>
   },
 
   async signFileUrls(storagePaths, expiresInSeconds) {
@@ -155,23 +176,16 @@ export const supabasePatientFilesAdapter: PatientFilesAdapter = {
     if (error || !data) return storagePaths.map(() => undefined)
     return storagePaths.map((_, idx) => data[idx]?.signedUrl ?? undefined)
   },
+}
 
-  async finalizeFile(fileId) {
-    if (!supabase) throw new Error("Database not connected")
-    const { error } = await supabase.rpc("finalize_patient_file", {
-      p_file_id: fileId,
-    })
-    if (error) throw new Error(error.message)
-  },
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : ""
+}
 
-  async archiveFile(fileId, reason) {
-    if (!supabase) throw new Error("Database not connected")
-    const { error } = await supabase.rpc("archive_patient_file", {
-      p_file_id: fileId,
-      p_reason: reason,
-    })
-    if (error) throw new Error(error.message)
-  },
+function mapRpcOutcome(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  return raw
 }
 
 export async function loadPatientFiles(
@@ -190,13 +204,33 @@ export async function loadPatientFiles(
   }))
 }
 
+function isAlreadyExistsError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  return ALREADY_EXISTS_PATTERN.test(err.message)
+}
+
+function mapOutcomeField(
+  raw: Record<string, unknown>,
+): { field: string; message: string } {
+  return {
+    field: asString(raw.field),
+    message: asString(raw.message),
+  }
+}
+
+/**
+ * Uploads a batch of staged files through the reservation → upload → staged →
+ * finalized lifecycle. Each step is idempotent: the item carries its phase,
+ * file id and storage path across retries so a lost response resumes from the
+ * last committed state rather than starting over.
+ */
 export async function uploadPatientFileBatch(
   patientId: string,
   items: StagedPatientFileInput[],
   onProgress?: (update: PatientFileUploadProgress) => void,
   adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
 ): Promise<{ succeeded: number; failed: number }> {
-  const queue = items.filter((i) => i.status !== "uploaded")
+  const queue = items.filter((i) => i.phase !== "finalized")
   if (queue.length === 0) return { succeeded: 0, failed: 0 }
 
   let succeeded = 0
@@ -210,29 +244,115 @@ export async function uploadPatientFileBatch(
       const item = queue[idx]
       if (!item) continue
 
-      onProgress?.({ localId: item.localId, status: "uploading", progress: 25 })
+      let { fileId, storagePath, phase } = item
+      const blob = item.processedBlob ?? item.file
+      const mimeType = item.processedMime ?? item.file.type ?? "image/jpeg"
 
       try {
-        const blob = item.processedBlob ?? item.file
-        const ext = item.processedExt ?? "jpg"
-        const mimeType = item.processedMime ?? item.file.type ?? "image/jpeg"
-        const storagePath = `${patientId}/${crypto.randomUUID()}.${ext}`
+        if (phase === "pending") {
+          const raw = await adapter.reserve({
+            operationId: item.operationId,
+            patientId,
+            category: item.category,
+            originalFileName: item.file.name,
+            mimeType,
+            declaredSize: blob.size,
+            description: item.description.trim() || null,
+            visitId: item.visitId || null,
+          })
+          const result = mapRpcOutcome(raw)
+          if (result.outcome !== "ok") {
+            throw new Error(asString(result.message) || "Could not reserve the upload.")
+          }
+          fileId = asString(result.file_id)
+          storagePath = asString(result.storage_path)
+          phase = "reserved"
+          onProgress?.({
+            localId: item.localId,
+            status: "uploading",
+            progress: 25,
+            phase: "reserved",
+            fileId,
+            storagePath,
+          })
+        }
 
-        onProgress?.({ localId: item.localId, status: "uploading", progress: 65 })
+        if (phase === "reserved") {
+          try {
+            await adapter.upload(storagePath!, blob, mimeType)
+          } catch (err) {
+            if (!isAlreadyExistsError(err)) throw err
+          }
+          phase = "uploaded"
+          onProgress?.({
+            localId: item.localId,
+            status: "uploading",
+            progress: 55,
+            phase: "uploaded",
+            fileId,
+            storagePath,
+          })
+        }
 
-        await adapter.uploadAndRecordFile({
-          patientId,
-          storagePath,
-          blob,
-          mimeType,
-          originalName: item.file.name,
-          category: item.category,
-          description: item.description.trim() || null,
-          visitId: item.visitId || null,
-        })
+        if (phase === "uploaded") {
+          const raw = await adapter.markStaged(fileId!)
+          const result = mapRpcOutcome(raw)
+          if (result.outcome !== "ok") {
+            if (asString(result.field) === "upload") {
+              phase = "reserved"
+              onProgress?.({
+                localId: item.localId,
+                status: "uploading",
+                progress: 25,
+                phase: "reserved",
+                fileId,
+                storagePath,
+              })
+              throw new Error("Uploaded object was not found; retrying the upload.")
+            }
+            throw new Error(asString(result.message) || "Could not stage the upload.")
+          }
+          phase = "staged"
+          onProgress?.({
+            localId: item.localId,
+            status: "uploading",
+            progress: 75,
+            phase: "staged",
+            fileId,
+            storagePath,
+          })
+        }
+
+        if (phase === "staged") {
+          const raw = await adapter.finalize(fileId!)
+          const result = mapRpcOutcome(raw)
+          if (result.outcome !== "ok") {
+            if (asString(result.field) === "upload") {
+              phase = "reserved"
+              onProgress?.({
+                localId: item.localId,
+                status: "uploading",
+                progress: 25,
+                phase: "reserved",
+                fileId,
+                storagePath,
+              })
+              throw new Error("Uploaded object was not found; retrying the upload.")
+            }
+            throw new Error(asString(result.message) || "Could not finalize the upload.")
+          }
+          phase = "finalized"
+        }
 
         succeeded++
-        onProgress?.({ localId: item.localId, status: "uploaded", progress: 100 })
+        onProgress?.({
+          localId: item.localId,
+          status: "uploaded",
+          progress: 100,
+          phase: "finalized",
+          fileId,
+          storagePath,
+        })
       } catch (err) {
         failed++
         const msg =
@@ -242,7 +362,10 @@ export async function uploadPatientFileBatch(
         onProgress?.({
           localId: item.localId,
           status: "failed",
-          progress: 0,
+          progress: phase === "pending" ? 0 : 25,
+          phase,
+          fileId,
+          storagePath,
           error: msg,
         })
       }
@@ -257,40 +380,26 @@ export async function uploadPatientFileBatch(
 }
 
 /**
- * Deletes a patient file. The database lifecycle RPC runs first so an
- * unauthorized or illegal delete never touches Storage; a failure to clean up
- * the object afterwards is reported as a warning instead of hiding a deleted
- * record behind a "failed" result.
+ * Requests durable deletion of a patient file. The metadata row transitions to
+ * `deletion_pending`; a service-side worker removes the Storage object. The
+ * caller removes the row from the UI immediately and surfaces a scheduling
+ * message rather than a per-call success/failure on the Storage object.
  */
-export async function deletePatientFile(
-  file: Pick<
-    SavedPatientFileRecord,
-    "id" | "storage_path" | "original_file_name" | "upload_status"
-  >,
+export async function requestPatientFileDeletion(
+  fileId: string,
+  reason: string | null,
   adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
 ): Promise<DeletePatientFileResult> {
-  let storedPath: string
   try {
-    const removedPath = await adapter.removeFileMetadata(file.id, {
-      isUnfinalized: file.upload_status === "staged",
-    })
-    storedPath = removedPath ?? file.storage_path
+    const raw = await adapter.requestDeletion(fileId, reason ?? undefined)
+    const result = mapRpcOutcome(raw)
+    if (result.outcome === "ok") {
+      return { ok: true, status: "deletion_pending" }
+    }
+    return { ok: false, message: asString(result.message) || "Could not delete the file." }
   } catch (err) {
     const msg = err instanceof Error ? err.message : "File delete failed"
-    return {
-      ok: false,
-      message: `Could not delete ${file.original_file_name}: ${msg}`,
-    }
-  }
-
-  try {
-    await adapter.removeStoredFile(storedPath)
-    return { ok: true }
-  } catch {
-    return {
-      ok: true,
-      warning: `${file.original_file_name} was removed, but its stored copy could not be cleaned up.`,
-    }
+    return { ok: false, message: msg }
   }
 }
 
@@ -303,17 +412,4 @@ export async function getPatientFileUrl(
   return url ?? null
 }
 
-export async function finalizePatientFile(
-  fileId: string,
-  adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
-): Promise<void> {
-  await adapter.finalizeFile(fileId)
-}
-
-export async function archivePatientFile(
-  fileId: string,
-  reason?: string,
-  adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
-): Promise<void> {
-  await adapter.archiveFile(fileId, reason)
-}
+export { mapOutcomeField }

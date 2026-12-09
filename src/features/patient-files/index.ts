@@ -1,9 +1,7 @@
 export {
-  archivePatientFile,
-  deletePatientFile,
-  finalizePatientFile,
   getPatientFileUrl,
   loadPatientFiles,
+  requestPatientFileDeletion,
   supabasePatientFilesAdapter,
   uploadPatientFileBatch,
 } from "./api/patient-files"

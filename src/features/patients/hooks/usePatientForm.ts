@@ -41,6 +41,7 @@ export function usePatientForm(options: {
   const [phoneCountry, setPhoneCountry] = React.useState(DEFAULT_PHONE_COUNTRY)
   const [secondaryPhoneCountry, setSecondaryPhoneCountry] =
     React.useState(DEFAULT_PHONE_COUNTRY)
+  const [revision, setRevision] = React.useState<number | null>(null)
   const initializedIdentityRef = React.useRef<string | null>(null)
 
   const patientId =
@@ -75,6 +76,7 @@ export function usePatientForm(options: {
     })
     setRegistrationDate(registered)
     setInitialRegistrationDate(registered)
+    setRevision(patient.revision ?? 1)
     setPhoneCountry(getCountryForPhone(phone, DEFAULT_PHONE_COUNTRY))
     setSecondaryPhoneCountry(
       getCountryForPhone(phoneSecondary, DEFAULT_PHONE_COUNTRY),
@@ -107,6 +109,8 @@ export function usePatientForm(options: {
     initialized,
     registrationDate,
     setRegistrationDate,
+    revision,
+    setRevision,
     phoneCountry,
     setPhoneCountry,
     secondaryPhoneCountry,

@@ -9,6 +9,13 @@ import { downscaleImage } from "./image-processing"
 
 export type StagedFileStatus = "queued" | "uploading" | "uploaded" | "failed"
 
+export type StagedUploadPhase =
+  | "pending"
+  | "reserved"
+  | "uploaded"
+  | "staged"
+  | "finalized"
+
 export interface StagedPatientFile {
   localId: string
   file: File
@@ -24,6 +31,10 @@ export interface StagedPatientFile {
   status: StagedFileStatus
   progress: number
   error?: string
+  operationId: string
+  fileId?: string
+  storagePath?: string
+  phase: StagedUploadPhase
 }
 
 export function createStagedPreview(item: StagedPatientFile): string | null {
@@ -78,6 +89,8 @@ export async function prepareStagedFiles(
         sizeBytes: file.size,
         status: "queued",
         progress: 0,
+        operationId: crypto.randomUUID(),
+        phase: "pending",
       })
       continue
     }
@@ -109,6 +122,8 @@ export async function prepareStagedFiles(
         sizeBytes: blob.size,
         status: "queued",
         progress: 0,
+        operationId: crypto.randomUUID(),
+        phase: "pending",
       })
     } catch (err) {
       const msg =

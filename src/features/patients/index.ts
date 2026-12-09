@@ -1,18 +1,24 @@
 export {
-  archivePatient,
   checkOpAvailability,
   loadPatient,
-  restorePatient,
+  mapPatientSaveOutcome,
+  patientSaveDigest,
   savePatient,
+  setPatientArchived,
   supabasePatientAdapter,
+  toPatientRpcInput,
 } from "./api/patients"
 export type {
   OpConflict,
   PatientAdapter,
+  PatientArchiveOutcome,
+  PatientConflictSnapshot,
   PatientRow,
+  PatientRpcInput,
   PatientSaveInput,
-  PatientWritePayload,
-  SavePatientResult,
+  PatientSaveOutcome,
+  PatientSaveRequest,
+  PatientSaveTreatment,
 } from "./api/patients"
 export {
   buildPatientSearchFilter,

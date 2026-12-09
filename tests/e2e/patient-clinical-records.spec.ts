@@ -57,22 +57,36 @@ async function createPatient(
   request: APIRequestContext,
   label: string,
 ): Promise<string> {
-  // service_role is SELECT-only on patients; create fixtures as an active
-  // clinic member so the insert policy and trigger run as in the app.
-  const response = await request.post(`${apiUrl}/rest/v1/patients`, {
-    headers: { ...(await staffHeaders(request)), Prefer: "return=representation" },
+  // Phase 7.1: Direct INSERT on patients is revoked; use the transactional RPC.
+  const response = await request.post(`${apiUrl}/rest/v1/rpc/save_patient_tx`, {
+    headers: await staffHeaders(request),
     data: {
-      op_number: `E2E-${rand}-${label}`,
-      full_name: `Synthetic ${label} ${rand}`,
-      phone: "+919800000001",
-      age_years: 41,
+      p_operation_id: crypto.randomUUID(),
+      p_input: {
+        op_number: `E2E-${rand}-${label}`,
+        full_name: `Synthetic ${label} ${rand}`,
+        phone: "+919800000001",
+        age_years: 41,
+        sex: null,
+        phone_secondary: null,
+        email: null,
+        address: null,
+        blood_group: null,
+        medical_alerts: null,
+        general_notes: null,
+        created_at: new Date().toISOString(),
+      },
+      p_patient_id: null,
+      p_expected_revision: null,
+      p_treatments: [],
     },
   })
   expect(response.ok()).toBeTruthy()
-  const [row] = (await response.json()) as Array<{ id: string }>
-  expect(row?.id).toBeTruthy()
-  createdPatientIds.push(row!.id)
-  return row!.id
+  const result = (await response.json()) as { outcome: string; patient_id?: string }
+  expect(result.outcome).toBe("ok")
+  expect(result.patient_id).toBeTruthy()
+  createdPatientIds.push(result.patient_id!)
+  return result.patient_id!
 }
 
 async function createPatientAndVisit(
@@ -235,22 +249,63 @@ test.describe("Phase 7 patient, clinical and file workflows", () => {
     const staff = await staffHeaders(request)
     const admin = await adminHeaders(request)
 
-    const staffEdit = await request.patch(
-      `${apiUrl}/rest/v1/patients?id=eq.${patientId}`,
-      { headers: staff, data: { op_number: `E2E-${rand}-STAFF-EDIT` } },
-    )
-    expect(staffEdit.ok()).toBe(false)
-
-    const adminEdit = await request.patch(
-      `${apiUrl}/rest/v1/patients?id=eq.${patientId}`,
-      {
-        headers: { ...admin, Prefer: "return=representation" },
-        data: { op_number: `E2E-${rand}-ADMIN-EDIT` },
+    // Phase 7.1: Direct UPDATE on patients is revoked; use the transactional RPC.
+    // Staff attempt should fail with 'forbidden' outcome.
+    const staffEdit = await request.post(`${apiUrl}/rest/v1/rpc/save_patient_tx`, {
+      headers: staff,
+      data: {
+        p_operation_id: crypto.randomUUID(),
+        p_input: {
+          op_number: `E2E-${rand}-STAFF-EDIT`,
+          full_name: `Synthetic OpAuth ${rand}`,
+          phone: "+919800000001",
+          age_years: 41,
+          sex: null,
+          phone_secondary: null,
+          email: null,
+          address: null,
+          blood_group: null,
+          medical_alerts: null,
+          general_notes: null,
+          created_at: new Date().toISOString(),
+        },
+        p_patient_id: patientId,
+        p_expected_revision: 1,
+        p_treatments: [],
       },
-    )
+    })
+    expect(staffEdit.ok()).toBeTruthy()
+    const staffResult = (await staffEdit.json()) as { outcome: string }
+    expect(staffResult.outcome).toBe("forbidden")
+
+    // Admin attempt should succeed.
+    const adminEdit = await request.post(`${apiUrl}/rest/v1/rpc/save_patient_tx`, {
+      headers: admin,
+      data: {
+        p_operation_id: crypto.randomUUID(),
+        p_input: {
+          op_number: `E2E-${rand}-ADMIN-EDIT`,
+          full_name: `Synthetic OpAuth ${rand}`,
+          phone: "+919800000001",
+          age_years: 41,
+          sex: null,
+          phone_secondary: null,
+          email: null,
+          address: null,
+          blood_group: null,
+          medical_alerts: null,
+          general_notes: null,
+          created_at: new Date().toISOString(),
+        },
+        p_patient_id: patientId,
+        p_expected_revision: 1,
+        p_treatments: [],
+      },
+    })
     expect(adminEdit.ok()).toBeTruthy()
-    const [row] = (await adminEdit.json()) as Array<{ op_number: string }>
-    expect(row?.op_number).toBe(`E2E-${rand}-ADMIN-EDIT`)
+    const adminResult = (await adminEdit.json()) as { outcome: string; revision?: number }
+    expect(adminResult.outcome).toBe("ok")
+    expect(adminResult.revision).toBe(2)
   })
 
   test("finalized visits are immutable and amendments keep revision history", async ({

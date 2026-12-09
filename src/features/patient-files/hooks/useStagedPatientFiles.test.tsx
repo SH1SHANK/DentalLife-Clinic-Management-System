@@ -21,6 +21,8 @@ function makeStagedFile(
     sizeBytes: blob.size,
     status: "queued",
     progress: 0,
+    operationId: "op-1",
+    phase: "pending",
     ...overrides,
   }
 }
@@ -71,6 +73,7 @@ describe("useStagedPatientFiles", () => {
         localId: item.localId,
         status: "uploaded",
         progress: 100,
+        phase: "finalized",
       }),
     )
 
@@ -89,6 +92,7 @@ describe("useStagedPatientFiles", () => {
         localId: item.localId,
         status: "failed",
         progress: 0,
+        phase: "pending",
         error: "Network error",
       }),
     )

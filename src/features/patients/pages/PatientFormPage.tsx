@@ -3,15 +3,15 @@ import { AlertCircle } from "lucide-react"
 import { useLocation, useNavigate, useParams } from "react-router"
 import { useAuth } from "@/features/auth"
 import {
-  deletePatientFile,
   PhotosDocumentsSection,
+  requestPatientFileDeletion,
   uploadPatientFileBatch,
   useStagedPatientFiles,
   type SavedPatientFile,
   type StagedPatientFile,
 } from "@/features/patient-files"
 import {
-  recordTreatmentDraft,
+  toTreatmentSaveRows,
   TreatmentDoneSection,
   useTreatmentDraft,
 } from "@/features/treatments"
@@ -20,14 +20,23 @@ import {
   formatCurrentTime12hInKolkata,
 } from "@/shared/lib/date"
 import { getPhoneForForm } from "@/shared/lib/phone"
-import { notifyError, notifySuccess, notifyWarning } from "@/shared/lib/toast"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { ConfirmDialog } from "@/shared/ui/composites"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { usePatientSearch, useShellHeader } from "@/shared/ui/shell"
-import { archivePatient, restorePatient, savePatient } from "../api/patients"
+import {
+  loadPatient,
+  patientSaveDigest,
+  savePatient,
+  setPatientArchived,
+  type PatientConflictSnapshot,
+  type PatientRow,
+  type PatientSaveOutcome,
+} from "../api/patients"
 import { classifyNewPatientPrefill } from "../api/patient-search"
+import { ConflictResolutionDialog } from "../components/ConflictResolutionDialog"
 import {
   PatientFormAlerts,
   type FormErrorEntry,
@@ -37,6 +46,7 @@ import { PatientContactSection } from "../components/PatientContactSection"
 import { PatientFormFooter } from "../components/PatientFormFooter"
 import { PatientHeaderActions } from "../components/PatientHeaderActions"
 import { PatientIdentitySection } from "../components/PatientIdentitySection"
+import { useConflictResolution } from "../hooks/useConflictResolution"
 import { useKeyboardOffset } from "../hooks/useKeyboardOffset"
 import { useNetworkStatus } from "../hooks/useNetworkStatus"
 import { usePatientForm } from "../hooks/usePatientForm"
@@ -63,6 +73,8 @@ export function PatientFormPage() {
     initialized,
     registrationDate,
     setRegistrationDate,
+    revision,
+    setRevision,
     setPhoneCountry,
     setSecondaryPhoneCountry,
     opConflict,
@@ -87,8 +99,20 @@ export function PatientFormPage() {
   const [archiveOpen, setArchiveOpen] = React.useState(false)
   const [restoreOpen, setRestoreOpen] = React.useState(false)
   const [cancelOpen, setCancelOpen] = React.useState(false)
+  const [conflictOpen, setConflictOpen] = React.useState(false)
+  const [originalPatient, setOriginalPatient] = React.useState<PatientRow | null>(null)
+  const [currentPatient, setCurrentPatient] = React.useState<PatientConflictSnapshot | null>(null)
   const errorSummaryRef = React.useRef<HTMLDivElement>(null)
   const submittingRef = React.useRef(false)
+  const operationIdRef = React.useRef<string>(crypto.randomUUID())
+  const operationDigestRef = React.useRef<string | null>(null)
+
+  // Conflict resolution hook
+  const conflictResolution = useConflictResolution({
+    original: originalPatient,
+    current: currentPatient,
+    local: form.getValues(),
+  })
 
   const hasUnsavedChanges =
     form.formState.isDirty ||
@@ -96,6 +120,13 @@ export function PatientFormPage() {
     treatment.isActive ||
     isRegistrationDateDirty
   const { blocker, allowLeave } = useUnsavedChanges(hasUnsavedChanges)
+
+  // Capture the original patient record when it loads for conflict resolution
+  React.useEffect(() => {
+    if (record.state.status === "ready" && !originalPatient) {
+      setOriginalPatient(record.state.record.patient)
+    }
+  }, [record.state, originalPatient])
 
   // Prefill from the empty search state on /patients/new.
   React.useEffect(() => {
@@ -157,36 +188,83 @@ export function PatientFormPage() {
     submittingRef.current = true
     setSaving(true)
     try {
-      const result = await savePatient({
+      const input = {
+        ...values,
+        address: values.address ?? "",
+        medical_alerts: values.medical_alerts ?? "",
+        general_notes: values.general_notes ?? "",
+        registrationDate,
+      }
+      const treatments = toTreatmentSaveRows(treatment.draft)
+      const digest = patientSaveDigest({
+        operationId: operationIdRef.current,
         patientId: id,
-        isNew,
-        input: {
-          ...values,
-          address: values.address ?? "",
-          medical_alerts: values.medical_alerts ?? "",
-          general_notes: values.general_notes ?? "",
-          registrationDate,
-        },
+        expectedRevision: revision ?? undefined,
+        input,
+        treatments,
+      })
+      if (digest !== operationDigestRef.current) {
+        operationIdRef.current = crypto.randomUUID()
+        operationDigestRef.current = digest
+      }
+
+      const outcome: PatientSaveOutcome = await savePatient({
+        operationId: operationIdRef.current,
+        patientId: id,
+        expectedRevision: revision ?? undefined,
+        input,
+        treatments,
       })
 
-      if (!result.ok) {
-        setOpConflict(result.opConflict)
+      if (outcome.outcome === "conflict") {
+        // Fetch the current patient record for conflict resolution
+        if (id) {
+          try {
+            const { patient } = await loadPatient(id)
+            setCurrentPatient(patient)
+            setConflictOpen(true)
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Failed to load current patient data"
+            setSaveError(message)
+            notifyError(message)
+          }
+        }
+        return
+      }
+      if (outcome.outcome === "op_conflict") {
+        setOpConflict(outcome.opConflict)
         window.requestAnimationFrame(() => errorSummaryRef.current?.focus())
         return
       }
-
-      const patientId = result.patientId
-
-      let treatmentError: string | null = null
-      try {
-        await recordTreatmentDraft(patientId, treatment.draft)
-      } catch (err) {
-        treatmentError =
-          err instanceof Error ? err.message : "Treatment insert failed."
+      if (outcome.outcome === "validation") {
+        const message = outcome.message || "Could not save the patient record."
+        setSaveError(message)
+        notifyError(message)
+        return
       }
-      if (!treatmentError && treatment.isActive) {
-        treatment.reset()
+      if (outcome.outcome === "forbidden") {
+        const message =
+          outcome.message || "You do not have permission to save this patient."
+        setSaveError(message)
+        notifyError(message)
+        return
       }
+      if (outcome.outcome === "operation_conflict") {
+        const message =
+          outcome.message || "A duplicate save is in progress. Try again."
+        setSaveError(message)
+        notifyError(message)
+        return
+      }
+      if (outcome.outcome === "not_found") {
+        const message = "Patient not found. It may have been deleted."
+        setSaveError(message)
+        notifyError(message)
+        return
+      }
+
+      const patientId = outcome.patientId
+      setRevision(outcome.revision)
 
       let uploadFailed = 0
       const stagedSnapshot = staged.files
@@ -197,10 +275,6 @@ export function PatientFormPage() {
           applyProgress,
         )
         uploadFailed = uploads.failed
-      }
-
-      if (treatmentError) {
-        notifyError(`Patient saved, but treatments failed: ${treatmentError}`)
       }
 
       if (uploadFailed > 0) {
@@ -214,6 +288,10 @@ export function PatientFormPage() {
           await refreshFiles()
         }
         return
+      }
+
+      if (treatment.isActive) {
+        treatment.reset()
       }
 
       setLastSavedText(`Saved ${formatCurrentTime12hInKolkata()}`)
@@ -246,10 +324,54 @@ export function PatientFormPage() {
     })
   }
 
+  const handleConflictResolutionConfirm = async () => {
+    // Get the resolved values from the conflict resolution
+    const resolvedValues = conflictResolution.getResolvedValues()
+    
+    // Update the form with resolved values
+    form.reset(resolvedValues)
+    
+    // Update the revision to the current revision
+    if (currentPatient && "revision" in currentPatient) {
+      setRevision((currentPatient as PatientRow).revision)
+    }
+    
+    // Close the dialog
+    setConflictOpen(false)
+    setCurrentPatient(null)
+    
+    // Trigger a save with the resolved values
+    // We need to call onSubmit with the resolved values
+    await onSubmit(resolvedValues)
+  }
+
+  const handleConflictResolutionCancel = () => {
+    setConflictOpen(false)
+    setCurrentPatient(null)
+  }
+
   const handleArchivePatient = async () => {
-    if (!isSupabaseConfigured || !id) return
+    if (!isSupabaseConfigured || !id || revision === null) return
     try {
-      await archivePatient(id)
+      const outcome = await setPatientArchived({
+        patientId: id,
+        expectedRevision: revision,
+        archived: true,
+      })
+      if (outcome.outcome === "conflict") {
+        notifyError(
+          `Another user saved changes to this patient. Please reload the page and try again.`,
+        )
+        return
+      }
+      if (outcome.outcome === "not_found") {
+        notifyError("Patient not found. It may have been deleted.")
+        return
+      }
+      if (outcome.outcome === "validation") {
+        notifyError(outcome.message || "Could not archive the patient.")
+        return
+      }
       allowLeave()
       notifySuccess("Patient archived")
       navigate("/patients")
@@ -261,9 +383,28 @@ export function PatientFormPage() {
   }
 
   const handleRestorePatient = async () => {
-    if (!isSupabaseConfigured || !id) return
+    if (!isSupabaseConfigured || !id || revision === null) return
     try {
-      await restorePatient(id)
+      const outcome = await setPatientArchived({
+        patientId: id,
+        expectedRevision: revision,
+        archived: false,
+      })
+      if (outcome.outcome === "conflict") {
+        notifyError(
+          `Another user saved changes to this patient. Please reload the page and try again.`,
+        )
+        return
+      }
+      if (outcome.outcome === "not_found") {
+        notifyError("Patient not found. It may have been deleted.")
+        return
+      }
+      if (outcome.outcome === "validation") {
+        notifyError(outcome.message || "Could not restore the patient.")
+        return
+      }
+      setRevision(outcome.revision)
       patchPatient({ archived_at: null })
       notifySuccess("Patient restored")
     } catch (err) {
@@ -276,14 +417,13 @@ export function PatientFormPage() {
   const deleteSavedPatientFile = React.useCallback(
     async (file: SavedPatientFile) => {
       if (!isSupabaseConfigured || !canDeletePatientFile(file)) return false
-      const result = await deletePatientFile(file)
+      const result = await requestPatientFileDeletion(file.id, null)
       if (!result.ok) {
         notifyError(result.message)
         return false
       }
       dropFile(file.id)
-      if (result.warning) notifyWarning(result.warning)
-      else notifySuccess("Photo removed")
+      notifySuccess("Deletion scheduled. The file will be removed shortly.")
       return true
     },
     [canDeletePatientFile, dropFile],
@@ -508,6 +648,17 @@ export function PatientFormPage() {
         confirmLabel="Restore patient"
         tone="danger"
         onConfirm={handleRestorePatient}
+      />
+
+      {/* Conflict resolution dialog */}
+      <ConflictResolutionDialog
+        open={conflictOpen}
+        onOpenChange={setConflictOpen}
+        conflicts={conflictResolution.conflicts}
+        onResolve={conflictResolution.resolve}
+        onResolveAll={conflictResolution.resolveAll}
+        onConfirm={handleConflictResolutionConfirm}
+        onCancel={handleConflictResolutionCancel}
       />
     </div>
   )

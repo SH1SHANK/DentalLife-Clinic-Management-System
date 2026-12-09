@@ -454,6 +454,8 @@
   "functions": {
     "google-calendar-callback": { "verify_jwt": false },
     "google-calendar-worker": { "verify_jwt": false },
+    "patient-file-cleanup": { "verify_jwt": false },
+    "patient-file-reconciliation": { "verify_jwt": false },
     "submit-access-request": { "verify_jwt": false }
   },
 

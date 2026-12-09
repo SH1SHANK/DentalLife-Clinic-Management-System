@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
 import {
-  archivePatient,
   loadPatient,
-  restorePatient,
+  mapPatientSaveOutcome,
+  patientSaveDigest,
   savePatient,
-  toPatientWritePayload,
+  setPatientArchived,
+  toPatientRpcInput,
   type PatientAdapter,
   type PatientRow,
 } from "./patients.ts"
@@ -26,6 +27,7 @@ function makePatientRow(overrides: Partial<PatientRow> = {}): PatientRow {
     general_notes: null,
     archived_at: null,
     created_at: "2026-12-09T00:00:00+05:30",
+    revision: 1,
     ...overrides,
   }
 }
@@ -38,10 +40,12 @@ function makeAdapter(overrides: Partial<PatientAdapter> = {}): PatientAdapter {
     async findOpConflict() {
       return null
     },
-    async upsertPatient(id) {
-      return id ?? "patient-new"
+    async save() {
+      return { outcome: "ok", patient_id: "p-1", revision: 2, treatments: 0 }
     },
-    async setArchived() {},
+    async setArchived() {
+      return { outcome: "ok", revision: 2, archived: true }
+    },
     ...overrides,
   }
 }
@@ -61,57 +65,100 @@ const baseInput = {
   registrationDate: "2026-12-09",
 }
 
-test("savePatient short-circuits on an existing OP conflict before writing", async () => {
-  let upserted = false
+test("savePatient maps an ok outcome to patient id and revision", async () => {
   const result = await savePatient(
-    { isNew: true, input: baseInput },
-    makeAdapter({
-      async findOpConflict(op) {
-        return { id: "other", full_name: `Existing (${op})`, archived: false }
-      },
-      async upsertPatient() {
-        upserted = true
-        return "should-not-happen"
-      },
-    }),
+    {
+      operationId: "op-1",
+      patientId: "p-1",
+      expectedRevision: 1,
+      input: baseInput,
+      treatments: [],
+    },
+    makeAdapter(),
   )
 
-  assert.equal(result.ok, false)
-  assert.equal(upserted, false)
-})
-
-test("savePatient resolves a concurrent unique violation into an OP conflict", async () => {
-  let lookups = 0
-  const result = await savePatient(
-    { isNew: true, input: baseInput },
-    makeAdapter({
-      async findOpConflict() {
-        lookups += 1
-        // The pre-check passes; the insert then loses the race.
-        return lookups === 1
-          ? null
-          : { id: "winner", full_name: "Concurrent Save", archived: false }
-      },
-      async upsertPatient() {
-        throw new Error(
-          'duplicate key value violates unique constraint "patients_lower_op_number_idx"',
-        )
-      },
-    }),
-  )
-
-  assert.equal(result.ok, false)
-  if (!result.ok) {
-    assert.equal(result.opConflict.id, "winner")
+  assert.equal(result.outcome, "ok")
+  if (result.outcome === "ok") {
+    assert.equal(result.patientId, "p-1")
+    assert.equal(result.revision, 2)
   }
 })
 
-test("savePatient rethrows unrelated write failures", async () => {
+test("savePatient maps a conflict outcome to current revision and snapshot", async () => {
+  const result = await savePatient(
+    {
+      operationId: "op-1",
+      patientId: "p-1",
+      expectedRevision: 1,
+      input: baseInput,
+      treatments: [],
+    },
+    makeAdapter({
+      async save() {
+        return {
+          outcome: "conflict",
+          current_revision: 5,
+          current: {
+            op_number: "OP-100",
+            full_name: "Other User",
+            age_years: 30,
+            sex: "Male",
+            phone: "+919876543210",
+            phone_secondary: null,
+            email: null,
+            address: null,
+            blood_group: null,
+            medical_alerts: null,
+            general_notes: null,
+            archived_at: null,
+            created_at: "2026-12-09T00:00:00+05:30",
+          },
+        }
+      },
+    }),
+  )
+
+  assert.equal(result.outcome, "conflict")
+  if (result.outcome === "conflict") {
+    assert.equal(result.currentRevision, 5)
+    assert.equal(result.current.full_name, "Other User")
+  }
+})
+
+test("savePatient maps an op_conflict outcome to the existing owner", async () => {
+  const result = await savePatient(
+    {
+      operationId: "op-1",
+      input: baseInput,
+      treatments: [],
+    },
+    makeAdapter({
+      async save() {
+        return {
+          outcome: "op_conflict",
+          op_owner: { id: "other-id", full_name: "Existing", archived: false },
+        }
+      },
+    }),
+  )
+
+  assert.equal(result.outcome, "op_conflict")
+  if (result.outcome === "op_conflict") {
+    assert.equal(result.opConflict.id, "other-id")
+    assert.equal(result.opConflict.full_name, "Existing")
+  }
+})
+
+test("savePatient rethrows unexpected adapter errors", async () => {
   await assert.rejects(
     savePatient(
-      { isNew: true, input: baseInput },
+      {
+        operationId: "op-1",
+        input: baseInput,
+        treatments: [],
+      },
       makeAdapter({
-        async upsertPatient() {
+        async save() {
           throw new Error("permission denied for table patients")
         },
       }),
@@ -120,8 +167,8 @@ test("savePatient rethrows unrelated write failures", async () => {
   )
 })
 
-test("toPatientWritePayload trims text and nulls empty optional fields", () => {
-  const payload = toPatientWritePayload({
+test("toPatientRpcInput trims text and nulls empty optional fields", () => {
+  const payload = toPatientRpcInput({
     ...baseInput,
     op_number: "  OP-7  ",
     full_name: "  Ravi  ",
@@ -150,18 +197,53 @@ test("loadPatient derives the Kolkata registration date and rejects a missing re
   )
 })
 
-test("archive and restore clear or stamp the archived timestamp", async () => {
-  const stamps: Array<string | null> = []
-  const adapter = makeAdapter({
-    async setArchived(_id, archivedAtIso) {
-      stamps.push(archivedAtIso)
-    },
+test("setPatientArchived maps ok and conflict outcomes", async () => {
+  const okResult = await setPatientArchived(
+    { patientId: "p-1", expectedRevision: 1, archived: true },
+    makeAdapter(),
+  )
+  assert.equal(okResult.outcome, "ok")
+  if (okResult.outcome === "ok") {
+    assert.equal(okResult.revision, 2)
+    assert.equal(okResult.archived, true)
+  }
+
+  const conflictResult = await setPatientArchived(
+    { patientId: "p-1", expectedRevision: 1, archived: true },
+    makeAdapter({
+      async setArchived() {
+        return { outcome: "conflict", current_revision: 5 }
+      },
+    }),
+  )
+  assert.equal(conflictResult.outcome, "conflict")
+  if (conflictResult.outcome === "conflict") {
+    assert.equal(conflictResult.currentRevision, 5)
+  }
+})
+
+test("patientSaveDigest is stable for the same payload and changes when input changes", () => {
+  const request = {
+    operationId: "op-1",
+    patientId: "p-1",
+    expectedRevision: 1,
+    input: baseInput,
+    treatments: [],
+  }
+  const digest1 = patientSaveDigest(request)
+  const digest2 = patientSaveDigest(request)
+  assert.equal(digest1, digest2)
+
+  const digest3 = patientSaveDigest({
+    ...request,
+    input: { ...baseInput, full_name: "Changed" },
   })
+  assert.notEqual(digest1, digest3)
+})
 
-  await archivePatient("p-1", adapter)
-  await restorePatient("p-1", adapter)
-
-  assert.equal(stamps.length, 2)
-  assert.ok(typeof stamps[0] === "string" && stamps[0].length > 0)
-  assert.equal(stamps[1], null)
+test("mapPatientSaveOutcome throws on an unknown outcome", () => {
+  assert.throws(
+    () => mapPatientSaveOutcome({ outcome: "unknown" }),
+    /Unexpected patient save outcome/,
+  )
 })

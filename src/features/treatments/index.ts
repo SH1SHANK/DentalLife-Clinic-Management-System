@@ -5,6 +5,7 @@ export {
   recordTreatmentDraft,
   recordTreatmentSession,
   supabaseTreatmentsAdapter,
+  toTreatmentSaveRows,
   updateTreatmentStatus,
 } from "./api/treatments"
 export type {

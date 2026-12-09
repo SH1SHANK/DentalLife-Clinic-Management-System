@@ -11,6 +11,6 @@
 - Dependency rules: app may compose features (public `index.ts` or page files) and shared modules. Features may use their own code, other features' `index.ts` and shared modules. Only infrastructure and feature APIs may import the Supabase client or SDK. No cycles or unresolved imports.
 - Run `npm run arch:check` before committing; CI enforces it. Full rules: `docs/ARCHITECTURE.md`.
 - Auth lifecycle belongs to `features/auth/providers/AuthProvider.tsx`. Use `useAuth` and its capability checks for workspace authorization. Keep routes in `src/app/router.tsx`. Team, profile and settings own their domain APIs.
-- Mixed-domain interim owners: `features/patients/api/patient-record.ts` (patient save + file upload) and `features/clinical-records/model/clinic.ts` (clinical vocabulary). Decompose only in the owning feature phase.
+- Domain ownership: patients own identity, demographics, search and lifecycle; clinical records own visits, finalization and amendments; treatments own plans, sessions and status transitions; patient files own metadata, upload, finalization and deletion. Cross-feature calls use the owning feature's `index.ts`; do not reintroduce mixed-domain services.
 - Run Playwright authorization tests against a disposable local Supabase stack. The suite creates synthetic accounts across all three roles and uses the canonical mock dataset for visual regression.
 - Verified commands: `npm run lint && npm run arch:check && npm run typecheck && npm run build && npm run test:coverage`; Deno: `cd supabase/functions && deno task test`.

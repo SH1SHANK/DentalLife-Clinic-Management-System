@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(38);
+select plan(43);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -314,6 +314,52 @@ select is(
   (select count(*)::int from public.visit_revisions where visit_id = '77777777-7777-7777-7777-777777777777'),
   1,
   'amend_visit() records append-only revision in visit_revisions'
+);
+
+-- File ownership and OP-number permissions are enforced independently of the frontend.
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
+insert into public.patient_files (
+  patient_id, category, original_file_name, storage_path, mime_type, file_size, upload_status
+) values (
+  '11111111-1111-1111-1111-111111111111',
+  'document', 'pgtap-admin.pdf',
+  '11111111-1111-1111-1111-111111111111/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1.pdf',
+  'application/pdf', 128, 'staged'
+);
+
+set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
+insert into public.patient_files (
+  patient_id, category, original_file_name, storage_path, mime_type, file_size, upload_status
+) values (
+  '11111111-1111-1111-1111-111111111111',
+  'document', 'pgtap-staff.pdf',
+  '11111111-1111-1111-1111-111111111111/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2.pdf',
+  'application/pdf', 128, 'staged'
+);
+
+select throws_ok(
+  $$select public.delete_own_unfinalized_patient_file((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
+  '42501', null, 'A staff member cannot remove someone else''s staged file'
+);
+select lives_ok(
+  $$select public.delete_own_unfinalized_patient_file((select id from public.patient_files where original_file_name = 'pgtap-staff.pdf'))$$,
+  'A staff member can remove their own staged file'
+);
+select throws_ok(
+  $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
+  '42501', null, 'A staff member cannot use the admin file deletion RPC'
+);
+select throws_ok(
+  $$update public.patients set op_number = 'OP-TEST-RESTRICTED'
+    where id = '11111111-1111-1111-1111-111111111111'$$,
+  '42501', null, 'A staff member cannot change a saved OP number'
+);
+
+set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
+select lives_ok(
+  $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
+  'An admin can use the admin file deletion RPC'
 );
 
 select * from finish();

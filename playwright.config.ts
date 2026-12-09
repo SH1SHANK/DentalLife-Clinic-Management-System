@@ -1,49 +1,7 @@
-import { execFileSync } from "node:child_process"
 import { defineConfig, devices } from "@playwright/test"
+import { localSupabase } from "./tests/e2e/local-supabase"
 
-function resolveLocalSupabaseEnv(): {
-  apiUrl: string
-  anonKey: string
-  serviceRoleKey: string
-} {
-  if (
-    process.env.E2E_SUPABASE_URL &&
-    process.env.E2E_SUPABASE_ANON_KEY &&
-    process.env.E2E_SUPABASE_SERVICE_ROLE_KEY
-  ) {
-    return {
-      apiUrl: process.env.E2E_SUPABASE_URL,
-      anonKey: process.env.E2E_SUPABASE_ANON_KEY,
-      serviceRoleKey: process.env.E2E_SUPABASE_SERVICE_ROLE_KEY,
-    }
-  }
-
-  const raw = execFileSync("supabase", ["status", "--output-format", "json"], {
-    encoding: "utf8",
-  })
-  const parsed = JSON.parse(raw) as {
-    env?: {
-      API_URL?: string
-      ANON_KEY?: string
-      SERVICE_ROLE_KEY?: string
-    }
-  }
-  const env = parsed.env ?? {}
-
-  if (!env.API_URL || !env.ANON_KEY || !env.SERVICE_ROLE_KEY) {
-    throw new Error(
-      "Local Supabase stack must be running (`supabase start`) before running E2E tests.",
-    )
-  }
-
-  return {
-    apiUrl: env.API_URL,
-    anonKey: env.ANON_KEY,
-    serviceRoleKey: env.SERVICE_ROLE_KEY,
-  }
-}
-
-const localSupabase = resolveLocalSupabaseEnv()
+const supabase = localSupabase()
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -81,11 +39,8 @@ export default defineConfig({
     timeout: 30_000,
     env: {
       ...process.env,
-      E2E_SUPABASE_URL: localSupabase.apiUrl,
-      E2E_SUPABASE_ANON_KEY: localSupabase.anonKey,
-      E2E_SUPABASE_SERVICE_ROLE_KEY: localSupabase.serviceRoleKey,
-      VITE_SUPABASE_URL: localSupabase.apiUrl,
-      VITE_SUPABASE_ANON_KEY: localSupabase.anonKey,
+      VITE_SUPABASE_URL: supabase.apiUrl,
+      VITE_SUPABASE_ANON_KEY: supabase.anonKey,
     },
   },
 })

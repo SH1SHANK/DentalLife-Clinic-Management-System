@@ -1,6 +1,6 @@
 import type { Session } from "@supabase/supabase-js"
 
-import type { ClinicRole } from "@/shared/lib/clinic-role"
+import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
 
 export type { ClinicRole }
 

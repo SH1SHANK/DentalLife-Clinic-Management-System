@@ -1,4 +1,4 @@
-import { invokeFunction } from "@/infrastructure/supabase/functions"
+import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 
 export interface GoogleCalendarConnection {
   connected: boolean

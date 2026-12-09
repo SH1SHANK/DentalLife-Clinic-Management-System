@@ -1,5 +1,5 @@
-import type { ClinicRole } from "@/shared/lib/clinic-role"
-import { invokeFunction } from "@/infrastructure/supabase/functions"
+import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
+import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 
 export interface AccessRequestRecord {
   id: string

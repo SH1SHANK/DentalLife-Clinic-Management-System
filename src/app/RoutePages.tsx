@@ -68,11 +68,12 @@ export function AccountSetupRoute() {
         initialDesignation={access?.designation}
         assignedRole={access?.role}
         onCompleted={() => {
+          // Commit the auth handoff before the lazy workspace loads.
+          void navigate("/patients", { replace: true, flushSync: true })
           void refreshAccess()
-          void navigate("/patients", { replace: true })
         }}
         onBackToLogin={() => {
-          void signOut().then(() => navigate("/login", { replace: true })).catch(() =>
+          void signOut().then(() => navigate("/login", { replace: true, flushSync: true })).catch(() =>
             notifyError("Could not sign out. Please try again."),
           )
         }}

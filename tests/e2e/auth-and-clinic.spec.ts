@@ -277,6 +277,11 @@ test.describe("Isolated local Supabase E2E flows", () => {
     await page.getByLabel("Confirm password", { exact: true }).fill("E2eRecoveredPassword!2026")
     await page.getByRole("button", { name: "Update password" }).click()
     await expect(page.getByRole("heading", { name: "Patients", exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Account menu" }).click()
+    await page.getByRole("menuitem", { name: "Sign out" }).click()
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
   })
 
   test("an invitation URL opens setup before workspace access and saves the invited profile", async ({ page }) => {
@@ -298,6 +303,12 @@ test.describe("Isolated local Supabase E2E flows", () => {
     })
     expect(membership.ok()).toBeTruthy()
 
+    let releasePatients!: () => void
+    const patientsModule = new Promise<void>((resolve) => { releasePatients = resolve })
+    await page.route(/\/assets\/PatientsPage-[^/]+\.js$/, async (route) => {
+      await patientsModule
+      await route.continue()
+    })
     await page.goto(`/create-account?token_hash=${encodeURIComponent(hashed_token)}&type=invite`)
     await expect(page.getByText(email, { exact: true })).toBeVisible()
     await expect(page.getByRole("navigation", { name: /navigation/i })).toHaveCount(0)
@@ -305,7 +316,12 @@ test.describe("Isolated local Supabase E2E flows", () => {
     await page.getByLabel("Password", { exact: true }).fill(password)
     await page.getByLabel(/confirm password/i).fill(password)
     await page.getByRole("button", { name: /complete setup/i }).click()
-    await expect(page).toHaveURL(/\/patients$/)
+    try {
+      await expect(page).toHaveURL(/\/patients$/)
+      await expect(page.getByRole("heading", { name: "Create your account" })).toHaveCount(0)
+    } finally {
+      releasePatients()
+    }
     await expect(page.getByRole("heading", { name: "Patients", exact: true })).toBeVisible()
     const persisted = await page.request.get(`${apiUrl}/rest/v1/users?id=eq.${id}&select=full_name`, { headers })
     expect(await persisted.json()).toEqual([{ full_name: "E2E Completed Setup" }])

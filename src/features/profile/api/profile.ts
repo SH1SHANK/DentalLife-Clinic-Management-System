@@ -1,5 +1,5 @@
-import type { ClinicRole } from "@/shared/lib/clinic-role"
-import { supabase } from "@/infrastructure/supabase/client"
+import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
+import { supabase } from "../../../infrastructure/supabase/client.ts"
 
 const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024

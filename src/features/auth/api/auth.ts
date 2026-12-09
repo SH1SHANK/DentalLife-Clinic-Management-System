@@ -1,7 +1,7 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js"
 import { mapAuthError } from "../model/errors.ts"
-import { supabase } from "@/infrastructure/supabase/client"
-import { invokeFunction } from "@/infrastructure/supabase/functions"
+import { supabase } from "../../../infrastructure/supabase/client.ts"
+import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 import type { AuthActionError, ClinicAccessState } from "./types.ts"
 
 export interface AuthAdapter {

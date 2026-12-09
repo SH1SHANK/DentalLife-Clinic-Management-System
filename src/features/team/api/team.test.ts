@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
-import { formatRoleLabel } from "@/shared/lib/clinic-role"
+import { formatRoleLabel } from "../../../shared/lib/clinic-role.ts"
 import { loadTeamDirectory, submitAccessRequest } from "./team.ts"
 
 test("submitAccessRequest trims inputs and returns confirmation copy", async () => {

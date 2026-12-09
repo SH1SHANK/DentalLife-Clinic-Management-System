@@ -87,6 +87,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
 
     await user.click(screen.getByRole("button", { name: /sign out/i }))
     expect(signOutSpy).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument()
   })
 
   test("enters update_password mode on PASSWORD_RECOVERY auth event", async () => {

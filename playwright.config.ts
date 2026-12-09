@@ -33,10 +33,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --port 5173 --strictPort",
+    command: "npm run build && npm run preview -- --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: false,
-    timeout: 30_000,
+    timeout: 60_000,
     env: {
       ...process.env,
       VITE_SUPABASE_URL: supabase.apiUrl,

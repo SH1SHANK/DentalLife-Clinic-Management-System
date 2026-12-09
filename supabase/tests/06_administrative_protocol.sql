@@ -26,7 +26,7 @@ insert into public.access_requests (clinic_id, email, full_name, status)
 values ('00000000-0000-0000-0000-000000000001', 'requester61@test.com', 'Requester 61', 'pending');
 
 -- Switch to service_role for testing administrative RPCs
-set local role service_role;
+set role service_role;
 
 -- Test 1: admin_change_staff requires admin role
 select throws_ok(
@@ -51,7 +51,7 @@ values ('90000000-0000-0000-0000-000000000099'::uuid, 'super61@test.com', 'x', n
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000099'::uuid, 'Super 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000099', 'super_admin', 'active');
-set local role service_role;
+set role service_role;
 
 select throws_ok(
   $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000099'::uuid, 'deactivate')$$,
@@ -78,7 +78,7 @@ select results_eq(
   $$select true$$,
   'Auth account is banned after deactivation'
 );
-set local role service_role;
+set role service_role;
 
 -- Test 5: admin_change_staff reactivates staff and unbans Auth
 select lives_ok(
@@ -98,7 +98,7 @@ select results_eq(
   $$select true$$,
   'Auth ban is removed after reactivation'
 );
-set local role service_role;
+set role service_role;
 
 -- Test 6: admin_change_staff role changes require super_admin
 select throws_ok(
@@ -177,7 +177,7 @@ select results_eq(
 reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, invited_at)
 values ('90000000-0000-0000-0000-000000000010'::uuid, 'request2_61@test.com', 'x', now(), now());
-set local role service_role;
+set role service_role;
 
 select lives_ok(
   $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from internal.staff_provisioning where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
@@ -224,7 +224,7 @@ values ('90000000-0000-0000-0000-000000000020'::uuid, 'deactivated61@test.com', 
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000020'::uuid, 'Deactivated 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000020', 'staff', 'deactivated');
-set local role service_role;
+set role service_role;
 
 select throws_ok(
   $$select public.admin_prepare_staff('90000000-0000-0000-0000-000000000001'::uuid, null, 'deactivated61@test.com', 'Deactivated 61', null)$$,
@@ -241,7 +241,7 @@ values ('90000000-0000-0000-0000-000000000021'::uuid, 'banned61@test.com', 'x', 
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000021'::uuid, 'Banned 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000021', 'staff', 'active');
-set local role service_role;
+set role service_role;
 
 select throws_ok(
   $$select public.admin_prepare_staff('90000000-0000-0000-0000-000000000001'::uuid, null, 'banned61@test.com', 'Banned 61', null)$$,
@@ -278,7 +278,7 @@ values ('90000000-0000-0000-0000-000000000030'::uuid, 'setup61@test.com', 'x', n
 insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000000030'::uuid, 'Setup 61');
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000030', 'staff', 'active');
-set local role service_role;
+set role service_role;
 
 select lives_ok(
   $$select public.complete_account_setup_tx('90000000-0000-0000-0000-000000000030'::uuid, 'Setup User', '1234567890', 'Dentist')$$,

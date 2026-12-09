@@ -42,7 +42,7 @@ import {
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
 import { getTodayInKolkata } from "@/shared/lib/date"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 
 type CalendarView = "day" | "week" | "month"

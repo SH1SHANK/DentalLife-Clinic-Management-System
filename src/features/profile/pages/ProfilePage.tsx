@@ -27,7 +27,7 @@ import {
   uploadUserAvatar,
   type UserDirectoryRecord as UserProfileRow,
 } from "@/features/auth"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 function initials(name: string) {
   return name

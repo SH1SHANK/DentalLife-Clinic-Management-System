@@ -41,7 +41,7 @@ import {
   CommandList,
 } from "@/shared/ui/primitives/command"
 import { searchPatients } from "@/features/patients"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
 const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"

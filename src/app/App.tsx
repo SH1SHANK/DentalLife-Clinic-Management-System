@@ -1,17 +1,21 @@
 import * as React from "react"
-import type { Session } from "@supabase/supabase-js"
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router"
 import {
   AccessStatusScreen,
+  getAuthSession,
+  LoginCard,
+  resolveClinicAccess,
+  signOutAuth,
+  subscribeAuthState,
+  type AuthSession,
   type BlockedAccessReason,
+  type ClinicAccessState,
 } from "@/features/auth"
 import { ErrorBoundary, RouteErrorFallback } from "@/app/ErrorBoundary"
-import { LoginCard } from "@/features/auth"
 import { ShellLayout } from "@/app/layout/ShellLayout"
 import { Toaster } from "@/shared/ui/primitives/sonner"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-import { resolveClinicAccess, type ClinicAccessState } from "@/features/auth"
-import { isSupabaseConfigured, supabase } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 const CalendarPage = React.lazy(() =>
   import("@/features/appointments/pages/CalendarPage").then((module) => ({
@@ -62,14 +66,14 @@ function PageLoading() {
 }
 
 export function App() {
-  const [session, setSession] = React.useState<Session | null>(null)
+  const [session, setSession] = React.useState<AuthSession | null>(null)
   const [authLoading, setAuthLoading] = React.useState(isSupabaseConfigured)
   const [accessLoading, setAccessLoading] = React.useState(false)
   const [access, setAccess] = React.useState<ClinicAccessState | null>(null)
   const [isRecovery, setIsRecovery] = React.useState(false)
 
   const resolveAccess = React.useCallback(
-    async (nextSession: Session | null) => {
+    async (nextSession: AuthSession | null) => {
       if (!isSupabaseConfigured || !nextSession) {
         setAccess(null)
         setAccessLoading(false)
@@ -88,23 +92,21 @@ export function App() {
   )
 
   React.useEffect(() => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setAuthLoading(false)
       return
     }
 
     let mounted = true
 
-    supabase.auth.getSession().then(({ data }) => {
+    void getAuthSession().then((initialSession) => {
       if (!mounted) return
-      setSession(data.session)
+      setSession(initialSession)
       setAuthLoading(false)
-      void resolveAccess(data.session)
+      void resolveAccess(initialSession)
     })
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+    const unsubscribe = subscribeAuthState((event, nextSession) => {
       if (!mounted) return
       setSession(nextSession)
       if (event === "PASSWORD_RECOVERY") {
@@ -119,7 +121,7 @@ export function App() {
 
     return () => {
       mounted = false
-      subscription.unsubscribe()
+      unsubscribe()
     }
   }, [resolveAccess])
 
@@ -131,8 +133,7 @@ export function App() {
   }, [session, resolveAccess])
 
   const handleSignOut = async () => {
-    if (!supabase) return
-    await supabase.auth.signOut()
+    await signOutAuth()
   }
 
   const userRole = access?.role ?? "staff"

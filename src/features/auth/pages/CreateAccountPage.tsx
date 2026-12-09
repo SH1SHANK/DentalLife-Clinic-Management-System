@@ -25,7 +25,7 @@ import {
   completeInvitedAccountSetup,
   verifyInviteLink,
 } from "@/features/auth/api/clinic-auth"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 const setupSchema = z
   .object({

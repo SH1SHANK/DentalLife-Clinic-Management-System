@@ -1,4 +1,5 @@
 import { formatKolkataDateTime } from "../../../shared/lib/date.ts"
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js"
 import { supabase } from "../../../infrastructure/supabase/client.ts"
 
 export { formatKolkataDateTime }
@@ -586,4 +587,27 @@ export async function disconnectGoogleCalendar(
   adapter: ClinicAuthAdapter = supabaseClinicAuthAdapter
 ): Promise<void> {
   await adapter.invokeFunction("google-calendar-disconnect", { body: {} })
+}
+
+export type AuthSession = Session
+
+export async function getAuthSession(): Promise<Session | null> {
+  if (!supabase) return null
+  const { data } = await supabase.auth.getSession()
+  return data.session
+}
+
+export function subscribeAuthState(
+  callback: (event: AuthChangeEvent, session: Session | null) => void
+): () => void {
+  if (!supabase) return () => {}
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange(callback)
+  return () => subscription.unsubscribe()
+}
+
+export async function signOutAuth(): Promise<void> {
+  if (!supabase) return
+  await supabase.auth.signOut()
 }

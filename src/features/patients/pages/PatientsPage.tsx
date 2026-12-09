@@ -25,7 +25,7 @@ import {
 } from "@/shared/ui/primitives/table"
 import { formatDateIN } from "@/shared/lib/date"
 import { searchPatients } from "@/features/patients/api/patient-search"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 export interface PatientListRow {
   id: string

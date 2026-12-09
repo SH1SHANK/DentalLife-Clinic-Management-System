@@ -64,7 +64,7 @@ import {
   uploadPatientFileBatch,
   type PatientFileUploadProgress,
 } from "@/features/patients/api/patient-record"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import {
   DEFAULT_PHONE_COUNTRY,

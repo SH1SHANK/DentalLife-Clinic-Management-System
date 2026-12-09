@@ -65,7 +65,7 @@ import {
   type ClinicRole,
   type UserDirectoryRecord as UserDirectoryRow,
 } from "@/features/auth"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 type PendingAction =
   | { type: "approve"; request: AccessRequestRow }

@@ -30,7 +30,7 @@ import {
   type PendingAccessRow,
   type RecentRegistrationRow,
 } from "@/features/dashboard/api/dashboard"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 
 const DAY_START_MIN = OPD_START_HOUR * 60

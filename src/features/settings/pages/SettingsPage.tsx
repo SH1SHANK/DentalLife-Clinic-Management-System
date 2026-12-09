@@ -20,7 +20,7 @@ import {
   startGoogleCalendarConnect,
   type GoogleCalendarConnection as CalendarConnection,
 } from "@/features/auth"
-import { isSupabaseConfigured } from "@/infrastructure/supabase/client"
+import { isSupabaseConfigured } from "@/shared/config/env"
 
 const OAUTH_MESSAGES: Record<string, string> = {
   connected: "Google Calendar is connected.",

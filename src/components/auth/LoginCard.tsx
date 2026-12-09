@@ -1,12 +1,6 @@
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-} from "lucide-react"
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -19,13 +13,16 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { isSupabaseConfigured, supabase } from "@/lib/supabase"
+import {
+  requestPasswordReset,
+  signInWithEmail,
+  submitAccessRequest,
+  updateUserPassword,
+} from "@/lib/clinic-auth"
+import { isSupabaseConfigured } from "@/lib/supabase"
 
 export type AuthMode =
-  | "sign_in"
-  | "forgot_password"
-  | "update_password"
-  | "request_access"
+  "sign_in" | "forgot_password" | "update_password" | "request_access"
 
 const signInSchema = z.object({
   email: z
@@ -76,30 +73,6 @@ type SignInValues = z.infer<typeof signInSchema>
 type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
 type UpdatePasswordValues = z.infer<typeof updatePasswordSchema>
 type RequestAccessValues = z.infer<typeof requestAccessSchema>
-
-function mapAuthError(message: string, status?: number): string {
-  const normalized = message.toLowerCase()
-  if (
-    status === 429 ||
-    normalized.includes("too many requests") ||
-    normalized.includes("rate limit")
-  ) {
-    return "Too many sign-in attempts. Wait a moment and try again."
-  }
-  if (
-    normalized.includes("invalid login credentials") ||
-    normalized.includes("invalid_credentials")
-  ) {
-    return "The email or password is incorrect."
-  }
-  if (normalized.includes("banned")) {
-    return "This account has been deactivated. Contact the clinic administrator."
-  }
-  if (normalized.includes("network") || normalized.includes("fetch")) {
-    return "Unable to reach the authentication service. Check your connection and try again."
-  }
-  return "Unable to sign in right now. Please try again."
-}
 
 function BrandLockup({ inverted = false }: { inverted?: boolean }) {
   return (
@@ -189,24 +162,21 @@ export function LoginCard({
     setFormError(null)
     setInfoMessage(null)
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isSupabaseConfigured) {
       setFormError(
-        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment."
+        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
       )
       return
     }
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: values.email.trim(),
-        password: values.password,
-      })
-      if (error) {
-        setFormError(mapAuthError(error.message, error.status))
+      const res = await signInWithEmail(values.email, values.password)
+      if (!res.ok) {
+        setFormError(res.message)
       }
     } catch {
       setFormError(
-        "Unable to reach the authentication service. Check your connection and try again."
+        "Unable to reach the authentication service. Check your connection and try again.",
       )
     }
   }
@@ -215,29 +185,24 @@ export function LoginCard({
     setFormError(null)
     setInfoMessage(null)
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isSupabaseConfigured) {
       setFormError(
-        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment."
+        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
       )
       return
     }
 
     try {
       const redirectTo = `${window.location.origin}/reset-password`
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        values.email.trim(),
-        { redirectTo }
-      )
-      if (error && (error.status === 429 || error.message.toLowerCase().includes("rate"))) {
-        setFormError("Too many requests. Wait a moment and try again.")
+      const res = await requestPasswordReset(values.email, redirectTo)
+      if (!res.ok) {
+        setFormError(res.message)
       } else {
-        setInfoMessage(
-          "If an account matches that email, a password reset link has been sent."
-        )
+        setInfoMessage(res.message)
       }
     } catch {
       setFormError(
-        "Unable to reach the authentication service. Check your connection and try again."
+        "Unable to reach the authentication service. Check your connection and try again.",
       )
     }
   }
@@ -246,17 +211,15 @@ export function LoginCard({
     setFormError(null)
     setInfoMessage(null)
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isSupabaseConfigured) {
       setFormError("Authentication is not configured.")
       return
     }
 
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: values.password,
-      })
-      if (error) {
-        setFormError(mapAuthError(error.message, error.status))
+      const res = await updateUserPassword(values.password)
+      if (!res.ok) {
+        setFormError(res.message)
       } else {
         setInfoMessage("Password updated. Returning to the clinic workspace.")
         onPasswordUpdated?.()
@@ -270,36 +233,24 @@ export function LoginCard({
     setFormError(null)
     setInfoMessage(null)
 
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isSupabaseConfigured) {
       setFormError(
-        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment."
+        "Authentication is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
       )
       return
     }
 
     try {
-      const { data, error } = await supabase.functions.invoke(
-        "submit-access-request",
-        {
-          body: {
-            full_name: values.fullName.trim(),
-            email: values.email.trim(),
-            designation: values.designation?.trim() || undefined,
-          },
-        }
-      )
-      if (error) {
-        setFormError("Unable to submit your access request. Please try again.")
-        return
-      }
+      const message = await submitAccessRequest({
+        fullName: values.fullName,
+        email: values.email,
+        designation: values.designation,
+      })
       requestForm.reset()
-      setInfoMessage(
-        (data as { message?: string } | null)?.message ||
-          "Your access request has been submitted. The clinic administrator will review your request."
-      )
+      setInfoMessage(message)
     } catch {
       setFormError(
-        "Unable to reach the service. Check your connection and try again."
+        "Unable to reach the service. Check your connection and try again.",
       )
     }
   }
@@ -314,24 +265,14 @@ export function LoginCard({
     <div className="grid min-h-dvh bg-background lg:grid-cols-2">
       {/* Desktop Brand Panel (lg+) */}
       <aside className="relative hidden overflow-hidden lg:flex flex-col justify-between bg-[var(--color-brand-tertiary)] p-12 text-[var(--color-on-brand-tertiary)]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)",
-            backgroundSize: "24px 24px",
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 size-96 rounded-full bg-[var(--color-on-brand-tertiary)]/[0.05] blur-3xl"
-        />
-        <div className="relative z-10">
+        <div>
           <BrandLockup inverted />
         </div>
-        <div className="relative z-10 max-w-sm border-t border-[var(--color-on-brand-tertiary)]/15 pt-6">
-          <p className="text-lg font-medium leading-snug tracking-[-0.01em] text-[var(--color-on-brand-tertiary)]/95">
+        <div className="max-w-sm border-t border-[var(--color-on-brand-tertiary)]/15 pt-6">
+          <p className="editorial-kicker editorial-kicker--on-brand">
+            Clinic record
+          </p>
+          <p className="mt-3 font-heading text-2xl font-semibold leading-snug tracking-[-0.02em] text-[var(--color-on-brand-tertiary)]/95">
             Patient records, treatment plans, and daily clinic scheduling.
           </p>
         </div>
@@ -349,7 +290,7 @@ export function LoginCard({
           </div>
 
           <div className="mb-7">
-            <h1 className="font-heading text-2xl font-bold tracking-[-0.02em] text-foreground">
+            <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-foreground">
               {mode === "sign_in" && "Sign in"}
               {mode === "forgot_password" && "Reset password"}
               {mode === "update_password" && "Set new password"}
@@ -387,10 +328,7 @@ export function LoginCard({
           )}
 
           {mode === "sign_in" && (
-            <form
-              onSubmit={signInForm.handleSubmit(onSignInSubmit)}
-              noValidate
-            >
+            <form onSubmit={signInForm.handleSubmit(onSignInSubmit)} noValidate>
               <FieldGroup className="gap-5">
                 <Field
                   data-invalid={
@@ -447,7 +385,7 @@ export function LoginCard({
                       className="h-11 md:h-10 pl-3 pr-10"
                       disabled={isBusy}
                       aria-invalid={Boolean(
-                        signInForm.formState.errors.password
+                        signInForm.formState.errors.password,
                       )}
                       aria-describedby={
                         signInForm.formState.errors.password
@@ -547,7 +485,9 @@ export function LoginCard({
                     placeholder="Priya Sharma"
                     className="h-11 md:h-10 px-3"
                     disabled={isBusy}
-                    aria-invalid={Boolean(requestForm.formState.errors.fullName)}
+                    aria-invalid={Boolean(
+                      requestForm.formState.errors.fullName,
+                    )}
                     {...requestForm.register("fullName")}
                   />
                   {requestForm.formState.errors.fullName && (
@@ -597,7 +537,7 @@ export function LoginCard({
                     className="h-11 md:h-10 px-3"
                     disabled={isBusy}
                     aria-invalid={Boolean(
-                      requestForm.formState.errors.designation
+                      requestForm.formState.errors.designation,
                     )}
                     {...requestForm.register("designation")}
                   />
@@ -640,10 +580,7 @@ export function LoginCard({
           )}
 
           {mode === "forgot_password" && (
-            <form
-              onSubmit={forgotForm.handleSubmit(onForgotSubmit)}
-              noValidate
-            >
+            <form onSubmit={forgotForm.handleSubmit(onForgotSubmit)} noValidate>
               <FieldGroup className="gap-5">
                 <Field
                   data-invalid={
@@ -707,10 +644,7 @@ export function LoginCard({
           )}
 
           {mode === "update_password" && (
-            <form
-              onSubmit={updateForm.handleSubmit(onUpdateSubmit)}
-              noValidate
-            >
+            <form onSubmit={updateForm.handleSubmit(onUpdateSubmit)} noValidate>
               <FieldGroup className="gap-5">
                 <Field
                   data-invalid={
@@ -728,7 +662,7 @@ export function LoginCard({
                       className="h-11 md:h-10 pl-3 pr-10"
                       disabled={isBusy}
                       aria-invalid={Boolean(
-                        updateForm.formState.errors.password
+                        updateForm.formState.errors.password,
                       )}
                       aria-describedby={
                         updateForm.formState.errors.password
@@ -781,7 +715,7 @@ export function LoginCard({
                       className="h-11 md:h-10 pl-3 pr-10"
                       disabled={isBusy}
                       aria-invalid={Boolean(
-                        updateForm.formState.errors.confirmPassword
+                        updateForm.formState.errors.confirmPassword,
                       )}
                       aria-describedby={
                         updateForm.formState.errors.confirmPassword

@@ -27,41 +27,10 @@ export const BLOOD_GROUPS = [
 
 export const SEX_OPTIONS = ["Male", "Female", "Other"] as const
 
-export const APPOINTMENT_DURATIONS = [15, 30, 45, 60] as const
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/**
- * Strips spaces/dashes and validates an Indian 10-digit mobile number (optional +91).
- * Returns normalized "+91XXXXXXXXXX" or null if invalid.
- */
-export function normalizeIndianPhone(raw: string): string | null {
-  const cleaned = raw.replace(/[\s\-()]/g, "")
-  if (!cleaned) return null
-  let digits = cleaned
-  if (digits.startsWith("+91")) {
-    digits = digits.slice(3)
-  } else if (digits.startsWith("91") && digits.length === 12) {
-    digits = digits.slice(2)
-  } else if (digits.startsWith("0") && digits.length === 11) {
-    digits = digits.slice(1)
-  }
-  if (!/^[6-9]\d{9}$/.test(digits)) {
-    return null
-  }
-  return `+91${digits}`
-}
-
-export function formatIndianPhonePreview(raw: string): string | null {
-  const normalized = normalizeIndianPhone(raw)
-  if (!normalized) return null
-  const ten = normalized.slice(3)
-  return `${ten.slice(0, 5)} ${ten.slice(5)}`
-}
-
-/**
- * Strips spaces and dashes for search matching on phone and OP numbers.
- */
-export function stripSearchSeparators(value: string): string {
-  return value.replace(/[\s\-]/g, "")
+export function isValidEmail(value: string | null | undefined): boolean {
+  return Boolean(value && EMAIL_RE.test(value.trim()))
 }
 
 /**

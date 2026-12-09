@@ -21,7 +21,11 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { supabase } from "@/lib/supabase"
+import {
+  completeInvitedAccountSetup,
+  verifyInviteLink,
+} from "@/lib/clinic-auth"
+import { isSupabaseConfigured } from "@/lib/supabase"
 
 const setupSchema = z
   .object({
@@ -30,19 +34,13 @@ const setupSchema = z
       .trim()
       .min(2, "Enter your full name.")
       .max(120, "Full name must be 120 characters or fewer."),
-    phone: z
-      .string()
-      .trim()
-      .max(30, "Phone number is too long.")
-      .optional(),
+    phone: z.string().trim().max(30, "Phone number is too long.").optional(),
     designation: z
       .string()
       .trim()
       .max(100, "Designation must be 100 characters or fewer.")
       .optional(),
-    password: z
-      .string()
-      .min(8, "Password must be at least 8 characters."),
+    password: z.string().min(8, "Password must be at least 8 characters."),
     confirmPassword: z.string().min(1, "Confirm your password."),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -76,7 +74,7 @@ export function CreateAccountPage({
   const [showPassword, setShowPassword] = React.useState(false)
   const [showConfirm, setShowConfirm] = React.useState(false)
   const [resolvedEmail, setResolvedEmail] = React.useState<string | null>(
-    userEmail ?? null
+    userEmail ?? null,
   )
 
   const form = useForm<SetupValues>({
@@ -101,7 +99,7 @@ export function CreateAccountPage({
   }, [form, initialDesignation, initialFullName])
 
   React.useEffect(() => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setLinkError("Authentication is not configured.")
       setVerifying(false)
       return
@@ -110,67 +108,22 @@ export function CreateAccountPage({
 
     const verifyInvite = async () => {
       try {
-        const search = new URLSearchParams(window.location.search)
-        const hash = new URLSearchParams(
-          window.location.hash.replace(/^#/, "")
+        const res = await verifyInviteLink(
+          window.location.search,
+          window.location.hash,
         )
-        const errDesc =
-          hash.get("error_description") || search.get("error_description")
-        if (errDesc || hash.get("error") || search.get("error")) {
-          if (mounted) {
-            setLinkError(
-              errDesc ||
-                "This invitation link is invalid or has expired. Ask the clinic administrator for a new invitation."
-            )
-            setVerifying(false)
-          }
-          return
-        }
-
-        const tokenHash = search.get("token_hash")
-        const type = search.get("type") as
-          | "invite"
-          | "recovery"
-          | "email"
-          | null
-        if (tokenHash && type) {
-          const { data, error } = await supabase!.auth.verifyOtp({
-            token_hash: tokenHash,
-            type,
-          })
-          if (error || !data.session) {
-            if (mounted) {
-              setLinkError(
-                "This invitation link is invalid or has expired. Ask the clinic administrator for a new invitation."
-              )
-              setVerifying(false)
-            }
-            return
-          }
-          if (mounted) {
-            setResolvedEmail(data.session.user.email ?? null)
-            setVerifying(false)
-          }
-          return
-        }
-
-        const { data } = await supabase!.auth.getSession()
-        if (!data.session) {
-          if (mounted) {
-            setLinkError(
-              "A valid clinic invitation link is required to create an account."
-            )
-            setVerifying(false)
-          }
-          return
-        }
-        if (mounted) {
-          setResolvedEmail(data.session.user.email ?? null)
-          setVerifying(false)
+        if (!mounted) return
+        if (!res.ok) {
+          setLinkError(res.message)
+        } else {
+          setResolvedEmail(res.email)
         }
       } catch {
         if (mounted) {
           setLinkError("Unable to verify your invitation link.")
+        }
+      } finally {
+        if (mounted) {
           setVerifying(false)
         }
       }
@@ -183,32 +136,17 @@ export function CreateAccountPage({
   }, [])
 
   const onSubmit = async (values: SetupValues) => {
-    if (!supabase) return
+    if (!isSupabaseConfigured) return
     setFormError(null)
     try {
-      const { error: pwdError } = await supabase.auth.updateUser({
+      const res = await completeInvitedAccountSetup({
+        fullName: values.fullName,
+        phone: values.phone,
+        designation: values.designation,
         password: values.password,
-        data: { full_name: values.fullName.trim() },
       })
-      if (pwdError) {
-        setFormError(pwdError.message || "Could not set your password.")
-        return
-      }
-
-      const { error: setupError } = await supabase.functions.invoke(
-        "complete-account-setup",
-        {
-          body: {
-            full_name: values.fullName.trim(),
-            phone: values.phone?.trim() || undefined,
-            designation: values.designation?.trim() || undefined,
-          },
-        }
-      )
-      if (setupError) {
-        setFormError(
-          "Your password was saved, but your clinic membership could not be verified. Contact the administrator."
-        )
+      if (!res.ok) {
+        setFormError(res.message)
         return
       }
 
@@ -224,16 +162,7 @@ export function CreateAccountPage({
   return (
     <div className="grid min-h-dvh bg-background lg:grid-cols-2">
       <aside className="relative hidden overflow-hidden lg:flex flex-col justify-between bg-[var(--color-brand-tertiary)] p-12 text-[var(--color-on-brand-tertiary)]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)",
-            backgroundSize: "24px 24px",
-          }}
-        />
-        <div className="relative z-10 flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5">
           <img
             src="/brand%20assets/logo-no-bg.webp"
             alt="DentalLife"
@@ -241,13 +170,17 @@ export function CreateAccountPage({
             height={32}
             className="size-8 shrink-0 rounded-md object-contain"
           />
-          <span className="font-heading text-xl font-bold tracking-[-0.02em]">
+          <span className="font-heading text-xl font-semibold tracking-[-0.02em]">
             DentalLife
           </span>
         </div>
-        <div className="relative z-10 max-w-sm border-t border-[var(--color-on-brand-tertiary)]/15 pt-6">
-          <p className="text-lg font-medium leading-snug tracking-[-0.01em] opacity-95">
-            Complete your staff account setup to access patient records and clinic scheduling.
+        <div className="max-w-sm border-t border-[var(--color-on-brand-tertiary)]/15 pt-6">
+          <p className="editorial-kicker editorial-kicker--on-brand">
+            Staff access
+          </p>
+          <p className="mt-3 font-heading text-2xl font-semibold leading-snug tracking-[-0.02em] opacity-95">
+            Complete your staff account setup to access patient records and
+            clinic scheduling.
           </p>
         </div>
       </aside>
@@ -268,7 +201,7 @@ export function CreateAccountPage({
           </div>
 
           <div className="mb-6">
-            <h1 className="font-heading text-2xl font-bold tracking-[-0.02em] text-foreground">
+            <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-foreground">
               Create your account
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
@@ -325,7 +258,9 @@ export function CreateAccountPage({
 
               <FieldGroup className="gap-4">
                 <Field
-                  data-invalid={Boolean(form.formState.errors.fullName) || undefined}
+                  data-invalid={
+                    Boolean(form.formState.errors.fullName) || undefined
+                  }
                 >
                   <FieldLabel htmlFor="setup-full-name">Full name</FieldLabel>
                   <Input
@@ -344,9 +279,13 @@ export function CreateAccountPage({
                 </Field>
 
                 <Field
-                  data-invalid={Boolean(form.formState.errors.phone) || undefined}
+                  data-invalid={
+                    Boolean(form.formState.errors.phone) || undefined
+                  }
                 >
-                  <FieldLabel htmlFor="setup-phone">Phone (optional)</FieldLabel>
+                  <FieldLabel htmlFor="setup-phone">
+                    Phone (optional)
+                  </FieldLabel>
                   <Input
                     id="setup-phone"
                     type="tel"
@@ -357,7 +296,9 @@ export function CreateAccountPage({
                     {...form.register("phone")}
                   />
                   {form.formState.errors.phone && (
-                    <FieldError>{form.formState.errors.phone.message}</FieldError>
+                    <FieldError>
+                      {form.formState.errors.phone.message}
+                    </FieldError>
                   )}
                 </Field>
 
@@ -380,7 +321,9 @@ export function CreateAccountPage({
                 </Field>
 
                 <Field
-                  data-invalid={Boolean(form.formState.errors.password) || undefined}
+                  data-invalid={
+                    Boolean(form.formState.errors.password) || undefined
+                  }
                 >
                   <FieldLabel htmlFor="setup-password">Password</FieldLabel>
                   <div className="relative">
@@ -398,7 +341,9 @@ export function CreateAccountPage({
                       variant="ghost"
                       size="icon"
                       onClick={() => setShowPassword((p) => !p)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
                       className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground"
                     >
                       {showPassword ? (
@@ -438,7 +383,9 @@ export function CreateAccountPage({
                       variant="ghost"
                       size="icon"
                       onClick={() => setShowConfirm((p) => !p)}
-                      aria-label={showConfirm ? "Hide password" : "Show password"}
+                      aria-label={
+                        showConfirm ? "Hide password" : "Show password"
+                      }
                       className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground"
                     >
                       {showConfirm ? (

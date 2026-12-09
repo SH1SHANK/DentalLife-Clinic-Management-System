@@ -149,3 +149,38 @@ export function parseDateDDMMYYYY(input: string): string | null {
   const dateKey = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
   return isValidDateKey(dateKey) ? dateKey : null
 }
+
+/**
+ * Formats an ISO timestamp in Asia/Kolkata as "dd MMM yyyy, h:mm am/pm".
+ */
+export function formatKolkataDateTime(value: string | null): string {
+  if (!value) return "—"
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(value))
+}
+
+/**
+ * Formats minutes since midnight (e.g. 570 -> "9:30 AM").
+ */
+export function formatMinutes12h(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60)
+  const minute = totalMinutes % 60
+  const period = hours >= 12 ? "PM" : "AM"
+  const hour12 = hours % 12 || 12
+  return `${hour12}:${String(minute).padStart(2, "0")} ${period}`
+}
+
+/**
+ * Formats the current time in Asia/Kolkata as "h:mm am/pm".
+ */
+export function formatCurrentTime12hInKolkata(): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(new Date())
+}

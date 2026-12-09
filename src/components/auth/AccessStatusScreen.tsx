@@ -1,19 +1,15 @@
-import { Clock3, LogOut, RefreshCw, ShieldAlert } from "lucide-react"
+import { LogOut, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 
 export type BlockedAccessReason =
-  | "pending"
-  | "rejected"
-  | "deactivated"
-  | "unauthorized"
+  "pending" | "rejected" | "deactivated" | "unauthorized"
 
 interface AccessStatusScreenProps {
   reason: BlockedAccessReason
@@ -87,34 +83,18 @@ export function AccessStatusScreen({
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <div className="flex items-start gap-3">
-            <span
-              className={
-                copy.isPending
-                  ? "flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-                  : "flex size-10 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive"
-              }
-            >
-              {copy.isPending ? (
-                <Clock3 aria-hidden="true" className="size-5" />
-              ) : (
-                <ShieldAlert aria-hidden="true" className="size-5" />
-              )}
-            </span>
-            <div>
-              <CardTitle>{copy.title}</CardTitle>
-              <CardDescription className="mt-1">
-                {copy.description}
-              </CardDescription>
-            </div>
-          </div>
+          <p className="editorial-kicker mb-2">
+            {copy.isPending ? "Awaiting review" : "Clinic access"}
+          </p>
+          <h1 className="editorial-heading text-xl">{copy.title}</h1>
+          <CardDescription className="mt-1">{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm leading-relaxed text-muted-foreground">
             {copy.detail}
           </p>
           {userEmail && (
-            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <p className="border-y border-border py-2 text-xs text-muted-foreground">
               Signed in as{" "}
               <span className="font-medium text-foreground">{userEmail}</span>
             </p>

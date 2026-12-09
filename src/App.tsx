@@ -1,10 +1,6 @@
 import * as React from "react"
 import type { Session } from "@supabase/supabase-js"
-import {
-  createBrowserRouter,
-  Navigate,
-  RouterProvider,
-} from "react-router"
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router"
 import {
   AccessStatusScreen,
   type BlockedAccessReason,
@@ -13,45 +9,47 @@ import { LoginCard } from "@/components/auth/LoginCard"
 import { ShellLayout } from "@/components/layout/ShellLayout"
 import { Toaster } from "@/components/ui/sonner"
 import { Spinner } from "@/components/ui/spinner"
+import { resolveClinicAccess, type ClinicAccessState } from "@/lib/clinic-auth"
 import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 
 const CalendarPage = React.lazy(() =>
-  import("@/pages/CalendarPage").then((module) => ({ default: module.CalendarPage }))
+  import("@/pages/CalendarPage").then((module) => ({
+    default: module.CalendarPage,
+  })),
 )
 const PatientFormPage = React.lazy(() =>
-  import("@/pages/PatientFormPage").then((module) => ({ default: module.PatientFormPage }))
+  import("@/pages/PatientFormPage").then((module) => ({
+    default: module.PatientFormPage,
+  })),
 )
 const PatientsPage = React.lazy(() =>
-  import("@/pages/PatientsPage").then((module) => ({ default: module.PatientsPage }))
+  import("@/pages/PatientsPage").then((module) => ({
+    default: module.PatientsPage,
+  })),
 )
 const CreateAccountPage = React.lazy(() =>
   import("@/pages/CreateAccountPage").then((module) => ({
     default: module.CreateAccountPage,
-  }))
+  })),
 )
 const ProfilePage = React.lazy(() =>
   import("@/pages/ProfilePage").then((module) => ({
     default: module.ProfilePage,
-  }))
+  })),
 )
 const SettingsPage = React.lazy(() =>
-  import("@/pages/SettingsPage").then((module) => ({ default: module.SettingsPage }))
+  import("@/pages/SettingsPage").then((module) => ({
+    default: module.SettingsPage,
+  })),
 )
 const TeamPage = React.lazy(() =>
-  import("@/pages/TeamPage").then((module) => ({ default: module.TeamPage }))
+  import("@/pages/TeamPage").then((module) => ({ default: module.TeamPage })),
 )
-
-interface ClinicAccessState {
-  clinic_id: string | null
-  role: "super_admin" | "admin" | "staff" | null
-  member_status: "active" | "deactivated" | null
-  full_name: string | null
-  email: string | null
-  phone: string | null
-  designation: string | null
-  avatar_url: string | null
-  access_request_status: "pending" | "approved" | "rejected" | "none" | null
-}
+const DashboardPage = React.lazy(() =>
+  import("@/pages/DashboardPage").then((module) => ({
+    default: module.DashboardPage,
+  })),
+)
 
 function PageLoading() {
   return (
@@ -69,36 +67,24 @@ export function App() {
   const [access, setAccess] = React.useState<ClinicAccessState | null>(null)
   const [isRecovery, setIsRecovery] = React.useState(false)
 
-  const resolveAccess = React.useCallback(async (nextSession: Session | null) => {
-    if (!supabase || !nextSession) {
-      setAccess(null)
-      setAccessLoading(false)
-      return
-    }
-    setAccessLoading(true)
-    try {
-      const { data, error } = await supabase.rpc("current_clinic_access")
-      if (error || !Array.isArray(data) || data.length === 0) {
-        setAccess({
-          clinic_id: null,
-          role: null,
-          member_status: null,
-          full_name: null,
-          email: nextSession.user.email ?? null,
-          phone: null,
-          designation: null,
-          avatar_url: null,
-          access_request_status: "none",
-        })
-      } else {
-        setAccess(data[0] as ClinicAccessState)
+  const resolveAccess = React.useCallback(
+    async (nextSession: Session | null) => {
+      if (!isSupabaseConfigured || !nextSession) {
+        setAccess(null)
+        setAccessLoading(false)
+        return
       }
-    } catch {
-      setAccess(null)
-    } finally {
-      setAccessLoading(false)
-    }
-  }, [])
+      setAccessLoading(true)
+      try {
+        setAccess(await resolveClinicAccess(nextSession.user.email ?? null))
+      } catch {
+        setAccess(null)
+      } finally {
+        setAccessLoading(false)
+      }
+    },
+    [],
+  )
 
   React.useEffect(() => {
     if (!supabase) {
@@ -158,11 +144,20 @@ export function App() {
           element: (
             <ShellLayout
               userEmail={session?.user.email}
+              userFullName={access?.full_name ?? undefined}
               userRole={userRole}
               onSignOut={handleSignOut}
             />
           ),
           children: [
+            {
+              index: true,
+              element: (
+                <React.Suspense fallback={<PageLoading />}>
+                  <DashboardPage />
+                </React.Suspense>
+              ),
+            },
             {
               path: "/patients",
               element: (
@@ -227,7 +222,7 @@ export function App() {
           ],
         },
       ]),
-    [isAdminOrAbove, session?.user.email, userRole]
+    [isAdminOrAbove, session?.user.email, userRole],
   )
 
   if (authLoading || (session && accessLoading && !access)) {

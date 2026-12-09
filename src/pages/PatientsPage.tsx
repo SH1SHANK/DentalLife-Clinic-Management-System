@@ -1,9 +1,7 @@
 import * as React from "react"
 import { AlertCircle, Plus, Search } from "lucide-react"
-import { useNavigate } from "react-router"
-import {
-  DashboardButton,
-} from "@/components/block/dashboard-shell"
+import { Link, useNavigate } from "react-router"
+import { DashboardButton } from "@/components/block/dashboard-shell"
 import { useShellHeader } from "@/components/layout/ShellLayout"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Card, CardContent } from "@/components/ui/card"
@@ -25,9 +23,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { stripSearchSeparators } from "@/lib/clinic"
 import { formatDateIN } from "@/lib/date"
-import { supabase } from "@/lib/supabase"
+import { searchPatients } from "@/lib/patient-search"
+import { isSupabaseConfigured } from "@/lib/supabase"
 
 export interface PatientListRow {
   id: string
@@ -44,9 +42,19 @@ export interface PatientListRow {
 const DEFAULT_PAGE_SIZE = 20
 const SEARCH_LIMIT = 50
 
+function formatAgeSex(patient: PatientListRow): string {
+  return [
+    patient.age_years !== null ? `${patient.age_years}y` : null,
+    patient.sex,
+  ]
+    .filter(Boolean)
+    .join(" / ")
+}
+
 export function PatientsPage() {
   const navigate = useNavigate()
   const searchRef = React.useRef<HTMLInputElement>(null)
+  const requestIdRef = React.useRef(0)
   const [query, setQuery] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
   const [limit, setLimit] = React.useState(DEFAULT_PAGE_SIZE)
@@ -82,49 +90,28 @@ export function PatientsPage() {
   }, [query])
 
   const fetchPatients = React.useCallback(async () => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setError("Database client is not configured.")
       setLoading(false)
       return
     }
+    const requestId = ++requestIdRef.current
     setLoading(true)
     setError(null)
     try {
-      const activeLimit = debouncedQuery ? SEARCH_LIMIT : limit + 1
-      let req = supabase
-        .from("patients")
-        .select(
-          "id, op_number, full_name, age_years, sex, phone, phone_secondary, created_at, updated_at"
-        )
-        .is("archived_at", null)
-        .order("updated_at", { ascending: false })
-        .limit(activeLimit)
-
-      if (debouncedQuery) {
-        const stripped = stripSearchSeparators(debouncedQuery)
-        req = req.or(
-          `full_name.ilike.%${debouncedQuery}%,op_number.ilike.%${stripped}%,phone.ilike.%${stripped}%,phone_secondary.ilike.%${stripped}%`
-        )
-      }
-
-      const { data, error: dbError } = await req
-      if (dbError) {
-        setError(dbError.message)
-        setPatients([])
-      } else {
-        const rows = (data ?? []) as PatientListRow[]
-        if (!debouncedQuery && rows.length > limit) {
-          setHasMore(true)
-          setPatients(rows.slice(0, limit))
-        } else {
-          setHasMore(false)
-          setPatients(rows)
-        }
-      }
+      const result = await searchPatients<PatientListRow>({
+        query: debouncedQuery,
+        limit: debouncedQuery ? SEARCH_LIMIT : limit,
+        paginate: true,
+      })
+      if (requestId !== requestIdRef.current) return
+      setHasMore(result.hasMore)
+      setPatients(result.rows)
     } catch {
-      setError("Unable to load patients.")
+      if (requestId !== requestIdRef.current) return
+      setError("Could not load patients. Check your connection and try again.")
     } finally {
-      setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }, [debouncedQuery, limit])
 
@@ -138,43 +125,71 @@ export function PatientsPage() {
     })
   }
 
-  useShellHeader({
-    title: "Patients",
-    headerActions: (
-      <DashboardButton
-        variant="primary"
-        size="md"
-        onClick={() => navigate("/patients/new")}
-      >
-        <Plus aria-hidden="true" />
-        <span>New Patient</span>
-      </DashboardButton>
-    ),
-    filters: (
-      <div className="relative w-full sm:w-80">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          ref={searchRef}
-          type="search"
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search name, phone, or OP No..."
-          aria-label="Search patients by name, phone, or OP No"
-          className="h-9 pl-9 pr-10 text-sm"
-        />
-        <Kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
-          /
-        </Kbd>
-      </div>
-    ),
-  })
+  const handleQueryChange = React.useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
+    [],
+  )
+
+  // Memoized so keystrokes re-render only this page, not the whole shell.
+  const headerConfig = React.useMemo(
+    () => ({
+      title: "Patients",
+      headerActions: (
+        <DashboardButton
+          variant="primary"
+          size="md"
+          onClick={() => navigate("/patients/new")}
+        >
+          <Plus aria-hidden="true" />
+          <span>New Patient</span>
+        </DashboardButton>
+      ),
+      filters: (
+        <div className="relative w-full sm:w-80">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            ref={searchRef}
+            type="search"
+            autoFocus
+            onChange={handleQueryChange}
+            placeholder="Search name, phone, or OP No..."
+            aria-label="Search patients by name, phone, or OP No"
+            className="h-9 pl-9 pr-10 text-sm"
+          />
+          <Kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+          >
+            /
+          </Kbd>
+          <span className="sr-only">Press slash to focus search</span>
+        </div>
+      ),
+    }),
+    [handleQueryChange, navigate],
+  )
+  useShellHeader(headerConfig)
+
+  const statusText =
+    error && patients.length === 0
+      ? "Could not load patients."
+      : loading && patients.length === 0
+        ? "Loading patients."
+        : patients.length === 0
+          ? debouncedQuery
+            ? "No matching patients."
+            : "No patients yet."
+          : `${patients.length}${debouncedQuery ? " matching" : ""} patient${patients.length === 1 ? "" : "s"} shown.`
 
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6">
+    <div className="flex flex-col gap-4 p-4 sm:p-6" aria-busy={loading}>
+      <p role="status" aria-live="polite" className="sr-only">
+        {statusText}
+      </p>
+
       {error && (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -191,7 +206,7 @@ export function PatientsPage() {
         </Alert>
       )}
 
-      {loading ? (
+      {loading && patients.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col gap-3 p-4">
             {Array.from({ length: 6 }).map((_, idx) => (
@@ -205,137 +220,171 @@ export function PatientsPage() {
           </CardContent>
         </Card>
       ) : patients.length === 0 ? (
-        <Card>
-          <CardContent className="p-8">
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>No patient found</EmptyTitle>
-                <EmptyDescription>
-                  {debouncedQuery
-                    ? `No records match "${debouncedQuery}".`
-                    : "Add your first patient record to get started."}
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <DashboardButton
-                  variant="primary"
-                  size="md"
-                  onClick={handleNewFromEmpty}
-                >
-                  <Plus aria-hidden="true" />
-                  New Patient
-                </DashboardButton>
-              </EmptyContent>
-            </Empty>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {/* Desktop / Tablet Table */}
-          <Card className="hidden overflow-visible py-0 md:block">
+        error ? null : (
+          <Card className="py-0">
             <CardContent className="p-0">
-              <div className="[&_[data-slot=table-container]]:overflow-x-clip">
-                <Table>
-                  <TableHeader className="sticky top-0 z-10 bg-(--obsidian-dashboard-shell-panel)">
-                    <TableRow className="border-b border-border hover:bg-transparent">
-                    <TableHead className="w-[140px] text-xs font-medium text-muted-foreground">
-                      OP No
-                    </TableHead>
-                    <TableHead className="text-xs font-medium text-muted-foreground">
-                      Name
-                    </TableHead>
-                    <TableHead className="w-[120px] text-xs font-medium text-muted-foreground">
-                      Age / Sex
-                    </TableHead>
-                    <TableHead className="w-[180px] text-xs font-medium text-muted-foreground">
-                      Phone
-                    </TableHead>
-                    <TableHead className="w-[140px] text-right text-xs font-medium text-muted-foreground">
-                      Registered
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {patients.map((p) => {
-                    const ageSex = [
-                      p.age_years !== null ? `${p.age_years}y` : null,
-                      p.sex,
-                    ]
-                      .filter(Boolean)
-                      .join(" / ")
-                    return (
-                      <TableRow
-                        key={p.id}
-                        tabIndex={0}
-                        role="link"
-                        onClick={() => navigate(`/patients/${p.id}`)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault()
-                            navigate(`/patients/${p.id}`)
-                          }
-                        }}
-                        className="min-h-[44px] cursor-pointer focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        <TableCell className="font-medium tabular-nums text-foreground">
-                          {p.op_number}
-                        </TableCell>
-                        <TableCell className="font-medium text-foreground">
-                          {p.full_name}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {ageSex || "—"}
-                        </TableCell>
-                        <TableCell className="tabular-nums text-foreground">
-                          {p.phone ?? p.phone_secondary ?? "—"}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          {formatDateIN(p.created_at)}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                  </TableBody>
-                </Table>
-              </div>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>
+                    {debouncedQuery
+                      ? "No matching patients"
+                      : "No patients yet"}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    {debouncedQuery
+                      ? `Nothing matches "${debouncedQuery}". Check the spelling or search by phone or OP No.`
+                      : "Add your first patient record to get started."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <DashboardButton
+                    variant="primary"
+                    size="md"
+                    onClick={handleNewFromEmpty}
+                  >
+                    <Plus aria-hidden="true" />
+                    New Patient
+                  </DashboardButton>
+                </EmptyContent>
+              </Empty>
             </CardContent>
           </Card>
+        )
+      ) : (
+        <>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-3 px-1">
+              <p className="editorial-kicker">
+                {debouncedQuery ? "Search results" : "Patient records"}
+              </p>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {patients.length}
+                {hasMore ? "+" : ""} shown
+              </span>
+            </div>
+            {/* Desktop / Tablet Table */}
+            <Card className="hidden overflow-visible py-0 md:block">
+              <CardContent className="p-0">
+                <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip">
+                  <Table className="lg:table-fixed">
+                    <caption className="sr-only">Patients list</caption>
+                    <TableHeader className="lg:sticky lg:top-0 lg:z-10 lg:bg-(--obsidian-dashboard-shell-panel)">
+                      <TableRow className="border-b border-border hover:bg-transparent">
+                        <TableHead
+                          scope="col"
+                          className="w-[110px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        >
+                          OP No
+                        </TableHead>
+                        <TableHead
+                          scope="col"
+                          className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        >
+                          Name
+                        </TableHead>
+                        <TableHead
+                          scope="col"
+                          className="w-[100px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        >
+                          Age / Sex
+                        </TableHead>
+                        <TableHead
+                          scope="col"
+                          className="w-[150px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        >
+                          Phone
+                        </TableHead>
+                        <TableHead
+                          scope="col"
+                          className="hidden w-[130px] text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:table-cell"
+                        >
+                          Registered
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {patients.map((p) => {
+                        const ageSex = formatAgeSex(p)
+                        return (
+                          <TableRow
+                            key={p.id}
+                            onClick={(e) => {
+                              // Pointer convenience; the name link carries semantics.
+                              if ((e.target as HTMLElement).closest("a")) return
+                              navigate(`/patients/${p.id}`)
+                            }}
+                            className="cursor-pointer"
+                          >
+                            <TableCell className="font-medium tabular-nums text-foreground">
+                              <span className="block truncate">
+                                {p.op_number}
+                              </span>
+                            </TableCell>
+                            <TableCell className="font-medium text-foreground">
+                              <Link
+                                to={`/patients/${p.id}`}
+                                title={p.full_name}
+                                className="block truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                              >
+                                {p.full_name}
+                              </Link>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              <span className="block truncate">
+                                {ageSex || "—"}
+                              </span>
+                            </TableCell>
+                            <TableCell className="tabular-nums text-foreground">
+                              <span className="block truncate">
+                                {p.phone ?? p.phone_secondary ?? "—"}
+                              </span>
+                            </TableCell>
+                            <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">
+                              {formatDateIN(p.created_at)}
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
 
-          {/* Mobile Stacked Cards (< md) */}
-          <div className="flex flex-col gap-2 md:hidden">
-            {patients.map((p) => (
-              <Card
-                key={p.id}
-                tabIndex={0}
-                role="link"
-                onClick={() => navigate(`/patients/${p.id}`)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    navigate(`/patients/${p.id}`)
-                  }
-                }}
-                className="cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <CardContent className="flex items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">
-                      {p.full_name}
-                    </p>
-                    <p className="text-xs tabular-nums text-muted-foreground">
-                      {p.op_number}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-sm tabular-nums text-foreground">
-                    {p.phone ?? p.phone_secondary ?? "—"}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
+            {/* Mobile Stacked Cards (< md) */}
+            <div className="flex flex-col gap-2 md:hidden">
+              {patients.map((p) => {
+                const ageSex = formatAgeSex(p)
+                return (
+                  <Link
+                    key={p.id}
+                    to={`/patients/${p.id}`}
+                    className="group block border-b border-border last:border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <div className="flex items-center justify-between gap-3 py-3 transition-colors group-hover:bg-muted/30">
+                      <div className="min-w-0">
+                        <p
+                          className="truncate font-medium text-foreground"
+                          title={p.full_name}
+                        >
+                          {p.full_name}
+                        </p>
+                        <p className="text-xs tabular-nums text-muted-foreground">
+                          {ageSex ? `${p.op_number} · ${ageSex}` : p.op_number}
+                        </p>
+                      </div>
+                      <p className="shrink-0 text-sm tabular-nums text-foreground">
+                        {p.phone ?? p.phone_secondary ?? "—"}
+                      </p>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
           </div>
 
           {hasMore && !debouncedQuery && (
-            <div className="flex justify-center pt-2">
+            <div className="flex justify-center">
               <DashboardButton
                 variant="secondary"
                 size="md"
@@ -344,6 +393,13 @@ export function PatientsPage() {
                 Load more
               </DashboardButton>
             </div>
+          )}
+
+          {debouncedQuery && patients.length >= SEARCH_LIMIT && (
+            <p className="text-center text-xs text-muted-foreground">
+              Showing the first {SEARCH_LIMIT} matches — refine your search to
+              narrow the results.
+            </p>
           )}
         </>
       )}

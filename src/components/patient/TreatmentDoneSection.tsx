@@ -45,7 +45,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
   return (
     <section
       aria-labelledby="treatment-section-title"
-      className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-[var(--pf-pink-soft)] p-3 lg:self-start"
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-[var(--pf-pink-soft)] p-3"
     >
       <fieldset className="flex flex-col gap-2">
         <legend id="treatment-section-title" className="pf-section-label mb-1">
@@ -61,16 +61,17 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
                   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-1.5 text-base font-medium",
                   checked
                     ? "border-[#E5007D] bg-[#fff0f7] text-[#4B176B]"
-                    : "border-[var(--pf-border)] bg-surface text-foreground hover:bg-muted"
+                    : "border-[var(--pf-border)] bg-surface text-foreground hover:bg-muted",
                 )}
               >
                 <Checkbox
                   checked={checked}
                   className="transition-none"
                   onCheckedChange={(value) => {
-                    const selected = value === true
-                      ? [...draft.selected, treatment]
-                      : draft.selected.filter((item) => item !== treatment)
+                    const selected =
+                      value === true
+                        ? [...draft.selected, treatment]
+                        : draft.selected.filter((item) => item !== treatment)
                     updateDraft({ ...draft, selected })
                   }}
                 />
@@ -94,7 +95,9 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
             enterKeyHint="done"
             placeholder="Describe treatment"
             value={draft.otherDescription}
-            onChange={(event) => updateDraft({ ...draft, otherDescription: event.target.value })}
+            onChange={(event) =>
+              updateDraft({ ...draft, otherDescription: event.target.value })
+            }
           />
         </Field>
       )}

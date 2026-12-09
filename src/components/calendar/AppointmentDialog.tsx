@@ -24,23 +24,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { stripSearchSeparators } from "@/lib/clinic"
 import {
-  OPD_END_HOUR,
-  OPD_START_HOUR,
+  isValidInviteEmail,
+  saveAppointment,
+  transitionAppointmentStatus,
+  validateAppointmentSlot,
+} from "@/lib/appointments"
+import {
   SLOT_GRANULARITY_MINUTES,
-  formatTime12h,
-  getCurrentTimeInKolkata,
   getTodayInKolkata,
   isoToKolkataParts,
-  isValidDateKey,
-  kolkataDateTimeToIso,
   parseTimeToMinutes,
 } from "@/lib/date"
-import { supabase } from "@/lib/supabase"
+import { searchPatients } from "@/lib/patient-search"
+import { isSupabaseConfigured } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
 
 export interface AppointmentPatientOption {
@@ -126,7 +131,7 @@ export function AppointmentDialog({
       const startMinutes = parseTimeToMinutes(initialTime ?? "10:00")
       const endMinutes = startMinutes + 30
       setEndTime24(
-        `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`
+        `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`,
       )
       setReason("")
       setNotes("")
@@ -134,26 +139,20 @@ export function AppointmentDialog({
   }, [open, editingAppointment, initialDate, initialTime, prefillPatient])
 
   React.useEffect(() => {
-    if (!open || !supabase) return
+    if (!open || !isSupabaseConfigured) return
     let active = true
     const timer = window.setTimeout(async () => {
-      const q = patientSearch.trim()
-      let req = supabase!
-        .from("patients")
-        .select("id, op_number, full_name, phone, email")
-        .is("archived_at", null)
-        .order("updated_at", { ascending: false })
-        .limit(15)
-
-      if (q) {
-        const stripped = stripSearchSeparators(q)
-        req = req.or(
-          `full_name.ilike.%${q}%,op_number.ilike.%${stripped}%,phone.ilike.%${stripped}%,phone_secondary.ilike.%${stripped}%`
-        )
-      }
-      const { data } = await req
-      if (active && data) {
-        setPatientOptions(data as AppointmentPatientOption[])
+      try {
+        const { rows } = await searchPatients<AppointmentPatientOption>({
+          query: patientSearch,
+          limit: 15,
+          select: "id, op_number, full_name, phone, email",
+        })
+        if (active) {
+          setPatientOptions(rows)
+        }
+      } catch {
+        // Ignore transient combobox search errors.
       }
     }, 150)
     return () => {
@@ -165,57 +164,24 @@ export function AppointmentDialog({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     if (savingRef.current) return
-    if (!supabase) {
-      setFormError("Database connection is unavailable. Your entries are still here; try again when connected.")
+    if (!isSupabaseConfigured) {
+      setFormError(
+        "Database connection is unavailable. Your entries are still here; try again when connected.",
+      )
       return
     }
 
-    const nextErrors: Record<string, string> = {}
-    if (!selectedPatient) {
-      nextErrors.patient = "Select a patient."
-    }
-
-    const today = getTodayInKolkata()
-    const nowTime = getCurrentTimeInKolkata()
-
-    if (!date || !isValidDateKey(date)) {
-      nextErrors.date = "Select a date."
-    } else if (date < today) {
-      nextErrors.date = "Date cannot be in the past."
-    }
-
-    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time24)) {
-      nextErrors.time24 = "Select a time."
-    } else {
-      const mins = parseTimeToMinutes(time24)
-      if (mins < OPD_START_HOUR * 60 || mins > OPD_END_HOUR * 60) {
-        nextErrors.time24 = "Time must be between 09:00 AM and 08:00 PM."
-      } else if (mins % SLOT_GRANULARITY_MINUTES !== 0) {
-        nextErrors.time24 = "Use 15-minute slot intervals."
-      } else if (date === today && time24 < nowTime) {
-        nextErrors.time24 = "Time cannot be in the past for today."
-      }
-    }
-
-    const startMinutes = parseTimeToMinutes(time24)
-    const endMinutes = parseTimeToMinutes(endTime24)
-    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(endTime24)) {
-      nextErrors.endTime24 = "Select an end time."
-    } else if (endMinutes <= startMinutes) {
-      nextErrors.endTime24 = "End time must be later than start time."
-    } else if (endMinutes > OPD_END_HOUR * 60) {
-      nextErrors.endTime24 = "The appointment must end by 08:00 PM."
-    } else if (endMinutes % SLOT_GRANULARITY_MINUTES !== 0) {
-      nextErrors.endTime24 = "Use 15-minute slot intervals."
-    }
+    const nextErrors = validateAppointmentSlot({
+      hasPatient: Boolean(selectedPatient),
+      date,
+      time24,
+      endTime24,
+    })
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
       return
     }
-
-    const startIso = kolkataDateTimeToIso(date, time24)
-    const endIso = kolkataDateTimeToIso(date, endTime24)
 
     setErrors({})
     setFormError(null)
@@ -223,80 +189,30 @@ export function AppointmentDialog({
     setSaving(true)
 
     try {
-      // Pre-flight overlap check on scheduled appointments
-      let overlapReq = supabase
-        .from("appointments")
-        .select("id, start_at, end_at, patients(full_name)")
-        .eq("status", "scheduled")
-        .lt("start_at", endIso)
-        .gt("end_at", startIso)
+      const result = await saveAppointment({
+        patientId: selectedPatient!.id,
+        date,
+        time24,
+        endTime24,
+        reason,
+        notes,
+        editingId: editingAppointment?.id,
+      })
 
-      if (editingAppointment) {
-        overlapReq = overlapReq.neq("id", editingAppointment.id)
-      }
-
-      const { data: conflicts, error: overlapErr } = await overlapReq
-      if (overlapErr) {
-        setFormError(overlapErr.message)
-        return
-      }
-
-      if (conflicts && conflicts.length > 0) {
-        const first = conflicts[0] as {
-          start_at: string
-          patients: { full_name: string } | { full_name: string }[] | null
-        }
-        const pName = Array.isArray(first.patients)
-          ? first.patients[0]?.full_name
-          : first.patients?.full_name
-        const conflictTime = isoToKolkataParts(first.start_at).timeLabel
-        setFormError(
-          `Time slot overlaps with ${pName ?? "another patient"} at ${conflictTime}.`
-        )
-        return
-      }
-
-      const payload = {
-        patient_id: selectedPatient!.id,
-        start_at: startIso,
-        end_at: endIso,
-        status: "scheduled",
-        reason: reason.trim() || null,
-        notes: notes.trim() || null,
-      }
-
-      const result = editingAppointment
-        ? await supabase
-            .from("appointments")
-            .update(payload)
-            .eq("id", editingAppointment.id)
-            .eq("status", "scheduled")
-            .select("id")
-            .maybeSingle()
-        : await supabase.from("appointments").insert(payload).select("id").maybeSingle()
-
-      if (result.error) {
-        if (result.error.code === "23P01") {
-          setFormError(
-            `This time slot (${formatTime12h(time24)}) is already booked. Choose another time.`
-          )
-        } else {
-          setFormError(result.error.message)
-        }
-        return
-      }
-      if (!result.data) {
-        setFormError("This appointment is no longer scheduled. Close and reopen it to see the latest details.")
+      if (!result.ok) {
+        setFormError(result.message)
         return
       }
 
       toast.success(
-        editingAppointment ? "Appointment updated." : "Appointment added."
+        editingAppointment ? "Appointment updated." : "Appointment added.",
       )
       onSaved()
       onOpenChange(false)
     } catch {
-      setFormError("Could not save the appointment. Check your connection and try again.")
+      setFormError(
+        "Could not save the appointment. Check your connection and try again.",
+      )
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -304,30 +220,26 @@ export function AppointmentDialog({
   }
 
   const handleCancelAppointment = async () => {
-    if (!supabase || !editingAppointment || savingRef.current) return
+    if (!isSupabaseConfigured || !editingAppointment || savingRef.current)
+      return
     savingRef.current = true
     setSaving(true)
     try {
-      const { data, error } = await supabase
-        .from("appointments")
-        .update({ status: "cancelled" })
-        .eq("id", editingAppointment.id)
-        .eq("status", "scheduled")
-        .select("id")
-        .maybeSingle()
-      if (error) {
-        setFormError(error.message)
-        return
-      }
-      if (!data) {
-        setFormError("This appointment is no longer scheduled. Close and reopen it to see the latest details.")
+      const result = await transitionAppointmentStatus(
+        editingAppointment.id,
+        "cancelled",
+      )
+      if (!result.ok) {
+        setFormError(result.message)
         return
       }
       toast.success("Appointment cancelled.")
       onSaved()
       onOpenChange(false)
     } catch {
-      setFormError("Could not cancel the appointment. Check your connection and try again.")
+      setFormError(
+        "Could not cancel the appointment. Check your connection and try again.",
+      )
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -346,7 +258,11 @@ export function AppointmentDialog({
               Clinic hours: 9:00 AM to 8:00 PM (IST).
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSave} className="flex flex-col gap-4" noValidate>
+          <form
+            onSubmit={handleSave}
+            className="flex flex-col gap-4"
+            noValidate
+          >
             {formError && (
               <Alert variant="destructive">
                 <AlertCircle aria-hidden="true" />
@@ -357,7 +273,10 @@ export function AppointmentDialog({
             <FieldGroup className="gap-4">
               <Field data-invalid={Boolean(errors.patient) || undefined}>
                 <FieldLabel htmlFor="appt-patient">Patient</FieldLabel>
-                <DashboardPopover open={patientOpen} onOpenChange={setPatientOpen}>
+                <DashboardPopover
+                  open={patientOpen}
+                  onOpenChange={setPatientOpen}
+                >
                   <DashboardPopoverTrigger asChild>
                     <DashboardButton
                       id="appt-patient"
@@ -366,11 +285,12 @@ export function AppointmentDialog({
                       role="combobox"
                       aria-expanded={patientOpen}
                       aria-invalid={Boolean(errors.patient)}
-                      className="h-10 w-full justify-between font-normal"
+                      className="h-11 w-full justify-between font-normal"
                     >
                       {selectedPatient ? (
                         <span className="truncate">
-                          {selectedPatient.full_name} ({selectedPatient.op_number})
+                          {selectedPatient.full_name} (
+                          {selectedPatient.op_number})
                         </span>
                       ) : (
                         <span className="text-muted-foreground">
@@ -411,7 +331,7 @@ export function AppointmentDialog({
                                   "mr-2 size-4",
                                   selectedPatient?.id === p.id
                                     ? "opacity-100"
-                                    : "opacity-0"
+                                    : "opacity-0",
                                 )}
                                 aria-hidden="true"
                               />
@@ -432,146 +352,155 @@ export function AppointmentDialog({
                   </DashboardPopoverContent>
                 </DashboardPopover>
                 {errors.patient && <FieldError>{errors.patient}</FieldError>}
-                {selectedPatient && (() => {
-                  const email = selectedPatient.email?.trim() ?? ""
-                  const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-                  if (hasValidEmail) {
+                {selectedPatient &&
+                  (() => {
+                    const email = selectedPatient.email?.trim() ?? ""
+                    const hasValidEmail = isValidInviteEmail(email)
+                    if (hasValidEmail) {
+                      return (
+                        <p className="text-xs text-muted-foreground">
+                          Google Calendar invitation will be sent to {email}.
+                        </p>
+                      )
+                    }
+                    if (email) {
+                      return (
+                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                          Patient email is invalid; appointment will save
+                          without a calendar invitation.
+                        </p>
+                      )
+                    }
                     return (
                       <p className="text-xs text-muted-foreground">
-                        Google Calendar invitation will be sent to {email}.
+                        No patient email on file; appointment will save without
+                        a calendar invitation.
                       </p>
                     )
-                  }
-                  if (email) {
-                    return (
-                      <p className="text-xs text-amber-700 dark:text-amber-400">
-                        Patient email is invalid; appointment will save without a calendar invitation.
-                      </p>
-                    )
-                  }
-                  return (
-                    <p className="text-xs text-muted-foreground">
-                      No patient email on file; appointment will save without a calendar invitation.
-                    </p>
-                  )
-                })()}
+                  })()}
               </Field>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field data-invalid={Boolean(errors.date) || undefined}>
-              <FieldLabel htmlFor="appt-date">Date</FieldLabel>
-              <Input
-                id="appt-date"
-                type="date"
-                min={getTodayInKolkata()}
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value)
-                  setErrors((prev) => ({ ...prev, date: "" }))
-                }}
-                aria-invalid={Boolean(errors.date)}
-                className="h-10 tabular-nums"
-              />
-              {errors.date && <FieldError>{errors.date}</FieldError>}
-            </Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field data-invalid={Boolean(errors.date) || undefined}>
+                  <FieldLabel htmlFor="appt-date">Date</FieldLabel>
+                  <Input
+                    id="appt-date"
+                    type="date"
+                    min={getTodayInKolkata()}
+                    value={date}
+                    onChange={(e) => {
+                      setDate(e.target.value)
+                      setErrors((prev) => ({ ...prev, date: "" }))
+                    }}
+                    aria-invalid={Boolean(errors.date)}
+                    className="h-11 tabular-nums"
+                  />
+                  {errors.date && <FieldError>{errors.date}</FieldError>}
+                </Field>
 
-            <Field data-invalid={Boolean(errors.time24) || undefined}>
-              <FieldLabel htmlFor="appt-time">Time</FieldLabel>
-              <Input
-                id="appt-time"
-                type="time"
-                min="09:00"
-                max="20:00"
-                step={SLOT_GRANULARITY_MINUTES * 60}
-                value={time24}
-                onChange={(e) => {
-                  setTime24(e.target.value)
-                  setErrors((prev) => ({ ...prev, time24: "" }))
-                }}
-                aria-invalid={Boolean(errors.time24)}
-                className="h-10 tabular-nums"
-              />
-              {errors.time24 && <FieldError>{errors.time24}</FieldError>}
-            </Field>
+                <Field data-invalid={Boolean(errors.time24) || undefined}>
+                  <FieldLabel htmlFor="appt-time">Time</FieldLabel>
+                  <Input
+                    id="appt-time"
+                    type="time"
+                    min="09:00"
+                    max="20:00"
+                    step={SLOT_GRANULARITY_MINUTES * 60}
+                    value={time24}
+                    onChange={(e) => {
+                      setTime24(e.target.value)
+                      setErrors((prev) => ({ ...prev, time24: "" }))
+                    }}
+                    aria-invalid={Boolean(errors.time24)}
+                    className="h-11 tabular-nums"
+                  />
+                  {errors.time24 && <FieldError>{errors.time24}</FieldError>}
+                </Field>
 
-            <Field data-invalid={Boolean(errors.endTime24) || undefined}>
-              <FieldLabel htmlFor="appt-end-time">End time</FieldLabel>
-              <Input
-                id="appt-end-time"
-                type="time"
-                min="09:00"
-                max="20:00"
-                step={SLOT_GRANULARITY_MINUTES * 60}
-                value={endTime24}
-                onChange={(event) => {
-                  setEndTime24(event.target.value)
-                  setErrors((prev) => ({ ...prev, endTime24: "" }))
-                }}
-                aria-invalid={Boolean(errors.endTime24)}
-                className="h-10 tabular-nums"
-              />
-              {errors.endTime24 && <FieldError>{errors.endTime24}</FieldError>}
-            </Field>
-          </div>
+                <Field data-invalid={Boolean(errors.endTime24) || undefined}>
+                  <FieldLabel htmlFor="appt-end-time">End time</FieldLabel>
+                  <Input
+                    id="appt-end-time"
+                    type="time"
+                    min="09:00"
+                    max="20:00"
+                    step={SLOT_GRANULARITY_MINUTES * 60}
+                    value={endTime24}
+                    onChange={(event) => {
+                      setEndTime24(event.target.value)
+                      setErrors((prev) => ({ ...prev, endTime24: "" }))
+                    }}
+                    aria-invalid={Boolean(errors.endTime24)}
+                    className="h-11 tabular-nums"
+                  />
+                  {errors.endTime24 && (
+                    <FieldError>{errors.endTime24}</FieldError>
+                  )}
+                </Field>
+              </div>
 
-          <Field>
-            <FieldLabel htmlFor="appt-reason">Reason for visit (optional)</FieldLabel>
-            <Input
-              id="appt-reason"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="For example, tooth pain or follow-up"
-              className="h-10"
-            />
-          </Field>
+              <Field>
+                <FieldLabel htmlFor="appt-reason">
+                  Reason for visit (optional)
+                </FieldLabel>
+                <Input
+                  id="appt-reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="For example, tooth pain or follow-up"
+                  className="h-11"
+                />
+              </Field>
 
-          <Field>
-            <FieldLabel htmlFor="appt-notes">Notes (optional)</FieldLabel>
-            <Textarea
-              id="appt-notes"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Procedure or visit note..."
-            />
-          </Field>
-        </FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="appt-notes">Notes (optional)</FieldLabel>
+                <Textarea
+                  id="appt-notes"
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Procedure or visit note..."
+                />
+              </Field>
+            </FieldGroup>
 
-        <div className="flex items-center justify-between gap-2 pt-2">
-          {editingAppointment ? (
-            <DashboardButton
-              variant="secondary"
-              size="md"
-              className="text-(--obsidian-dashboard-shell-danger)"
-              disabled={saving}
-              onClick={() => setCancelConfirmOpen(true)}
-            >
-              Cancel appointment
-            </DashboardButton>
-          ) : (
-            <span />
-          )}
+            <div className="flex items-center justify-between gap-2 pt-2">
+              {editingAppointment ? (
+                <DashboardButton
+                  variant="secondary"
+                  size="md"
+                  className="h-10 px-3 text-(--obsidian-dashboard-shell-danger)"
+                  disabled={saving}
+                  onClick={() => setCancelConfirmOpen(true)}
+                >
+                  Cancel appointment
+                </DashboardButton>
+              ) : (
+                <span />
+              )}
 
-          <div className="flex items-center gap-2">
-            <DashboardButton
-              variant="secondary"
-              size="md"
-              onClick={() => onOpenChange(false)}
-              disabled={saving}
-            >
-              Close
-            </DashboardButton>
-            <DashboardButton
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={saving}
-            >
-              {saving ? "Saving..." : "Save"}
-            </DashboardButton>
-          </div>
-        </div>
-      </form>
+              <div className="flex items-center gap-2">
+                <DashboardButton
+                  variant="secondary"
+                  size="md"
+                  className="h-10 px-3"
+                  onClick={() => onOpenChange(false)}
+                  disabled={saving}
+                >
+                  Close
+                </DashboardButton>
+                <DashboardButton
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  className="h-10 px-4"
+                  disabled={saving}
+                >
+                  {saving ? "Saving..." : "Save"}
+                </DashboardButton>
+              </div>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 

@@ -1,5 +1,14 @@
 import * as React from "react"
-import { CalendarDays, ChevronUp, LogOut, Settings, ShieldCheck, User, Users } from "lucide-react"
+import {
+  CalendarDays,
+  ChevronUp,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  ShieldCheck,
+  User,
+  Users,
+} from "lucide-react"
 import {
   Link,
   Outlet,
@@ -12,10 +21,13 @@ import {
   DashboardMenu,
   DashboardMenuContent,
   DashboardMenuItem,
+  DashboardMenuLabel,
+  DashboardMenuSeparator,
   DashboardMenuTrigger,
   DashboardShell,
   type DashboardShellNavSection,
 } from "@/components/block/dashboard-shell"
+import { cn } from "@/lib/utils"
 import {
   CommandDialog,
   CommandEmpty,
@@ -24,9 +36,11 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import { supabase } from "@/lib/supabase"
+import { searchPatients } from "@/lib/patient-search"
+import { isSupabaseConfigured } from "@/lib/supabase"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
+const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"
 const DEFAULT_SIDEBAR_WIDTH = 240
 
 function readStoredSidebarWidth(): number {
@@ -46,6 +60,22 @@ function readStoredSidebarWidth(): number {
 function writeStoredSidebarWidth(width: number): void {
   try {
     window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width))
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+function readStoredSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+function writeStoredSidebarCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0")
   } catch {
     // Ignore storage access errors.
   }
@@ -71,7 +101,7 @@ interface ShellHeaderContextValue {
 }
 
 const ShellHeaderContext = React.createContext<ShellHeaderContextValue | null>(
-  null
+  null,
 )
 
 export function useShellHeader(config: ShellHeaderConfig) {
@@ -97,11 +127,17 @@ interface QuickPatientResult {
 
 interface ShellLayoutProps {
   userEmail?: string
+  userFullName?: string
   userRole?: "super_admin" | "admin" | "staff"
   onSignOut: () => void
 }
 
-export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellLayoutProps) {
+export function ShellLayout({
+  userEmail,
+  userFullName,
+  userRole = "staff",
+  onSignOut,
+}: ShellLayoutProps) {
   const isAdminOrAbove = userRole === "super_admin" || userRole === "admin"
   const navigation = React.useMemo<DashboardShellNavSection[]>(() => {
     const sections: DashboardShellNavSection[] = [
@@ -109,6 +145,12 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
         id: "clinic",
         title: "Practice",
         items: [
+          {
+            id: "overview",
+            label: "Overview",
+            href: "/",
+            icon: LayoutDashboard,
+          },
           { id: "patients", label: "Patients", href: "/patients", icon: Users },
           {
             id: "calendar",
@@ -155,7 +197,14 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
   const scrollPositionsRef = React.useRef<Record<string, number>>({})
 
   const [defaultSidebarWidth] = React.useState<number>(readStoredSidebarWidth)
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(
+    readStoredSidebarCollapsed,
+  )
+  const accountInitials = React.useMemo(() => {
+    const localPart = (userEmail ?? "").split("@")[0] ?? ""
+    const letters = localPart.replace(/[^a-zA-Z]/g, "")
+    return (letters.slice(0, 2) || "DL").toUpperCase()
+  }, [userEmail])
   const [headerConfig, setHeaderConfig] = React.useState<ShellHeaderConfig>({
     title: "DentalLife",
   })
@@ -164,15 +213,18 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
   const [cmdQuery, setCmdQuery] = React.useState("")
   const [cmdResults, setCmdResults] = React.useState<QuickPatientResult[]>([])
 
-  const activeItemId = location.pathname.startsWith("/calendar")
-    ? "calendar"
-    : location.pathname.startsWith("/profile")
-      ? "profile"
-      : location.pathname.startsWith("/team")
-        ? "team"
-        : location.pathname.startsWith("/settings")
-          ? "settings"
-          : "patients"
+  const activeItemId =
+    location.pathname === "/"
+      ? "overview"
+      : location.pathname.startsWith("/calendar")
+        ? "calendar"
+        : location.pathname.startsWith("/profile")
+          ? "profile"
+          : location.pathname.startsWith("/team")
+            ? "team"
+            : location.pathname.startsWith("/settings")
+              ? "settings"
+              : "patients"
 
   // Global Cmd/Ctrl+K shortcut for quick patient search.
   React.useEffect(() => {
@@ -188,26 +240,20 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
 
   // Query patients for CommandDialog.
   React.useEffect(() => {
-    if (!commandOpen || !supabase) return
+    if (!commandOpen || !isSupabaseConfigured) return
     let active = true
     const timer = window.setTimeout(async () => {
-      const q = cmdQuery.trim()
-      let req = supabase!
-        .from("patients")
-        .select("id, op_number, full_name, phone")
-        .is("archived_at", null)
-        .order("updated_at", { ascending: false })
-        .limit(12)
-
-      if (q) {
-        const stripped = q.replace(/[\s\-]/g, "")
-        req = req.or(
-          `full_name.ilike.%${q}%,op_number.ilike.%${stripped}%,phone.ilike.%${stripped}%,phone_secondary.ilike.%${stripped}%`
-        )
-      }
-      const { data } = await req
-      if (active && data) {
-        setCmdResults(data as QuickPatientResult[])
+      try {
+        const { rows } = await searchPatients<QuickPatientResult>({
+          query: cmdQuery,
+          limit: 12,
+          select: "id, op_number, full_name, phone",
+        })
+        if (active) {
+          setCmdResults(rows)
+        }
+      } catch {
+        // Ignore transient search errors in quick palette.
       }
     }, 150)
     return () => {
@@ -221,7 +267,7 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
     const wrapper = shellWrapperRef.current
     if (!wrapper) return
     const scroller = wrapper.querySelector<HTMLElement>(
-      "section .obsidian-dashboard-shell-scroll"
+      "section .obsidian-dashboard-shell-scroll",
     )
     if (!scroller) return
 
@@ -240,7 +286,7 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
     const wrapper = shellWrapperRef.current
     if (!wrapper) return
     const scroller = wrapper.querySelector<HTMLElement>(
-      "section .obsidian-dashboard-shell-scroll"
+      "section .obsidian-dashboard-shell-scroll",
     )
     if (!scroller) return
 
@@ -258,7 +304,7 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
   const openPatientSearch = React.useCallback(() => setCommandOpen(true), [])
   const contextValue = React.useMemo(
     () => ({ setConfig: setHeaderConfig, openPatientSearch }),
-    [openPatientSearch]
+    [openPatientSearch],
   )
 
   return (
@@ -283,50 +329,74 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
           linkComponent={ShellRouterLink}
           defaultSidebarWidth={defaultSidebarWidth}
           sidebarCollapsed={sidebarCollapsed}
-          onSidebarCollapsedChange={setSidebarCollapsed}
+          onSidebarCollapsedChange={(collapsed) => {
+            setSidebarCollapsed(collapsed)
+            writeStoredSidebarCollapsed(collapsed)
+          }}
           onSidebarWidthChange={writeStoredSidebarWidth}
           title={headerConfig.title}
           headingLevel={1}
           headerActions={headerConfig.headerActions}
           filters={headerConfig.filters}
           toolbarActions={headerConfig.toolbarActions}
-          sidebarFooter={
+          sidebarFooter={({ collapsed }) => (
             <DashboardMenu>
               <DashboardMenuTrigger asChild>
                 <DashboardButton
                   variant="ghost"
                   size="md"
-                  className={sidebarCollapsed ? "size-11 justify-center p-0 text-(--obsidian-dashboard-shell-foreground)" : "h-14 min-h-14 w-full justify-between px-2 text-(--obsidian-dashboard-shell-foreground)"}
+                  className={cn(
+                    "h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-(--obsidian-dashboard-shell-muted)",
+                    collapsed && "justify-center px-0 py-1",
+                  )}
                   aria-label="Account menu"
+                  title={collapsed ? (userEmail ?? "Account") : undefined}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[var(--obsidian-dashboard-shell-muted)] text-(--obsidian-dashboard-shell-icon)">
-                      <User className="size-4" aria-hidden="true" />
-                    </span>
-                    {!sidebarCollapsed && <span className="flex min-w-0 flex-col items-start leading-tight">
-                      <span className="text-xs text-(--obsidian-dashboard-shell-text-muted)">Signed in</span>
-                      <span className="max-w-full truncate text-sm font-medium">{userEmail ?? "Doctor"}</span>
-                    </span>}
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--obsidian-dashboard-shell-border) bg-(--obsidian-dashboard-shell-accent-soft) text-[12px] font-semibold uppercase tracking-[0.06em] text-(--obsidian-dashboard-shell-accent)">
+                    {accountInitials}
                   </span>
-                  {!sidebarCollapsed && <ChevronUp
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 text-(--obsidian-dashboard-shell-text-muted)"
-                  />}
+                  {!collapsed && (
+                    <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-(--obsidian-dashboard-shell-text-subtle)">
+                        Signed in
+                      </span>
+                      <span className="max-w-full truncate text-[13px] font-medium">
+                        {userEmail ?? "Doctor"}
+                      </span>
+                    </span>
+                  )}
+                  {!collapsed && (
+                    <ChevronUp
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-(--obsidian-dashboard-shell-text-subtle)"
+                    />
+                  )}
                 </DashboardButton>
               </DashboardMenuTrigger>
-              <DashboardMenuContent align="start" side="top" className="w-48">
+              <DashboardMenuContent align="start" side="top" className="w-56">
+                <DashboardMenuLabel>
+                  {userEmail ?? "Signed in"}
+                </DashboardMenuLabel>
+                <DashboardMenuItem
+                  onSelect={() => navigate("/profile")}
+                  className="min-h-10 text-[15px]"
+                >
+                  <User aria-hidden="true" />
+                  <span>Profile</span>
+                </DashboardMenuItem>
+                <DashboardMenuSeparator />
                 <DashboardMenuItem
                   onSelect={onSignOut}
-                  className="text-(--obsidian-dashboard-shell-danger) data-[highlighted]:text-(--obsidian-dashboard-shell-danger)"
+                  className="min-h-10 text-[15px] text-(--obsidian-dashboard-shell-danger) data-[highlighted]:text-(--obsidian-dashboard-shell-danger)"
                 >
                   <LogOut aria-hidden="true" />
                   <span>Sign out</span>
                 </DashboardMenuItem>
               </DashboardMenuContent>
             </DashboardMenu>
-          }
+          )}
         >
-          <Outlet />
+          <Outlet context={{ userRole, userEmail, userName: userFullName }} />
         </DashboardShell>
       </div>
 
@@ -343,7 +413,9 @@ export function ShellLayout({ userEmail, userRole = "staff", onSignOut }: ShellL
         />
         <CommandList>
           <CommandEmpty>No patient found.</CommandEmpty>
-          <CommandGroup heading="Patients">
+          <CommandGroup
+            heading={cmdResults.length > 0 ? "Patients" : undefined}
+          >
             {cmdResults.map((p) => (
               <CommandItem
                 key={p.id}

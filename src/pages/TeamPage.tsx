@@ -1,4 +1,5 @@
 import * as React from "react"
+import { isValidEmail } from "@/lib/clinic"
 import {
   ArrowDown,
   ArrowUp,
@@ -25,7 +26,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import {
   Dialog,
@@ -53,33 +53,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { supabase } from "@/lib/supabase"
-
-type ClinicRole = "super_admin" | "admin" | "staff"
-
-interface AccessRequestRow {
-  id: string
-  full_name: string
-  email: string
-  designation: string | null
-  status: "pending" | "approved" | "rejected"
-  requested_at: string
-  reviewed_at: string | null
-  rejection_reason: string | null
-}
-
-interface UserDirectoryRow {
-  id: string
-  full_name: string
-  email: string
-  phone: string | null
-  designation: string | null
-  avatar_url: string | null
-  role: ClinicRole
-  status: "active" | "deactivated"
-  created_at: string
-  last_login_at: string | null
-}
+import {
+  approveAccessRequest,
+  createStaffMember,
+  formatKolkataDateTime as formatKolkataDate,
+  formatRoleLabel as roleLabel,
+  loadTeamDirectory,
+  manageStaffMember,
+  rejectAccessRequest,
+  type AccessRequestRecord as AccessRequestRow,
+  type ClinicRole,
+  type UserDirectoryRecord as UserDirectoryRow,
+} from "@/lib/clinic-auth"
+import { isSupabaseConfigured } from "@/lib/supabase"
 
 type PendingAction =
   | { type: "approve"; request: AccessRequestRow }
@@ -88,21 +74,6 @@ type PendingAction =
   | { type: "reactivate"; user: UserDirectoryRow }
   | { type: "promote_to_admin"; user: UserDirectoryRow }
   | { type: "demote_to_staff"; user: UserDirectoryRow }
-
-function formatKolkataDate(value: string | null) {
-  if (!value) return "—"
-  return new Intl.DateTimeFormat("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(value))
-}
-
-function roleLabel(role: ClinicRole) {
-  if (role === "super_admin") return "Super Admin"
-  if (role === "admin") return "Admin"
-  return "Staff"
-}
 
 export function TeamPage({
   currentUserRole = "admin",
@@ -144,35 +115,22 @@ export function TeamPage({
         </Button>
       ),
     }),
-    []
+    [],
   )
   useShellHeader(headerConfig)
 
   const loadData = React.useCallback(async () => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setPageError("Supabase is not configured.")
       setLoading(false)
       return
     }
     setLoading(true)
     try {
-      const [reqRes, usersRes] = await Promise.all([
-        supabase.functions.invoke("list-access-requests", { method: "GET" }),
-        supabase.functions.invoke("manage-staff", { method: "GET" }),
-      ])
-      if (reqRes.error || usersRes.error) {
-        setPageError("Could not load team and access request data.")
-      } else {
-        setRequests(
-          ((reqRes.data as { requests?: AccessRequestRow[] } | null)
-            ?.requests ?? []) as AccessRequestRow[]
-        )
-        setUsers(
-          ((usersRes.data as { members?: UserDirectoryRow[] } | null)
-            ?.members ?? []) as UserDirectoryRow[]
-        )
-        setPageError(null)
-      }
+      const dir = await loadTeamDirectory()
+      setRequests(dir.requests)
+      setUsers(dir.members)
+      setPageError(null)
     } catch {
       setPageError("Could not load team and access request data.")
     } finally {
@@ -186,35 +144,21 @@ export function TeamPage({
   }, [loadData])
 
   const executeAction = async () => {
-    if (!supabase || !confirmAction || submitting) return
+    if (!isSupabaseConfigured || !confirmAction || submitting) return
     setSubmitting(true)
     try {
       if (confirmAction.type === "approve") {
-        const { error } = await supabase.functions.invoke(
-          "approve-access-request",
-          { body: { request_id: confirmAction.request.id } }
-        )
-        if (error) throw error
+        await approveAccessRequest(confirmAction.request.id)
         toast.success(
-          `Approved ${confirmAction.request.full_name} and sent staff invitation.`
+          `Approved ${confirmAction.request.full_name} and sent staff invitation.`,
         )
       } else if (confirmAction.type === "reject") {
-        const { error } = await supabase.functions.invoke(
-          "reject-access-request",
-          { body: { request_id: confirmAction.request.id } }
-        )
-        if (error) throw error
+        await rejectAccessRequest(confirmAction.request.id)
         toast.success(
-          `Rejected access request for ${confirmAction.request.full_name}.`
+          `Rejected access request for ${confirmAction.request.full_name}.`,
         )
       } else {
-        const { error } = await supabase.functions.invoke("manage-staff", {
-          body: {
-            action: confirmAction.type,
-            member_id: confirmAction.user.id,
-          },
-        })
-        if (error) throw error
+        await manageStaffMember(confirmAction.type, confirmAction.user.id)
         const labels: Record<string, string> = {
           deactivate: `Deactivated ${confirmAction.user.full_name}.`,
           reactivate: `Reactivated ${confirmAction.user.full_name}.`,
@@ -234,28 +178,24 @@ export function TeamPage({
 
   const handleInviteStaff = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!supabase || inviting) return
+    if (!isSupabaseConfigured || inviting) return
     const name = inviteName.trim()
     const email = inviteEmail.trim().toLowerCase()
     if (name.length < 2) {
       toast.error("Enter the staff member's full name.")
       return
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!isValidEmail(email)) {
       toast.error("Enter a valid email address.")
       return
     }
     setInviting(true)
     try {
-      const { error } = await supabase.functions.invoke("manage-staff", {
-        body: {
-          action: "create_staff",
-          full_name: name,
-          email,
-          designation: inviteDesignation.trim() || undefined,
-        },
+      await createStaffMember({
+        fullName: name,
+        email,
+        designation: inviteDesignation,
       })
-      if (error) throw error
       toast.success(`Staff invitation sent to ${email}.`)
       setInviteOpen(false)
       setInviteName("")
@@ -263,7 +203,9 @@ export function TeamPage({
       setInviteDesignation("")
       await loadData()
     } catch {
-      toast.error("Could not invite staff member. Check if the email already exists.")
+      toast.error(
+        "Could not invite staff member. Check if the email already exists.",
+      )
     } finally {
       setInviting(false)
     }
@@ -276,12 +218,14 @@ export function TeamPage({
   const activeUsers = users.filter((u) => u.status === "active").length
   const activeAdmins = users.filter(
     (u) =>
-      (u.role === "admin" || u.role === "super_admin") && u.status === "active"
+      (u.role === "admin" || u.role === "super_admin") && u.status === "active",
   ).length
   const activeStaff = users.filter(
-    (u) => u.role === "staff" && u.status === "active"
+    (u) => u.role === "staff" && u.status === "active",
   ).length
-  const deactivatedCount = users.filter((u) => u.status === "deactivated").length
+  const deactivatedCount = users.filter(
+    (u) => u.status === "deactivated",
+  ).length
 
   const filteredUsers = users.filter((u) => {
     if (roleFilter !== "all" && u.role !== roleFilter) return false
@@ -346,68 +290,42 @@ export function TeamPage({
   })()
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-3 sm:p-5">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+      <p className="editorial-kicker">Team · Access</p>
       {pageError && (
         <Alert variant="destructive">
           <AlertDescription>{pageError}</AlertDescription>
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Card>
-          <CardHeader className="p-4 pb-2">
-            <CardDescription>Total users</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {loading ? "—" : totalUsers}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="p-4 pb-2">
-            <CardDescription>Active users</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {loading ? "—" : activeUsers}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="p-4 pb-2">
-            <CardDescription>Active Admins</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {loading ? "—" : activeAdmins}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="p-4 pb-2">
-            <CardDescription>Active Staff</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {loading ? "—" : activeStaff}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="p-4 pb-2">
-            <CardDescription>Pending requests</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {loading ? "—" : pendingRequests.length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="p-4 pb-2">
-            <CardDescription>Deactivated</CardDescription>
-            <CardTitle className="text-2xl tabular-nums">
-              {loading ? "—" : deactivatedCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+      <section
+        aria-label="Team at a glance"
+        className="border-y border-border py-4"
+      >
+        <ol className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { label: "Total users", value: totalUsers },
+            { label: "Active users", value: activeUsers },
+            { label: "Active admins", value: activeAdmins },
+            { label: "Active staff", value: activeStaff },
+            { label: "Pending requests", value: pendingRequests.length },
+            { label: "Deactivated", value: deactivatedCount },
+          ].map((item) => (
+            <li key={item.label}>
+              <span className="editorial-kicker block">{item.label}</span>
+              <span className="editorial-figure mt-1.5 block text-2xl">
+                {loading ? "—" : item.value}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle>User Directory</CardTitle>
+            <p className="editorial-kicker mb-2">Directory</p>
+            <h2 className="editorial-heading">User directory</h2>
             <CardDescription className="mt-1">
               View clinic users, roles, and account statuses.
             </CardDescription>
@@ -621,7 +539,8 @@ export function TeamPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Pending Access Requests</CardTitle>
+          <p className="editorial-kicker mb-2">Queue</p>
+          <h2 className="editorial-heading">Pending access requests</h2>
           <CardDescription>
             Review staff access requests before granting clinic access.
           </CardDescription>
@@ -692,7 +611,8 @@ export function TeamPage({
       {!loading && reviewedRequests.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Reviewed Requests</CardTitle>
+            <p className="editorial-kicker mb-2">History</p>
+            <h2 className="editorial-heading">Reviewed requests</h2>
             <CardDescription>
               Recently approved and declined access requests.
             </CardDescription>

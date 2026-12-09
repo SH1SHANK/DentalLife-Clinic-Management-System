@@ -27,6 +27,7 @@ import {
   PHONE_COUNTRIES,
   toInternationalPhone,
 } from "@/lib/phone"
+import { cn } from "@/lib/utils"
 
 interface InternationalPhoneInputProps {
   id: string
@@ -57,7 +58,7 @@ export function InternationalPhoneInput({
 }: InternationalPhoneInputProps) {
   const [countryOpen, setCountryOpen] = React.useState(false)
   const selectedCountry = PHONE_COUNTRIES.find(
-    (item) => item.country === country
+    (item) => item.country === country,
   )
   const nationalValue = getNationalPhoneValue(value, country)
 
@@ -84,21 +85,30 @@ export function InternationalPhoneInput({
   }
 
   return (
-    <div className="flex min-w-0">
+    <div
+      data-slot="phone-input"
+      className={cn(
+        "flex min-w-0 rounded-md border bg-surface transition-[color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40",
+        invalid ? "border-destructive" : "border-input",
+      )}
+    >
       <DashboardPopover open={countryOpen} onOpenChange={setCountryOpen}>
         <DashboardPopoverTrigger asChild>
           <DashboardButton
             type="button"
-            variant="secondary"
+            variant="ghost"
             role="combobox"
             aria-label={`Country calling code, ${selectedCountry?.name ?? country} +${selectedCountry?.callingCode ?? getCountryCallingCode(country)}`}
             aria-expanded={countryOpen}
-            className="h-11 min-h-[44px] w-[88px] shrink-0 justify-between gap-1 rounded-r-none px-2 text-base font-medium"
+            className="h-11 min-h-[44px] w-20 shrink-0 justify-between gap-1 rounded-none px-2 text-base font-medium text-foreground hover:bg-muted focus-visible:ring-0 focus-visible:ring-offset-0"
           >
             <span aria-hidden="true">
               +{selectedCountry?.callingCode ?? getCountryCallingCode(country)}
             </span>
-            <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+            <ChevronsUpDown
+              className="size-3.5 shrink-0 opacity-60"
+              aria-hidden="true"
+            />
           </DashboardButton>
         </DashboardPopoverTrigger>
         <DashboardPopoverContent
@@ -150,7 +160,7 @@ export function InternationalPhoneInput({
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        className="h-11 min-w-0 rounded-l-none tabular-nums focus-visible:ring-1"
+        className="h-11 min-w-0 rounded-none border-0 bg-transparent tabular-nums focus-visible:border-0 focus-visible:ring-0"
       />
     </div>
   )

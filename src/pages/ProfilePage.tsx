@@ -16,42 +16,18 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { supabase } from "@/lib/supabase"
-
-interface UserProfileRow {
-  id: string
-  full_name: string
-  email: string
-  phone: string | null
-  designation: string | null
-  avatar_url: string | null
-  role: "super_admin" | "admin" | "staff"
-  status: "active" | "deactivated"
-  created_at: string
-  last_login_at: string | null
-}
-
-const ALLOWED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-])
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024
-
-function formatKolkataDate(value: string | null) {
-  if (!value) return "—"
-  return new Intl.DateTimeFormat("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(value))
-}
-
-function roleLabel(role: UserProfileRow["role"]) {
-  if (role === "super_admin") return "Super Admin"
-  if (role === "admin") return "Admin"
-  return "Staff"
-}
+import {
+  changeUserPassword,
+  formatKolkataDateTime as formatKolkataDate,
+  formatRoleLabel as roleLabel,
+  loadUserProfile,
+  removeUserAvatar,
+  requestEmailChange,
+  updateUserProfile,
+  uploadUserAvatar,
+  type UserDirectoryRecord as UserProfileRow,
+} from "@/lib/clinic-auth"
+import { isSupabaseConfigured } from "@/lib/supabase"
 
 function initials(name: string) {
   return name
@@ -65,7 +41,7 @@ function initials(name: string) {
 export function ProfilePage() {
   const [profile, setProfile] = React.useState<UserProfileRow | null>(null)
   const [avatarSignedUrl, setAvatarSignedUrl] = React.useState<string | null>(
-    null
+    null,
   )
   const [loading, setLoading] = React.useState(true)
   const [pageError, setPageError] = React.useState<string | null>(null)
@@ -90,48 +66,25 @@ export function ProfilePage() {
   useShellHeader(headerConfig)
 
   const loadProfile = React.useCallback(async () => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setPageError("Supabase is not configured.")
       setLoading(false)
       return
     }
     setLoading(true)
     try {
-      const { data: userData } = await supabase.auth.getUser()
-      const uid = userData.user?.id
-      if (!uid) {
-        setPageError("Not signed in.")
-        setLoading(false)
-        return
-      }
-      const { data, error } = await supabase
-        .from("users")
-        .select(
-          "id, full_name, email, phone, designation, avatar_url, role, status, created_at, last_login_at"
-        )
-        .eq("id", uid)
-        .single()
-      if (error || !data) {
-        setPageError("Could not load your profile.")
-      } else {
-        const row = data as UserProfileRow
-        setProfile(row)
-        setFullName(row.full_name)
-        setPhone(row.phone ?? "")
-        setDesignation(row.designation ?? "")
-        setNewEmail(row.email)
-        setPageError(null)
-        if (row.avatar_url) {
-          const { data: signed } = await supabase.storage
-            .from("user-avatars")
-            .createSignedUrl(row.avatar_url, 3600)
-          setAvatarSignedUrl(signed?.signedUrl ?? null)
-        } else {
-          setAvatarSignedUrl(null)
-        }
-      }
-    } catch {
-      setPageError("Could not load your profile.")
+      const { profile: row, avatarSignedUrl: signed } = await loadUserProfile()
+      setProfile(row)
+      setFullName(row.full_name)
+      setPhone(row.phone ?? "")
+      setDesignation(row.designation ?? "")
+      setNewEmail(row.email)
+      setAvatarSignedUrl(signed)
+      setPageError(null)
+    } catch (err) {
+      setPageError(
+        err instanceof Error ? err.message : "Could not load your profile.",
+      )
     } finally {
       setLoading(false)
     }
@@ -144,7 +97,7 @@ export function ProfilePage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!supabase || !profile || savingProfile) return
+    if (!isSupabaseConfigured || !profile || savingProfile) return
     const trimmedName = fullName.trim()
     if (trimmedName.length < 2) {
       toast.error("Full name must be at least 2 characters.")
@@ -152,15 +105,11 @@ export function ProfilePage() {
     }
     setSavingProfile(true)
     try {
-      const { error } = await supabase
-        .from("users")
-        .update({
-          full_name: trimmedName,
-          phone: phone.trim() || null,
-          designation: designation.trim() || null,
-        })
-        .eq("id", profile.id)
-      if (error) throw error
+      await updateUserProfile(profile.id, {
+        fullName: trimmedName,
+        phone,
+        designation,
+      })
       toast.success("Profile updated.")
       await loadProfile()
     } catch {
@@ -171,46 +120,19 @@ export function ProfilePage() {
   }
 
   const handleAvatarSelected = async (
-    e: React.ChangeEvent<HTMLInputElement>
+    e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = e.target.files?.[0]
     e.target.value = ""
-    if (!file || !supabase || !profile || uploadingAvatar) return
-
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      toast.error("Please choose a JPEG, PNG, or WebP image.")
-      return
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      toast.error("Profile photo must be 2 MB or smaller.")
-      return
-    }
+    if (!file || !isSupabaseConfigured || !profile || uploadingAvatar) return
 
     setUploadingAvatar(true)
     try {
-      const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg"
-      const nextPath = `${profile.id}/${crypto.randomUUID()}.${ext}`
-      const { error: uploadError } = await supabase.storage
-        .from("user-avatars")
-        .upload(nextPath, file, { contentType: file.type, upsert: false })
-      if (uploadError) throw uploadError
-
-      const { error: updateError } = await supabase
-        .from("users")
-        .update({ avatar_url: nextPath })
-        .eq("id", profile.id)
-      if (updateError) {
-        await supabase.storage.from("user-avatars").remove([nextPath])
-        throw updateError
+      const res = await uploadUserAvatar(profile.id, profile.avatar_url, file)
+      if (!res.ok) {
+        toast.error(res.message)
+        return
       }
-
-      if (profile.avatar_url) {
-        await supabase.storage
-          .from("user-avatars")
-          .remove([profile.avatar_url])
-          .catch(() => undefined)
-      }
-
       toast.success("Profile photo updated.")
       await loadProfile()
     } catch {
@@ -221,19 +143,10 @@ export function ProfilePage() {
   }
 
   const handleRemoveAvatar = async () => {
-    if (!supabase || !profile?.avatar_url || uploadingAvatar) return
+    if (!isSupabaseConfigured || !profile?.avatar_url || uploadingAvatar) return
     setUploadingAvatar(true)
     try {
-      const oldPath = profile.avatar_url
-      const { error } = await supabase
-        .from("users")
-        .update({ avatar_url: null })
-        .eq("id", profile.id)
-      if (error) throw error
-      await supabase.storage
-        .from("user-avatars")
-        .remove([oldPath])
-        .catch(() => undefined)
+      await removeUserAvatar(profile.id, profile.avatar_url)
       toast.success("Profile photo removed.")
       await loadProfile()
     } catch {
@@ -245,7 +158,7 @@ export function ProfilePage() {
 
   const handleEmailChange = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!supabase || !profile || savingEmail) return
+    if (!isSupabaseConfigured || !profile || savingEmail) return
     const trimmed = newEmail.trim().toLowerCase()
     if (!trimmed || trimmed === profile.email.toLowerCase()) {
       toast.error("Enter a different email address.")
@@ -253,10 +166,9 @@ export function ProfilePage() {
     }
     setSavingEmail(true)
     try {
-      const { error } = await supabase.auth.updateUser({ email: trimmed })
-      if (error) throw error
+      await requestEmailChange(trimmed)
       toast.success(
-        "Verification link sent to your new email address. Confirm it to complete the change."
+        "Verification link sent to your new email address. Confirm it to complete the change.",
       )
     } catch {
       toast.error("Could not initiate email change.")
@@ -267,7 +179,7 @@ export function ProfilePage() {
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!supabase || !profile || savingPassword) return
+    if (!isSupabaseConfigured || !profile || savingPassword) return
     if (!currentPassword) {
       toast.error("Enter your current password.")
       return
@@ -283,18 +195,15 @@ export function ProfilePage() {
 
     setSavingPassword(true)
     try {
-      const { error: reauthError } = await supabase.auth.signInWithPassword({
-        email: profile.email,
-        password: currentPassword,
-      })
-      if (reauthError) {
-        toast.error("Current password is incorrect.")
+      const res = await changeUserPassword(
+        profile.email,
+        currentPassword,
+        newPassword,
+      )
+      if (!res.ok) {
+        toast.error(res.message)
         return
       }
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: newPassword,
-      })
-      if (updateError) throw updateError
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
@@ -319,14 +228,16 @@ export function ProfilePage() {
     return (
       <div className="mx-auto w-full max-w-3xl p-5">
         <Alert variant="destructive">
-          <AlertDescription>{pageError ?? "Profile unavailable."}</AlertDescription>
+          <AlertDescription>
+            {pageError ?? "Profile unavailable."}
+          </AlertDescription>
         </Alert>
       </div>
     )
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-3 sm:p-5">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-6">
       <Card>
         <CardHeader>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -340,7 +251,9 @@ export function ProfilePage() {
                 </AvatarFallback>
               </Avatar>
               <div className="space-y-1">
-                <CardTitle>{profile.full_name}</CardTitle>
+                <CardTitle className="font-heading text-xl font-semibold tracking-[-0.02em]">
+                  {profile.full_name}
+                </CardTitle>
                 <CardDescription>{profile.email}</CardDescription>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <Badge variant="secondary">
@@ -386,15 +299,15 @@ export function ProfilePage() {
           </div>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm sm:grid-cols-2">
+          <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-muted-foreground">Account created</dt>
+              <dt className="editorial-kicker">Account created</dt>
               <dd className="mt-1 font-medium">
                 {formatKolkataDate(profile.created_at)}
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Last login</dt>
+              <dt className="editorial-kicker">Last login</dt>
               <dd className="mt-1 font-medium">
                 {formatKolkataDate(profile.last_login_at)}
               </dd>
@@ -405,7 +318,7 @@ export function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Personal Details</CardTitle>
+          <CardTitle className="editorial-heading">Personal Details</CardTitle>
           <CardDescription>
             Update your name, contact phone, and clinic designation.
           </CardDescription>
@@ -434,7 +347,9 @@ export function ProfilePage() {
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="prof-designation">Designation</FieldLabel>
+                  <FieldLabel htmlFor="prof-designation">
+                    Designation
+                  </FieldLabel>
                   <Input
                     id="prof-designation"
                     value={designation}
@@ -456,7 +371,7 @@ export function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle className="editorial-heading flex items-center gap-2">
             <Mail aria-hidden="true" className="size-4" />
             Email Address
           </CardTitle>
@@ -465,7 +380,10 @@ export function ProfilePage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleEmailChange} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <form
+            onSubmit={handleEmailChange}
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          >
             <Field className="flex-1">
               <FieldLabel htmlFor="prof-email">Email</FieldLabel>
               <Input
@@ -485,7 +403,7 @@ export function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle className="editorial-heading flex items-center gap-2">
             <KeyRound aria-hidden="true" className="size-4" />
             Change Password
           </CardTitle>
@@ -535,7 +453,11 @@ export function ProfilePage() {
                 </Field>
               </div>
               <div>
-                <Button type="submit" variant="outline" disabled={savingPassword}>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={savingPassword}
+                >
                   {savingPassword ? "Updating…" : "Update password"}
                 </Button>
               </div>

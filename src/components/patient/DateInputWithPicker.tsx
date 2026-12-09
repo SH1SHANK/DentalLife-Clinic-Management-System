@@ -25,7 +25,7 @@ export function DateInputWithPicker({
       disabled={disabled}
       value={isValidDateKey(value) ? value : ""}
       onChange={(event) => onChange(event.currentTarget.value)}
-      className="h-11 min-w-0 tabular-nums focus-visible:ring-1"
+      className="h-11 min-w-0 tabular-nums"
     />
   )
 }

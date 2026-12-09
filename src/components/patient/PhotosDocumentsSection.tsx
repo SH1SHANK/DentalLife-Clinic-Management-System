@@ -27,17 +27,20 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { downscaleImage } from "@/lib/clinic"
-import { supabase } from "@/lib/supabase"
+import { getPatientFileUrl } from "@/lib/patient-record"
 import { notifyError, notifySuccess } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
 export type PatientFileCategory =
-  | "clinical_photo"
-  | "xray"
-  | "document"
-  | "other"
+  "clinical_photo" | "xray" | "document" | "other"
 
 export interface SavedPatientFile {
   id: string
@@ -100,7 +103,7 @@ interface PhotosDocumentsSectionProps {
   onDeleteSavedFile: (file: SavedPatientFile) => Promise<boolean>
   onUploadStagedFiles: (
     targetPatientId: string,
-    items: StagedPatientFile[]
+    items: StagedPatientFile[],
   ) => Promise<{ succeeded: number; failed: number }>
 }
 
@@ -162,19 +165,12 @@ function PhotosDocumentsSectionContent({
     setOnDemandSignedUrl(null)
     setPreviewZoom(1)
 
-    if (
-      activePreviewItem?.kind === "saved" &&
-      activePreviewItem.storagePath &&
-      supabase
-    ) {
-      supabase.storage
-        .from("patient-files")
-        .createSignedUrl(activePreviewItem.storagePath, 300)
-        .then(({ data }) => {
-          if (active && data?.signedUrl) {
-            setOnDemandSignedUrl(data.signedUrl)
-          }
-        })
+    if (activePreviewItem?.kind === "saved" && activePreviewItem.storagePath) {
+      getPatientFileUrl(activePreviewItem.storagePath, 300).then((url) => {
+        if (active && url) {
+          setOnDemandSignedUrl(url)
+        }
+      })
     }
     return () => {
       active = false
@@ -197,7 +193,7 @@ function PhotosDocumentsSectionContent({
 
   const processIncomingFiles = async (
     rawFiles: File[],
-    imageCategory: PatientFileCategory = "clinical_photo"
+    imageCategory: PatientFileCategory = "clinical_photo",
   ) => {
     if (rawFiles.length === 0) return
     const errors: string[] = []
@@ -205,7 +201,7 @@ function PhotosDocumentsSectionContent({
     const batch = rawFiles.slice(0, MAX_BATCH_COUNT)
     if (rawFiles.length > MAX_BATCH_COUNT) {
       errors.push(
-        `You selected ${rawFiles.length} files. Only the first ${MAX_BATCH_COUNT} files were added.`
+        `You selected ${rawFiles.length} files. Only the first ${MAX_BATCH_COUNT} files were added.`,
       )
     }
 
@@ -216,7 +212,7 @@ function PhotosDocumentsSectionContent({
       if (pdf) {
         if (file.size > MAX_FILE_BYTES) {
           errors.push(
-            `${file.name}: File is too large (${formatBytes(file.size)}). Maximum size is 15 MB.`
+            `${file.name}: File is too large (${formatBytes(file.size)}). Maximum size is 15 MB.`,
           )
           continue
         }
@@ -240,7 +236,7 @@ function PhotosDocumentsSectionContent({
           const { blob, ext, mimeType } = await downscaleImage(file, 1600, 0.8)
           if (blob.size > MAX_FILE_BYTES) {
             errors.push(
-              `${file.name}: File is still over 15 MB after resizing (${formatBytes(blob.size)}).`
+              `${file.name}: File is still over 15 MB after resizing (${formatBytes(blob.size)}).`,
             )
             continue
           }
@@ -277,24 +273,20 @@ function PhotosDocumentsSectionContent({
     if (prepared.length > 0) {
       setStagedFiles((prev) => [...prev, ...prepared])
       setLiveAnnouncement(
-        `${prepared.length} ${prepared.length === 1 ? "file" : "files"} added.`
+        `${prepared.length} ${prepared.length === 1 ? "file" : "files"} added.`,
       )
-
     }
   }
 
   const handleOpenSavedPdf = async (file: SavedPatientFile) => {
-    if (!supabase) return
-    const { data, error } = await supabase.storage
-      .from("patient-files")
-      .createSignedUrl(file.storage_path, 300)
-    if (error || !data?.signedUrl) {
+    const signedUrl = await getPatientFileUrl(file.storage_path, 300)
+    if (!signedUrl) {
       notifyError(
-        `Could not open ${file.original_file_name}. Please try again.`
+        `Could not open ${file.original_file_name}. Please try again.`,
       )
       return
     }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer")
+    window.open(signedUrl, "_blank", "noopener,noreferrer")
   }
 
   const handleOpenStagedPdf = (item: StagedPatientFile) => {
@@ -322,7 +314,7 @@ function PhotosDocumentsSectionContent({
       notifySuccess(`${item.file.name} saved`)
     } else {
       notifyError(
-        `Could not upload ${item.file.name}. Check your connection and try again.`
+        `Could not upload ${item.file.name}. Check your connection and try again.`,
       )
     }
   }
@@ -332,9 +324,14 @@ function PhotosDocumentsSectionContent({
   const totalCount = attachmentFiles.length + stagedAttachments.length
 
   return (
-    <section aria-labelledby="clinical-files-title" className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-border bg-surface p-3 shadow-xs">
+    <section
+      aria-labelledby="clinical-files-title"
+      className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
+    >
       <div className="flex items-center justify-between gap-2">
-        <h2 id="clinical-files-title" className="pf-section-label">Clinical files / photos</h2>
+        <h2 id="clinical-files-title" className="pf-section-label">
+          Clinical files / photos
+        </h2>
         <span className="text-base font-medium text-[var(--pf-fg-muted)] tabular-nums">
           {totalCount} files
         </span>
@@ -344,8 +341,34 @@ function PhotosDocumentsSectionContent({
         {liveAnnouncement}
       </div>
 
-      <input ref={deviceInputRef} type="file" accept="image/*,application/pdf" multiple className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void processIncomingFiles(files, "clinical_photo") }} />
-      <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; void processIncomingFiles(files, "clinical_photo") }} />
+      <input
+        ref={deviceInputRef}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ""
+          void processIncomingFiles(files, "clinical_photo")
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ""
+          void processIncomingFiles(files, "clinical_photo")
+        }}
+      />
 
       {batchErrors.length > 0 && (
         <Alert variant="destructive" className="py-2">
@@ -360,7 +383,9 @@ function PhotosDocumentsSectionContent({
         </Alert>
       )}
 
-      <p className="text-base text-[var(--pf-fg-muted)]">Clinical images and documents are optional.</p>
+      <p className="text-base text-[var(--pf-fg-muted)]">
+        Clinical images and documents are optional.
+      </p>
       <div
         onDragOver={(e) => {
           e.preventDefault()
@@ -375,7 +400,9 @@ function PhotosDocumentsSectionContent({
         }}
         className={cn(
           "max-h-24 min-h-12 overflow-y-auto rounded-md border border-dashed bg-surface",
-          dragActive ? "border-primary bg-primary/5" : "border-[var(--pf-border)]"
+          dragActive
+            ? "border-primary bg-primary/5"
+            : "border-[var(--pf-border)]",
         )}
       >
         <button
@@ -383,14 +410,16 @@ function PhotosDocumentsSectionContent({
           onClick={() => setUploadChoiceOpen(true)}
           className="flex min-h-12 w-full cursor-pointer items-center justify-center p-2 text-center text-base text-[var(--pf-fg-muted)] hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
         >
-          {dragActive ? "Drop files to add them" : "Drop files here, or click to add clinical files."}
+          {dragActive
+            ? "Drop files to add them"
+            : "Drop files here, or click to add clinical files."}
         </button>
         {totalCount > 0 && (
           <div className="divide-y divide-border">
             {attachmentFiles.map((file) => {
               const pdf = isPdfFile(file.original_file_name, file.mime_type)
               const imgIdx = previewableImages.findIndex(
-                (item) => item.kind === "saved" && item.id === file.id
+                (item) => item.kind === "saved" && item.id === file.id,
               )
 
               return (
@@ -439,15 +468,36 @@ function PhotosDocumentsSectionContent({
                       {file.original_file_name}
                     </p>
                     <p className="flex items-center gap-1.5 text-base text-[var(--pf-fg-muted)]">
-                      <span>{formatBytes(file.file_size)} · {categoryLabel(file.category)}</span>
+                      <span>
+                        {formatBytes(file.file_size)} ·{" "}
+                        {categoryLabel(file.category)}
+                      </span>
                       <span>•</span>
                       <span className="inline-flex items-center gap-1 font-medium text-[var(--color-success)]">
                         <Check className="size-4" aria-hidden="true" />
                         Saved
                       </span>
                     </p>
-                    {file.description && <p className="truncate text-sm text-[var(--pf-fg-muted)]">{file.description}</p>}
-                    {file.visit_id && <p className="text-sm text-[var(--pf-fg-muted)]">Visit: {(() => { const visit = visits.find((item) => item.id === file.visit_id); return visit ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(visit.visited_at)) : "Linked visit" })()}</p>}
+                    {file.description && (
+                      <p className="truncate text-sm text-[var(--pf-fg-muted)]">
+                        {file.description}
+                      </p>
+                    )}
+                    {file.visit_id && (
+                      <p className="text-sm text-[var(--pf-fg-muted)]">
+                        Visit:{" "}
+                        {(() => {
+                          const visit = visits.find(
+                            (item) => item.id === file.visit_id,
+                          )
+                          return visit
+                            ? new Intl.DateTimeFormat("en-IN", {
+                                dateStyle: "medium",
+                              }).format(new Date(visit.visited_at))
+                            : "Linked visit"
+                        })()}
+                      </p>
+                    )}
                   </button>
 
                   <DashboardButton
@@ -466,7 +516,7 @@ function PhotosDocumentsSectionContent({
 
             {stagedAttachments.map((item) => {
               const imgIdx = previewableImages.findIndex(
-                (p) => p.kind === "staged" && p.id === item.localId
+                (p) => p.kind === "staged" && p.id === item.localId,
               )
               const statusLabel =
                 item.status === "uploading"
@@ -522,7 +572,8 @@ function PhotosDocumentsSectionContent({
                         {item.file.name}
                       </p>
                       <p className="text-base text-[var(--pf-fg-muted)]">
-                        {formatBytes(item.sizeBytes)} · {categoryLabel(item.category)} · {statusLabel}
+                        {formatBytes(item.sizeBytes)} ·{" "}
+                        {categoryLabel(item.category)} · {statusLabel}
                       </p>
                     </button>
 
@@ -577,17 +628,66 @@ function PhotosDocumentsSectionContent({
 
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Field className="gap-1">
-                      <FieldLabel htmlFor={`file-description-${item.localId}`} className="text-sm">Description</FieldLabel>
-                      <Input id={`file-description-${item.localId}`} value={item.description} placeholder="e.g. Pre-treatment intraoral view" onChange={(event) => setStagedFiles((prev) => prev.map((file) => file.localId === item.localId ? { ...file, description: event.target.value } : file))} disabled={item.status === "uploading"} />
+                      <FieldLabel
+                        htmlFor={`file-description-${item.localId}`}
+                        className="text-sm"
+                      >
+                        Description
+                      </FieldLabel>
+                      <Input
+                        id={`file-description-${item.localId}`}
+                        value={item.description}
+                        placeholder="e.g. Pre-treatment intraoral view"
+                        onChange={(event) =>
+                          setStagedFiles((prev) =>
+                            prev.map((file) =>
+                              file.localId === item.localId
+                                ? { ...file, description: event.target.value }
+                                : file,
+                            ),
+                          )
+                        }
+                        disabled={item.status === "uploading"}
+                      />
                     </Field>
                     {visits.length > 0 && (
                       <Field className="gap-1">
-                        <FieldLabel htmlFor={`file-visit-${item.localId}`} className="text-sm">Visit</FieldLabel>
-                        <Select value={item.visitId || "none"} onValueChange={(value) => setStagedFiles((prev) => prev.map((file) => file.localId === item.localId ? { ...file, visitId: value === "none" ? "" : value } : file))}>
-                          <SelectTrigger id={`file-visit-${item.localId}`} aria-label={`Visit for ${item.file.name}`}><SelectValue placeholder="Patient record" /></SelectTrigger>
+                        <FieldLabel
+                          htmlFor={`file-visit-${item.localId}`}
+                          className="text-sm"
+                        >
+                          Visit
+                        </FieldLabel>
+                        <Select
+                          value={item.visitId || "none"}
+                          onValueChange={(value) =>
+                            setStagedFiles((prev) =>
+                              prev.map((file) =>
+                                file.localId === item.localId
+                                  ? {
+                                      ...file,
+                                      visitId: value === "none" ? "" : value,
+                                    }
+                                  : file,
+                              ),
+                            )
+                          }
+                        >
+                          <SelectTrigger
+                            id={`file-visit-${item.localId}`}
+                            aria-label={`Visit for ${item.file.name}`}
+                          >
+                            <SelectValue placeholder="Patient record" />
+                          </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Patient record</SelectItem>
-                            {visits.map((visit) => <SelectItem key={visit.id} value={visit.id}>{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(visit.visited_at))}</SelectItem>)}
+                            {visits.map((visit) => (
+                              <SelectItem key={visit.id} value={visit.id}>
+                                {new Intl.DateTimeFormat("en-IN", {
+                                  dateStyle: "medium",
+                                }).format(new Date(visit.visited_at))}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       </Field>
@@ -605,7 +705,8 @@ function PhotosDocumentsSectionContent({
           <DialogHeader>
             <DialogTitle>Add clinical files</DialogTitle>
             <DialogDescription>
-              Take a clinical photo or choose images and documents from this device.
+              Take a clinical photo or choose images and documents from this
+              device.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -670,7 +771,7 @@ function PhotosDocumentsSectionContent({
                     className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
                     onClick={() =>
                       setPreviewZoom((z) =>
-                        Math.max(0.5, Number((z - 0.25).toFixed(2)))
+                        Math.max(0.5, Number((z - 0.25).toFixed(2))),
                       )
                     }
                   >
@@ -683,7 +784,7 @@ function PhotosDocumentsSectionContent({
                     className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
                     onClick={() =>
                       setPreviewZoom((z) =>
-                        Math.min(3, Number((z + 0.25).toFixed(2)))
+                        Math.min(3, Number((z + 0.25).toFixed(2))),
                       )
                     }
                   >
@@ -699,9 +800,7 @@ function PhotosDocumentsSectionContent({
                     disabled={previewIndex === null || previewIndex <= 0}
                     className="h-11 min-h-[44px] gap-1 px-3 text-base"
                     onClick={() =>
-                      setPreviewIndex((i) =>
-                        i !== null && i > 0 ? i - 1 : i
-                      )
+                      setPreviewIndex((i) => (i !== null && i > 0 ? i - 1 : i))
                     }
                   >
                     <ChevronLeft className="size-4" aria-hidden="true" />
@@ -719,7 +818,7 @@ function PhotosDocumentsSectionContent({
                       setPreviewIndex((i) =>
                         i !== null && i < previewableImages.length - 1
                           ? i + 1
-                          : i
+                          : i,
                       )
                     }
                   >

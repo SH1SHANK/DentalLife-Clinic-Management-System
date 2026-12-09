@@ -225,6 +225,8 @@ These remain described, not proven:
 - Live Google OAuth consent for Calendar.
 - Production GoTrue behaviour for `banned_until` on the hosted Auth control plane. The local suite proves the behaviour on the pinned local release only.
 
+Phase 6.2 consolidates these with the historical-approval and authorization-revalidation risks in [the security model](docs/SECURITY.md#residual-risks).
+
 ### CI
 
 The required frontend, Edge and database/Playwright jobs run on the review branch. The database job executes the pgTAP suite, then both integration scripts, then type drift and Playwright. [PR #1 checks](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/1/checks)
@@ -235,4 +237,62 @@ The required frontend, Edge and database/Playwright jobs run on the review branc
 - The atomic status change depends on the GoTrue `banned_until` column and migration-owner write permission. Production compatibility has not been exercised. See the migration preflight and the rollout notes in [the security model](docs/SECURITY.md#administrative-writes).
 - A failed status transaction returns an error and preserves the previous committed state. Administrative changes issued through a separate Auth control plane can still create drift. The next explicitly authorized status command reconciles it. Existing access JWTs are denied by membership checks while deactivated.
 - Historical approvals from the previous workflow are retained. Where they have no recorded approved user ID, the new protocol requires an active matching identity before returning a successful replay. A historical inconsistency needs a separate, explicit review.
-- One local browser run was stopped after a concurrent regular build overwrote its shared assets. It may have attempted a sign-in with synthetic credentials against the hosted Auth endpoint. No administrative call, data migration or Edge deployment targeted production. Subsequent tests used segregated assets and local endpoints.
+- One local browser run was stopped after a concurrent regular build overwrote its shared assets. It may have attempted a sign-in with synthetic credentials against the hosted Auth endpoint. No administrative call, data migration or Edge deployment targeted production. Subsequent tests used segregated assets and local endpoints. Phase 6.2 removes the conditions that allowed it.
+
+## Phase 6.2 — Test environment isolation and phase closure
+
+Phase 6 and Phase 6.1 are approved for repository integration. This section records the guard that closes the asset-collision and endpoint-exposure conditions described above.
+
+### Guard
+
+`tests/guard/test-environment.ts` is the single fail-closed policy for automated tests.
+
+- A Supabase URL must be an `http` or `https` loopback endpoint. Hosted `*.supabase.co` and `*.supabase.com` endpoints, lookalike hosts such as `127.0.0.1.evil.example`, credentialed hosts, non-HTTP schemes and unusable values are refused with `TestEnvironmentError`.
+- `assertIsolatedSupabaseEnv` scans every environment value that parses as a URL: no value may name a hosted Supabase project, and any Supabase-named variable must point at loopback.
+- `vitest.config.ts` and `playwright.config.ts` apply the policy at config load, so a run aborts before a test is collected or a browser server starts. `tests/e2e/local-supabase.ts` applies it to the endpoint resolved from `supabase status`.
+- `tests/setup.ts` asserts `import.meta.env` and wraps `fetch` and `XMLHttpRequest` so any non-loopback request throws. The wrapper re-wraps a stubbed transport, so a test cannot bypass it by replacing the global.
+- The Playwright context aborts every request to a non-loopback host, replacing the earlier rule that only blocked Supabase-shaped paths on other origins.
+- `scripts/lib/local-supabase.sh` now refuses a hosted project explicitly, in addition to its existing non-loopback API and database host checks.
+- Playwright fixture cleanup runs through the database container the suite resolved instead of `supabase db query`, which `SUPABASE_DB_URL` could redirect to a remote project.
+
+### Build artifact isolation
+
+`vite.test.config.ts` composes the shared base config with its own guard. The test build writes to `.playwright-build` and reads environment files only from `tests/e2e/env`, so `.env.local` in the repository root — which names the hosted project — is never loaded. The regular build refuses to write into the test directory, and the test build refuses to write anywhere else. A test build with a hosted `VITE_SUPABASE_URL` fails at `configResolved`.
+
+### Regression coverage
+
+`tests/integration/test-environment-guard.test.ts` adds 43 tests: URL policy, environment scan, request guard, the installed network guard including a stubbed transport, build isolation, wiring assertions for both Vite configs and both test runners, a repository scan proving that no automated test surface names a hosted Supabase endpoint, the shell resolver exercised with a stubbed `supabase` and `docker` on `PATH`, and an assertion that the Edge Function test task still runs without network permission.
+
+### Verification
+
+All results below were reproduced locally against the isolated local Supabase stack. No command targeted a remote project.
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Frontend | `npm run verify` | EXIT 0: lint (16 pre-existing warnings, 0 errors), `arch:check`, strict typecheck, production build, 121 Vitest tests across 20 files. |
+| Migration replay | `supabase db reset` | All migrations and the seed applied cleanly. |
+| pgTAP | `supabase test db` | `Files=3, Tests=92, Result: PASS`. |
+| Administrative concurrency | `./scripts/test-administrative-concurrency.sh` | 76 assertions, all passing. |
+| Auth ban compatibility | `./scripts/test-auth-ban-compatibility.sh` | 20 assertions, all passing. |
+| Database type drift | `npm run db:types:check` | Empty diff. |
+| Edge Functions | `deno check _shared/*.ts && deno task test` | 26 passed, 0 failed. |
+| Browser | `npm run test:e2e` | 9 Playwright tests passed against the isolated build, including both visual baselines. |
+
+Fail-closed behaviour was also exercised directly, outside the suite:
+
+| Attempt | Result |
+| --- | --- |
+| `vitest` with `SUPABASE_URL` naming the hosted project | Startup error before any test file loaded. |
+| `vite build --config vite.test.config.ts` with a hosted `VITE_SUPABASE_URL` | Refused by `hms:test-build-guard`. |
+| `vite build --config vite.test.config.ts --outDir dist` | Refused by `hms:test-build-guard`. |
+| `vite build --outDir .playwright-build` | Refused by `hms:regular-build-guard`. |
+| `playwright test` against a stack reporting a hosted `API_URL` | Refused before the browser server started. |
+| Isolated test build with no environment | Built into `.playwright-build` with no hosted project reference in the bundle. |
+
+### Residual risks
+
+Hosted Auth compatibility, invitation delivery, historical approval consistency and authorization revalidation are recorded in [the security model](docs/SECURITY.md#residual-risks). None of them is proven by an executed test.
+
+### Status
+
+PR #1 is marked ready for review. It is not merged and nothing is deployed: the Phase 6.1 migration and Edge Functions still require separate approval and staging compatibility verification. Phase 7 has not started.

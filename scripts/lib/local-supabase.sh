@@ -40,6 +40,12 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
   local api_host db_host
   api_host=$(printf '%s' "$API_URL" | sed -n 's#^[^:]*://\([^:/]*\).*#\1#p')
   case "$api_host" in
+    *.supabase.co|*.supabase.com)
+      echo "ERROR: refusing to run against a hosted Supabase project: $API_URL" >&2
+      return 1
+      ;;
+  esac
+  case "$api_host" in
     127.0.0.1|localhost|"[::1]") ;;
     *)
       echo "ERROR: refusing to run against non-loopback API URL: $API_URL" >&2
@@ -50,6 +56,12 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
   DB_CONTAINER=""
   if [ -n "${DB_URL:-}" ] && command -v psql >/dev/null 2>&1; then
     db_host=$(printf '%s' "$DB_URL" | sed -n 's#^[^:]*://[^@]*@\([^:/]*\).*#\1#p')
+    case "$db_host" in
+      *.supabase.co|*.supabase.com)
+        echo "ERROR: refusing to run against a hosted Supabase database: $db_host" >&2
+        return 1
+        ;;
+    esac
     case "$db_host" in
       127.0.0.1|localhost|"[::1]") ;;
       *)

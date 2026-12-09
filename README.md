@@ -77,3 +77,5 @@ SUPABASE_STACK=hms-auth-test supabase test db
 SUPABASE_STACK=hms-auth-test npm run db:types:check
 SUPABASE_STACK=hms-auth-test npm run test:e2e
 ```
+
+Automated tests fail closed against production: every Supabase endpoint a test resolves must be loopback, and the browser suite builds into `.playwright-build` through `vite.test.config.ts` instead of `dist`. See [test environment isolation](docs/SECURITY.md#test-environment-isolation).

@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process"
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
 import { localSupabase } from "./local-supabase"
 import { localAdminSql, uuid } from "./local-admin-sql"
+import { isLoopbackHostname } from "../guard/test-environment.ts"
 
 const CLINIC_ID = "00000000-0000-0000-0000-000000000001"
 const password = "E2eTestPassword!2026"
@@ -42,7 +42,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
 
   test.beforeEach(async ({ context }) => {
     await context.route(
-      (url) => url.origin !== apiUrl && /^\/(auth|rest|functions|storage)\/v1(\/|$)/.test(url.pathname),
+      (url) => !isLoopbackHostname(url.hostname),
       (route) => route.abort("blockedbyclient"),
     )
   })
@@ -78,13 +78,12 @@ test.describe("Isolated local Supabase E2E flows", () => {
     if (owner) {
       if (!/^[0-9a-f-]{36}$/.test(owner.id)) throw new Error("Invalid fixture user ID")
       // The normal API protects the active super-admin. Release only the local fixture.
-      execFileSync("supabase", ["db", "query",
-        `do $fixture$ begin
+      const { run } = localAdminSql()
+      await run(`do $fixture$ begin
         perform set_config('dentallife.allow_super_admin_transfer', 'on', true);
         update public.clinic_members set role = 'staff' where user_id = '${owner.id}'
           and user_id in (select id from auth.users where email = 'e2e.super_admin.${rand}@example.com');
-        end $fixture$;`,
-      ], { stdio: "pipe" })
+        end $fixture$;`)
     }
     for (const id of accessRequests) {
       const res = await request.delete(`${apiUrl}/rest/v1/access_requests?id=eq.${id}`, {

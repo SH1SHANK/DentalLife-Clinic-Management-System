@@ -1,7 +1,17 @@
 import { defineConfig, devices } from "@playwright/test"
 import { localSupabase } from "./tests/e2e/local-supabase"
+import { assertIsolatedSupabaseEnv } from "./tests/guard/test-environment.ts"
 
 const supabase = localSupabase()
+
+const browserEnv = {
+  ...process.env,
+  VITE_SUPABASE_URL: supabase.apiUrl,
+  VITE_SUPABASE_ANON_KEY: supabase.anonKey,
+}
+
+// Fail closed before the browser server or any spec is started.
+assertIsolatedSupabaseEnv(browserEnv, "playwright environment")
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -33,14 +43,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run build -- --outDir .playwright-build && npm run preview -- --outDir .playwright-build --port 5173 --strictPort",
+    command: "npm run build:test && npm run preview:test -- --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: false,
     timeout: 60_000,
-    env: {
-      ...process.env,
-      VITE_SUPABASE_URL: supabase.apiUrl,
-      VITE_SUPABASE_ANON_KEY: supabase.anonKey,
-    },
+    env: browserEnv,
   },
 })

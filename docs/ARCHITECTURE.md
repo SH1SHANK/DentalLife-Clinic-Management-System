@@ -66,6 +66,25 @@ npm run verify       # lint, arch, typecheck, build, coverage tests
 
 The checker is regression-tested in `tests/integration/architecture.test.ts` with positive and negative fixtures for every enforced rule. CI runs `npm run arch:check` in the frontend job.
 
+Test isolation is enforced separately by `tests/guard/test-environment.ts`, which refuses any non-loopback Supabase endpoint before a test runs. See [the security model](SECURITY.md#test-environment-isolation).
+
+## Roadmap
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Engineering foundation and migration reconciliation | Complete |
+| 2 | Repository hygiene and cleanup | Complete |
+| 3 | Testing infrastructure and application resilience | Complete |
+| 4 | Design system consolidation and shell decomposition | Complete |
+| 5 | Feature-first architecture and dependency boundaries | Complete |
+| 6 | Authentication, authorization and team management | Complete; [report](../PHASE_06_REPORT.md) |
+| 6.1 | Administrative transaction protocol and concurrency verification | Complete; reviewed in PR #1 |
+| 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
+| 7 | Not started | Requires separate approval after PR #1 is merged and the production rollout is approved |
+
+Production rollout of the Phase 6.1 migration and Edge Functions is a separate decision. It requires staging compatibility verification and explicit approval; no phase in this repository deploys to production.
+
 ## Known follow-ups
 
 - Mixed-domain services (`patients/api/patient-record.ts` and `clinical-records/model/clinic.ts`) keep interim ownership until their feature phases.
+- The residual security risks that no suite can prove — hosted Auth compatibility, invitation delivery, historical approval consistency and authorization revalidation — are recorded in [the security model](SECURITY.md#residual-risks).

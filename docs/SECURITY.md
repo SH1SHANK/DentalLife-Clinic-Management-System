@@ -36,11 +36,25 @@ The following was executed against an isolated local Supabase stack and is repro
 - **Audit integrity**: a repeated or no-op status command writes no audit entry. Only a real transition is recorded.
 - **Concurrency**: concurrent identical deactivations, opposing status mutations in both orders, revoked reviewers, mid-flight target promotion, approval and rejection in both orders, superseded reservations, duplicate provisioning, expired leases, interrupted invitations, mismatched Auth identities and concurrent super-admin deactivation all resolve to a single committed decision. Sessions synchronize by observing `pg_locks`, not by sleeping.
 
-### Not verified
+### Residual risks
 
-- Email delivery of invitations outside the local stack.
-- GoTrue `banned_until` behaviour on the hosted production Auth control plane.
-- Live Google OAuth consent for Calendar.
+These are recorded, not mitigated by an executed test. Production rollout requires separate approval and staging compatibility verification.
+
+- **Hosted Auth compatibility.** The administrative status transaction writes `auth.users.banned_until` directly and depends on the migration owner holding `UPDATE` on that column. This was verified only against the pinned local GoTrue release. Hosted control-plane behaviour, managed-schema restrictions and future Auth upgrades are unverified. Re-run the migration preflight and the ban compatibility suite in staging before any production rollout.
+- **Invitation delivery.** The invitation is sent outside the decision transaction. Delivery has no exactly-once guarantee, a delayed delivery response can outlive the 60-second reservation lease, and an undelivered or expired link requires authorized email recovery through the Auth administration workflow even when membership finalization succeeds. No suite asserts delivery outside the local stack.
+- **Historical approval consistency.** Approvals recorded by the previous workflow are retained. Where they carry no approved user ID, the protocol requires an active matching identity before replaying a successful decision. Historical inconsistencies are never reconciled automatically and need a separate, explicit review.
+- **Authorization revalidation.** Backend revocation applies immediately, but an open workspace reflects a membership change only at its next access check, including focus or token refresh. An administrator who loses a role keeps the already rendered workspace until that check; the database, RPCs and Edge Functions refuse the next call regardless.
+- **Google OAuth consent.** Live consent for Calendar was never exercised. Only the OAuth state, token encryption and worker paths are covered by the local suites.
+
+## Test environment isolation
+
+Automated tests fail closed against production Supabase endpoints.
+
+- `tests/guard/test-environment.ts` is the single policy. A Supabase URL must be an `http`/`https` loopback endpoint; any environment value naming a hosted `*.supabase.co` or `*.supabase.com` project is refused, and any Supabase-named variable must point at loopback.
+- `vitest.config.ts`, `playwright.config.ts` and `tests/e2e/local-supabase.ts` apply it before a test is collected or a browser server starts. `tests/setup.ts` additionally wraps `fetch` and `XMLHttpRequest` so any non-loopback request throws, and re-wraps a stubbed transport.
+- The browser suite builds through `vite.test.config.ts` into `.playwright-build` and reads environment files only from `tests/e2e/env`, so a concurrent regular build can neither overwrite its assets nor leak a production endpoint into its bundle. The regular build refuses to write into the test directory, and the test build refuses to write anywhere else.
+- `scripts/lib/local-supabase.sh` refuses a hosted project and any non-loopback API or database host. Playwright fixture cleanup runs through the container the suite resolved rather than through a CLI call that `SUPABASE_DB_URL` can redirect.
+- Regression coverage lives in `tests/integration/test-environment-guard.test.ts`.
 
 ## Private Storage
 

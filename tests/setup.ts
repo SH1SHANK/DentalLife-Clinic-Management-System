@@ -1,7 +1,14 @@
 import "@testing-library/jest-dom/vitest"
 import { cleanup } from "@testing-library/react"
-import { afterAll, afterEach, beforeAll, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest"
 import { server } from "./mocks/server.ts"
+import { assertIsolatedSupabaseEnv } from "./guard/test-environment.ts"
+import { installLoopbackNetworkGuard } from "./guard/network-guard.ts"
+
+assertIsolatedSupabaseEnv(
+  import.meta.env as unknown as Record<string, unknown>,
+  "vitest import.meta.env",
+)
 
 if (typeof window !== "undefined") {
   if (!window.matchMedia) {
@@ -39,9 +46,14 @@ if (typeof window !== "undefined") {
 
 beforeAll(() => {
   server.listen()
+  installLoopbackNetworkGuard()
   server.events.on("request:unhandled", ({ request }) => {
     throw new Error(`Unhandled MSW request: ${request.method} ${request.url}`)
   })
+})
+
+beforeEach(() => {
+  installLoopbackNetworkGuard()
 })
 
 afterEach(() => {

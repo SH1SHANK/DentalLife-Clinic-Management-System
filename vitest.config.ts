@@ -1,6 +1,15 @@
 import path from "node:path"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vitest/config"
+import { assertIsolatedSupabaseEnv } from "./tests/guard/test-environment.ts"
+
+const testEnv = {
+  VITE_SUPABASE_URL: "http://127.0.0.1:28744",
+  VITE_SUPABASE_ANON_KEY: "synthetic-test-anon-key",
+}
+
+// Fail closed before any test file is collected.
+assertIsolatedSupabaseEnv({ ...process.env, ...testEnv }, "vitest environment")
 
 export default defineConfig({
   plugins: [react()],
@@ -12,10 +21,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
-    env: {
-      VITE_SUPABASE_URL: "http://127.0.0.1:28744",
-      VITE_SUPABASE_ANON_KEY: "synthetic-test-anon-key",
-    },
+    env: testEnv,
     setupFiles: ["./tests/setup.ts"],
     include: [
       "src/features/**/*.test.ts",

@@ -105,7 +105,7 @@ export async function submitAccessRequest(
     {
       body: {
         full_name: params.fullName.trim(),
-        email: params.email.trim(),
+        email: params.email.trim().toLowerCase(),
         designation: params.designation?.trim() || undefined,
       },
     }
@@ -114,4 +114,33 @@ export async function submitAccessRequest(
     data?.message ||
     "Your access request has been submitted. The clinic administrator will review your request."
   )
+}
+
+export interface PendingAccessRequest {
+  id: string
+  full_name: string
+  designation: string | null
+  requested_at: string
+}
+
+export async function listPendingAccessRequests(
+  limit: number = 3,
+  adapter: TeamAdapter = supabaseTeamAdapter
+): Promise<{ requests: PendingAccessRequest[]; count: number }> {
+  const data = await adapter.invokeFunction<{
+    requests?: AccessRequestRecord[]
+    count?: number
+  } | null>("list-access-requests", { method: "GET" })
+  const allRequests = data?.requests ?? []
+  const pendingRequests = allRequests.filter((r) => r.status === "pending")
+  const requests = pendingRequests.slice(0, limit).map((r) => ({
+    id: r.id,
+    full_name: r.full_name,
+    designation: r.designation,
+    requested_at: r.requested_at,
+  }))
+  return {
+    requests,
+    count: data?.count ?? pendingRequests.length,
+  }
 }

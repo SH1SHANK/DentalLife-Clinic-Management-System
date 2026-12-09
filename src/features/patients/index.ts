@@ -1,5 +1,8 @@
 export {
   checkOpAvailability,
+  countActivePatients,
+  countPatientsRegisteredSince,
+  listRecentPatientRegistrations,
   loadPatient,
   mapPatientSaveOutcome,
   patientSaveDigest,
@@ -19,6 +22,7 @@ export type {
   PatientSaveOutcome,
   PatientSaveRequest,
   PatientSaveTreatment,
+  RecentPatientRegistration,
 } from "./api/patients"
 export {
   buildPatientSearchFilter,

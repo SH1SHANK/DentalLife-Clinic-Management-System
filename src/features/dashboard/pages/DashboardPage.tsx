@@ -27,9 +27,9 @@ import {
 import {
   loadDashboardSnapshot,
   type DashboardSnapshot,
-  type PendingAccessRow,
-  type RecentRegistrationRow,
 } from "@/features/dashboard/api/dashboard"
+import type { PendingAccessRequest } from "@/features/team"
+import type { RecentPatientRegistration } from "@/features/patients"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 
@@ -714,7 +714,7 @@ export function DashboardPage() {
                   ) : (
                     <ul className="mt-1 divide-y divide-border">
                       {snapshot.pendingAccess.map(
-                        (request: PendingAccessRow) => (
+                        (request: PendingAccessRequest) => (
                           <RailItem
                             key={request.id}
                             to="/team"
@@ -742,7 +742,7 @@ export function DashboardPage() {
                 ) : (
                   <ul className="mt-1 divide-y divide-border">
                     {snapshot.recentRegistrations.map(
-                      (patient: RecentRegistrationRow) => (
+                      (patient: RecentPatientRegistration) => (
                         <RailItem
                           key={patient.id}
                           to={`/patients/${patient.id}`}

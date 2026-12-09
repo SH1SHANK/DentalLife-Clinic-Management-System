@@ -7,7 +7,15 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "typecheck": "tsc -b",
+    "test": "node --test tests/*.test.ts",
+    "db:types": "supabase gen types --lang=typescript > src/types/database.ts",
+    "db:types:check": "supabase gen types --lang=typescript | diff -u src/types/database.ts -",
     "preview": "vite preview"
+  },
+  "engines": {
+    "node": ">=26.14.0 <27",
+    "npm": ">=11.21.3 <12"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

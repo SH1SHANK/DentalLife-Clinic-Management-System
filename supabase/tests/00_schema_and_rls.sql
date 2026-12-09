@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(32);
+select plan(38);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -44,7 +44,7 @@ insert into public.appointments (id, patient_id, start_at, end_at, status)
 values ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', '2026-12-10 10:00+05:30', '2026-12-10 10:30+05:30', 'scheduled');
 
 select is(
-  (select count(*)::int from public.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222'),
+  (select count(*)::int from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222'),
   1,
   'Creating an appointment queues one Google Calendar sync job'
 );
@@ -54,7 +54,7 @@ set end_at = '2026-12-10 10:20+05:30'
 where id = '22222222-2222-2222-2222-222222222222';
 
 select is(
-  (select count(*)::int from public.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222'),
+  (select count(*)::int from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222'),
   2,
   'Rescheduling an appointment creates a new durable sync revision'
 );
@@ -81,7 +81,7 @@ update public.appointments set status = 'cancelled'
 where id = '22222222-2222-2222-2222-222222222222';
 
 select is(
-  (select operation from public.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222' order by revision desc limit 1),
+  (select operation from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222' order by revision desc limit 1),
   'cancel',
   'Cancelling an appointment queues Google event cancellation'
 );
@@ -130,7 +130,7 @@ update public.patients set email = 'synthetic@example.test'
 where id = '11111111-1111-1111-1111-111111111111';
 
 select is(
-  (select count(*)::int from public.google_calendar_sync_jobs where appointment_id = '66666666-6666-6666-6666-666666666666'),
+  (select count(*)::int from internal.google_calendar_sync_jobs where appointment_id = '66666666-6666-6666-6666-666666666666'),
   2,
   'Patient email changes enqueue updates for pending appointment invitations'
 );
@@ -146,56 +146,65 @@ select is(
 );
 
 select throws_ok(
-  $$select * from public.google_calendar_connections$$,
+  $$select * from internal.google_calendar_connections$$,
   '42501',
   null,
   'Authenticated users cannot read encrypted Google tokens'
 );
 
 select throws_ok(
-  $$select * from public.google_calendar_sync_jobs$$,
+  $$select * from internal.google_calendar_sync_jobs$$,
   '42501',
   null,
   'Authenticated users cannot read internal synchronization jobs'
 );
 
--- 10. Hierarchical RBAC, public.users & Single Super Admin invariant tests
+-- 10. Hierarchical RBAC, clinic_members as authoritative source, & Super Admin invariants
 reset role;
-insert into auth.users (id, email)
+insert into auth.users (id, email, email_confirmed_at)
 values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cloud.dentallife@gmail.com'),
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'clinic.admin@example.test'),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'staff.active@example.test'),
-  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'staff.inactive@example.test')
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cloud.dentallife@gmail.com', now()),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'clinic.admin@example.test', now()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'staff.active@example.test', now()),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'staff.inactive@example.test', now())
 on conflict (id) do nothing;
 
-insert into public.users (id, full_name, email, role, status)
+insert into public.users (id, full_name)
 values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Super Admin', 'cloud.dentallife@gmail.com', 'super_admin', 'active'),
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Clinic Admin', 'clinic.admin@example.test', 'admin', 'active'),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Active Staff', 'staff.active@example.test', 'staff', 'active'),
-  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Inactive Staff', 'staff.inactive@example.test', 'staff', 'deactivated');
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Super Admin'),
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Clinic Admin'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Active Staff'),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'Inactive Staff');
+
+select set_config('dentallife.allow_super_admin_transfer', 'on', true);
+insert into public.clinic_members (clinic_id, user_id, role, status)
+values
+  ('00000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'super_admin', 'active'),
+  ('00000000-0000-0000-0000-000000000001', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 'admin', 'active'),
+  ('00000000-0000-0000-0000-000000000001', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'staff', 'active'),
+  ('00000000-0000-0000-0000-000000000001', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'staff', 'deactivated');
+select set_config('dentallife.allow_super_admin_transfer', 'off', true);
 
 insert into public.access_requests (full_name, email, designation, status)
 values ('Pending User', 'pending@example.test', 'Receptionist', 'pending');
 
 select throws_ok(
-  $$insert into public.users (id, full_name, email, role, status)
-    values ('99999999-9999-9999-9999-999999999999', 'Fake Super', 'fake.super@example.test', 'super_admin', 'active')$$,
+  $$insert into public.clinic_members (clinic_id, user_id, role, status)
+    values ('00000000-0000-0000-0000-000000000001', '99999999-9999-9999-9999-999999999999', 'super_admin', 'active')$$,
   'P0001',
   null,
-  'Non-Super-Admin email cannot be assigned super_admin role'
+  'Second active super_admin cannot be inserted directly'
 );
 
 select throws_ok(
-  $$update public.users set status = 'deactivated'
-    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  $$update public.clinic_members set status = 'deactivated'
+    where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
   'P0001',
   null,
   'Active Super Admin cannot be deactivated'
 );
 
--- Active staff can read patients, update own name, cannot view other users or promote self
+-- Active staff can read patients, update own name, cannot TRUNCATE, cannot mutate google_* or clinic_members
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
 
@@ -222,20 +231,27 @@ select lives_ok(
 );
 
 select throws_ok(
-  $$update public.users set role = 'admin' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
+  $$truncate public.patients$$,
+  '42501',
+  null,
+  'Authenticated users cannot TRUNCATE patients'
+);
+
+select throws_ok(
+  $$update public.appointments set google_sync_status = 'synced' where id = '66666666-6666-6666-6666-666666666666'$$,
+  '42501',
+  null,
+  'Authenticated users cannot mutate Google Calendar sync columns'
+);
+
+select throws_ok(
+  $$update public.clinic_members set role = 'admin' where user_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
   '42501',
   null,
   'Staff member cannot promote themselves to admin'
 );
 
-select throws_ok(
-  $$update public.users set status = 'deactivated' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'$$,
-  '42501',
-  null,
-  'Users cannot modify their own status'
-);
-
--- Deactivated staff loses access immediately
+-- Deactivated staff loses access immediately even with existing JWT
 set local request.jwt.claims to '{"sub":"cccccccc-cccc-cccc-cccc-cccccccccccc","role":"authenticated","app_metadata":{}}';
 
 select is(
@@ -244,22 +260,22 @@ select is(
   'Deactivated staff sees 0 rows in patients'
 );
 
--- Admin can view directory and access requests, but is_super_admin is false
+-- Admin can view directory and access requests, but internal.is_super_admin is false
 set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
 
 select is(
-  (select public.is_clinic_admin()),
+  (select internal.is_clinic_admin()),
   true,
-  'is_clinic_admin returns true for Admin'
+  'internal.is_clinic_admin returns true for Admin'
 );
 
 select is(
-  (select public.is_super_admin()),
+  (select internal.is_super_admin()),
   false,
-  'is_super_admin returns false for Admin'
+  'internal.is_super_admin returns false for Admin'
 );
 
--- Super Admin has both is_clinic_admin and is_super_admin
+-- Super Admin has both internal.is_clinic_admin and internal.is_super_admin, and can transfer ownership
 set local request.jwt.claims to '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated","app_metadata":{}}';
 
 select is(
@@ -269,9 +285,35 @@ select is(
 );
 
 select is(
-  (select public.is_super_admin()),
+  (select internal.is_super_admin()),
   true,
-  'is_super_admin returns true for Super Admin'
+  'internal.is_super_admin returns true for Super Admin'
+);
+
+-- Finalized visit protection and amend_visit()
+reset role;
+insert into public.visits (id, patient_id, chief_complaint, finalized_at)
+values ('77777777-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', 'Toothache', now());
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
+
+select throws_ok(
+  $$update public.visits set chief_complaint = 'Silent overwrite' where id = '77777777-7777-7777-7777-777777777777'$$,
+  '42501',
+  null,
+  'Finalized visit cannot be overwritten directly'
+);
+
+select lives_ok(
+  $$select public.amend_visit('77777777-7777-7777-7777-777777777777', 'Updated complaint', null, null, null, null, null, 'Clarified symptom onset')$$,
+  'Finalized visit can be amended via amend_visit() with reason'
+);
+
+select is(
+  (select count(*)::int from public.visit_revisions where visit_id = '77777777-7777-7777-7777-777777777777'),
+  1,
+  'amend_visit() records append-only revision in visit_revisions'
 );
 
 select * from finish();

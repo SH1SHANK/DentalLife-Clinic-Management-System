@@ -33,7 +33,7 @@ select throws_ok(
 -- 4. Invalid appointment interval rejected
 select throws_ok(
   $$insert into public.appointments (patient_id, start_at, end_at)
-    values ('11111111-1111-1111-1111-111111111111', '2026-12-10 10:00+05:30', '2026-12-10 09:30+05:30')$$,
+    values ('11111111-1111-1111-1111-111111111111', '2099-01-15 10:00+05:30', '2099-01-15 09:30+05:30')$$,
   '23514',
   null,
   'Appointment with end_at <= start_at is rejected'
@@ -41,7 +41,7 @@ select throws_ok(
 
 -- 5. Overlapping scheduled appointments rejected; adjacent accepted
 insert into public.appointments (id, patient_id, start_at, end_at, status)
-values ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', '2026-12-10 10:00+05:30', '2026-12-10 10:30+05:30', 'scheduled');
+values ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', '2099-01-15 10:00+05:30', '2099-01-15 10:30+05:30', 'scheduled');
 
 select is(
   (select count(*)::int from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222'),
@@ -50,7 +50,7 @@ select is(
 );
 
 update public.appointments
-set end_at = '2026-12-10 10:20+05:30'
+set end_at = '2099-01-15 10:20+05:30'
 where id = '22222222-2222-2222-2222-222222222222';
 
 select is(
@@ -61,7 +61,7 @@ select is(
 
 select throws_ok(
   $$insert into public.appointments (patient_id, start_at, end_at, status)
-    values ('11111111-1111-1111-1111-111111111111', '2026-12-10 10:15+05:30', '2026-12-10 10:45+05:30', 'scheduled')$$,
+    values ('11111111-1111-1111-1111-111111111111', '2099-01-15 10:15+05:30', '2099-01-15 10:45+05:30', 'scheduled')$$,
   '23P01',
   null,
   'Overlapping scheduled appointment is rejected'
@@ -69,13 +69,13 @@ select throws_ok(
 
 select lives_ok(
   $$insert into public.appointments (patient_id, start_at, end_at, status)
-    values ('11111111-1111-1111-1111-111111111111', '2026-12-10 10:30+05:30', '2026-12-10 11:00+05:30', 'scheduled')$$,
+    values ('11111111-1111-1111-1111-111111111111', '2099-01-15 10:30+05:30', '2099-01-15 11:00+05:30', 'scheduled')$$,
   'Adjacent appointment [10:30, 11:00) is accepted'
 );
 
 -- 6. Cancelled appointment does not block slot
 insert into public.appointments (patient_id, start_at, end_at, status)
-values ('11111111-1111-1111-1111-111111111111', '2026-12-10 11:00+05:30', '2026-12-10 11:30+05:30', 'cancelled');
+values ('11111111-1111-1111-1111-111111111111', '2099-01-15 11:00+05:30', '2099-01-15 11:30+05:30', 'cancelled');
 
 update public.appointments set status = 'cancelled'
 where id = '22222222-2222-2222-2222-222222222222';
@@ -88,7 +88,7 @@ select is(
 
 select lives_ok(
   $$insert into public.appointments (patient_id, start_at, end_at, status)
-    values ('11111111-1111-1111-1111-111111111111', '2026-12-10 11:00+05:30', '2026-12-10 11:30+05:30', 'scheduled')$$,
+    values ('11111111-1111-1111-1111-111111111111', '2099-01-15 11:00+05:30', '2099-01-15 11:30+05:30', 'scheduled')$$,
   'Cancelled appointment does not block new scheduled booking'
 );
 
@@ -125,7 +125,7 @@ select lives_ok(
 );
 
 insert into public.appointments (id, patient_id, start_at, end_at, status)
-values ('66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', '2026-12-10 12:00+05:30', '2026-12-10 12:30+05:30', 'scheduled');
+values ('66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', '2099-01-15 12:00+05:30', '2099-01-15 12:30+05:30', 'scheduled');
 update public.patients set email = 'synthetic@example.test'
 where id = '11111111-1111-1111-1111-111111111111';
 
@@ -279,7 +279,7 @@ select is(
 set local request.jwt.claims to '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated","app_metadata":{}}';
 
 select is(
-  (select count(*)::int from public.access_requests),
+  (select count(*)::int from public.access_requests where email = 'pending@example.test'),
   1,
   'Active Super Admin can view access requests'
 );

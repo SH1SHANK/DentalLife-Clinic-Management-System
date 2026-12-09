@@ -1,4 +1,6 @@
-import type { ClinicAccessState, ClinicRole } from "@/features/auth"
+import type { Session } from "@supabase/supabase-js"
+import type { ClinicRole } from "@/features/auth"
+import type { ClinicAccessState } from "@/features/auth/api/types"
 
 export const SYNTHETIC_CLINIC_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -19,7 +21,7 @@ export function makeClinicAccess(
   }
 }
 
-export function makeSession(role: ClinicRole = "staff", email?: string) {
+export function makeSession(role: ClinicRole = "staff", email?: string): Session {
   const resolvedEmail = email ?? `${role}@dentallife.test`
   return {
     access_token: "synthetic-jwt-token",

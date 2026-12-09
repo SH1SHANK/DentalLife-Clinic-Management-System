@@ -1,5 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { HttpResponse, http } from "msw"
+import { TEST_SUPABASE_URL } from "../../../../tests/mocks/handlers"
+import { server } from "../../../../tests/mocks/server"
 import { describe, expect, test, vi } from "vitest"
 import { AccessStatusScreen } from "@/features/auth/components/AccessStatusScreen"
 import { LoginCard } from "@/features/auth/components/LoginCard"
@@ -75,4 +78,30 @@ describe("Auth UI components", () => {
     )
     expect(screen.getByText("Account Deactivated")).toBeInTheDocument()
   })
+})
+
+test("password reset sends a loopback-origin callback and preserves enumeration-safe feedback", async () => {
+  const user = userEvent.setup()
+  server.use(http.post(`${TEST_SUPABASE_URL}/auth/v1/recover`, async ({ request }) => {
+    expect(new URL(request.url).searchParams.get("redirect_to")).toBe(`${window.location.origin}/reset-password`)
+    expect(await request.json()).toMatchObject({ email: "reset@example.com" })
+    return HttpResponse.json({ message: "Unknown email" }, { status: 400 })
+  }))
+  render(<LoginCard initialMode="forgot_password" />)
+  await user.type(screen.getByLabelText("Email"), "reset@example.com")
+  await user.click(screen.getByRole("button", { name: "Send reset link" }))
+  expect(await screen.findByText(/if an account matches that email/i)).toBeInTheDocument()
+})
+
+test("access request submits validated fields and shows confirmation", async () => {
+  const user = userEvent.setup()
+  server.use(http.post(`${TEST_SUPABASE_URL}/functions/v1/submit-access-request`, async ({ request }) => {
+    expect(await request.json()).toMatchObject({ full_name: "Synthetic Applicant", email: "apply@example.com" })
+    return HttpResponse.json({ message: "The request was accepted." })
+  }))
+  render(<LoginCard initialMode="request_access" />)
+  await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
+  await user.type(screen.getByLabelText(/email/i), "apply@example.com")
+  await user.click(screen.getByRole("button", { name: "Submit request" }))
+  expect(await screen.findByText("The request was accepted.")).toBeInTheDocument()
 })

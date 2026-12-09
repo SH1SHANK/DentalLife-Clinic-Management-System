@@ -50,6 +50,8 @@ export interface SavedPatientFile {
   description?: string | null
   visit_id?: string | null
   thumbnailUrl?: string
+  upload_status?: "staged" | "finalized" | "archived"
+  uploaded_by?: string | null
 }
 
 export interface StagedPatientFile {
@@ -72,7 +74,7 @@ export interface StagedPatientFile {
 const MAX_FILE_BYTES = 15 * 1024 * 1024 // 15 MB
 const MAX_BATCH_COUNT = 20
 
-export function formatBytes(bytes?: number | null): string {
+function formatBytes(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return "—"
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
@@ -98,6 +100,7 @@ interface PhotosDocumentsSectionProps {
   savedFiles: SavedPatientFile[]
   stagedFiles: StagedPatientFile[]
   setStagedFiles: React.Dispatch<React.SetStateAction<StagedPatientFile[]>>
+  canDeleteSavedFile: (file: SavedPatientFile) => boolean
   onDeleteSavedFile: (file: SavedPatientFile) => Promise<boolean>
   onUploadStagedFiles: (
     targetPatientId: string,
@@ -112,6 +115,7 @@ function PhotosDocumentsSectionContent({
   savedFiles,
   stagedFiles,
   setStagedFiles,
+  canDeleteSavedFile,
   onDeleteSavedFile,
   onUploadStagedFiles,
 }: PhotosDocumentsSectionProps) {
@@ -127,9 +131,16 @@ function PhotosDocumentsSectionContent({
 
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
   const [previewZoom, setPreviewZoom] = React.useState(1)
-  const [onDemandSignedUrl, setOnDemandSignedUrl] = React.useState<
-    string | null
-  >(null)
+  const [signedPreview, setSignedPreview] = React.useState<{
+    path: string
+    url: string
+  } | null>(null)
+
+  function changePreview(index: number | null) {
+    setPreviewIndex(index)
+    setPreviewZoom(1)
+    setSignedPreview(null)
+  }
 
   const previewableImages = React.useMemo(() => {
     const savedImgs = savedFiles
@@ -158,29 +169,20 @@ function PhotosDocumentsSectionContent({
   const activePreviewItem =
     previewIndex !== null ? (previewableImages[previewIndex] ?? null) : null
 
+  const previewPath = activePreviewItem?.storagePath
   React.useEffect(() => {
+    if (!previewPath) return
     let active = true
-    setOnDemandSignedUrl(null)
-    setPreviewZoom(1)
-
-    if (activePreviewItem?.kind === "saved" && activePreviewItem.storagePath) {
-      getPatientFileUrl(activePreviewItem.storagePath, 300).then((url) => {
-        if (active && url) {
-          setOnDemandSignedUrl(url)
-        }
-      })
-    }
-    return () => {
-      active = false
-    }
-  }, [
-    activePreviewItem?.id,
-    activePreviewItem?.kind,
-    activePreviewItem?.storagePath,
-  ])
+    void getPatientFileUrl(previewPath, 300).then((url) => {
+      if (active && url) setSignedPreview({ path: previewPath, url })
+    })
+    return () => { active = false }
+  }, [previewPath])
 
   const stagedRef = React.useRef(stagedFiles)
-  stagedRef.current = stagedFiles
+  React.useEffect(() => {
+    stagedRef.current = stagedFiles
+  }, [stagedFiles])
   React.useEffect(() => {
     return () => {
       for (const item of stagedRef.current) {
@@ -430,7 +432,7 @@ function PhotosDocumentsSectionContent({
                     type="button"
                     onClick={() => {
                       if (pdf) handleOpenSavedPdf(file)
-                      else if (imgIdx >= 0) setPreviewIndex(imgIdx)
+                      else if (imgIdx >= 0) changePreview(imgIdx)
                     }}
                     aria-label={`Open ${file.original_file_name}`}
                     className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted cursor-pointer"
@@ -458,7 +460,7 @@ function PhotosDocumentsSectionContent({
                     type="button"
                     onClick={() => {
                       if (pdf) handleOpenSavedPdf(file)
-                      else if (imgIdx >= 0) setPreviewIndex(imgIdx)
+                      else if (imgIdx >= 0) changePreview(imgIdx)
                     }}
                     className="min-w-0 flex-1 text-left cursor-pointer"
                   >
@@ -498,16 +500,18 @@ function PhotosDocumentsSectionContent({
                     )}
                   </button>
 
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    aria-label={`Remove ${pdf ? "document" : "photo"} ${file.original_file_name}`}
-                    className="h-11 min-h-[44px] shrink-0 gap-1 px-2.5 text-base font-medium text-(--shell-danger)"
-                    onClick={() => setDeleteTarget(file)}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    <span>Remove</span>
-                  </Button>
+                  {canDeleteSavedFile(file) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-label={`Remove ${pdf ? "document" : "photo"} ${file.original_file_name}`}
+                      className="h-11 min-h-[44px] shrink-0 gap-1 px-2.5 text-base font-medium text-(--shell-danger)"
+                      onClick={() => setDeleteTarget(file)}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                      <span>Remove</span>
+                    </Button>
+                  )}
                 </div>
               )
             })}
@@ -534,7 +538,7 @@ function PhotosDocumentsSectionContent({
                       type="button"
                       onClick={() => {
                         if (item.isPdf) handleOpenStagedPdf(item)
-                        else if (imgIdx >= 0) setPreviewIndex(imgIdx)
+                        else if (imgIdx >= 0) changePreview(imgIdx)
                       }}
                       aria-label={`Open ${item.file.name}`}
                       className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted cursor-pointer"
@@ -562,7 +566,7 @@ function PhotosDocumentsSectionContent({
                       type="button"
                       onClick={() => {
                         if (item.isPdf) handleOpenStagedPdf(item)
-                        else if (imgIdx >= 0) setPreviewIndex(imgIdx)
+                        else if (imgIdx >= 0) changePreview(imgIdx)
                       }}
                       className="min-w-0 flex-1 text-left cursor-pointer"
                     >
@@ -740,7 +744,7 @@ function PhotosDocumentsSectionContent({
       <Dialog
         open={previewIndex !== null && Boolean(activePreviewItem)}
         onOpenChange={(open) => {
-          if (!open) setPreviewIndex(null)
+          if (!open) changePreview(null)
         }}
       >
         <DialogContent className="max-w-3xl">
@@ -754,7 +758,7 @@ function PhotosDocumentsSectionContent({
             <div className="flex flex-col gap-4">
               <div className="flex max-h-[60dvh] items-center justify-center overflow-auto rounded-md border border-border bg-muted p-2">
                 <img
-                  src={onDemandSignedUrl ?? activePreviewItem.url ?? ""}
+                  src={(signedPreview?.path === previewPath ? signedPreview?.url : null) ?? activePreviewItem.url ?? ""}
                   alt={activePreviewItem.name}
                   style={{ transform: `scale(${previewZoom})` }}
                   className="max-h-[55dvh] origin-center object-contain transition-transform duration-150"
@@ -798,7 +802,7 @@ function PhotosDocumentsSectionContent({
                     disabled={previewIndex === null || previewIndex <= 0}
                     className="h-11 min-h-[44px] gap-1 px-3 text-base"
                     onClick={() =>
-                      setPreviewIndex((i) => (i !== null && i > 0 ? i - 1 : i))
+                      changePreview(previewIndex === null ? null : previewIndex - 1)
                     }
                   >
                     <ChevronLeft className="size-4" aria-hidden="true" />
@@ -813,40 +817,38 @@ function PhotosDocumentsSectionContent({
                     }
                     className="h-11 min-h-[44px] gap-1 px-3 text-base"
                     onClick={() =>
-                      setPreviewIndex((i) =>
-                        i !== null && i < previewableImages.length - 1
-                          ? i + 1
-                          : i,
-                      )
+                      changePreview(previewIndex === null ? null : previewIndex + 1)
                     }
                   >
                     <span>Next</span>
                     <ChevronRight className="size-4" aria-hidden="true" />
                   </Button>
 
-                  <Button
-                    type="button"
-                    variant="danger"
-                    className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
-                    onClick={() => {
-                      const target = activePreviewItem
-                      setPreviewIndex(null)
-                      if (target.kind === "saved") {
-                        setDeleteTarget(target.savedFile)
-                      } else {
-                        handleRemoveStaged(target.stagedFile)
-                      }
-                    }}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    <span>Remove</span>
-                  </Button>
+                  {(activePreviewItem.kind === "staged" || canDeleteSavedFile(activePreviewItem.savedFile)) && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
+                      onClick={() => {
+                        const target = activePreviewItem
+                        changePreview(null)
+                        if (target.kind === "saved") {
+                          setDeleteTarget(target.savedFile)
+                        } else {
+                          handleRemoveStaged(target.stagedFile)
+                        }
+                      }}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                      <span>Remove</span>
+                    </Button>
+                  )}
 
                   <Button
                     type="button"
                     variant="secondary"
                     className="h-11 min-h-[44px] px-4 text-base"
-                    onClick={() => setPreviewIndex(null)}
+                    onClick={() => changePreview(null)}
                   >
                     Close
                   </Button>
@@ -859,7 +861,7 @@ function PhotosDocumentsSectionContent({
 
       {/* Confirm delete for saved files */}
       <ConfirmDialog
-        open={Boolean(deleteTarget)}
+        open={Boolean(deleteTarget && canDeleteSavedFile(deleteTarget))}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
@@ -869,7 +871,7 @@ function PhotosDocumentsSectionContent({
         confirmLabel="Remove"
         tone="danger"
         onConfirm={async () => {
-          if (!deleteTarget) return
+          if (!deleteTarget || !canDeleteSavedFile(deleteTarget)) return
           const target = deleteTarget
           setDeleteTarget(null)
           const ok = await onDeleteSavedFile(target)

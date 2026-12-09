@@ -10,9 +10,11 @@ import {
 
 function Harness({
   initialSaved = [],
+  canDeleteSavedFile = () => true,
   onDeleteSavedFile = vi.fn(async () => true),
 }: {
   initialSaved?: SavedPatientFile[]
+  canDeleteSavedFile?: (file: SavedPatientFile) => boolean
   onDeleteSavedFile?: (file: SavedPatientFile) => Promise<boolean>
 }) {
   const [stagedFiles, setStagedFiles] = React.useState<StagedPatientFile[]>([])
@@ -24,6 +26,7 @@ function Harness({
       savedFiles={initialSaved}
       stagedFiles={stagedFiles}
       setStagedFiles={setStagedFiles}
+      canDeleteSavedFile={canDeleteSavedFile}
       onDeleteSavedFile={onDeleteSavedFile}
       onUploadStagedFiles={async (_id, items) => ({
         succeeded: items.length,
@@ -78,4 +81,17 @@ describe("PhotosDocumentsSection staging & deletion", () => {
       expect(onDelete).toHaveBeenCalledWith(saved)
     })
   })
+  test("omits the saved-file removal action when authorization denies it", () => {
+    const file: SavedPatientFile = {
+      id: "restricted-file",
+      category: "document",
+      original_file_name: "synthetic-attachment.pdf",
+      storage_path: "synthetic/attachment.pdf",
+      mime_type: "application/pdf",
+    }
+    render(<Harness initialSaved={[file]} canDeleteSavedFile={() => false} />)
+    expect(screen.getByText(file.original_file_name)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /remove document/i })).toBeNull()
+  })
+
 })

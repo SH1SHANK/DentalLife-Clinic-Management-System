@@ -12,7 +12,6 @@ function renderShell(role: "staff" | "admin" | "super_admin", initialPath = "/pa
         element: (
           <ShellLayout
             userEmail={`${role}@dentallife.test`}
-            userFullName="Dr. Asha Rao"
             userRole={role}
             onSignOut={onSignOut}
           />

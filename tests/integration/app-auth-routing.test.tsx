@@ -2,37 +2,22 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import { router } from "@/app/router"
 import { App } from "@/app/App"
 import { supabase } from "@/infrastructure/supabase/client"
+import { restoreSession } from "../helpers/auth"
 import { makeClinicAccess, makeSession } from "../helpers/fixtures.ts"
 import { TEST_SUPABASE_URL } from "../mocks/handlers.ts"
 import { server } from "../mocks/server.ts"
 
-function mockRestoredSession(session: ReturnType<typeof makeSession>) {
-  if (!supabase) throw new Error("Supabase client must be configured in tests")
-  vi.spyOn(supabase.auth, "getSession").mockResolvedValue({
-    data: { session: session as never },
-    error: null,
-  })
-  vi.spyOn(supabase.auth, "onAuthStateChange").mockImplementation(() => ({
-    data: {
-      subscription: {
-        id: "sub-test",
-        callback: vi.fn(),
-        unsubscribe: vi.fn(),
-      },
-    },
-  }))
-}
-
 describe("App auth, session restoration & role-based routing (MSW)", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks()
-    window.history.replaceState({}, "", "/")
+    await router.navigate("/", { replace: true })
   })
 
   test("restores active staff session, renders Overview, and redirects /team to /patients", async () => {
-    mockRestoredSession(makeSession("staff"))
+    restoreSession(makeSession("staff"))
 
     server.use(
       http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
@@ -40,7 +25,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
       ),
     )
 
-    window.history.replaceState({}, "", "/team")
+    await router.navigate("/team", { replace: true })
     render(<App />)
 
     await waitFor(() => {
@@ -49,7 +34,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
   })
 
   test("allows active admin session to access /team", async () => {
-    mockRestoredSession(makeSession("admin"))
+    restoreSession(makeSession("admin"))
 
     server.use(
       http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
@@ -66,7 +51,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
       ),
     )
 
-    window.history.replaceState({}, "", "/team")
+    await router.navigate("/team", { replace: true })
     render(<App />)
 
     await waitFor(() => {
@@ -78,7 +63,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
   test("shows AccessStatusScreen for deactivated user and signs out", async () => {
     if (!supabase) throw new Error("Supabase client must be configured in tests")
     const user = userEvent.setup()
-    mockRestoredSession(makeSession("staff", "deactivated@dentallife.test"))
+    restoreSession(makeSession("staff", "deactivated@dentallife.test"))
     const signOutSpy = vi.spyOn(supabase.auth, "signOut").mockResolvedValue({
       error: null,
     })
@@ -107,12 +92,8 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
   test("enters update_password mode on PASSWORD_RECOVERY auth event", async () => {
     if (!supabase) throw new Error("Supabase client must be configured in tests")
     const session = makeSession("staff")
-    vi.spyOn(supabase.auth, "getSession").mockResolvedValue({
-      data: { session: null },
-      error: null,
-    })
     vi.spyOn(supabase.auth, "onAuthStateChange").mockImplementation((cb) => {
-      queueMicrotask(() => cb("PASSWORD_RECOVERY", session as never))
+      queueMicrotask(() => cb("PASSWORD_RECOVERY", session))
       return {
         data: {
           subscription: {
@@ -130,4 +111,12 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
       await screen.findByRole("heading", { name: /set new password/i }),
     ).toBeInTheDocument()
   })
+})
+
+test("staff direct navigation to settings lands on patients without recreating the router", async () => {
+  restoreSession(makeSession("staff"))
+  await router.navigate("/settings", { replace: true })
+  render(<App />)
+  expect(await screen.findByRole("heading", { name: "Patients" })).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe("/patients")
 })

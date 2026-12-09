@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useAuth } from "@/features/auth"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertCircle, Check, MoreVertical, Search, WifiOff } from "lucide-react"
 import { Controller, useForm, useWatch } from "react-hook-form"
@@ -127,6 +128,8 @@ const FIELD_DOM_ID: Record<keyof PatientFormValues, string> = {
 export function PatientFormPage() {
   const { id } = useParams<{ id: string }>()
   const isNew = !id
+  const { can, canDeletePatientFile } = useAuth()
+  const canEditOpNumber = isNew || can("patients.change_op_number")
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -337,7 +340,8 @@ export function PatientFormPage() {
   ])
 
   React.useEffect(() => {
-    loadPatient()
+    const timer = window.setTimeout(() => void loadPatient(), 0)
+    return () => window.clearTimeout(timer)
   }, [loadPatient])
 
   const checkOpUniqueness = async (opVal: string): Promise<boolean> => {
@@ -393,7 +397,7 @@ export function PatientFormPage() {
 
   const deleteSavedPatientFile = React.useCallback(
     async (file: SavedPatientFile) => {
-      if (!isSupabaseConfigured) return false
+      if (!isSupabaseConfigured || !canDeletePatientFile(file)) return false
       const res = await deletePatientFile(file)
       if (!res.ok) {
         notifyError(res.message)
@@ -402,11 +406,15 @@ export function PatientFormPage() {
       setSavedFiles((prev) => prev.filter((item) => item.id !== file.id))
       return true
     },
-    [],
+    [canDeletePatientFile],
   )
 
   const onSubmit = async (values: PatientFormValues) => {
     if (!isSupabaseConfigured) return
+    if (!canEditOpNumber && values.op_number !== form.formState.defaultValues?.op_number) {
+      notifyError("Only administrators can change a patient OP number.")
+      return
+    }
     setSaveErrorBanner(null)
 
     if (!navigator.onLine) {
@@ -706,7 +714,7 @@ export function PatientFormPage() {
       <form
         id="patient-record-form"
         autoComplete="off"
-        onSubmit={form.handleSubmit(onSubmit, onInvalidSubmit)}
+        onSubmit={(event) => void form.handleSubmit(onSubmit, onInvalidSubmit)(event)}
         onKeyDown={(e) => {
           if (
             e.key === "Enter" &&
@@ -765,6 +773,7 @@ export function PatientFormPage() {
                     autoComplete="off"
                     enterKeyHint="next"
                     autoFocus={isNew}
+                    readOnly={!canEditOpNumber}
                     placeholder="2026-0418"
                     aria-invalid={
                       Boolean(form.formState.errors.op_number || opConflict) ||
@@ -1211,6 +1220,7 @@ export function PatientFormPage() {
                 savedFiles={savedFiles}
                 stagedFiles={stagedFiles}
                 setStagedFiles={setStagedFiles}
+                canDeleteSavedFile={canDeletePatientFile}
                 onDeleteSavedFile={deleteSavedPatientFile}
                 onUploadStagedFiles={uploadStagedBatch}
               />

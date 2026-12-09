@@ -28,6 +28,7 @@ export const defaultHandlers = [
       },
     ]),
   ),
+  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/record_login_activity`, () => HttpResponse.json(null)),
   http.head(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
     new HttpResponse(null, { status: 200, headers: { "content-range": "0-0/0" } }),
   ),

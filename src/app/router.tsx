@@ -1,0 +1,58 @@
+import { Suspense, type ReactNode } from "react"
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
+import type { Capability } from "@/features/auth"
+import { RouteErrorFallback } from "./ErrorBoundary"
+import { RequireAuthentication, RequireCapability } from "./guards"
+import { AppLayout } from "./layout/AppLayout"
+import {
+  AccountSetupRoute,
+  CalendarPage,
+  DashboardPage,
+  PageLoading,
+  PatientFormPage,
+  PatientsPage,
+  ProfilePage,
+  SettingsPage,
+  TeamPage,
+} from "./RoutePages"
+
+function page(element: ReactNode) {
+  return <Suspense fallback={<PageLoading />}>{element}</Suspense>
+}
+
+function guardedPage(path: string, capability: Capability, element: ReactNode): RouteObject {
+  return {
+    element: <RequireCapability capability={capability} />,
+    children: [{ path, element: page(element) }],
+  }
+}
+
+const routes: RouteObject[] = [
+  {
+    errorElement: <RouteErrorFallback />,
+    children: [
+      { path: "/create-account", element: <AccountSetupRoute /> },
+      {
+        element: <RequireAuthentication />,
+        children: [
+          {
+            element: <AppLayout />,
+            children: [
+              guardedPage("/", "dashboard.view", <DashboardPage />),
+              guardedPage("/patients", "patients.view", <PatientsPage />),
+              guardedPage("/patients/new", "patients.manage", <PatientFormPage />),
+              guardedPage("/patients/:id", "patients.manage", <PatientFormPage />),
+              guardedPage("/calendar", "appointments.view", <CalendarPage />),
+              guardedPage("/profile", "profile.view", <ProfilePage />),
+              guardedPage("/team", "team.view", <TeamPage />),
+              guardedPage("/settings", "settings.manage", <SettingsPage />),
+              { path: "*", element: <Navigate to="/patients" replace /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]
+
+export const router = createBrowserRouter(routes)

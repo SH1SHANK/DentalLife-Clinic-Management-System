@@ -230,6 +230,29 @@ test.describe("Phase 7 patient, clinical and file workflows", () => {
     expect(await restored.json()).toEqual([{ archived_at: null }])
   })
 
+  test("only administrators can change a patient OP number", async ({ request }) => {
+    const patientId = await createPatient(request, "OpAuth")
+    const staff = await staffHeaders(request)
+    const admin = await adminHeaders(request)
+
+    const staffEdit = await request.patch(
+      `${apiUrl}/rest/v1/patients?id=eq.${patientId}`,
+      { headers: staff, data: { op_number: `E2E-${rand}-STAFF-EDIT` } },
+    )
+    expect(staffEdit.ok()).toBe(false)
+
+    const adminEdit = await request.patch(
+      `${apiUrl}/rest/v1/patients?id=eq.${patientId}`,
+      {
+        headers: { ...admin, Prefer: "return=representation" },
+        data: { op_number: `E2E-${rand}-ADMIN-EDIT` },
+      },
+    )
+    expect(adminEdit.ok()).toBeTruthy()
+    const [row] = (await adminEdit.json()) as Array<{ op_number: string }>
+    expect(row?.op_number).toBe(`E2E-${rand}-ADMIN-EDIT`)
+  })
+
   test("finalized visits are immutable and amendments keep revision history", async ({
     request,
   }) => {

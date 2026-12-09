@@ -1,46 +1,31 @@
 import {
-  type AppointmentForGoogle,
-  CLINIC_GOOGLE_EMAIL,
-  corsHeaders,
-  decryptRefreshToken,
-  deleteGoogleEvent,
-  encryptRefreshToken,
-  getAccessToken,
-  googleAuthorizationUrl,
-  hashState,
-  isTransientGoogleFailure,
+  createGoogleCalendarGateway,
+  createSupabaseSyncStore,
+  processSyncJobs,
+} from "./calendar-sync.ts";
+import {
+  SINGLE_CLINIC_ID,
+  authErrorResponse,
+  configuredClinicGoogleEmail,
   json,
-  patientFor,
+  logEvent,
+  preflight,
   redirect,
   requireClinicAdmin,
   requireClinicMember,
   requiredEnv,
-  retryDelaySeconds,
-  safeErrorMessage,
   serviceClient,
-  upsertGoogleEvent,
+} from "./clinic-edge.ts";
+import {
+  decryptRefreshToken,
+  encryptRefreshToken,
+  getAccessToken,
+  googleAuthorizationUrl,
+  hashState,
 } from "./google-calendar.ts";
 
-const MAX_ATTEMPTS = 8;
-
-function preflight(request: Request) {
-  return request.method === "OPTIONS"
-    ? new Response("ok", { headers: corsHeaders(request) })
-    : null;
-}
-
 function authenticatedError(request: Request, error: unknown) {
-  const message = error instanceof Error ? error.message : "Request failed";
-  const status = message === "Authentication required"
-    ? 401
-    : message.includes("required") || message.includes("deactivated")
-    ? 403
-    : 500;
-  return json(request, {
-    error: status === 401 || status === 403
-      ? message
-      : "Google Calendar request failed.",
-  }, status);
+  return authErrorResponse(request, error, "Google Calendar request failed.");
 }
 
 export async function connect(request: Request): Promise<Response> {
@@ -53,14 +38,11 @@ export async function connect(request: Request): Promise<Response> {
     const { user, admin } = await requireClinicAdmin(request);
     const state = crypto.randomUUID() + crypto.randomUUID();
     const state_hash = await hashState(state);
-    await admin.from("google_calendar_oauth_states").delete().lt(
-      "expires_at",
-      new Date().toISOString(),
-    );
-    const { error } = await admin.from("google_calendar_oauth_states").insert({
-      state_hash,
-      user_id: user.id,
-      expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+    const { error } = await admin.rpc("create_google_calendar_oauth_state", {
+      p_state_hash: state_hash,
+      p_user_id: user.id,
+      p_operation: "connect",
+      p_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     });
     if (error) throw error;
     return json(request, { authorization_url: googleAuthorizationUrl(state) });
@@ -75,13 +57,14 @@ export async function callback(request: Request): Promise<Response> {
   if (!state) return redirect("/settings?google_calendar=invalid_state");
   try {
     const admin = serviceClient();
-    const { data: stateRow, error: stateError } = await admin
-      .from("google_calendar_oauth_states")
-      .delete()
-      .eq("state_hash", await hashState(state))
-      .gt("expires_at", new Date().toISOString())
-      .select("user_id")
-      .maybeSingle();
+    const { data: stateRows, error: stateError } = await admin.rpc(
+      "consume_google_calendar_oauth_state",
+      {
+        p_state_hash: await hashState(state),
+        p_operation: "connect",
+      },
+    );
+    const stateRow = Array.isArray(stateRows) ? stateRows[0] : stateRows;
     if (stateError || !stateRow) {
       return redirect("/settings?google_calendar=invalid_state");
     }
@@ -89,9 +72,10 @@ export async function callback(request: Request): Promise<Response> {
       return redirect("/settings?google_calendar=denied");
     }
     const { data: adminMember } = await admin
-      .from("users")
+      .from("clinic_members")
       .select("role, status")
-      .eq("id", stateRow.user_id)
+      .eq("user_id", stateRow.user_id)
+      .eq("clinic_id", SINGLE_CLINIC_ID)
       .maybeSingle();
     if (
       (adminMember?.role !== "super_admin" && adminMember?.role !== "admin") ||
@@ -135,7 +119,7 @@ export async function callback(request: Request): Promise<Response> {
     };
     if (
       !identityResponse.ok ||
-      identity.email?.toLowerCase() !== CLINIC_GOOGLE_EMAIL ||
+      identity.email?.toLowerCase() !== configuredClinicGoogleEmail() ||
       identity.email_verified !== true
     ) {
       if (tokens.refresh_token) {
@@ -153,28 +137,29 @@ export async function callback(request: Request): Promise<Response> {
     if (tokens.refresh_token) {
       ({ encrypted, iv } = await encryptRefreshToken(tokens.refresh_token));
     } else {
-      const { data: existing } = await admin
-        .from("google_calendar_connections")
-        .select("encrypted_refresh_token, token_iv")
-        .eq("id", 1)
-        .maybeSingle();
-      if (!existing) {
+      const { data: existingRows } = await admin.rpc(
+        "get_google_calendar_connection",
+        { p_include_secret: true },
+      );
+      const existing = Array.isArray(existingRows)
+        ? existingRows[0]
+        : existingRows;
+      if (!existing?.encrypted_refresh_token || !existing?.token_iv) {
         return redirect("/settings?google_calendar=missing_refresh_token");
       }
       encrypted = existing.encrypted_refresh_token;
       iv = existing.token_iv;
     }
 
-    const { error: storeError } = await admin.from(
-      "google_calendar_connections",
-    ).upsert({
-      id: 1,
-      account_email: identity.email.toLowerCase(),
-      encrypted_refresh_token: encrypted,
-      token_iv: iv,
-      status: "connected",
-      last_error: null,
-    });
+    const { error: storeError } = await admin.rpc(
+      "upsert_google_calendar_connection",
+      {
+        p_account_email: identity.email.toLowerCase(),
+        p_encrypted_refresh_token: encrypted,
+        p_token_iv: iv,
+        p_actor_id: stateRow.user_id,
+      },
+    );
     if (storeError) return redirect("/settings?google_calendar=failed");
     return redirect("/settings?google_calendar=connected");
   } catch {
@@ -187,12 +172,12 @@ export async function status(request: Request): Promise<Response> {
   if (option) return option;
   try {
     const { admin } = await requireClinicAdmin(request);
-    const { data, error } = await admin
-      .from("google_calendar_connections")
-      .select("account_email, status, last_synced_at, last_error")
-      .eq("id", 1)
-      .maybeSingle();
+    const { data: rows, error } = await admin.rpc(
+      "get_google_calendar_connection",
+      { p_include_secret: false },
+    );
     if (error) throw error;
+    const data = Array.isArray(rows) ? rows[0] : rows;
     return json(request, {
       connected: data?.status === "connected",
       status: data?.status ?? "not_connected",
@@ -212,13 +197,12 @@ export async function disconnect(request: Request): Promise<Response> {
     if (request.method !== "POST") {
       return json(request, { error: "Method not allowed." }, 405);
     }
-    const { admin } = await requireClinicAdmin(request);
-    const { data: connection } = await admin
-      .from("google_calendar_connections")
-      .select("encrypted_refresh_token, token_iv")
-      .eq("id", 1)
-      .maybeSingle();
-    if (connection) {
+    const { user, admin } = await requireClinicAdmin(request);
+    const { data: rows } = await admin.rpc("get_google_calendar_connection", {
+      p_include_secret: true,
+    });
+    const connection = Array.isArray(rows) ? rows[0] : rows;
+    if (connection?.encrypted_refresh_token && connection?.token_iv) {
       const token = await decryptRefreshToken(
         connection.encrypted_refresh_token,
         connection.token_iv,
@@ -228,8 +212,9 @@ export async function disconnect(request: Request): Promise<Response> {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token }),
       }).catch(() => undefined);
-      const { error } = await admin.from("google_calendar_connections").delete()
-        .eq("id", 1);
+      const { error } = await admin.rpc("delete_google_calendar_connection", {
+        p_actor_id: user.id,
+      });
       if (error) throw error;
     }
     return json(request, { disconnected: true });
@@ -299,121 +284,25 @@ export async function worker(request: Request): Promise<Response> {
   }
 
   const admin = serviceClient();
-  const { data: connection, error: connectionError } = await admin
-    .from("google_calendar_connections")
-    .select("status")
-    .eq("id", 1)
-    .maybeSingle();
+  const { data: connectionRows, error: connectionError } = await admin.rpc(
+    "get_google_calendar_connection",
+    { p_include_secret: false },
+  );
+  const connection = Array.isArray(connectionRows)
+    ? connectionRows[0]
+    : connectionRows;
   if (connectionError) {
+    logEvent("error", "google_calendar_connection_unavailable");
     return new Response("Connection status unavailable", { status: 500 });
   }
   if (connection?.status !== "connected") {
     return Response.json({ processed: 0, reason: "not_connected" });
   }
 
-  const { data: jobs, error: claimError } = await admin.rpc(
-    "claim_google_calendar_sync_jobs",
-    { p_limit: 10 },
+  const processed = await processSyncJobs(
+    createSupabaseSyncStore(admin),
+    createGoogleCalendarGateway(admin),
   );
-  if (claimError) return new Response("Queue unavailable", { status: 500 });
-  let processed = 0;
-  for (const job of jobs ?? []) {
-    const { data: appointment, error: appointmentError } = await admin
-      .from("appointments")
-      .select(
-        "id, patient_id, start_at, end_at, status, google_event_id, google_calendar_id, google_sync_revision, patients(full_name, op_number, email)",
-      )
-      .eq("id", job.appointment_id)
-      .maybeSingle();
-    if (appointmentError) {
-      await retryJob(admin, job, appointmentError, false);
-      continue;
-    }
-    if (!appointment) {
-      await admin.from("google_calendar_sync_jobs").delete().eq("id", job.id);
-      continue;
-    }
-    const current = appointment as AppointmentForGoogle;
-    if (current.google_sync_revision > job.revision) {
-      await admin.from("google_calendar_sync_jobs").delete().eq("id", job.id);
-      continue;
-    }
-
-    try {
-      const accessToken = await getAccessToken(admin);
-      if (current.status === "cancelled" || job.operation === "cancel") {
-        await deleteGoogleEvent(accessToken, current);
-        await admin.from("appointments").update({
-          google_sync_status: "cancelled",
-          google_synced_at: new Date().toISOString(),
-          google_sync_error: null,
-        }).eq("id", current.id).eq("google_sync_revision", job.revision);
-        await admin.from("google_calendar_connections").update({
-          last_synced_at: new Date().toISOString(),
-          last_error: null,
-        }).eq("id", 1);
-      } else {
-        await upsertGoogleEvent(accessToken, current);
-        const email = patientFor(current)?.email?.trim() ?? "";
-        const invalidInvite = !!email &&
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-        const { error: saveError } = await admin.from("appointments").update({
-          google_event_id: current.google_event_id ||
-            current.id.replaceAll("-", "").toLowerCase(),
-          google_calendar_id: current.google_calendar_id || "primary",
-          google_sync_status: "synced",
-          google_synced_at: new Date().toISOString(),
-          google_sync_error: invalidInvite
-            ? "Patient email is invalid; invitation was skipped."
-            : null,
-        }).eq("id", current.id).eq("google_sync_revision", job.revision);
-        if (saveError) throw saveError;
-        await admin.from("google_calendar_connections").update({
-          last_synced_at: new Date().toISOString(),
-          last_error: null,
-        }).eq("id", 1);
-      }
-      await admin.from("google_calendar_sync_jobs").delete().eq("id", job.id);
-      processed++;
-    } catch (error) {
-      await retryJob(admin, job, error, true);
-    }
-  }
+  logEvent("info", "google_calendar_worker_complete", { processed });
   return Response.json({ processed });
-}
-
-async function retryJob(
-  admin: ReturnType<typeof serviceClient>,
-  job: Record<string, unknown>,
-  error: unknown,
-  googleFailure: boolean,
-) {
-  const attempts = Number(job.attempts ?? 1);
-  const message = safeErrorMessage(error);
-  const match = message.match(/\((\d{3})\)/);
-  const permanentAuthError =
-    message.includes("Google authorization expired or was revoked") ||
-    message.includes("Google Calendar is not connected");
-  const transient = permanentAuthError
-    ? false
-    : googleFailure && match
-    ? isTransientGoogleFailure(Number(match[1]))
-    : true;
-  if (transient && attempts < MAX_ATTEMPTS) {
-    await admin.from("google_calendar_sync_jobs").update({
-      available_at: new Date(Date.now() + retryDelaySeconds(attempts) * 1000)
-        .toISOString(),
-      locked_until: null,
-      last_error: message,
-    }).eq("id", job.id);
-    return;
-  }
-  await admin.from("appointments").update({
-    google_sync_status: "failed",
-    google_sync_error: message,
-  }).eq("id", job.appointment_id).eq("google_sync_revision", job.revision);
-  await admin.from("google_calendar_connections").update({
-    last_error: message,
-  }).eq("id", 1);
-  await admin.from("google_calendar_sync_jobs").delete().eq("id", job.id);
 }

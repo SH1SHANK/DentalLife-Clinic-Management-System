@@ -70,9 +70,9 @@ Deno.test("connect rejects unauthenticated and non-admin callers", async () => {
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "staff-1", app_metadata: {} });
     }
-    if (url.includes("/rest/v1/users")) {
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
-        clinic_id: "00000000-0000-0000-0000-000000000001",
+        user_id: "staff-1",
         role: "staff",
         status: "active",
       });
@@ -115,18 +115,16 @@ Deno.test("connect creates hashed OAuth state and returns authorization URL", as
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "admin-1" });
     }
-    if (url.includes("/rest/v1/users")) {
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
-        clinic_id: "00000000-0000-0000-0000-000000000001",
+        user_id: "admin-1",
         role: "admin",
         status: "active",
       });
     }
-    if (url.includes("/rest/v1/google_calendar_oauth_states")) {
-      if (init.method === "POST") {
-        const body = JSON.parse(String(init.body)) as { state_hash: string };
-        insertedStateHash = body.state_hash;
-      }
+    if (url.includes("/rest/v1/rpc/create_google_calendar_oauth_state")) {
+      const body = JSON.parse(String(init.body)) as { p_state_hash: string };
+      insertedStateHash = body.p_state_hash;
       return new Response(null, { status: 204 });
     }
     return new Response("Not found", { status: 404 });
@@ -164,11 +162,11 @@ Deno.test("callback handles invalid/expired state, denial, mismatch, missing ref
   globalThis.fetch = async (input, init = {}) => {
     const url = input instanceof Request ? input.url : String(input);
     const method = input instanceof Request ? input.method : (init.method ?? "GET");
-    if (url.includes("/rest/v1/google_calendar_oauth_states")) {
-      if (mode === "invalid_state") return jsonResponse(null);
-      return jsonResponse({ user_id: dentistId });
+    if (url.includes("/rest/v1/rpc/consume_google_calendar_oauth_state")) {
+      if (mode === "invalid_state") return jsonResponse([]);
+      return jsonResponse([{ user_id: dentistId, operation: "connect" }]);
     }
-    if (url.includes("/rest/v1/users")) {
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
         role: "admin",
         status: "active",
@@ -195,13 +193,13 @@ Deno.test("callback handles invalid/expired state, denial, mismatch, missing ref
       revoked = true;
       return new Response(null, { status: 200 });
     }
-    if (url.includes("/rest/v1/google_calendar_connections")) {
-      if (method === "GET") return jsonResponse(null);
-      if (method === "POST") {
-        const body = JSON.parse(String(init.body)) as { account_email: string };
-        upsertedEmail = body.account_email;
-        return new Response(null, { status: 201 });
-      }
+    if (url.includes("/rest/v1/rpc/get_google_calendar_connection")) {
+      return jsonResponse([]);
+    }
+    if (url.includes("/rest/v1/rpc/upsert_google_calendar_connection")) {
+      const body = JSON.parse(String(init.body)) as { p_account_email: string };
+      upsertedEmail = body.p_account_email;
+      return new Response(null, { status: 204 });
     }
     return new Response("Not found", { status: 404 });
   };
@@ -266,20 +264,20 @@ Deno.test("status and retryAppointment validate auth and request payloads", asyn
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "admin-1" });
     }
-    if (url.includes("/rest/v1/users")) {
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
-        clinic_id: "00000000-0000-0000-0000-000000000001",
+        user_id: "admin-1",
         role: "admin",
         status: "active",
       });
     }
-    if (url.includes("/rest/v1/google_calendar_connections")) {
-      return jsonResponse({
+    if (url.includes("/rest/v1/rpc/get_google_calendar_connection")) {
+      return jsonResponse([{
         account_email: "cloud.dentallife@gmail.com",
         status: "connected",
         last_synced_at: null,
         last_error: null,
-      });
+      }]);
     }
     if (url.includes("/rest/v1/appointments")) {
       return jsonResponse({ id: "12345678-1234-1234-1234-123456789abc" });
@@ -346,14 +344,14 @@ Deno.test("worker handles auth, sync, cancel, stale revisions, transient retries
   globalThis.fetch = async (input, init = {}) => {
     const url = input instanceof Request ? input.url : String(input);
     const method = input instanceof Request ? input.method : (init.method ?? "GET");
-    if (url.includes("/rest/v1/google_calendar_connections")) {
-      if (init.method === "GET") {
-        return jsonResponse({
-          status: "connected",
-          encrypted_refresh_token: cipher.encrypted,
-          token_iv: cipher.iv,
-        });
-      }
+    if (url.includes("/rest/v1/rpc/get_google_calendar_connection")) {
+      return jsonResponse([{
+        status: "connected",
+        encrypted_refresh_token: cipher.encrypted,
+        token_iv: cipher.iv,
+      }]);
+    }
+    if (url.includes("/rest/v1/rpc/mark_google_calendar_connection_expired")) {
       return new Response(null, { status: 204 });
     }
     if (url.includes("/rest/v1/rpc/claim_google_calendar_sync_jobs")) {
@@ -364,36 +362,45 @@ Deno.test("worker handles auth, sync, cancel, stale revisions, transient retries
           revision: 1,
           operation: scenario === "cancel" ? "cancel" : "sync",
           attempts: 1,
+          worker_token: "token-1",
         },
       ]);
     }
     if (url.includes("/rest/v1/appointments")) {
-      if (init.method === "GET") {
-        return jsonResponse({
-          id: "12345678-1234-1234-1234-123456789abc",
-          patient_id: "p-1",
-          start_at: "2026-12-08T04:30:00.000Z",
-          end_at: "2026-12-08T05:00:00.000Z",
-          status: scenario === "cancel" ? "cancelled" : "scheduled",
-          google_event_id: null,
-          google_calendar_id: null,
-          google_sync_revision: scenario === "stale" ? 2 : 1,
-          patients: {
-            full_name: "Synthetic Patient",
-            op_number: "OP-1",
-            email: "patient@example.test",
-          },
-        });
-      }
-      if (init.method === "PATCH") {
-        apptUpdatePayload = JSON.parse(String(init.body)) as Record<string, unknown>;
-        return new Response(null, { status: 204 });
-      }
+      return jsonResponse({
+        id: "12345678-1234-1234-1234-123456789abc",
+        patient_id: "p-1",
+        start_at: "2026-12-08T04:30:00.000Z",
+        end_at: "2026-12-08T05:00:00.000Z",
+        status: scenario === "cancel" ? "cancelled" : "scheduled",
+        google_event_id: null,
+        google_calendar_id: null,
+        google_sync_revision: scenario === "stale" ? 2 : 1,
+        patients: {
+          full_name: "Synthetic Patient",
+          op_number: "OP-1",
+          email: "patient@example.test",
+        },
+      });
     }
-    if (url.includes("/rest/v1/google_calendar_sync_jobs")) {
-      if (init.method === "PATCH") jobRetried = true;
-      if (init.method === "DELETE") jobDeleted = true;
-      return new Response(null, { status: 204 });
+    if (url.includes("/rest/v1/rpc/complete_google_calendar_sync_job")) {
+      const body = JSON.parse(String(init.body)) as { p_status: string };
+      apptUpdatePayload = { google_sync_status: body.p_status };
+      jobDeleted = true;
+      return jsonResponse(true);
+    }
+    if (url.includes("/rest/v1/rpc/reschedule_google_calendar_sync_job")) {
+      jobRetried = true;
+      return jsonResponse(true);
+    }
+    if (url.includes("/rest/v1/rpc/fail_google_calendar_sync_job")) {
+      apptUpdatePayload = { google_sync_status: "failed" };
+      jobDeleted = true;
+      return jsonResponse(true);
+    }
+    if (url.includes("/rest/v1/rpc/drop_stale_google_calendar_sync_job")) {
+      jobDeleted = true;
+      return jsonResponse(true);
     }
     if (url === "https://oauth2.googleapis.com/token") {
       if (scenario === "revoked") {

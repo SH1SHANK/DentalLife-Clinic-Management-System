@@ -47,8 +47,8 @@ Deno.test("submitAccessRequest validates input and avoids leaking existing accou
         return new Response(null, { status: 201 });
       }
     }
-    if (url.includes("/rest/v1/users")) {
-      return jsonResponse(existingUser ? { id: "u-1" } : null);
+    if (url.includes("/rest/v1/rpc/has_clinic_member_email")) {
+      return jsonResponse(existingUser);
     }
     return new Response("Not found", { status: 404 });
   };
@@ -107,9 +107,9 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
   globalThis.fetch = async (input) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes("/auth/v1/user")) return jsonResponse({ id: "user-1" });
-    if (url.includes("/rest/v1/users")) {
+    if (url.includes("/rest/v1/clinic_members")) {
       return jsonResponse({
-        id: "user-1",
+        user_id: "user-1",
         role: memberRole,
         status: memberStatus,
       });
@@ -167,25 +167,21 @@ Deno.test("approveAccessRequest invites staff, creates user & membership, and ma
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
     }
-    if (url.includes("/rest/v1/users")) {
+    if (url.includes("/rest/v1/clinic_members")) {
       if (method === "GET") {
-        if (url.includes("id=eq.")) {
+        if (url.includes("user_id=eq.11111111-1111-1111-1111-111111111111")) {
           return jsonResponse({
-            id: "11111111-1111-1111-1111-111111111111",
+            user_id: "11111111-1111-1111-1111-111111111111",
             role: "admin",
             status: "active",
           });
         }
         return jsonResponse(null);
       }
-      if (method === "POST") {
-        const body = JSON.parse(String(init.body)) as { role: string };
-        createdRole = body.role;
-        return new Response(null, { status: 201 });
-      }
     }
-    if (url.includes("/rest/v1/clinic_members")) {
-      return new Response(null, { status: 201 });
+    if (url.includes("/rest/v1/rpc/provision_staff_tx")) {
+      createdRole = "staff";
+      return new Response(null, { status: 204 });
     }
     if (url.includes("/rest/v1/access_requests")) {
       if (method === "GET") {
@@ -257,30 +253,29 @@ Deno.test("hierarchical role management enforces Super Admin vs Admin boundaries
     if (url.includes("/auth/v1/user")) {
       return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
     }
-    if (url.includes("/rest/v1/users")) {
-      if (method === "GET") {
-        if (url.includes("id=eq.11111111-1111-1111-1111-111111111111")) {
-          return jsonResponse({
-            id: "11111111-1111-1111-1111-111111111111",
-            role: callerRole,
-            status: "active",
-          });
-        }
+    if (url.includes("/rest/v1/clinic_members")) {
+      if (url.includes("user_id=eq.11111111-1111-1111-1111-111111111111")) {
         return jsonResponse({
-          id: "55555555-5555-5555-5555-555555555555",
-          role: targetRole,
+          user_id: "11111111-1111-1111-1111-111111111111",
+          role: callerRole,
           status: "active",
         });
       }
-      if (method === "PATCH") {
-        const body = JSON.parse(String(init.body)) as { role?: string; status?: string };
-        if (body.role) lastRoleUpdate = body.role;
-        if (body.status) lastStatusUpdate = body.status;
-        return new Response(null, { status: 204 });
-      }
+      return jsonResponse({
+        user_id: "55555555-5555-5555-5555-555555555555",
+        role: targetRole,
+        status: "active",
+      });
     }
-    if (url.includes("/rest/v1/clinic_members")) {
-      return new Response(null, { status: 204 });
+    if (url.includes("/rest/v1/rpc/set_staff_role_tx")) {
+      const body = JSON.parse(String(init.body)) as { p_next_role: string };
+      lastRoleUpdate = body.p_next_role;
+      return jsonResponse(body.p_next_role);
+    }
+    if (url.includes("/rest/v1/rpc/set_staff_status_tx")) {
+      const body = JSON.parse(String(init.body)) as { p_next_status: string };
+      lastStatusUpdate = body.p_next_status;
+      return jsonResponse(body.p_next_status);
     }
     if (url.includes("/auth/v1/admin/users/55555555-5555-5555-5555-555555555555")) {
       return jsonResponse({ id: "55555555-5555-5555-5555-555555555555" });
@@ -404,28 +399,29 @@ Deno.test("completeAccountSetup updates active user's profile without altering r
     const method = input instanceof Request ? input.method : (init.method ?? "GET");
 
     if (url.includes("/auth/v1/user")) {
-      return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
-    }
-    if (url.includes("/rest/v1/users")) {
-      if (method === "GET") {
-        return jsonResponse({
-          id: "11111111-1111-1111-1111-111111111111",
-          role: "staff",
-          status: "active",
-        });
-      }
-      if (method === "PATCH") {
-        patchedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-        return jsonResponse({
-          id: "11111111-1111-1111-1111-111111111111",
-          full_name: "Priya Sharma",
-          role: "staff",
-          status: "active",
-        });
-      }
+      return jsonResponse({
+        id: "11111111-1111-1111-1111-111111111111",
+        email: "priya@example.test",
+      });
     }
     if (url.includes("/rest/v1/clinic_members")) {
-      return new Response(null, { status: 204 });
+      return jsonResponse({
+        user_id: "11111111-1111-1111-1111-111111111111",
+        role: "staff",
+        status: "active",
+      });
+    }
+    if (url.includes("/rest/v1/users") && method === "PATCH") {
+      patchedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return jsonResponse({
+        id: "11111111-1111-1111-1111-111111111111",
+        full_name: "Priya Sharma",
+        phone: "+919876543210",
+        designation: "Receptionist",
+        avatar_url: null,
+        created_at: "2026-12-09T00:00:00Z",
+        last_login_at: "2026-12-09T00:00:00Z",
+      });
     }
     return new Response("Not found", { status: 404 });
   };

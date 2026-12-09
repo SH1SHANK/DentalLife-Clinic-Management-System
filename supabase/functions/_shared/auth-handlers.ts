@@ -1,41 +1,20 @@
 import {
+  SINGLE_CLINIC_ID,
   appUrl,
-  CLINIC_GOOGLE_EMAIL,
-  corsHeaders,
+  authErrorResponse,
+  configuredClinicGoogleEmail,
   json,
+  preflight,
   requireClinicAdmin,
   requireClinicMember,
   requireSuperAdmin,
   serviceClient,
-} from "./google-calendar.ts";
+} from "./clinic-edge.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SINGLE_CLINIC_ID = "00000000-0000-0000-0000-000000000001";
 const REQUEST_CONFIRMATION =
   "Your access request has been submitted. The clinic administrator will review your request.";
-
-function preflight(request: Request) {
-  return request.method === "OPTIONS"
-    ? new Response("ok", { headers: corsHeaders(request) })
-    : null;
-}
-
-function authErrorResponse(request: Request, error: unknown) {
-  const message = error instanceof Error ? error.message : "Request failed";
-  if (message === "Authentication required") {
-    return json(request, { error: message }, 401);
-  }
-  if (
-    message.includes("Administrator") ||
-    message.includes("Super Admin") ||
-    message.includes("Authorized") ||
-    message.includes("deactivated")
-  ) {
-    return json(request, { error: message }, 403);
-  }
-  return json(request, { error: "Request failed." }, 500);
-}
 
 async function provisionStaffUser(
   admin: ReturnType<typeof serviceClient>,
@@ -44,19 +23,10 @@ async function provisionStaffUser(
     fullName: string;
     email: string;
     designation: string | null;
+    actorId: string;
   },
 ): Promise<{ userId: string; invited: boolean }> {
   const targetEmail = params.email.trim().toLowerCase();
-
-  const { data: existingUser } = await admin
-    .from("users")
-    .select("id")
-    .eq("email", targetEmail)
-    .maybeSingle();
-
-  if (existingUser) {
-    return { userId: existingUser.id, invited: false };
-  }
 
   const { data: usersList } = await admin.auth.admin.listUsers({
     page: 1,
@@ -71,6 +41,14 @@ async function provisionStaffUser(
 
   if (existingAuth) {
     targetUserId = existingAuth.id;
+    const { data: existingMember } = await admin
+      .from("clinic_members")
+      .select("user_id")
+      .eq("user_id", targetUserId)
+      .maybeSingle();
+    if (existingMember) {
+      return { userId: targetUserId, invited: false };
+    }
     await admin.auth.admin.updateUserById(targetUserId, {
       ban_duration: "none",
     });
@@ -87,32 +65,17 @@ async function provisionStaffUser(
     invited = true;
   }
 
-  const { error: userError } = await admin.from("users").insert({
-    id: targetUserId,
-    full_name: params.fullName,
-    email: targetEmail,
-    designation: params.designation,
-    role: "staff",
-    status: "active",
+  const { error: txError } = await admin.rpc("provision_staff_tx", {
+    p_user_id: targetUserId,
+    p_full_name: params.fullName,
+    p_designation: params.designation,
+    p_actor_id: params.actorId,
   });
-  if (userError && userError.code !== "23505") {
+  if (txError) {
     if (invited) {
       await admin.auth.admin.deleteUser(targetUserId).catch(() => undefined);
     }
-    throw userError;
-  }
-
-  const { error: memberError } = await admin.from("clinic_members").upsert({
-    clinic_id: params.clinicId,
-    user_id: targetUserId,
-    full_name: params.fullName,
-    email: targetEmail,
-    designation: params.designation,
-    role: "staff",
-    status: "active",
-  }, { onConflict: "user_id" });
-  if (memberError) {
-    throw memberError;
+    throw txError;
   }
 
   return { userId: targetUserId, invited };
@@ -169,12 +132,11 @@ export async function submitAccessRequest(request: Request): Promise<Response> {
       );
     }
 
-    const { data: existingUser } = await admin
-      .from("users")
-      .select("id")
-      .eq("email", email)
-      .maybeSingle();
-    if (existingUser) {
+    const { data: existingMember } = await admin.rpc(
+      "has_clinic_member_email",
+      { p_email: email },
+    );
+    if (existingMember) {
       return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
     }
 
@@ -279,7 +241,7 @@ export async function approveAccessRequest(
     }
 
     const targetEmail = reqRow.email.trim().toLowerCase();
-    if (targetEmail === CLINIC_GOOGLE_EMAIL) {
+    if (targetEmail === configuredClinicGoogleEmail()) {
       return json(
         request,
         { error: "Super Admin email cannot be approved as staff." },
@@ -292,6 +254,7 @@ export async function approveAccessRequest(
       fullName: reqRow.full_name,
       email: targetEmail,
       designation: reqRow.designation,
+      actorId: adminUser.id,
     });
 
     const { data: updatedReq, error: updateReqError } = await admin
@@ -392,12 +355,7 @@ export async function manageStaff(request: Request): Promise<Response> {
       await requireClinicAdmin(request);
 
     if (request.method === "GET") {
-      const { data, error } = await admin
-        .from("users")
-        .select(
-          "id, full_name, email, phone, designation, avatar_url, role, status, created_at, last_login_at",
-        )
-        .order("created_at", { ascending: true });
+      const { data, error } = await admin.rpc("list_clinic_directory_service");
       if (error) throw error;
       return json(request, { members: data ?? [] });
     }
@@ -431,7 +389,7 @@ export async function manageStaff(request: Request): Promise<Response> {
       if (!EMAIL_RE.test(email) || email.length > 254) {
         return json(request, { error: "Enter a valid email address." }, 400);
       }
-      if (email === CLINIC_GOOGLE_EMAIL) {
+      if (email === configuredClinicGoogleEmail()) {
         return json(
           request,
           { error: "Super Admin email cannot be created as staff." },
@@ -439,11 +397,9 @@ export async function manageStaff(request: Request): Promise<Response> {
         );
       }
 
-      const { data: existing } = await admin
-        .from("users")
-        .select("id")
-        .eq("email", email)
-        .maybeSingle();
+      const { data: existing } = await admin.rpc("has_clinic_member_email", {
+        p_email: email,
+      });
       if (existing) {
         return json(
           request,
@@ -457,6 +413,7 @@ export async function manageStaff(request: Request): Promise<Response> {
         fullName,
         email,
         designation,
+        actorId: callerUser.id,
       });
 
       await admin
@@ -490,9 +447,10 @@ export async function manageStaff(request: Request): Promise<Response> {
     }
 
     const { data: target, error: lookupError } = await admin
-      .from("users")
-      .select("id, role, status")
-      .eq("id", memberId)
+      .from("clinic_members")
+      .select("user_id, role, status")
+      .eq("user_id", memberId)
+      .eq("clinic_id", SINGLE_CLINIC_ID)
       .maybeSingle();
     if (lookupError) throw lookupError;
     if (!target) {
@@ -505,7 +463,7 @@ export async function manageStaff(request: Request): Promise<Response> {
         400,
       );
     }
-    if (target.id === callerUser.id) {
+    if (target.user_id === callerUser.id) {
       return json(
         request,
         { error: "You cannot modify your own role or account status." },
@@ -519,16 +477,12 @@ export async function manageStaff(request: Request): Promise<Response> {
       if (target.role === nextRole) {
         return json(request, { updated: true, role: nextRole });
       }
-      const { error: roleErr } = await admin
-        .from("users")
-        .update({ role: nextRole })
-        .eq("id", target.id);
+      const { error: roleErr } = await admin.rpc("set_staff_role_tx", {
+        p_target_user_id: target.user_id,
+        p_next_role: nextRole,
+        p_actor_id: callerUser.id,
+      });
       if (roleErr) throw roleErr;
-
-      await admin
-        .from("clinic_members")
-        .update({ role: nextRole })
-        .eq("user_id", target.id);
 
       return json(request, { updated: true, role: nextRole });
     }
@@ -547,7 +501,7 @@ export async function manageStaff(request: Request): Promise<Response> {
 
     const isDeactivating = action === "deactivate";
     const { error: authUpdateError } = await admin.auth.admin.updateUserById(
-      target.id,
+      target.user_id,
       {
         ban_duration: isDeactivating ? "876000h" : "none",
       },
@@ -555,20 +509,18 @@ export async function manageStaff(request: Request): Promise<Response> {
     if (authUpdateError) throw authUpdateError;
 
     const nextStatus = isDeactivating ? "deactivated" : "active";
-    const { error: updateError } = await admin
-      .from("users")
-      .update({ status: nextStatus })
-      .eq("id", target.id);
-    if (updateError) throw updateError;
-
-    await admin
-      .from("clinic_members")
-      .update({
-        status: nextStatus,
-        deactivated_at: isDeactivating ? new Date().toISOString() : null,
-        deactivated_by: isDeactivating ? callerUser.id : null,
-      })
-      .eq("user_id", target.id);
+    const { error: statusErr } = await admin.rpc("set_staff_status_tx", {
+      p_target_user_id: target.user_id,
+      p_next_status: nextStatus,
+      p_actor_id: callerUser.id,
+    });
+    if (statusErr) {
+      // Compensating rollback of Auth ban if DB update fails
+      await admin.auth.admin.updateUserById(target.user_id, {
+        ban_duration: isDeactivating ? "none" : "876000h",
+      }).catch(() => undefined);
+      throw statusErr;
+    }
 
     return json(request, { updated: true, status: nextStatus });
   } catch (error) {
@@ -620,17 +572,21 @@ export async function completeAccountSetup(
       })
       .eq("id", user.id)
       .select(
-        "id, full_name, email, phone, designation, avatar_url, role, status, created_at, last_login_at",
+        "id, full_name, phone, designation, avatar_url, created_at, last_login_at",
       )
       .single();
     if (updateError) throw updateError;
 
-    await admin
-      .from("clinic_members")
-      .update({ full_name: fullName, designation })
-      .eq("user_id", user.id);
-
-    return json(request, { completed: true, role, profile });
+    return json(request, {
+      completed: true,
+      role,
+      profile: {
+        ...profile,
+        email: user.email ?? null,
+        role,
+        status: "active",
+      },
+    });
   } catch (error) {
     return authErrorResponse(request, error);
   }

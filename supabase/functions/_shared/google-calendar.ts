@@ -1,6 +1,10 @@
-import { createClient, type User } from "npm:@supabase/supabase-js@2";
+import { decodeBase64, encodeBase64 } from "@std/encoding/base64"
+import {
+  configuredClinicGoogleEmail,
+  requiredEnv,
+  serviceClient,
+} from "./clinic-edge.ts";
 
-export const CLINIC_GOOGLE_EMAIL = "cloud.dentallife@gmail.com";
 export const CALENDAR_TIME_ZONE = "Asia/Kolkata";
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
@@ -22,139 +26,6 @@ export type AppointmentForGoogle = {
   }[] | null;
 };
 
-export function serviceClient() {
-  return createClient(
-    requiredEnv("SUPABASE_URL"),
-    requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-    },
-  );
-}
-
-export function requiredEnv(name: string): string {
-  const value = Deno.env.get(name);
-  if (!value) throw new Error(`Missing server configuration: ${name}`);
-  return value;
-}
-
-export function appUrl(path: string): string {
-  const configured = new URL(requiredEnv("DENTALLIFE_APP_URL"));
-  const isLocal = configured.hostname === "localhost" ||
-    configured.hostname === "127.0.0.1";
-  if (configured.protocol !== "https:" && !isLocal) {
-    throw new Error("DENTALLIFE_APP_URL must use HTTPS outside localhost");
-  }
-  return new URL(path, configured).toString();
-}
-
-export function corsHeaders(request: Request): HeadersInit {
-  const origin = request.headers.get("origin");
-  const configured = new URL(requiredEnv("DENTALLIFE_APP_URL")).origin;
-  return {
-    "Access-Control-Allow-Origin": origin === configured
-      ? configured
-      : configured,
-    "Access-Control-Allow-Headers":
-      "authorization, apikey, content-type, x-worker-secret",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Vary": "Origin",
-  };
-}
-
-export function json(request: Request, body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders(request), "Content-Type": "application/json" },
-  });
-}
-
-export function redirect(path: string): Response {
-  return Response.redirect(appUrl(path), 302);
-}
-
-export type ClinicRole = "super_admin" | "admin" | "staff";
-const SINGLE_CLINIC_ID = "00000000-0000-0000-0000-000000000001";
-
-export async function requireClinicMember(
-  request: Request,
-  requiredRoles?: ClinicRole[],
-): Promise<{
-  user: User;
-  role: ClinicRole;
-  clinicId: string;
-  admin: ReturnType<typeof serviceClient>;
-}> {
-  const authorization = request.headers.get("authorization");
-  if (!authorization?.startsWith("Bearer ")) {
-    throw new Error("Authentication required");
-  }
-  const token = authorization.slice(7);
-  const client = createClient(
-    requiredEnv("SUPABASE_URL"),
-    requiredEnv("SUPABASE_ANON_KEY"),
-    {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    },
-  );
-  const { data, error } = await client.auth.getUser(token);
-  if (error || !data.user) {
-    throw new Error("Authentication required");
-  }
-
-  const admin = serviceClient();
-  const { data: member, error: memberError } = await admin
-    .from("users")
-    .select("id, role, status")
-    .eq("id", data.user.id)
-    .maybeSingle();
-
-  if (memberError || !member) {
-    throw new Error("Authorized clinic membership required");
-  }
-  if (member.status !== "active") {
-    throw new Error("Account has been deactivated");
-  }
-  if (
-    requiredRoles &&
-    !requiredRoles.includes(member.role as ClinicRole)
-  ) {
-    throw new Error(
-      requiredRoles.length === 1 && requiredRoles[0] === "super_admin"
-        ? "Super Admin access required"
-        : "Administrator access required",
-    );
-  }
-
-  return {
-    user: data.user,
-    role: member.role as ClinicRole,
-    clinicId: SINGLE_CLINIC_ID,
-    admin,
-  };
-}
-
-export async function requireClinicAdmin(request: Request) {
-  return await requireClinicMember(request, ["super_admin", "admin"]);
-}
-
-export async function requireSuperAdmin(request: Request) {
-  return await requireClinicMember(request, ["super_admin"]);
-}
-
-export const requireDentist = requireClinicAdmin;
-
-export function base64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-export function fromBase64(value: string): Uint8Array {
-  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-}
-
 function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.length);
   new Uint8Array(buffer).set(bytes);
@@ -162,7 +33,7 @@ function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 export async function hashState(state: string): Promise<string> {
-  return base64(
+  return encodeBase64(
     new Uint8Array(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state)),
     ),
@@ -172,7 +43,7 @@ export async function hashState(state: string): Promise<string> {
 export async function encryptRefreshToken(
   token: string,
 ): Promise<{ encrypted: string; iv: string }> {
-  const keyBytes = fromBase64(requiredEnv("GOOGLE_TOKEN_ENCRYPTION_KEY"));
+  const keyBytes = decodeBase64(requiredEnv("GOOGLE_TOKEN_ENCRYPTION_KEY"));
   if (keyBytes.length !== 32) {
     throw new Error(
       "GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key",
@@ -193,14 +64,17 @@ export async function encryptRefreshToken(
     key,
     new TextEncoder().encode(token),
   );
-  return { encrypted: base64(new Uint8Array(encrypted)), iv: base64(iv) };
+  return {
+    encrypted: encodeBase64(new Uint8Array(encrypted)),
+    iv: encodeBase64(iv),
+  };
 }
 
 export async function decryptRefreshToken(
   encrypted: string,
   ivValue: string,
 ): Promise<string> {
-  const keyBytes = fromBase64(requiredEnv("GOOGLE_TOKEN_ENCRYPTION_KEY"));
+  const keyBytes = decodeBase64(requiredEnv("GOOGLE_TOKEN_ENCRYPTION_KEY"));
   if (keyBytes.length !== 32) {
     throw new Error(
       "GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key",
@@ -216,9 +90,9 @@ export async function decryptRefreshToken(
     ],
   );
   const decrypted = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: asArrayBuffer(fromBase64(ivValue)) },
+    { name: "AES-GCM", iv: asArrayBuffer(decodeBase64(ivValue)) },
     key,
-    asArrayBuffer(fromBase64(encrypted)),
+    asArrayBuffer(decodeBase64(encrypted)),
   );
   return new TextDecoder().decode(decrypted);
 }
@@ -233,7 +107,7 @@ export function googleAuthorizationUrl(state: string): string {
     access_type: "offline",
     prompt: "consent",
     state,
-    login_hint: CLINIC_GOOGLE_EMAIL,
+    login_hint: configuredClinicGoogleEmail(),
   }).toString();
   return url.toString();
 }
@@ -241,12 +115,18 @@ export function googleAuthorizationUrl(state: string): string {
 export async function getAccessToken(
   admin: ReturnType<typeof serviceClient>,
 ): Promise<string> {
-  const { data: connection, error } = await admin
-    .from("google_calendar_connections")
-    .select("encrypted_refresh_token, token_iv, status")
-    .eq("id", 1)
-    .maybeSingle();
-  if (error || !connection || connection.status !== "connected") {
+  const { data: rows, error } = await admin.rpc(
+    "get_google_calendar_connection",
+    { p_include_secret: true },
+  );
+  const connection = Array.isArray(rows) ? rows[0] : rows;
+  if (
+    error ||
+    !connection ||
+    connection.status !== "connected" ||
+    !connection.encrypted_refresh_token ||
+    !connection.token_iv
+  ) {
     throw new Error("Google Calendar is not connected");
   }
 
@@ -270,10 +150,9 @@ export async function getAccessToken(
     error?: string;
   };
   if (response.status === 400 && result.error === "invalid_grant") {
-    await admin.from("google_calendar_connections").update({
-      status: "expired",
-      last_error: "Google authorization expired or was revoked.",
-    }).eq("id", 1);
+    await admin.rpc("mark_google_calendar_connection_expired", {
+      p_error: "Google authorization expired or was revoked.",
+    });
     throw new Error("Google authorization expired or was revoked");
   }
   if (!response.ok || !result.access_token) {
@@ -313,8 +192,10 @@ export function isTransientGoogleFailure(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 
-export function retryDelaySeconds(attempts: number): number {
-  return Math.min(3600, 15 * 2 ** Math.max(0, attempts - 1));
+export function retryDelaySeconds(attempts: number, jitterRatio = 0): number {
+  const base = Math.min(3600, 15 * 2 ** Math.max(0, attempts - 1));
+  const jitter = Math.round(base * Math.max(0, Math.min(0.25, jitterRatio)));
+  return Math.min(3600, base + jitter);
 }
 
 async function calendarRequest(

@@ -1,20 +1,20 @@
 import * as React from "react"
 import { AlertCircle, Plus, Search } from "lucide-react"
 import { Link, useNavigate } from "react-router"
-import { DashboardButton } from "@/components/block/dashboard-shell"
+import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/components/layout/ShellLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Card, CardContent } from "@/components/ui/card"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Card, CardContent } from "@/shared/ui/primitives/card"
 import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
-import { Kbd } from "@/components/ui/kbd"
-import { Skeleton } from "@/components/ui/skeleton"
+} from "@/shared/ui/primitives/empty"
+import { Input } from "@/shared/ui/primitives/input"
+import { Kbd } from "@/shared/ui/primitives/kbd"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
   Table,
   TableBody,
@@ -22,7 +22,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table"
+} from "@/shared/ui/primitives/table"
 import { formatDateIN } from "@/lib/date"
 import { searchPatients } from "@/lib/patient-search"
 import { isSupabaseConfigured } from "@/lib/supabase"
@@ -135,14 +135,14 @@ export function PatientsPage() {
     () => ({
       title: "Patients",
       headerActions: (
-        <DashboardButton
+        <Button
           variant="primary"
           size="md"
           onClick={() => navigate("/patients/new")}
         >
           <Plus aria-hidden="true" />
           <span>New Patient</span>
-        </DashboardButton>
+        </Button>
       ),
       filters: (
         <div className="relative w-full sm:w-80">
@@ -195,13 +195,13 @@ export function PatientsPage() {
           <AlertCircle aria-hidden="true" />
           <AlertDescription className="flex items-center justify-between gap-3">
             <span>{error}</span>
-            <DashboardButton
+            <Button
               variant="secondary"
               size="sm"
               onClick={fetchPatients}
             >
               Retry
-            </DashboardButton>
+            </Button>
           </AlertDescription>
         </Alert>
       )}
@@ -237,14 +237,14 @@ export function PatientsPage() {
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
-                  <DashboardButton
+                  <Button
                     variant="primary"
                     size="md"
                     onClick={handleNewFromEmpty}
                   >
                     <Plus aria-hidden="true" />
                     New Patient
-                  </DashboardButton>
+                  </Button>
                 </EmptyContent>
               </Empty>
             </CardContent>
@@ -268,7 +268,7 @@ export function PatientsPage() {
                 <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip">
                   <Table className="lg:table-fixed">
                     <caption className="sr-only">Patients list</caption>
-                    <TableHeader className="lg:sticky lg:top-0 lg:z-10 lg:bg-(--obsidian-dashboard-shell-panel)">
+                    <TableHeader className="lg:sticky lg:top-0 lg:z-10 lg:bg-(--shell-panel)">
                       <TableRow className="border-b border-border hover:bg-transparent">
                         <TableHead
                           scope="col"
@@ -385,13 +385,13 @@ export function PatientsPage() {
 
           {hasMore && !debouncedQuery && (
             <div className="flex justify-center">
-              <DashboardButton
+              <Button
                 variant="secondary"
                 size="md"
                 onClick={() => setLimit((prev) => prev + DEFAULT_PAGE_SIZE)}
               >
                 Load more
-              </DashboardButton>
+              </Button>
             </div>
           )}
 

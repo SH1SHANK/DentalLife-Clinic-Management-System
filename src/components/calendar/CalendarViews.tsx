@@ -3,22 +3,21 @@ import { format, isSameMonth } from "date-fns"
 import { Clock3, UserRound } from "lucide-react"
 import { Link } from "react-router"
 import {
-  DashboardButton,
-  DashboardConfirmDialog,
-  DashboardPopover,
-  DashboardPopoverContent,
-  DashboardPopoverTrigger,
-} from "@/components/block/dashboard-shell"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+  ConfirmDialog,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/ui/composites"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Button } from "@/shared/ui/primitives/button"
+import { Card } from "@/shared/ui/primitives/card"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@/shared/ui/primitives/dialog"
 import {
   positionAppointments,
   type AppointmentStatus,
@@ -145,16 +144,16 @@ export function MonthCalendar({
                   />
                 ))}
                 {dayAppointments.length > 3 && (
-                  <DashboardPopover>
-                    <DashboardPopoverTrigger asChild>
+                  <Popover>
+                    <PopoverTrigger asChild>
                       <button
                         type="button"
                         className="px-1 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground"
                       >
                         +{dayAppointments.length - 3} more
                       </button>
-                    </DashboardPopoverTrigger>
-                    <DashboardPopoverContent className="w-64 p-2" align="start">
+                    </PopoverTrigger>
+                    <PopoverContent className="w-64 p-2" align="start">
                       <p className="mb-2 text-xs font-semibold text-foreground">
                         {format(day, "EEEE, MMM d")}
                       </p>
@@ -176,8 +175,8 @@ export function MonthCalendar({
                           </button>
                         ))}
                       </div>
-                    </DashboardPopoverContent>
-                  </DashboardPopover>
+                    </PopoverContent>
+                  </Popover>
                 )}
               </div>
               <button
@@ -534,33 +533,33 @@ export function AppointmentDetailsDialog({
                     </Link>
                   </Button>
                   {appointment.status === "scheduled" && (
-                    <DashboardButton
+                    <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => onEdit(appointment)}
                     >
                       Edit appointment
-                    </DashboardButton>
+                    </Button>
                   )}
                 </div>
                 {appointment.status === "scheduled" && (
                   <div className="flex flex-wrap gap-2">
-                    <DashboardButton
+                    <Button
                       size="sm"
                       disabled={saving}
                       onClick={() => onStatusChange("completed")}
                     >
                       Mark completed
-                    </DashboardButton>
-                    <DashboardButton
+                    </Button>
+                    <Button
                       variant="secondary"
                       size="sm"
                       disabled={saving}
                       onClick={() => onStatusChange("no_show")}
                     >
                       Mark no-show
-                    </DashboardButton>
-                    <DashboardButton
+                    </Button>
+                    <Button
                       variant="ghost"
                       size="sm"
                       disabled={saving}
@@ -568,7 +567,7 @@ export function AppointmentDetailsDialog({
                       onClick={() => setCancelConfirmOpen(true)}
                     >
                       Cancel appointment
-                    </DashboardButton>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -576,7 +575,7 @@ export function AppointmentDetailsDialog({
           )}
         </DialogContent>
       </Dialog>
-      <DashboardConfirmDialog
+      <ConfirmDialog
         open={cancelConfirmOpen}
         onOpenChange={setCancelConfirmOpen}
         title="Cancel appointment?"

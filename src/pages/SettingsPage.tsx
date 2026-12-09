@@ -3,16 +3,16 @@ import { CheckCircle2, ExternalLink, Link2Off } from "lucide-react"
 import { useLocation, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { useShellHeader } from "@/components/layout/ShellLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-} from "@/components/ui/card"
-import { Spinner } from "@/components/ui/spinner"
+} from "@/shared/ui/primitives/card"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 import {
   disconnectGoogleCalendar,
   formatKolkataDateTime as formatSyncTime,

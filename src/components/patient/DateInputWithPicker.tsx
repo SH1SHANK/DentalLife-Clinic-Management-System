@@ -1,4 +1,4 @@
-import { Input } from "@/components/ui/input"
+import { Input } from "@/shared/ui/primitives/input"
 import { isValidDateKey } from "@/lib/date"
 
 interface DateInputWithPickerProps {

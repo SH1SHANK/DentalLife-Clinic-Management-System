@@ -2,13 +2,13 @@ import * as React from "react"
 import { AlertCircle, Check, ChevronsUpDown } from "lucide-react"
 import { toast } from "sonner"
 import {
-  DashboardButton,
-  DashboardConfirmDialog,
-  DashboardPopover,
-  DashboardPopoverContent,
-  DashboardPopoverTrigger,
-} from "@/components/block/dashboard-shell"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+  ConfirmDialog,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/ui/composites"
+import { Button } from "@/shared/ui/primitives/button"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import {
   Command,
   CommandEmpty,
@@ -16,22 +16,22 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/components/ui/command"
+} from "@/shared/ui/primitives/command"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@/shared/ui/primitives/dialog"
 import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+} from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
+import { Textarea } from "@/shared/ui/primitives/textarea"
 import {
   isValidInviteEmail,
   saveAppointment,
@@ -273,12 +273,12 @@ export function AppointmentDialog({
             <FieldGroup className="gap-4">
               <Field data-invalid={Boolean(errors.patient) || undefined}>
                 <FieldLabel htmlFor="appt-patient">Patient</FieldLabel>
-                <DashboardPopover
+                <Popover
                   open={patientOpen}
                   onOpenChange={setPatientOpen}
                 >
-                  <DashboardPopoverTrigger asChild>
-                    <DashboardButton
+                  <PopoverTrigger asChild>
+                    <Button
                       id="appt-patient"
                       variant="secondary"
                       size="md"
@@ -301,9 +301,9 @@ export function AppointmentDialog({
                         className="ml-2 size-4 shrink-0 opacity-60"
                         aria-hidden="true"
                       />
-                    </DashboardButton>
-                  </DashboardPopoverTrigger>
-                  <DashboardPopoverContent
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
                     className="w-[var(--radix-popover-trigger-width)] p-0"
                     align="start"
                   >
@@ -349,8 +349,8 @@ export function AppointmentDialog({
                         </CommandGroup>
                       </CommandList>
                     </Command>
-                  </DashboardPopoverContent>
-                </DashboardPopover>
+                  </PopoverContent>
+                </Popover>
                 {errors.patient && <FieldError>{errors.patient}</FieldError>}
                 {selectedPatient &&
                   (() => {
@@ -466,21 +466,21 @@ export function AppointmentDialog({
 
             <div className="flex items-center justify-between gap-2 pt-2">
               {editingAppointment ? (
-                <DashboardButton
+                <Button
                   variant="secondary"
                   size="md"
-                  className="h-10 px-3 text-(--obsidian-dashboard-shell-danger)"
+                  className="h-10 px-3 text-(--shell-danger)"
                   disabled={saving}
                   onClick={() => setCancelConfirmOpen(true)}
                 >
                   Cancel appointment
-                </DashboardButton>
+                </Button>
               ) : (
                 <span />
               )}
 
               <div className="flex items-center gap-2">
-                <DashboardButton
+                <Button
                   variant="secondary"
                   size="md"
                   className="h-10 px-3"
@@ -488,8 +488,8 @@ export function AppointmentDialog({
                   disabled={saving}
                 >
                   Close
-                </DashboardButton>
-                <DashboardButton
+                </Button>
+                <Button
                   type="submit"
                   variant="primary"
                   size="md"
@@ -497,7 +497,7 @@ export function AppointmentDialog({
                   disabled={saving}
                 >
                   {saving ? "Saving..." : "Save"}
-                </DashboardButton>
+                </Button>
               </div>
             </div>
           </form>
@@ -505,7 +505,7 @@ export function AppointmentDialog({
       </Dialog>
 
       {editingAppointment && (
-        <DashboardConfirmDialog
+        <ConfirmDialog
           open={cancelConfirmOpen}
           onOpenChange={setCancelConfirmOpen}
           title="Cancel appointment"

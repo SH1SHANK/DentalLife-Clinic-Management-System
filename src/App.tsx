@@ -8,8 +8,8 @@ import {
 import { ErrorBoundary, RouteErrorFallback } from "@/components/ErrorBoundary"
 import { LoginCard } from "@/components/auth/LoginCard"
 import { ShellLayout } from "@/components/layout/ShellLayout"
-import { Toaster } from "@/components/ui/sonner"
-import { Spinner } from "@/components/ui/spinner"
+import { Toaster } from "@/shared/ui/primitives/sonner"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 import { resolveClinicAccess, type ClinicAccessState } from "@/lib/clinic-auth"
 import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 

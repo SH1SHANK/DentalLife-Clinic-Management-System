@@ -13,14 +13,14 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/components/ui/command"
+} from "@/shared/ui/primitives/command"
 import {
-  DashboardButton,
-  DashboardPopover,
-  DashboardPopoverContent,
-  DashboardPopoverTrigger,
-} from "@/components/block/dashboard-shell"
-import { Input } from "@/components/ui/input"
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/ui/composites"
+import { Button } from "@/shared/ui/primitives/button"
+import { Input } from "@/shared/ui/primitives/input"
 import {
   getCountryForPhone,
   getNationalPhoneValue,
@@ -92,9 +92,9 @@ export function InternationalPhoneInput({
         invalid ? "border-destructive" : "border-input",
       )}
     >
-      <DashboardPopover open={countryOpen} onOpenChange={setCountryOpen}>
-        <DashboardPopoverTrigger asChild>
-          <DashboardButton
+      <Popover open={countryOpen} onOpenChange={setCountryOpen}>
+        <PopoverTrigger asChild>
+          <Button
             type="button"
             variant="ghost"
             role="combobox"
@@ -109,9 +109,9 @@ export function InternationalPhoneInput({
               className="size-3.5 shrink-0 opacity-60"
               aria-hidden="true"
             />
-          </DashboardButton>
-        </DashboardPopoverTrigger>
-        <DashboardPopoverContent
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
           align="start"
           className="w-72 p-0"
           onEscapeKeyDown={() => setCountryOpen(false)}
@@ -142,8 +142,8 @@ export function InternationalPhoneInput({
               ))}
             </CommandList>
           </Command>
-        </DashboardPopoverContent>
-      </DashboardPopover>
+        </PopoverContent>
+      </Popover>
       <Input
         ref={inputRef}
         id={id}

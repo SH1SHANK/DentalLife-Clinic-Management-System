@@ -13,27 +13,25 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react"
-import {
-  DashboardButton,
-  DashboardConfirmDialog,
-} from "@/components/block/dashboard-shell"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { ConfirmDialog } from "@/shared/ui/composites"
+import { Button } from "@/shared/ui/primitives/button"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+} from "@/shared/ui/primitives/dialog"
+import { Field, FieldLabel } from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
+} from "@/shared/ui/primitives/select"
 import { downscaleImage } from "@/lib/clinic"
 import { getPatientFileUrl } from "@/lib/patient-record"
 import { notifyError, notifySuccess } from "@/lib/toast"
@@ -500,16 +498,16 @@ function PhotosDocumentsSectionContent({
                     )}
                   </button>
 
-                  <DashboardButton
+                  <Button
                     type="button"
                     variant="secondary"
                     aria-label={`Remove ${pdf ? "document" : "photo"} ${file.original_file_name}`}
-                    className="h-11 min-h-[44px] shrink-0 gap-1 px-2.5 text-base font-medium text-(--obsidian-dashboard-shell-danger)"
+                    className="h-11 min-h-[44px] shrink-0 gap-1 px-2.5 text-base font-medium text-(--shell-danger)"
                     onClick={() => setDeleteTarget(file)}
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
                     <span>Remove</span>
-                  </DashboardButton>
+                  </Button>
                 </div>
               )
             })}
@@ -579,7 +577,7 @@ function PhotosDocumentsSectionContent({
 
                     <div className="flex shrink-0 items-center gap-1.5">
                       {item.status === "failed" && !isNew && patientId && (
-                        <DashboardButton
+                        <Button
                           type="button"
                           variant="primary"
                           className="h-11 min-h-[44px] gap-1 px-2.5 text-base font-semibold"
@@ -587,20 +585,20 @@ function PhotosDocumentsSectionContent({
                         >
                           <RefreshCw className="size-4" aria-hidden="true" />
                           <span>Try again</span>
-                        </DashboardButton>
+                        </Button>
                       )}
 
-                      <DashboardButton
+                      <Button
                         type="button"
                         variant="secondary"
                         disabled={item.status === "uploading"}
                         aria-label={`Remove ${item.isPdf ? "document" : "photo"} ${item.file.name}`}
-                        className="h-11 min-h-[44px] gap-1 px-2.5 text-base font-medium text-(--obsidian-dashboard-shell-danger)"
+                        className="h-11 min-h-[44px] gap-1 px-2.5 text-base font-medium text-(--shell-danger)"
                         onClick={() => handleRemoveStaged(item)}
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
                         <span>Remove</span>
-                      </DashboardButton>
+                      </Button>
                     </div>
                   </div>
 
@@ -710,7 +708,7 @@ function PhotosDocumentsSectionContent({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2 sm:grid-cols-2">
-            <DashboardButton
+            <Button
               type="button"
               variant="secondary"
               className="h-12 min-h-12 justify-start gap-2 px-3 text-base"
@@ -721,8 +719,8 @@ function PhotosDocumentsSectionContent({
             >
               <Camera className="size-5" aria-hidden="true" />
               Take a photo
-            </DashboardButton>
-            <DashboardButton
+            </Button>
+            <Button
               type="button"
               variant="primary"
               className="h-12 min-h-12 justify-start gap-2 px-3 text-base"
@@ -733,7 +731,7 @@ function PhotosDocumentsSectionContent({
             >
               <Upload className="size-5" aria-hidden="true" />
               Upload from device
-            </DashboardButton>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -765,7 +763,7 @@ function PhotosDocumentsSectionContent({
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <DashboardButton
+                  <Button
                     type="button"
                     variant="secondary"
                     className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
@@ -777,8 +775,8 @@ function PhotosDocumentsSectionContent({
                   >
                     <ZoomOut className="size-4" aria-hidden="true" />
                     <span>Zoom out</span>
-                  </DashboardButton>
-                  <DashboardButton
+                  </Button>
+                  <Button
                     type="button"
                     variant="secondary"
                     className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
@@ -790,11 +788,11 @@ function PhotosDocumentsSectionContent({
                   >
                     <ZoomIn className="size-4" aria-hidden="true" />
                     <span>Zoom in</span>
-                  </DashboardButton>
+                  </Button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <DashboardButton
+                  <Button
                     type="button"
                     variant="secondary"
                     disabled={previewIndex === null || previewIndex <= 0}
@@ -805,8 +803,8 @@ function PhotosDocumentsSectionContent({
                   >
                     <ChevronLeft className="size-4" aria-hidden="true" />
                     <span>Previous</span>
-                  </DashboardButton>
-                  <DashboardButton
+                  </Button>
+                  <Button
                     type="button"
                     variant="secondary"
                     disabled={
@@ -824,9 +822,9 @@ function PhotosDocumentsSectionContent({
                   >
                     <span>Next</span>
                     <ChevronRight className="size-4" aria-hidden="true" />
-                  </DashboardButton>
+                  </Button>
 
-                  <DashboardButton
+                  <Button
                     type="button"
                     variant="danger"
                     className="h-11 min-h-[44px] gap-1.5 px-3 text-base"
@@ -842,16 +840,16 @@ function PhotosDocumentsSectionContent({
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
                     <span>Remove</span>
-                  </DashboardButton>
+                  </Button>
 
-                  <DashboardButton
+                  <Button
                     type="button"
                     variant="secondary"
                     className="h-11 min-h-[44px] px-4 text-base"
                     onClick={() => setPreviewIndex(null)}
                   >
                     Close
-                  </DashboardButton>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -860,7 +858,7 @@ function PhotosDocumentsSectionContent({
       </Dialog>
 
       {/* Confirm delete for saved files */}
-      <DashboardConfirmDialog
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)

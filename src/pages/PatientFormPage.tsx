@@ -11,13 +11,13 @@ import {
 } from "react-router"
 import { z } from "zod"
 import {
-  DashboardButton,
-  DashboardConfirmDialog,
-  DashboardMenu,
-  DashboardMenuContent,
-  DashboardMenuItem,
-  DashboardMenuTrigger,
-} from "@/components/block/dashboard-shell"
+  ConfirmDialog,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+} from "@/shared/ui/composites"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   usePatientSearch,
   useShellHeader,
@@ -33,20 +33,20 @@ import {
 } from "@/components/patient/TreatmentDoneSection"
 import { DateInputWithPicker } from "@/components/patient/DateInputWithPicker"
 import { InternationalPhoneInput } from "@/components/patient/InternationalPhoneInput"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/primitives/alert"
+import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
+import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
+} from "@/shared/ui/primitives/select"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
+import { Spinner } from "@/shared/ui/primitives/spinner"
+import { Textarea } from "@/shared/ui/primitives/textarea"
 import { isValidPhoneNumber } from "libphonenumber-js/min"
 import { BLOOD_GROUPS, SEX_OPTIONS, isValidEmail } from "@/lib/clinic"
 import {
@@ -534,7 +534,7 @@ export function PatientFormPage() {
             </span>
           </div>
 
-          <DashboardButton
+          <Button
             type="button"
             variant="secondary"
             className="h-11 min-h-[44px] gap-2 px-3 text-base font-semibold"
@@ -542,29 +542,29 @@ export function PatientFormPage() {
           >
             <Search className="size-4" aria-hidden="true" />
             <span>Find patient</span>
-          </DashboardButton>
+          </Button>
 
           {!isNew && (
-            <DashboardMenu>
-              <DashboardMenuTrigger asChild>
-                <DashboardButton
+            <Menu>
+              <MenuTrigger asChild>
+                <Button
                   variant="secondary"
                   className="h-11 min-h-[44px] gap-1 px-3 text-base"
                   aria-label="More actions"
                 >
                   <MoreVertical className="size-4" aria-hidden="true" />
                   <span>More</span>
-                </DashboardButton>
-              </DashboardMenuTrigger>
-              <DashboardMenuContent align="end">
-                <DashboardMenuItem
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem
                   onSelect={() => setArchiveConfirmOpen(true)}
-                  className="min-h-[44px] text-base text-(--obsidian-dashboard-shell-danger) data-[highlighted]:text-(--obsidian-dashboard-shell-danger)"
+                  className="min-h-[44px] text-base text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
                 >
                   Archive patient
-                </DashboardMenuItem>
-              </DashboardMenuContent>
-            </DashboardMenu>
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           )}
         </div>
       ),
@@ -589,13 +589,13 @@ export function PatientFormPage() {
           <AlertCircle className="size-5" aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-base">
             <span>{loadError}</span>
-            <DashboardButton
+            <Button
               variant="secondary"
               className="h-11 min-h-[44px] px-4 text-base"
               onClick={loadPatient}
             >
               Try again
-            </DashboardButton>
+            </Button>
           </AlertDescription>
         </Alert>
       </div>
@@ -1238,7 +1238,7 @@ export function PatientFormPage() {
           </div>
 
           <div className="ml-auto flex items-center gap-3">
-            <DashboardButton
+            <Button
               type="button"
               variant="secondary"
               disabled={saving}
@@ -1252,9 +1252,9 @@ export function PatientFormPage() {
               }}
             >
               Cancel
-            </DashboardButton>
+            </Button>
 
-            <DashboardButton
+            <Button
               type="submit"
               variant="primary"
               disabled={saving}
@@ -1264,13 +1264,13 @@ export function PatientFormPage() {
               <span>
                 {saving ? "Saving..." : isNew ? "Save patient" : "Save changes"}
               </span>
-            </DashboardButton>
+            </Button>
           </div>
         </div>
       </form>
 
       {/* Unsaved changes confirm on Cancel */}
-      <DashboardConfirmDialog
+      <ConfirmDialog
         open={cancelConfirmOpen}
         onOpenChange={setCancelConfirmOpen}
         title="Leave without saving?"
@@ -1286,7 +1286,7 @@ export function PatientFormPage() {
       />
 
       {/* Unsaved changes confirm on Route navigation */}
-      <DashboardConfirmDialog
+      <ConfirmDialog
         open={blocker.state === "blocked"}
         onOpenChange={(open) => {
           if (!open && blocker.state === "blocked") {
@@ -1306,7 +1306,7 @@ export function PatientFormPage() {
       />
 
       {/* Archive patient confirm */}
-      <DashboardConfirmDialog
+      <ConfirmDialog
         open={archiveConfirmOpen}
         onOpenChange={setArchiveConfirmOpen}
         title="Archive patient?"

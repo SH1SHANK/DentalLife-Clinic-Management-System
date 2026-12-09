@@ -19,7 +19,7 @@ import {
   Plus,
 } from "lucide-react"
 import { toast } from "sonner"
-import { DashboardButton } from "@/components/block/dashboard-shell"
+import { Button } from "@/shared/ui/primitives/button"
 import { AppointmentDialog } from "@/components/calendar/AppointmentDialog"
 import {
   AppointmentDetailsDialog,
@@ -29,9 +29,9 @@ import {
   dateKey,
   localDate,
 } from "@/components/calendar/CalendarViews"
-import { Calendar } from "@/components/ui/calendar"
-import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Calendar } from "@/shared/ui/primitives/calendar"
+import { Input } from "@/shared/ui/primitives/input"
+import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/primitives/toggle-group"
 import { useShellHeader } from "@/components/layout/ShellLayout"
 import {
   listAppointmentsInRange,
@@ -272,10 +272,10 @@ export function CalendarPage() {
   useShellHeader({
     title: "Calendar",
     headerActions: (
-      <DashboardButton variant="primary" size="md" onClick={() => openCreate()}>
+      <Button variant="primary" size="md" onClick={() => openCreate()}>
         <Plus aria-hidden="true" />
         New appointment
-      </DashboardButton>
+      </Button>
     ),
   })
 
@@ -283,7 +283,7 @@ export function CalendarPage() {
     <div className="flex h-full min-h-0 flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-col gap-3 border-b border-border pb-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <DashboardButton
+          <Button
             variant="secondary"
             size="sm"
             onClick={() => {
@@ -292,29 +292,29 @@ export function CalendarPage() {
             }}
           >
             Today
-          </DashboardButton>
+          </Button>
           <div className="flex items-center">
-            <DashboardButton
+            <Button
               variant="secondary"
               size="icon"
               aria-label="Previous period"
               onClick={() => movePeriod(-1)}
             >
               <ChevronLeft aria-hidden="true" />
-            </DashboardButton>
-            <DashboardButton
+            </Button>
+            <Button
               variant="secondary"
               size="icon"
               aria-label="Next period"
               onClick={() => movePeriod(1)}
             >
               <ChevronRight aria-hidden="true" />
-            </DashboardButton>
+            </Button>
           </div>
           <h2 className="min-w-[190px] font-heading text-xl font-semibold tracking-[-0.02em] text-foreground sm:text-2xl">
             {rangeLabel(view, visibleDays)}
           </h2>
-          <DashboardButton
+          <Button
             variant="ghost"
             size="sm"
             className="lg:hidden"
@@ -323,7 +323,7 @@ export function CalendarPage() {
           >
             <CalendarDays aria-hidden="true" />
             {sidebarOpen ? "Hide calendar" : "Mini calendar"}
-          </DashboardButton>
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[170px] flex-1 sm:flex-none">
@@ -370,13 +370,13 @@ export function CalendarPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
         >
           <span>{error}</span>
-          <DashboardButton
+          <Button
             variant="secondary"
             size="sm"
             onClick={fetchAppointments}
           >
             Retry
-          </DashboardButton>
+          </Button>
         </div>
       )}
 

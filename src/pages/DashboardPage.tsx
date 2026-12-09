@@ -1,10 +1,10 @@
 import * as React from "react"
 import { Link, useOutletContext } from "react-router"
 import { AlertCircle } from "lucide-react"
-import { DashboardButton } from "@/components/block/dashboard-shell"
+import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/components/layout/ShellLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
   Table,
   TableBody,
@@ -12,7 +12,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table"
+} from "@/shared/ui/primitives/table"
 import type { AppointmentStatus } from "@/lib/appointments"
 import type { ClinicRole } from "@/lib/clinic-auth"
 import {
@@ -480,9 +480,9 @@ export function DashboardPage() {
             <AlertCircle aria-hidden="true" />
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <span>{error}</span>
-              <DashboardButton variant="secondary" size="sm" onClick={load}>
+              <Button variant="secondary" size="sm" onClick={load}>
                 Try again
-              </DashboardButton>
+              </Button>
             </AlertDescription>
           </Alert>
         </div>

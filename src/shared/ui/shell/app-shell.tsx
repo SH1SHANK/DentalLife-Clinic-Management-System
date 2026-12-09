@@ -1,0 +1,350 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react"
+import * as TabsPrimitive from "@radix-ui/react-tabs"
+import { animate, useReducedMotion } from "motion/react"
+import { cn } from "@/lib/utils"
+import {
+  EASE_OUT,
+  ShellDarkContext,
+  ShellLinkContext,
+  useControllableState,
+  useScopedDark,
+  type AppShellProps,
+} from "./shell-context"
+import { MobileDrawer } from "./shell-drawer"
+import { ShellHeader, ShellTabs } from "./shell-header"
+import { DesktopSidebar } from "./shell-sidebar"
+
+const RESIZE_STEP = 10
+/** Container width (in rem) at which the sidebar docks beside content (`@2xl/app-shell`). */
+const DOCKED_SIDEBAR_REM = 42
+
+export function AppShell({
+  brand,
+  navigation,
+  secondaryNavigation,
+  sidebarFooter,
+  activeItemId,
+  defaultActiveItemId,
+  onActiveItemChange,
+  title,
+  headingLevel = 1,
+  status,
+  statusTone = "success",
+  headerActions,
+  tabs,
+  tab,
+  defaultTab,
+  onTabChange,
+  filters,
+  toolbarActions,
+  children,
+  sidebarWidth,
+  defaultSidebarWidth = 200,
+  sidebarCollapsed,
+  onSidebarCollapsedChange,
+  onSidebarWidthChange,
+  minSidebarWidth = 180,
+  maxSidebarWidth = 400,
+  navigationLabel = "Navigation",
+  linkComponent = "a",
+  className,
+  style,
+  ...props
+}: AppShellProps) {
+  const reduceMotion = useReducedMotion()
+  const uid = useId()
+  const titleId = `${uid}-title`
+  const sidebarId = `${uid}-sidebar`
+  const drawerId = `${uid}-drawer`
+  const tabPillId = `${uid}-tab-pill`
+  const rootRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFocusOnClose = useRef(false)
+  const drag = useRef<{
+    startX: number
+    startWidth: number
+    width: number
+  } | null>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+
+  const [activeItem, setActiveItem] = useControllableState(
+    activeItemId,
+    defaultActiveItemId ?? navigation[0]?.items[0]?.id,
+    onActiveItemChange,
+  )
+  const [activeTab, setActiveTab] = useControllableState(
+    tab,
+    defaultTab ?? tabs?.[0]?.value ?? "",
+    onTabChange,
+  )
+  const [committedWidth, setCommittedWidth] = useControllableState(
+    sidebarWidth,
+    defaultSidebarWidth,
+    onSidebarWidthChange,
+  )
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useControllableState(
+    sidebarCollapsed,
+    false,
+    onSidebarCollapsedChange,
+  )
+  const [dragWidth, setDragWidth] = useState<number | null>(null)
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false)
+  const [isHoverExpanded, setIsHoverExpanded] = useState(false)
+  const shownTab = useRef(activeTab)
+  const isDark = useScopedDark(rootRef, className)
+
+  useEffect(() => {
+    if (shownTab.current === activeTab) return
+    shownTab.current = activeTab
+    const content = contentRef.current
+    if (!content || reduceMotion) return
+    const controls = animate(
+      content,
+      { opacity: [0, 1], y: [6, 0], filter: ["blur(4px)", "blur(0px)"] },
+      { duration: 0.32, ease: EASE_OUT },
+    )
+    controls.then(() => {
+      content.style.removeProperty("transform")
+      content.style.removeProperty("filter")
+    })
+    return () => controls.stop()
+  }, [activeTab, reduceMotion])
+
+  const clampWidth = (nextWidth: number) =>
+    Math.round(Math.min(maxSidebarWidth, Math.max(minSidebarWidth, nextWidth)))
+  const effectiveCollapsed = isSidebarCollapsed && !isHoverExpanded
+  const width = isSidebarCollapsed
+    ? isHoverExpanded
+      ? clampWidth(dragWidth ?? committedWidth)
+      : 68
+    : clampWidth(dragWidth ?? committedWidth)
+
+  const commitWidth = (next: number) => {
+    const clamped = clampWidth(next)
+    if (clamped !== committedWidth) setCommittedWidth(clamped)
+  }
+
+  const closeDrawer = useCallback(() => {
+    restoreFocusOnClose.current = true
+    setIsDrawerOpen(false)
+  }, [])
+
+  useEffect(() => {
+    if (isDrawerOpen) {
+      closeButtonRef.current?.focus()
+    } else if (restoreFocusOnClose.current) {
+      restoreFocusOnClose.current = false
+      menuButtonRef.current?.focus()
+    }
+  }, [isDrawerOpen])
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!isDrawerOpen || !root || typeof ResizeObserver === "undefined") return
+    const dockedWidth =
+      DOCKED_SIDEBAR_REM *
+      (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width >= dockedWidth) setIsDrawerOpen(false)
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [isDrawerOpen])
+
+  const selectItem = setActiveItem
+  const selectItemFromDrawer = useCallback(
+    (id: string) => {
+      setActiveItem(id)
+      closeDrawer()
+    },
+    [closeDrawer, setActiveItem],
+  )
+
+  const handleResizeStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { startX: event.clientX, startWidth: width, width }
+    setDragWidth(width)
+  }
+
+  const handleResizeMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    drag.current.width = clampWidth(
+      drag.current.startWidth + event.clientX - drag.current.startX,
+    )
+    setDragWidth(drag.current.width)
+  }
+
+  const handleResizeEnd = (event: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    const finalWidth = drag.current.width
+    drag.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setDragWidth(null)
+    commitWidth(finalWidth)
+  }
+
+  const handleResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const targets: Record<string, number> = {
+      ArrowLeft: width - RESIZE_STEP,
+      ArrowRight: width + RESIZE_STEP,
+      Home: minSidebarWidth,
+      End: maxSidebarWidth,
+    }
+    if (!(event.key in targets)) return
+    event.preventDefault()
+    commitWidth(targets[event.key])
+  }
+
+  const sidebarProps = {
+    brand,
+    navigation,
+    secondaryNavigation,
+    footer: sidebarFooter,
+    activeItemId: activeItem,
+    navigationLabel,
+    collapsed: effectiveCollapsed,
+    onToggleCollapse: () => {
+      setIsHoverExpanded(false)
+      setIsSidebarCollapsed(!isSidebarCollapsed)
+    },
+  }
+
+  const headerProps = {
+    title,
+    titleId,
+    headingLevel,
+    status,
+    statusTone,
+    headerActions,
+    isDrawerOpen,
+    drawerId,
+    menuButtonRef,
+    onOpenDrawer: () => setIsDrawerOpen(true),
+  }
+
+  const body = (
+    <>
+      {(filters || toolbarActions) && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 p-4">
+          {filters && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {filters}
+            </div>
+          )}
+          {toolbarActions && (
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {toolbarActions}
+            </div>
+          )}
+        </div>
+      )}
+      <div
+        ref={contentRef}
+        className="app-shell-scroll min-h-0 flex-1 overflow-auto"
+      >
+        {children}
+      </div>
+    </>
+  )
+
+  return (
+    <ShellDarkContext.Provider value={isDark}>
+      <ShellLinkContext.Provider value={linkComponent}>
+        <div
+          ref={rootRef}
+          {...props}
+          data-resizing={dragWidth !== null ? "" : undefined}
+          className={cn(
+            "app-shell @container/app-shell relative flex h-full min-h-0 w-full overflow-hidden bg-(--shell-background) text-(--shell-foreground)",
+            className,
+          )}
+          style={
+            {
+              "--shell-sidebar-width": `${width}px`,
+              ...style,
+            } as CSSProperties
+          }
+        >
+          <DesktopSidebar
+            sidebarId={sidebarId}
+            isSidebarCollapsed={isSidebarCollapsed}
+            isHoverExpanded={isHoverExpanded}
+            setIsHoverExpanded={setIsHoverExpanded}
+            width={width}
+            minSidebarWidth={minSidebarWidth}
+            maxSidebarWidth={maxSidebarWidth}
+            defaultSidebarWidth={defaultSidebarWidth}
+            sidebarProps={sidebarProps}
+            onSelect={selectItem}
+            onResizeStart={handleResizeStart}
+            onResizeMove={handleResizeMove}
+            onResizeEnd={handleResizeEnd}
+            onResizeKey={handleResizeKey}
+            onResetWidth={() => commitWidth(defaultSidebarWidth)}
+          />
+
+          <section
+            aria-labelledby={titleId}
+            inert={isDrawerOpen}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
+            {tabs?.length ? (
+              <TabsPrimitive.Root
+                value={activeTab}
+                onValueChange={setActiveTab}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <ShellHeader
+                  {...headerProps}
+                  tabList={
+                    <ShellTabs
+                      tabs={tabs}
+                      activeTab={activeTab}
+                      titleId={titleId}
+                      pillId={tabPillId}
+                    />
+                  }
+                />
+                <TabsPrimitive.Content
+                  value={activeTab}
+                  className="flex min-h-0 flex-1 flex-col outline-none"
+                >
+                  {body}
+                </TabsPrimitive.Content>
+              </TabsPrimitive.Root>
+            ) : (
+              <>
+                <ShellHeader {...headerProps} />
+                {body}
+              </>
+            )}
+          </section>
+
+          <MobileDrawer
+            open={isDrawerOpen}
+            drawerId={drawerId}
+            navigationLabel={navigationLabel}
+            sidebarProps={sidebarProps}
+            onSelect={selectItemFromDrawer}
+            onClose={closeDrawer}
+            closeButtonRef={closeButtonRef}
+          />
+        </div>
+      </ShellLinkContext.Provider>
+    </ShellDarkContext.Provider>
+  )
+}

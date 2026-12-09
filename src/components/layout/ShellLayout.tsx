@@ -17,16 +17,15 @@ import {
   useNavigationType,
 } from "react-router"
 import {
-  DashboardButton,
-  DashboardMenu,
-  DashboardMenuContent,
-  DashboardMenuItem,
-  DashboardMenuLabel,
-  DashboardMenuSeparator,
-  DashboardMenuTrigger,
-  DashboardShell,
-  type DashboardShellNavSection,
-} from "@/components/block/dashboard-shell"
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/shared/ui/composites"
+import { Button } from "@/shared/ui/primitives/button"
+import { AppShell, type ShellNavSection } from "@/shared/ui/shell"
 import { cn } from "@/lib/utils"
 import {
   CommandDialog,
@@ -35,7 +34,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/components/ui/command"
+} from "@/shared/ui/primitives/command"
 import { searchPatients } from "@/lib/patient-search"
 import { isSupabaseConfigured } from "@/lib/supabase"
 
@@ -139,8 +138,8 @@ export function ShellLayout({
   onSignOut,
 }: ShellLayoutProps) {
   const isAdminOrAbove = userRole === "super_admin" || userRole === "admin"
-  const navigation = React.useMemo<DashboardShellNavSection[]>(() => {
-    const sections: DashboardShellNavSection[] = [
+  const navigation = React.useMemo<ShellNavSection[]>(() => {
+    const sections: ShellNavSection[] = [
       {
         id: "clinic",
         title: "Practice",
@@ -267,7 +266,7 @@ export function ShellLayout({
     const wrapper = shellWrapperRef.current
     if (!wrapper) return
     const scroller = wrapper.querySelector<HTMLElement>(
-      "section .obsidian-dashboard-shell-scroll",
+      "section .app-shell-scroll",
     )
     if (!scroller) return
 
@@ -286,7 +285,7 @@ export function ShellLayout({
     const wrapper = shellWrapperRef.current
     if (!wrapper) return
     const scroller = wrapper.querySelector<HTMLElement>(
-      "section .obsidian-dashboard-shell-scroll",
+      "section .app-shell-scroll",
     )
     if (!scroller) return
 
@@ -310,7 +309,7 @@ export function ShellLayout({
   return (
     <ShellHeaderContext.Provider value={contextValue}>
       <div ref={shellWrapperRef} className="h-dvh">
-        <DashboardShell
+        <AppShell
           brand={{
             name: "DentalLife",
             description: "Clinic workspace",
@@ -340,24 +339,24 @@ export function ShellLayout({
           filters={headerConfig.filters}
           toolbarActions={headerConfig.toolbarActions}
           sidebarFooter={({ collapsed }) => (
-            <DashboardMenu>
-              <DashboardMenuTrigger asChild>
-                <DashboardButton
+            <Menu>
+              <MenuTrigger asChild>
+                <Button
                   variant="ghost"
                   size="md"
                   className={cn(
-                    "h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-(--obsidian-dashboard-shell-muted)",
+                    "h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-(--shell-muted)",
                     collapsed && "justify-center px-0 py-1",
                   )}
                   aria-label="Account menu"
                   title={collapsed ? (userEmail ?? "Account") : undefined}
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--obsidian-dashboard-shell-border) bg-(--obsidian-dashboard-shell-accent-soft) text-[12px] font-semibold uppercase tracking-[0.06em] text-(--obsidian-dashboard-shell-accent)">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--shell-border) bg-(--shell-accent-soft) text-[12px] font-semibold uppercase tracking-[0.06em] text-(--shell-accent)">
                     {accountInitials}
                   </span>
                   {!collapsed && (
                     <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-(--obsidian-dashboard-shell-text-subtle)">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-(--shell-text-subtle)">
                         Signed in
                       </span>
                       <span className="max-w-full truncate text-[13px] font-medium">
@@ -368,36 +367,36 @@ export function ShellLayout({
                   {!collapsed && (
                     <ChevronUp
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 text-(--obsidian-dashboard-shell-text-subtle)"
+                      className="size-3.5 shrink-0 text-(--shell-text-subtle)"
                     />
                   )}
-                </DashboardButton>
-              </DashboardMenuTrigger>
-              <DashboardMenuContent align="start" side="top" className="w-56">
-                <DashboardMenuLabel>
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="start" side="top" className="w-56">
+                <MenuLabel>
                   {userEmail ?? "Signed in"}
-                </DashboardMenuLabel>
-                <DashboardMenuItem
+                </MenuLabel>
+                <MenuItem
                   onSelect={() => navigate("/profile")}
                   className="min-h-10 text-[15px]"
                 >
                   <User aria-hidden="true" />
                   <span>Profile</span>
-                </DashboardMenuItem>
-                <DashboardMenuSeparator />
-                <DashboardMenuItem
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
                   onSelect={onSignOut}
-                  className="min-h-10 text-[15px] text-(--obsidian-dashboard-shell-danger) data-[highlighted]:text-(--obsidian-dashboard-shell-danger)"
+                  className="min-h-10 text-[15px] text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
                 >
                   <LogOut aria-hidden="true" />
                   <span>Sign out</span>
-                </DashboardMenuItem>
-              </DashboardMenuContent>
-            </DashboardMenu>
+                </MenuItem>
+              </MenuContent>
+            </Menu>
           )}
         >
           <Outlet context={{ userRole, userEmail, userName: userFullName }} />
-        </DashboardShell>
+        </AppShell>
       </div>
 
       <CommandDialog

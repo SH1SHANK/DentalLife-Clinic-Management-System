@@ -1,12 +1,12 @@
 import { LogOut, RefreshCw } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-} from "@/components/ui/card"
-import { Spinner } from "@/components/ui/spinner"
+} from "@/shared/ui/primitives/card"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 
 export type BlockedAccessReason =
   "pending" | "rejected" | "deactivated" | "unauthorized"

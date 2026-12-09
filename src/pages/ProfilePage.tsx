@@ -2,20 +2,20 @@ import * as React from "react"
 import { Camera, KeyRound, Mail, ShieldCheck, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useShellHeader } from "@/components/layout/ShellLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
+} from "@/shared/ui/primitives/card"
+import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 import {
   changeUserPassword,
   formatKolkataDateTime as formatKolkataDate,

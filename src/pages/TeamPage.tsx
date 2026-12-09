@@ -16,17 +16,17 @@ import {
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
-import { DashboardConfirmDialog } from "@/components/block/dashboard-shell"
+import { ConfirmDialog } from "@/shared/ui/composites"
 import { useShellHeader } from "@/components/layout/ShellLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-} from "@/components/ui/card"
+} from "@/shared/ui/primitives/card"
 import {
   Dialog,
   DialogContent,
@@ -34,17 +34,17 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+} from "@/shared/ui/primitives/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { Spinner } from "@/components/ui/spinner"
+} from "@/shared/ui/primitives/select"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 import {
   Table,
   TableBody,
@@ -52,7 +52,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table"
+} from "@/shared/ui/primitives/table"
 import {
   approveAccessRequest,
   createStaffMember,
@@ -753,7 +753,7 @@ export function TeamPage({
       </Dialog>
 
       {dialogCopy && (
-        <DashboardConfirmDialog
+        <ConfirmDialog
           open={Boolean(confirmAction)}
           onOpenChange={(open) => {
             if (!open && !submitting) setConfirmAction(null)

@@ -10,17 +10,17 @@ import {
 } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Button } from "@/shared/ui/primitives/button"
 import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Spinner } from "@/components/ui/spinner"
+} from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 import {
   completeInvitedAccountSetup,
   verifyInviteLink,

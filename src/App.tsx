@@ -5,6 +5,7 @@ import {
   AccessStatusScreen,
   type BlockedAccessReason,
 } from "@/components/auth/AccessStatusScreen"
+import { ErrorBoundary, RouteErrorFallback } from "@/components/ErrorBoundary"
 import { LoginCard } from "@/components/auth/LoginCard"
 import { ShellLayout } from "@/components/layout/ShellLayout"
 import { Toaster } from "@/components/ui/sonner"
@@ -141,6 +142,7 @@ export function App() {
     () =>
       createBrowserRouter([
         {
+          errorElement: <RouteErrorFallback />,
           element: (
             <ShellLayout
               userEmail={session?.user.email}
@@ -295,10 +297,10 @@ export function App() {
   }
 
   return (
-    <>
+    <ErrorBoundary>
       <RouterProvider router={router} />
       <Toaster />
-    </>
+    </ErrorBoundary>
   )
 }
 

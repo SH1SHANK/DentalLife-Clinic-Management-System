@@ -1,5 +1,5 @@
 export { StatusChip, STATUS_STYLE } from "./StatusChip"
-export { Figure } from "./Figure"
+export { Figure, type FigureSize } from "./Figure"
 export { SectionHeading } from "./SectionHeading"
 export { RailItem } from "./RailItem"
 export { DayTrack } from "./DayTrack"

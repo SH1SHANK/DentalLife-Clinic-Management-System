@@ -1,8 +1,7 @@
-import * as React from "react"
 import { Link } from "react-router"
 import { cn } from "@/shared/lib/utils"
 
-type FigureSize = "lead" | "lg" | "md" | "sm"
+export type FigureSize = "lead" | "lg" | "md" | "sm"
 
 const FIGURE_SIZE: Record<FigureSize, string> = {
   lead: "text-5xl",

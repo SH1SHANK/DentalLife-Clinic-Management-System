@@ -212,7 +212,7 @@ The three-way conflict resolution system is complete:
 - Users can resolve conflicts field-by-field or in bulk
 - No data loss when conflicts occur
 
-See [CONFLICT_RESOLUTION.md](CONFLICT_RESOLUTION.md) for detailed documentation.
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md#phase-71-transactional-patient-save-and-conflict-resolution) for detailed documentation.
 
 ### 5.2 Database Type Generation
 
@@ -502,4 +502,4 @@ type DeletePatientFileResult =
 
 **Report Generated**: 2026-12-09  
 **Phase**: 7.1  
-**Status**: ✅ Complete (with conflict resolution UI pending integration)
+**Status**: ✅ Complete (with conflict resolution UI fully integrated)

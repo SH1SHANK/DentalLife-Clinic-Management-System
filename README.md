@@ -33,12 +33,14 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.
 ## Verification & Database Types
 
 ```bash
-npm run lint            # oxlint
-npm run typecheck       # tsc -b (strict mode across src, vite.config.ts, tests)
-npm run build           # tsc -b && vite build
-npm test                # node --test tests/*.test.ts
-npm run db:types        # regenerate src/types/database.ts from local Supabase
-npm run db:types:check  # verify zero schema type drift against local Supabase
+npm run lint              # oxlint
+npm run typecheck         # tsc -b (strict mode across src, vite.config.ts, tests)
+npm run build             # tsc -b && vite build
+npm test                  # Vitest unit, component & integration tests
+npm run test:coverage     # Vitest with v8 coverage report
+npm run test:e2e          # Playwright E2E against isolated local Supabase
+npm run db:types          # regenerate src/types/database.ts from local Supabase
+npm run db:types:check    # verify zero schema type drift against local Supabase
 cd supabase/functions && deno check _shared/*.ts && deno task test
-supabase test db        # pgTAP schema & RLS suite (requires Docker)
+supabase test db          # pgTAP schema & RLS suite (requires Docker)
 ```

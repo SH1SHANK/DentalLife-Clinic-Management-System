@@ -16,7 +16,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend Lint, Typecheck, Build & Unit Tests
+    name: Frontend Lint, Typecheck, Build & Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,13 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-coverage
+          path: coverage/
+          retention-days: 14
 
   edge-functions:
     name: Edge Functions Check & Deno Tests
@@ -49,18 +55,35 @@ jobs:
           deno check _shared/*.ts
           deno task test
 
-  database:
-    name: Supabase Migrations, pgTAP Tests & Type Drift
+  database-and-e2e:
+    name: Supabase Migrations, pgTAP, Type Drift & Playwright E2E
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".node-version"
+          cache: "npm"
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+      - run: npm ci
+      - uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
       - run: supabase start
       - run: supabase db reset
       - run: supabase test db
       - run: npm run db:types:check
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-diagnostics
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

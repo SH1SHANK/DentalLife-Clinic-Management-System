@@ -4,6 +4,9 @@ select plan(47);
 -- Phase 6.1: Administrative Transaction Protocol Tests
 -- Tests the new RPCs: admin_change_staff, admin_prepare_staff, admin_finish_staff, admin_reject_access_request
 
+-- Set role to service_role for testing administrative RPCs
+set local role service_role;
+
 -- Setup: Create test users and access request
 insert into auth.users (id, email, encrypted_password, email_confirmed_at)
 values

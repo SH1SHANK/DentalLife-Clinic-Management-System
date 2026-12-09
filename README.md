@@ -24,7 +24,7 @@ Pinned runtime and CLI versions (enforced in CI and `.node-version` / `.nvmrc` /
 ```bash
 npm ci
 supabase start          # requires Docker; local Auth site_url is http://localhost:5173
-supabase db reset       # applies all migrations + supabase/seed.sql
+supabase db reset       # applies all migrations + supabase/seed/mock-data.sql
 npm run dev             # starts Vite at http://localhost:5173
 ```
 

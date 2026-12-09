@@ -2,7 +2,7 @@
 
 This project's Supabase database is seeded with a synthetic Chennai / Tamil Nadu clinic dataset for local development and demos. This file is the contract future agents must follow before inserting or deleting rows.
 
-- Seed script: [`supabase/seed/mock-data.sql`](../supabase/seed/mock-data.sql)
+- Seed script: [`supabase/seed/mock-data.sql`](../supabase/seed/mock-data.sql) (configured as the canonical local seed in `supabase/config.jsonc` `db.seed.sql_paths` for `supabase db reset`)
 - Project ref: `ivuxbezewdyteqzeizvx`
 
 ## Marker contract

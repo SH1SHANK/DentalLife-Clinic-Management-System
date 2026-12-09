@@ -21,6 +21,13 @@ Single-clinic PostgreSQL database managed via Supabase migrations in `supabase/m
 8. `clinic_members` — Authoritative clinic membership, `role` (`super_admin`, `admin`, `staff`), and `status` (`active`, `deactivated`), enforcing single-active-`super_admin` and ownership transfer via `public.transfer_super_admin_ownership()`.
 9. `access_requests` — Staff onboarding requests (`pending`, `approved`, `rejected`) with lowercase email normalization and unique pending-email constraint.
 
+## Client integration contracts
+
+- **Patient save** is a client composition of three owners: the patient row (`public.patients`), treatment rows (`public.treatments`) and file uploads (`storage` + `public.patient_files`). The database enforces each write independently; there is no cross-domain transaction.
+- **File deletion** runs the lifecycle RPC first (`delete_own_unfinalized_patient_file` / `delete_patient_file_admin`), which authorizes, audits and deletes the metadata row and returns the authoritative `storage_path`. Storage cleanup follows. Storage rejects direct SQL deletes, so maintenance must use the Storage API.
+- **Visits** are completed and amended only through `public.complete_appointment_with_visit()` and `public.amend_visit()`; direct updates to finalized visits are refused by the trigger. Revision snapshots live in `public.visit_revisions`.
+- **Treatments** reference an optional visit through the composite `(visit_id, patient_id)` key, and `treatment_sessions` reference treatment and visit through the same composite keys, so a session can never cross patients.
+
 ## Development Seed
 
 `supabase/seed/mock-data.sql` contains synthetic demo records only for local development and automated testing. See [MOCK_DATA.md](MOCK_DATA.md). Never seed real patient records.

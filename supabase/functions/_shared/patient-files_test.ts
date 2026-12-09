@@ -1,0 +1,289 @@
+import { assertEquals, assert } from "jsr:@std/assert";
+import {
+  processDeletionJobs,
+  reconcilePatientFiles,
+  type CleanupStore,
+  type DeletionJob,
+  type PatientFileObjectStore,
+  type ReconciliationStore,
+} from "./patient-files.ts";
+
+function job(overrides: Partial<DeletionJob> = {}): DeletionJob {
+  return {
+    id: "job-1",
+    file_id: "file-1",
+    patient_id: "11111111-1111-4111-8111-111111111111",
+    storage_path: "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.pdf",
+    attempts: 1,
+    worker_token: "33333333-3333-4333-8333-333333333333",
+    ...overrides,
+  };
+}
+
+function fakeCleanupStore(jobs: DeletionJob[]) {
+  const completed: string[] = [];
+  const failed: string[] = [];
+  const store: CleanupStore = {
+    async claimJobs() {
+      return jobs;
+    },
+    async complete(jobId, _token, objectMissing) {
+      completed.push(`${jobId}:${objectMissing ? "missing" : "removed"}`);
+      return true;
+    },
+    async fail(jobId, _token, error) {
+      failed.push(`${jobId}:${error}`);
+      return true;
+    },
+  };
+  return { store, completed, failed };
+}
+
+function fakeObjects(overrides: Partial<PatientFileObjectStore> = {}): PatientFileObjectStore {
+  return {
+    async remove() {
+      return { removed: true };
+    },
+    async exists() {
+      return true;
+    },
+    async listFolders() {
+      return [];
+    },
+    async listFiles() {
+      return [];
+    },
+    ...overrides,
+  };
+}
+
+Deno.test("processDeletionJobs completes removals and records missing objects", async () => {
+  const { store, completed } = fakeCleanupStore([
+    job({ id: "job-1" }),
+    job({ id: "job-2" }),
+  ]);
+  let calls = 0;
+  const summary = await processDeletionJobs(
+    store,
+    fakeObjects({
+      async remove() {
+        calls += 1;
+        return { removed: calls === 1 };
+      },
+    }),
+  );
+
+  assertEquals(summary.claimed, 2);
+  assertEquals(summary.completed, 2);
+  assertEquals(summary.failed, 0);
+  assert(completed.some((entry) => entry === "job-1:removed"));
+  assert(completed.some((entry) => entry === "job-2:missing"));
+});
+
+Deno.test("processDeletionJobs records storage failures without losing the lease", async () => {
+  const { store, failed } = fakeCleanupStore([job()]);
+  const summary = await processDeletionJobs(
+    store,
+    fakeObjects({
+      async remove() {
+        throw new Error("storage unavailable");
+      },
+    }),
+  );
+
+  assertEquals(summary.failed, 1);
+  assertEquals(failed.length, 1);
+  assert(failed[0]?.endsWith("storage unavailable"));
+});
+
+Deno.test("processDeletionJobs counts a stolen lease instead of a completion", async () => {
+  const store: CleanupStore = {
+    async claimJobs() {
+      return [job()];
+    },
+    async complete() {
+      return false;
+    },
+    async fail() {
+      return false;
+    },
+  };
+  const summary = await processDeletionJobs(store, fakeObjects());
+  assertEquals(summary.lease_lost, 1);
+  assertEquals(summary.completed, 0);
+});
+
+Deno.test("processDeletionJobs bounds concurrency", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const jobs = Array.from({ length: 6 }, (_, index) => job({ id: `job-${index}` }));
+  const { store } = fakeCleanupStore(jobs);
+  await processDeletionJobs(
+    store,
+    fakeObjects({
+      async remove() {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight -= 1;
+        return { removed: true };
+      },
+    }),
+    { concurrency: 2 },
+  );
+  assertEquals(maxInFlight, 2);
+});
+
+function fakeReconciliationStore(input: {
+  reservations?: Array<{ file_id: string; patient_id: string | null; storage_path: string; reserved_at: string }>;
+  candidates?: Array<{ file_id: string; patient_id: string | null; storage_path: string; upload_status: string }>;
+  known?: string[];
+}) {
+  const enqueued: Array<{ fileId: string; storagePath: string; reason: string }> = [];
+  const store: ReconciliationStore = {
+    async listExpiredReservations() {
+      return input.reservations ?? [];
+    },
+    async listIntegrityCandidates() {
+      return input.candidates ?? [];
+    },
+    async findKnownPaths() {
+      return input.known ?? [];
+    },
+    async enqueueOrphan(params) {
+      enqueued.push({
+        fileId: params.fileId,
+        storagePath: params.storagePath,
+        reason: params.reason,
+      });
+      return "job-id";
+    },
+  };
+  return { store, enqueued };
+}
+
+const OLD = new Date(Date.now() - 3 * 86_400_000).toISOString();
+const RECENT = new Date(Date.now() - 60_000).toISOString();
+const patient = "11111111-1111-4111-8111-111111111111";
+const pathA = `${patient}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.pdf`;
+const pathB = `${patient}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.pdf`;
+const pathC = `${patient}/cccccccc-cccc-4ccc-8ccc-cccccccccccc.pdf`;
+
+Deno.test("reconciliation dry-run reports without enqueuing", async () => {
+  const { store, enqueued } = fakeReconciliationStore({
+    reservations: [
+      { file_id: "file-a", patient_id: patient, storage_path: pathA, reserved_at: OLD },
+    ],
+    candidates: [
+      { file_id: "file-b", patient_id: patient, storage_path: pathB, upload_status: "finalized" },
+    ],
+    known: [],
+  });
+  const report = await reconcilePatientFiles(
+    store,
+    fakeObjects({
+      async exists() {
+        return false;
+      },
+      async listFolders() {
+        return [patient];
+      },
+      async listFiles() {
+        return [{ name: pathC, created_at: OLD }];
+      },
+    }),
+    { apply: false, graceMinutes: 60, limit: 10 },
+  );
+
+  assertEquals(report.dry_run, true);
+  assertEquals(enqueued.length, 0);
+  assertEquals(report.expired_reservations.missing_objects, 1);
+  assertEquals(report.missing_metadata_objects.found, 1);
+  assertEquals(report.orphaned_objects.eligible, 1);
+});
+
+Deno.test("reconciliation apply enqueues only missing or old orphaned objects", async () => {
+  const { store, enqueued } = fakeReconciliationStore({
+    reservations: [
+      // Object exists: a potentially valid interrupted upload, never deleted.
+      { file_id: "file-a", patient_id: patient, storage_path: pathA, reserved_at: OLD },
+      { file_id: "file-b", patient_id: patient, storage_path: pathB, reserved_at: OLD },
+    ],
+    candidates: [],
+    known: [pathC],
+  });
+  const report = await reconcilePatientFiles(
+    store,
+    fakeObjects({
+      async exists(path) {
+        return path === pathA;
+      },
+      async listFolders() {
+        return [patient];
+      },
+      async listFiles() {
+        return [
+          { name: pathB, created_at: OLD },
+          { name: pathC, created_at: OLD },
+          { name: `${patient}/dddddddd-dddd-4ddd-8ddd-dddddddddddd.pdf`, created_at: RECENT },
+        ];
+      },
+    }),
+    { apply: true, graceMinutes: 60, limit: 10 },
+  );
+
+  assertEquals(report.expired_reservations.enqueued, 1);
+  assertEquals(report.orphaned_objects.eligible, 1);
+  assertEquals(report.orphaned_objects.enqueued, 1);
+  assertEquals(enqueued.length, 2);
+  assert(enqueued.some((entry) => entry.reason === "abandoned_reservation"));
+  assert(enqueued.some((entry) => entry.reason === "orphaned_object"));
+});
+
+Deno.test("reconciliation never deletes an expired reservation whose object still exists", async () => {
+  const { store, enqueued } = fakeReconciliationStore({
+    reservations: [
+      { file_id: "file-a", patient_id: patient, storage_path: pathA, reserved_at: OLD },
+    ],
+  });
+  await reconcilePatientFiles(
+    store,
+    fakeObjects({
+      async exists() {
+        return true;
+      },
+    }),
+    { apply: true, graceMinutes: 60, limit: 10 },
+  );
+  assertEquals(enqueued.length, 0);
+});
+
+Deno.test("reconciliation marks a bounded scan and reports privacy-safe samples", async () => {
+  const { store } = fakeReconciliationStore({
+    candidates: Array.from({ length: 10 }, (_, index) => ({
+      file_id: `file-${index}`,
+      patient_id: patient,
+      storage_path: `${patient}/00000000-0000-4000-8000-00000000000${index}.pdf`,
+      upload_status: "finalized",
+    })),
+  });
+  const report = await reconcilePatientFiles(
+    store,
+    fakeObjects({
+      async exists() {
+        return false;
+      },
+      async listFolders() {
+        return Array.from({ length: 10 }, () => patient);
+      },
+    }),
+    { apply: false, graceMinutes: 60, limit: 10 },
+  );
+
+  assertEquals(report.bounded, true);
+  assertEquals(report.missing_metadata_objects.found, 10);
+  assertEquals(report.missing_metadata_objects.sample_file_ids.length, 10);
+  const serialized = JSON.stringify(report);
+  assert(!serialized.includes(patient));
+  assert(!serialized.includes(".pdf"));
+});

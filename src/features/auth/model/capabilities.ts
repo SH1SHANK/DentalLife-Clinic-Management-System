@@ -88,7 +88,7 @@ export function canManageMember(
 }
 
 export interface PatientFileTarget {
-  upload_status?: "staged" | "finalized" | "archived"
+  upload_status?: "reserved" | "staged" | "finalized" | "archived" | "deletion_pending"
   uploaded_by?: string | null
 }
 

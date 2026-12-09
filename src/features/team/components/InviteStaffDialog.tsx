@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { toast } from "sonner"
-import { isValidEmail } from "@/features/clinical-records"
+import { isValidEmail } from "@/shared/lib/email"
 import { Button } from "@/shared/ui/primitives/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"

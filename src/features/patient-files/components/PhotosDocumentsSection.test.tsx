@@ -1,12 +1,11 @@
-import * as React from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
 import {
   PhotosDocumentsSection,
+  useStagedPatientFiles,
   type SavedPatientFile,
-  type StagedPatientFile,
-} from "@/features/patient-files/components/PhotosDocumentsSection"
+} from "@/features/patient-files"
 
 function Harness({
   initialSaved = [],
@@ -17,15 +16,14 @@ function Harness({
   canDeleteSavedFile?: (file: SavedPatientFile) => boolean
   onDeleteSavedFile?: (file: SavedPatientFile) => Promise<boolean>
 }) {
-  const [stagedFiles, setStagedFiles] = React.useState<StagedPatientFile[]>([])
+  const staged = useStagedPatientFiles()
   return (
     <PhotosDocumentsSection
       patientId="a1111111-1111-4111-8111-111111111101"
       isNew={false}
       visits={[]}
       savedFiles={initialSaved}
-      stagedFiles={stagedFiles}
-      setStagedFiles={setStagedFiles}
+      staged={staged}
       canDeleteSavedFile={canDeleteSavedFile}
       onDeleteSavedFile={onDeleteSavedFile}
       onUploadStagedFiles={async (_id, items) => ({
@@ -37,11 +35,13 @@ function Harness({
 }
 
 describe("PhotosDocumentsSection staging & deletion", () => {
-  test("stages a PDF file and allows removing it from queue", async () => {
+  test("stages a PDF file and removes it from the queue", async () => {
     const user = userEvent.setup()
     render(<Harness />)
 
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    const fileInput = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement
     expect(fileInput).not.toBeNull()
 
     const pdf = new File(["%PDF-1.4"], "consent-form.pdf", {
@@ -50,7 +50,7 @@ describe("PhotosDocumentsSection staging & deletion", () => {
     await user.upload(fileInput, pdf)
 
     expect(await screen.findByText("consent-form.pdf")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: /remove/i }))
+    await user.click(screen.getByRole("button", { name: /remove document/i }))
     await waitFor(() => {
       expect(screen.queryByText("consent-form.pdf")).not.toBeInTheDocument()
     })
@@ -81,6 +81,7 @@ describe("PhotosDocumentsSection staging & deletion", () => {
       expect(onDelete).toHaveBeenCalledWith(saved)
     })
   })
+
   test("omits the saved-file removal action when authorization denies it", () => {
     const file: SavedPatientFile = {
       id: "restricted-file",
@@ -91,7 +92,8 @@ describe("PhotosDocumentsSection staging & deletion", () => {
     }
     render(<Harness initialSaved={[file]} canDeleteSavedFile={() => false} />)
     expect(screen.getByText(file.original_file_name)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /remove document/i })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: /remove document/i }),
+    ).toBeNull()
   })
-
 })

@@ -1,5 +1,5 @@
 import type { TablesInsert, TablesUpdate } from "../../../infrastructure/supabase/database.types.ts"
-import { isValidEmail } from "../../clinical-records/index.ts"
+import { isValidEmail } from "../../../shared/lib/email.ts"
 import {
   OPD_END_HOUR,
   OPD_START_HOUR,

@@ -319,37 +319,30 @@ select is(
 -- File ownership and OP-number permissions are enforced independently of the frontend.
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
-insert into public.patient_files (
-  patient_id, category, original_file_name, storage_path, mime_type, file_size, upload_status
-) values (
+select (public.reserve_patient_file(
+  '76000000-0000-4000-8000-000000000001',
   '11111111-1111-1111-1111-111111111111',
-  'document', 'pgtap-admin.pdf',
-  '11111111-1111-1111-1111-111111111111/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1.pdf',
-  'application/pdf', 128, 'staged'
-);
+  'document', 'pgtap-admin.pdf', 'application/pdf', 128, null
+)->>'file_id') as pgtap_admin_file \gset
+select is(
+  public.reserve_patient_file(
+    '76000000-0000-4000-8000-000000000001',
+    '11111111-1111-1111-1111-111111111111',
+    'document', 'pgtap-admin.pdf', 'application/pdf', 128, null
+  )->>'outcome', 'ok', 'An admin can reserve a clinical file');
 
 set local request.jwt.claims to '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","role":"authenticated","app_metadata":{}}';
-insert into public.patient_files (
-  patient_id, category, original_file_name, storage_path, mime_type, file_size, upload_status
-) values (
-  '11111111-1111-1111-1111-111111111111',
-  'document', 'pgtap-staff.pdf',
-  '11111111-1111-1111-1111-111111111111/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2.pdf',
-  'application/pdf', 128, 'staged'
-);
+select is(
+  public.reserve_patient_file(
+    '76000000-0000-4000-8000-000000000002',
+    '11111111-1111-1111-1111-111111111111',
+    'document', 'pgtap-staff.pdf', 'application/pdf', 128, null
+  )->>'outcome', 'ok', 'A staff member can reserve a clinical file');
 
-select throws_ok(
-  $$select public.delete_own_unfinalized_patient_file((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
-  '42501', null, 'A staff member cannot remove someone else''s staged file'
-);
-select lives_ok(
-  $$select public.delete_own_unfinalized_patient_file((select id from public.patient_files where original_file_name = 'pgtap-staff.pdf'))$$,
-  'A staff member can remove their own staged file'
-);
-select throws_ok(
-  $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
-  '42501', null, 'A staff member cannot use the admin file deletion RPC'
-);
+select is(
+  public.request_patient_file_deletion(:'pgtap_admin_file'::uuid, 'synthetic')->>'outcome',
+  'forbidden', 'A staff member cannot delete another member''s file');
+
 select throws_ok(
   $$update public.patients set op_number = 'OP-TEST-RESTRICTED'
     where id = '11111111-1111-1111-1111-111111111111'$$,
@@ -357,10 +350,9 @@ select throws_ok(
 );
 
 set local request.jwt.claims to '{"sub":"dddddddd-dddd-dddd-dddd-dddddddddddd","role":"authenticated","app_metadata":{}}';
-select lives_ok(
-  $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
-  'An admin can use the admin file deletion RPC'
-);
+select is(
+  public.request_patient_file_deletion(:'pgtap_admin_file'::uuid, 'synthetic')->>'outcome',
+  'ok', 'An admin can record a durable file deletion request');
 
 -- The public namespace exposes the administrative protocol only to service_role.
 reset role;

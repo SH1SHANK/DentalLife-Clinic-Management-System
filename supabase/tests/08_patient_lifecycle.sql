@@ -1,0 +1,471 @@
+-- Phase 7.1: Patient persistence, optimistic concurrency and file lifecycle.
+-- Run with: supabase test db (isolated local stack only).
+
+begin;
+select plan(67);
+
+-- ============================================================================
+-- Fixtures (as postgres)
+-- ============================================================================
+insert into auth.users (id, email, email_confirmed_at) values
+  ('71000000-0000-4000-8000-000000000001', 'p71.staff1@example.test', now()),
+  ('71000000-0000-4000-8000-000000000002', 'p71.staff2@example.test', now()),
+  ('71000000-0000-4000-8000-000000000003', 'p71.admin@example.test', now());
+
+insert into public.users (id, full_name) values
+  ('71000000-0000-4000-8000-000000000001', 'P71 Staff One'),
+  ('71000000-0000-4000-8000-000000000002', 'P71 Staff Two'),
+  ('71000000-0000-4000-8000-000000000003', 'P71 Admin');
+
+insert into public.clinic_members (clinic_id, user_id, role, status) values
+  ('00000000-0000-0000-0000-000000000001', '71000000-0000-4000-8000-000000000001', 'staff', 'active'),
+  ('00000000-0000-0000-0000-000000000001', '71000000-0000-4000-8000-000000000002', 'staff', 'active'),
+  ('00000000-0000-0000-0000-000000000001', '71000000-0000-4000-8000-000000000003', 'admin', 'active');
+
+-- ============================================================================
+-- 1) Direct patient writes are closed; only the RPCs may write
+-- ============================================================================
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+
+select throws_ok(
+  $$insert into public.patients (op_number, full_name, phone) values ('P71-DIRECT', 'Direct', '+919800000000')$$,
+  '42501', null, 'authenticated cannot insert patients directly'
+);
+
+select throws_ok(
+  $$update public.patients set full_name = 'Bypass' where op_number = 'P71-1'$$,
+  '42501', null, 'authenticated cannot update patients directly'
+);
+
+select throws_ok(
+  $$insert into public.patient_files (patient_id, category, original_file_name, storage_path, mime_type, file_size)
+    values ('00000000-0000-0000-0000-000000000001', 'document', 'x.pdf', 'x/y.pdf', 'application/pdf', 1)$$,
+  '42501', null, 'authenticated cannot insert patient_files directly'
+);
+
+select throws_ok(
+  $$update public.patient_files set description = 'Bypass'$$,
+  '42501', null, 'authenticated cannot update patient_files directly'
+);
+
+select throws_ok(
+  $$select public.claim_patient_file_deletion_jobs(1)$$,
+  '42501', null, 'authenticated cannot claim deletion jobs'
+);
+
+reset role;
+select hasnt_function('public', 'delete_patient_file_admin', array['uuid', 'text'], 'direct admin delete RPC is removed');
+select hasnt_function('public', 'delete_own_unfinalized_patient_file', array['uuid'], 'direct staged delete RPC is removed');
+select is(
+  (select count(*)::int from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'Authorized patient file object delete'),
+  0,
+  'the patient-file Storage delete policy is removed'
+);
+
+set local role anon;
+select throws_ok(
+  $$select public.save_patient_tx('00000000-0000-4000-8000-0000000000a1'::uuid, '{}'::jsonb)$$,
+  '42501', null, 'anon cannot execute save_patient_tx'
+);
+reset role;
+
+-- ============================================================================
+-- 2) Transactional create, operation replay and payload mismatch
+-- ============================================================================
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000001',
+    '{"op_number":"P71-1","full_name":"P71 Patient","phone":"+919800000001","email":"P71@Example.Test","age_years":41,"created_at":"2026-12-09T00:00:00+05:30"}'::jsonb,
+    null, null,
+    '[{"treatment_type":"RCT","status":"completed","treatment_date":"2026-12-09"}]'::jsonb
+  )->>'outcome'), 'ok', 'create returns a typed success');
+
+select is(
+  (select revision from public.patients where op_number = 'P71-1'), 1::bigint,
+  'new patient starts at revision 1');
+
+select is(
+  (select email from public.patients where op_number = 'P71-1'), 'p71@example.test',
+  'email is normalized by the save RPC path');
+
+select is(
+  (select count(*)::int from public.treatments t join public.patients p on p.id = t.patient_id where p.op_number = 'P71-1'),
+  1, 'the treatment draft is persisted in the same transaction');
+
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000001',
+    '{"op_number":"P71-1","full_name":"P71 Patient","phone":"+919800000001","email":"P71@Example.Test","age_years":41,"created_at":"2026-12-09T00:00:00+05:30"}'::jsonb,
+    null, null,
+    '[{"treatment_type":"RCT","status":"completed","treatment_date":"2026-12-09"}]'::jsonb
+  )->>'revision'), '1', 'replaying the operation returns the recorded outcome');
+
+select is(
+  (select count(*)::int from public.treatments t join public.patients p on p.id = t.patient_id where p.op_number = 'P71-1'),
+  1, 'replaying the operation does not duplicate treatments');
+
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000001',
+    '{"op_number":"P71-1","full_name":"Different Payload","phone":"+919800000001"}'::jsonb
+  )->>'outcome'), 'operation_conflict', 'the same operation id with a different payload is rejected');
+
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000002',
+    '{"op_number":"P71-1","full_name":"Duplicate OP","phone":"+919800000002"}'::jsonb
+  )->>'outcome'), 'op_conflict', 'duplicate OP numbers are rejected by the RPC');
+
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000003',
+    '{"op_number":"P71-BLANK","full_name":"   ","phone":"+919800000003"}'::jsonb
+  )->>'field'), 'full_name', 'blank names return a typed validation outcome');
+
+select is(
+  (select count(*)::int from public.patients where op_number = 'P71-BLANK'), 0,
+  'validation does not create a patient');
+
+select is(
+  public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000004',
+    '{"op_number":"P71-1","full_name":"P71 Patient","phone":"+919800000001","medical_alerts":"Newer"}'::jsonb,
+    (select id from public.patients where op_number = 'P71-1'),
+    99
+  )->>'outcome', 'conflict', 'a stale revision returns a typed conflict');
+
+-- ============================================================================
+-- 3) Revision bump, OP permission and archive/restore
+-- ============================================================================
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000005',
+    '{"op_number":"P71-1","full_name":"P71 Patient","phone":"+919800000001","medical_alerts":"Penicillin allergy"}'::jsonb,
+    (select id from public.patients where op_number = 'P71-1'),
+    1
+  )->>'revision'), '2', 'a correct revision advances the patient revision');
+
+select is(
+  (select medical_alerts from public.patients where op_number = 'P71-1'), 'Penicillin allergy',
+  'the update persists medical alerts');
+
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000006',
+    '{"op_number":"P71-CHANGED","full_name":"P71 Patient","phone":"+919800000001"}'::jsonb,
+    (select id from public.patients where op_number = 'P71-1'),
+    2
+  )->>'outcome'), 'forbidden', 'staff cannot change an OP number');
+
+select is(
+  (select op_number from public.patients where op_number = 'P71-1'), 'P71-1',
+  'the forbidden OP change did not persist');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000007',
+    '{"op_number":"P71-ADMIN","full_name":"P71 Patient","phone":"+919800000001","medical_alerts":"Penicillin allergy"}'::jsonb,
+    (select id from public.patients where op_number = 'P71-1'),
+    2
+  )->>'revision'), '3', 'an administrator can change the OP number');
+
+reset role;
+select id as pid from public.patients where op_number = 'P71-ADMIN' \gset
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+select is(
+  (public.set_patient_archived_tx(:'pid'::uuid, 2, true)->>'outcome'),
+  'conflict', 'archive honours the expected revision');
+
+select is(
+  (public.set_patient_archived_tx(:'pid'::uuid, 3, true)->>'archived'),
+  'true', 'archive succeeds with the current revision');
+
+select is(
+  (select revision from public.patients where op_number = 'P71-ADMIN'), 4::bigint,
+  'archive increments the revision');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.save_patient_tx(
+    '72000000-0000-4000-8000-000000000008',
+    '{"op_number":"P71-ADMIN","full_name":"P71 Patient","phone":"+919800000001","medical_alerts":"Blocked"}'::jsonb,
+    :'pid'::uuid,
+    4
+  )->>'field'), 'archive', 'archived patients cannot be edited through the save RPC');
+
+select is(
+  (public.set_patient_archived_tx(:'pid'::uuid, 4, false)->>'archived'),
+  'false', 'restore succeeds with the current revision');
+
+select is(
+  (select revision from public.patients where op_number = 'P71-ADMIN'), 5::bigint,
+  'restore increments the revision');
+
+-- ============================================================================
+-- 4) Treatment failure rolls the whole transaction back
+-- ============================================================================
+reset role;
+create function pg_temp.p71_fail_treatment() returns trigger
+language plpgsql as $fn$ begin raise exception 'injected treatment failure'; end $fn$;
+create trigger p71_fail_treatment before insert on public.treatments
+  for each row execute function pg_temp.p71_fail_treatment();
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+
+select throws_ok(
+  format($sql$select public.save_patient_tx(
+      '72000000-0000-4000-8000-000000000009',
+      '{"op_number":"P71-ADMIN","full_name":"P71 Patient","phone":"+919800000001","medical_alerts":"Should roll back"}'::jsonb,
+      %L::uuid,
+      5,
+      '[{"treatment_type":"Crown","status":"completed","treatment_date":"2026-12-09"}]'::jsonb
+    )$sql$, :'pid'),
+  'P0001', null, 'a treatment failure aborts the save');
+
+select is(
+  (select medical_alerts from public.patients where op_number = 'P71-ADMIN'), 'Penicillin allergy',
+  'patient fields from the failed save are rolled back');
+
+select is(
+  (select revision from public.patients where op_number = 'P71-ADMIN'), 5::bigint,
+  'the revision from the failed save is rolled back');
+
+reset role;
+select is(
+  (select count(*)::int from internal.patient_save_operations where operation_id = '72000000-0000-4000-8000-000000000009'),
+  0, 'the operation claim rolls back so the save can be retried');
+drop trigger p71_fail_treatment on public.treatments;
+
+-- ============================================================================
+-- 5) File reservation, staging and finalization
+-- ============================================================================
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+
+select is(
+  (public.reserve_patient_file(
+    '73000000-0000-4000-8000-000000000001', :'pid'::uuid,
+    'document', 'report.pdf', 'application/pdf', 1234, 'Synthetic report'
+  )->>'upload_status'), 'reserved', 'reservation creates a stable file identity');
+
+select is(
+  (public.reserve_patient_file(
+    '73000000-0000-4000-8000-000000000001', :'pid'::uuid,
+    'document', 'report.pdf', 'application/pdf', 1234, 'Synthetic report'
+  )->>'reused'), 'true', 'reusing the reservation operation id is idempotent');
+
+reset role;
+select id as f1 from public.patient_files where operation_id = '73000000-0000-4000-8000-000000000001' \gset
+select is(
+  (select count(*)::int from public.patient_files where operation_id = '73000000-0000-4000-8000-000000000001'),
+  1, 'the reservation operation creates one file row');
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.mark_patient_file_staged(:'f1'::uuid)->>'outcome'),
+  'validation', 'staging before the object exists is refused');
+
+reset role;
+insert into storage.objects (bucket_id, name, metadata)
+select 'patient-files', storage_path, '{"mimetype":"application/pdf","size":1234}'::jsonb
+from public.patient_files where id = :'f1'::uuid;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(
+  (public.mark_patient_file_staged(:'f1'::uuid)->>'outcome'),
+  'forbidden', 'another staff member cannot stage the upload');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.mark_patient_file_staged(:'f1'::uuid)->>'upload_status'),
+  'staged', 'the uploader can stage the object');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(
+  (public.finalize_patient_file(:'f1'::uuid)->>'outcome'),
+  'forbidden', 'another staff member cannot finalize the upload');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.finalize_patient_file(:'f1'::uuid)->>'upload_status'),
+  'finalized', 'the uploader finalizes the file');
+
+select is(
+  (select file_size from public.patient_files where id = :'f1'::uuid), 1234::bigint,
+  'finalization records the authoritative object size');
+
+select is(
+  (public.finalize_patient_file(:'f1'::uuid)->>'outcome'),
+  'ok', 'finalization is idempotent');
+
+-- MIME mismatch: reserve a PNG but store a PDF.
+select is(
+  (public.reserve_patient_file(
+    '73000000-0000-4000-8000-000000000002', :'pid'::uuid,
+    'xray', 'mismatch.png', 'image/png', 900, null
+  )->>'outcome'), 'ok', 'a second reservation is created');
+
+reset role;
+select id as f2 from public.patient_files where operation_id = '73000000-0000-4000-8000-000000000002' \gset
+insert into storage.objects (bucket_id, name, metadata)
+select 'patient-files', storage_path, '{"mimetype":"application/pdf","size":900}'::jsonb
+from public.patient_files where id = :'f2'::uuid;
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.finalize_patient_file(:'f2'::uuid)->>'field'),
+  'file', 'a stored MIME that differs from the reservation is rejected');
+
+-- Oversize object: reserve small, store 20 MB.
+select is(
+  (public.reserve_patient_file(
+    '73000000-0000-4000-8000-000000000003', :'pid'::uuid,
+    'document', 'huge.pdf', 'application/pdf', 900, null
+  )->>'outcome'), 'ok', 'a third reservation is created');
+
+reset role;
+select id as f3 from public.patient_files where operation_id = '73000000-0000-4000-8000-000000000003' \gset
+insert into storage.objects (bucket_id, name, metadata)
+select 'patient-files', storage_path, '{"mimetype":"application/pdf","size":20971520}'::jsonb
+from public.patient_files where id = :'f3'::uuid;
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.finalize_patient_file(:'f3'::uuid)->>'field'),
+  'file', 'oversize objects are rejected at finalization');
+
+-- ============================================================================
+-- 6) Deletion authorization, visibility and the worker lease
+-- ============================================================================
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(
+  (public.request_patient_file_deletion(:'f1'::uuid, 'cleanup')->>'outcome'),
+  'forbidden', 'another staff member cannot delete a finalized file');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(
+  (public.request_patient_file_deletion(:'f1'::uuid, 'cleanup')->>'outcome'),
+  'forbidden', 'staff cannot delete their own finalized file');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+select is(
+  (public.request_patient_file_deletion(:'f1'::uuid, 'cleanup')->>'upload_status'),
+  'deletion_pending', 'an administrator records a durable deletion request');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(
+  (select count(*)::int from public.patient_files where id = :'f1'::uuid),
+  0, 'deletion-pending files are hidden from other staff');
+
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+select is(
+  (select count(*)::int from public.patient_files where id = :'f1'::uuid),
+  1, 'administrators can still see deletion-pending files');
+
+reset role;
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+select id as job1, worker_token as tok1 from public.claim_patient_file_deletion_jobs(5) \gset
+select is(
+  (select count(*)::int from public.claim_patient_file_deletion_jobs(0)),
+  0, 'a second claim returns nothing while the lease is held');
+
+select is(
+  public.complete_patient_file_deletion(:'job1'::uuid, gen_random_uuid(), false),
+  false, 'a stale worker token cannot complete the job');
+
+select is(
+  public.complete_patient_file_deletion(:'job1'::uuid, :'tok1'::uuid, false),
+  true, 'the lease holder completes the job');
+
+reset role;
+select is(
+  (select count(*)::int from public.patient_files where id = :'f1'::uuid),
+  0, 'completion removes the metadata row');
+
+select is(
+  (select status from internal.patient_file_deletions where id = :'job1'::uuid), 'completed',
+  'the deletion job records completion');
+
+-- Failure path with bounded retry metadata.
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+select is(
+  (public.request_patient_file_deletion(:'f2'::uuid, 'failure path')->>'outcome'),
+  'ok', 'a second deletion request is recorded');
+
+reset role;
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select id as job2, worker_token as tok2 from public.claim_patient_file_deletion_jobs(5) \gset
+
+select is(
+  public.fail_patient_file_deletion_job(:'job2'::uuid, :'tok2'::uuid, 'storage unavailable'),
+  true, 'the worker records a bounded retry');
+
+reset role;
+select is(
+  (select status from internal.patient_file_deletions where id = :'job2'::uuid),
+  'pending', 'a failed attempt returns the job to pending');
+
+select is(
+  (select attempts from internal.patient_file_deletions where id = :'job2'::uuid),
+  1, 'the attempt counter is bounded and recorded');
+
+-- ============================================================================
+-- 7) Reconciliation helpers
+-- ============================================================================
+insert into public.patient_files (
+  id, patient_id, category, original_file_name, storage_path, mime_type, file_size,
+  upload_status, uploaded_by, operation_id, reserved_at
+) values (
+  '74000000-0000-4000-8000-000000000001', :'pid'::uuid,
+  'document', 'stale.pdf', :'pid' || '/74000000-0000-4000-8000-000000000001.pdf',
+  'application/pdf', 10, 'reserved', '71000000-0000-4000-8000-000000000001',
+  '74000000-0000-4000-8000-000000000002', now() - interval '3 days'
+);
+select storage_path as stale_path from public.patient_files where id = '74000000-0000-4000-8000-000000000001' \gset
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+select is(
+  (select count(*)::int from public.list_expired_patient_file_reservations(60, 10)
+    where file_id = '74000000-0000-4000-8000-000000000001'),
+  1, 'expired reservations are reported to the reconciler');
+
+select is(
+  (select count(*)::int from public.find_patient_file_paths(array[
+    :'stale_path',
+    '00000000-0000-4000-8000-000000000000/00000000-0000-4000-8000-000000000000.pdf'
+  ])),
+  1, 'metadata lookup returns only known paths');
+
+select throws_ok(
+  $$select public.enqueue_orphaned_patient_file_deletion('74000000-0000-4000-8000-000000000003', null, '../../etc/passwd', null, 'x')$$,
+  'P0001', null, 'reconciliation rejects non-patient paths');
+
+select isnt(
+  public.enqueue_orphaned_patient_file_deletion(
+    '74000000-0000-4000-8000-000000000003',
+    null,
+    :'pid' || '/74000000-0000-4000-8000-000000000003.pdf',
+    null,
+    'orphaned object'
+  ), null, 'reconciliation enqueues a durable deletion job');
+
+select * from finish();
+rollback;

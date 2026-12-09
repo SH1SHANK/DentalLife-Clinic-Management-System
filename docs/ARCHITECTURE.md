@@ -19,16 +19,16 @@ Additional rules: no circular dependencies, no unresolved internal imports, and 
 | --- | --- | --- |
 | `app` | Provider composition, a module-scoped router, authentication and capability guards, the shell and route error boundaries | Application entry points |
 | `auth` | Session, clinic access, credentials, recovery, account setup, `AuthProvider` and the capability model | Provider, typed `useAuth`, guard views, credential changes and capability types |
-| `patients` | `api/{patient-search,patient-record}`, `components/{DateInputWithPicker,InternationalPhoneInput}`, `pages/{PatientsPage,PatientFormPage}` | pages imported by app; `searchPatients`, `getPatientFileUrl`, `DateInputWithPicker` |
+| `patients` | `api/{patient-search,patients}`, demographic/form model, workflow hooks (record load, form state, OP availability, unsaved changes), identity/contact/clinical form sections, header/footer, and the patient command palette | pages imported by app; `searchPatients`, `PatientCommandPalette`, `DateInputWithPicker`, patient lifecycle API and types |
 | `appointments` | `api/appointments`, `components/{AppointmentDialog,CalendarViews}`, `pages/CalendarPage` | `supabaseAppointmentAdapter`, appointment types |
-| `clinical-records` | `model/clinic.ts` (interim shared vocabulary: blood groups, sex options, treatment types, email/image helpers) | constants, `isValidEmail`, `downscaleImage`, `TreatmentType` |
-| `treatments` | `components/TreatmentDoneSection` | `TreatmentDoneSection`, `TreatmentDraft` |
-| `patient-files` | `components/PhotosDocumentsSection` | `PhotosDocumentsSection`, `SavedPatientFile`, `StagedPatientFile` |
+| `clinical-records` | `api/visits` (visit reads, `complete_appointment_with_visit`, `amend_visit`, revision history) | visit/amendment API and types |
+| `treatments` | `api/treatments`, `model/{treatment-types,treatment-draft}`, `hooks/useTreatmentDraft`, `components/TreatmentDoneSection` | treatment/session API, draft controller, `TreatmentDoneSection`, vocabulary |
+| `patient-files` | `api/patient-files`, file/staging/preview model, staged-file and signed-URL hooks, file rows/preview/upload-choice components | `PhotosDocumentsSection`, staged-file controller, file API and types |
 | `dashboard` | Dashboard page and snapshot API | Lazy route page |
 | `team` | Directory, access requests, provisioning, membership transactions and the team UI workflow | `submitAccessRequest` and the lazy route page |
 | `profile` | Profile reads and writes, signed avatar URLs, avatar storage and rollback | Lazy route page |
 | `settings` | Google Calendar connection status, OAuth start and disconnection | Lazy route page |
-| `shared` | `ui/primitives`, `ui/composites`, `ui/shell` (+ header context/hooks), `lib`, `styles`, `config` | entire shared surface (no feature imports) |
+| `shared` | `ui/primitives`, `ui/composites`, `ui/shell` (+ header context/hooks), `lib` (incl. `email`), `styles`, `config` | entire shared surface (no feature imports) |
 | `infrastructure` | Typed Supabase client, generated database types and shared Edge Function invocation | Infrastructure and feature APIs |
 
 ## Authentication and routing
@@ -80,11 +80,83 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 6 | Authentication, authorization and team management | Complete; [report](../PHASE_06_REPORT.md) |
 | 6.1 | Administrative transaction protocol and concurrency verification | Complete; reviewed in PR #1 |
 | 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
-| 7 | Not started | Requires separate approval after PR #1 is merged and the production rollout is approved |
+| 7 | Patient, clinical-record, treatment and file ownership; patient form and file-section decomposition; palette ownership | Complete; [report](../PHASE_07_REPORT.md) |
+| 8 | Not started | Requires separate approval after Phase 7 review |
 
 Production rollout of the Phase 6.1 migration and Edge Functions is a separate decision. It requires staging compatibility verification and explicit approval; no phase in this repository deploys to production.
 
 ## Known follow-ups
 
-- Mixed-domain services (`patients/api/patient-record.ts` and `clinical-records/model/clinic.ts`) keep interim ownership until their feature phases.
+- Patient files are inserted as `finalized` through the database default. `finalize_patient_file` and the staged lifecycle are exposed by the file API but are not used by the upload flow, so ownership-scoped deletion of staged uploads is currently unreachable from the UI.
+- File deletion is metadata-RPC first and Storage cleanup second. A Storage cleanup failure leaves an unreferenced object; there is no reconciliation job. See the security model's residual risks.
+- `LoginCard` and `TeamPage` keep their existing decomposition from earlier phases; Phase 7 covered the patient, clinical, treatment and file surfaces.
 - The residual security risks that no suite can prove — hosted Auth compatibility, invitation delivery, historical approval consistency and authorization revalidation — are recorded in [the security model](SECURITY.md#residual-risks).
+
+## Phase 7.1: Transactional Patient Save and Conflict Resolution
+
+Phase 7.1 replaced the frontend composite patient save with a single transactional RPC (`save_patient_tx`) that atomically persists patient data and treatments. The implementation uses optimistic concurrency control (OCC) via revision numbers to detect and resolve concurrent edits.
+
+### Transactional Save
+
+The `save_patient_tx` RPC accepts:
+- `p_operation_id`: UUID for idempotent retries
+- `p_input`: JSONB patient data
+- `p_patient_id`: UUID (null for create)
+- `p_expected_revision`: BIGINT (null for create)
+- `p_treatments`: JSONB array of treatments
+
+The RPC returns a typed outcome:
+- `ok`: Save succeeded, returns patient ID and new revision
+- `conflict`: Expected revision doesn't match current revision, returns current snapshot
+- `op_conflict`: OP number already exists, returns existing owner
+- `validation`: Input validation failed, returns field and message
+- `forbidden`: Permission denied (e.g., staff changing OP number, editing archived patient)
+- `operation_conflict`: Same operation ID with different payload (idempotency violation)
+- `not_found`: Patient ID doesn't exist
+
+Operation ID tracking ensures idempotent retries: replaying the same operation ID with the same payload returns the original outcome without re-executing. A different payload with the same operation ID is rejected.
+
+### Three-Way Conflict Resolution
+
+When a save returns a `conflict` outcome, the frontend performs three-way conflict resolution:
+
+1. **Original record**: Patient data as loaded when the form opened
+2. **Current record**: Patient data as it exists in the database (after another user's save)
+3. **Local edits**: User's unsaved changes in the form
+
+The `useConflictResolution` hook (`src/features/patients/hooks/useConflictResolution.ts`) computes field-level conflicts:
+- If only the database changed a field: use the database value
+- If only the user changed a field: keep the user's value
+- If both changed the field to different values: mark as conflicting, require explicit resolution
+
+The `ConflictResolutionDialog` component (`src/features/patients/components/ConflictResolutionDialog.tsx`) displays conflicts and allows resolution:
+- Field-by-field resolution (keep mine / keep theirs)
+- Bulk resolution (keep all mine / keep all theirs)
+
+After resolution, the form is updated with resolved values, the revision is updated to the current database revision, and the save is retried.
+
+### File Upload Lifecycle
+
+Phase 7.1 also introduced a phase-based file upload lifecycle:
+- `pending`: Local file, not yet reserved
+- `reserved`: Database row created with operation ID, storage slot reserved
+- `uploaded`: Object uploaded to Storage
+- `staged`: Object existence verified, metadata updated
+- `finalized`: File marked as finalized, ready for clinical use
+
+Each phase transition is idempotent and can be retried from the last committed phase. The `reserve_patient_file`, `mark_patient_file_staged`, and `finalize_patient_file` RPCs enforce ownership and authorization.
+
+### File Deletion and Reconciliation
+
+File deletion is a durable operation:
+1. `request_patient_file_deletion` marks the file as `deletion_pending`
+2. `claim_patient_file_deletion_jobs` (worker RPC) claims deletion jobs with lease fencing
+3. Edge Function worker removes the Storage object
+4. `complete_patient_file_deletion` removes the metadata row
+
+The reconciliation worker (`patient-file-reconciliation` Edge Function) identifies orphaned files:
+- Expired reservations (reserved but never uploaded)
+- Missing metadata (Storage objects without database rows)
+- Orphaned objects (files that should have been deleted)
+
+Reconciliation enqueues durable deletion jobs for orphaned objects. Reports are privacy-safe (UUIDs only, no patient data).

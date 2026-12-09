@@ -194,9 +194,19 @@ The previous `patient-record.test.ts` was replaced by the split suites; the `Pho
 | `52676a2` | `refactor(patient-records): split mixed-domain APIs and decompose the patient and file workflows` |
 | `a6b8f95` | `test(patient-records): cover lifecycle, clinical integrity and file permissions` |
 | `a759698` | `test(patient-records): verify OP-number authorization against the trigger` |
-| this commit | `docs(phase-07): record ownership, lifecycle contracts and verification` |
+| `cb12be3` | `docs(phase-07): record ownership, lifecycle contracts and verification` |
+| `e6750d5` | `docs(phase-07): refresh the agent ownership guidance` |
+| this commit | `docs(phase-07): record the passing CI run` |
 
-Remote CI for `codex/phase-07-patient-clinical` is reported on the push for this branch. No migration or Edge Function was deployed.
+Remote CI (GitHub Actions, PR #2) passed all three jobs:
+
+| Job | Result | Duration |
+| --- | --- | --- |
+| Frontend Lint, Typecheck, Build & Tests | pass | 41s |
+| Edge Functions Check & Deno Tests | pass | 9s |
+| Supabase Migrations, pgTAP, Concurrency, Type Drift & Playwright E2E | pass | 2m 5s |
+
+The commits after the verified code change are documentation-only. No migration or Edge Function was deployed, and no production data was modified.
 
 ## 13. Remaining risks and follow-ups
 

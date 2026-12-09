@@ -112,18 +112,25 @@ test.describe("Isolated local Supabase E2E flows", () => {
     await page.goto("/team")
     await expect(page).toHaveURL(/\/patients/)
 
-    // Desktop viewport: sidebar visible, no horizontal overflow
+    // Desktop viewport: sidebar visible, no horizontal overflow, visual baseline
+    await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize({ width: 1440, height: 900 })
+    await page.evaluate(() => document.fonts.ready)
     await expect(page.getByRole("navigation", { name: /navigation/i })).toBeVisible()
     const desktopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     )
     expect(desktopOverflow).toBe(false)
+    await expect(page).toHaveScreenshot("patients-desktop.png", {
+      mask: [page.getByRole("button", { name: /account menu/i })],
+    })
 
-    // Mobile viewport: drawer trigger visible, opens/closes cleanly, no overflow
+    // Mobile viewport: drawer trigger visible, opens/closes cleanly, no overflow, visual baseline
     await page.setViewportSize({ width: 390, height: 844 })
     const openNav = page.getByRole("button", { name: /open navigation/i })
     await expect(openNav).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page).toHaveScreenshot("patients-mobile.png")
     await openNav.click()
     await expect(page.getByRole("button", { name: /close navigation/i })).toBeVisible()
     await page.keyboard.press("Escape")

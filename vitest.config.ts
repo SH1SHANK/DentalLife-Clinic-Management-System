@@ -27,7 +27,11 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary", "html"],
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/types/database.ts", "src/main.tsx"],
+      exclude: [
+        "src/infrastructure/supabase/database.types.ts",
+        "src/main.tsx",
+        "src/**/*.test.{ts,tsx}",
+      ],
     },
   },
 })

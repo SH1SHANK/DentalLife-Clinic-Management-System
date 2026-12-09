@@ -39,6 +39,9 @@ if (typeof window !== "undefined") {
 
 beforeAll(() => {
   server.listen()
+  server.events.on("request:unhandled", ({ request }) => {
+    throw new Error(`Unhandled MSW request: ${request.method} ${request.url}`)
+  })
 })
 
 afterEach(() => {

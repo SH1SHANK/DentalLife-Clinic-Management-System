@@ -34,10 +34,31 @@ export const defaultHandlers = [
   http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
     HttpResponse.json([]),
   ),
+  http.head(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () =>
+    new HttpResponse(null, { status: 200, headers: { "content-range": "0-0/0" } }),
+  ),
   http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () =>
     HttpResponse.json([]),
   ),
+  http.head(`${TEST_SUPABASE_URL}/rest/v1/treatments`, () =>
+    new HttpResponse(null, { status: 200, headers: { "content-range": "0-0/0" } }),
+  ),
   http.get(`${TEST_SUPABASE_URL}/rest/v1/treatments`, () =>
     HttpResponse.json([]),
+  ),
+  http.head(`${TEST_SUPABASE_URL}/rest/v1/access_requests`, () =>
+    new HttpResponse(null, { status: 200, headers: { "content-range": "0-0/0" } }),
+  ),
+  http.get(`${TEST_SUPABASE_URL}/rest/v1/access_requests`, () =>
+    HttpResponse.json([]),
+  ),
+  http.get(`${TEST_SUPABASE_URL}/rest/v1/clinic_members`, () =>
+    HttpResponse.json([]),
+  ),
+  http.get(`${TEST_SUPABASE_URL}/functions/v1/list-access-requests`, () =>
+    HttpResponse.json({ requests: [] }),
+  ),
+  http.get(`${TEST_SUPABASE_URL}/functions/v1/manage-staff`, () =>
+    HttpResponse.json({ members: [] }),
   ),
 ]

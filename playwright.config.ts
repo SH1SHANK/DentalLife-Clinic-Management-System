@@ -48,8 +48,14 @@ const localSupabase = resolveLocalSupabaseEnv()
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 30_000,
+  snapshotPathTemplate:
+    "{testDir}/{testFileDir}/__snapshots__/{arg}-{projectName}{ext}",
   expect: {
     timeout: 10_000,
+    toHaveScreenshot: {
+      animations: "disabled",
+      maxDiffPixelRatio: 0.03,
+    },
   },
   fullyParallel: false,
   workers: 1,

@@ -126,11 +126,13 @@ select lives_ok(
   'Admin can prepare staff provisioning'
 );
 
+reset role;
 select results_eq(
   $$select count(*) from internal.staff_provisioning where email = 'new61@test.com'$$,
   $$select 1::bigint$$,
   'Provisioning reservation created'
 );
+set role service_role;
 
 -- Test 9: admin_prepare_staff prevents duplicate reservation
 select throws_ok(
@@ -167,20 +169,25 @@ select lives_ok(
   'Admin can prepare staff for access request'
 );
 
+reset role;
 select results_eq(
   $$select count(*) from internal.staff_provisioning where email = 'request2_61@test.com'$$,
   $$select 1::bigint$$,
   'Reservation created for access request'
 );
+set role service_role;
 
 -- Test 13: admin_finish_staff completes provisioning
 reset role;
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, invited_at)
 values ('90000000-0000-0000-0000-000000000010'::uuid, 'request2_61@test.com', 'x', now(), now());
+-- Store claim ID in a temporary location accessible by service_role
+create temp table test_claim_ids as select id, email from internal.staff_provisioning where email = 'request2_61@test.com';
+grant select on test_claim_ids to service_role;
 set role service_role;
 
 select lives_ok(
-  $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from internal.staff_provisioning where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
+  $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from test_claim_ids where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
   'Admin can finish staff provisioning'
 );
 
@@ -196,21 +203,23 @@ select results_eq(
   'Clinic membership created'
 );
 
+reset role;
 select results_eq(
   $$select completed_user_id is not null from internal.staff_provisioning where email = 'request2_61@test.com'$$,
   $$select true$$,
   'Reservation marked as completed'
 );
+set role service_role;
 
 -- Test 14: admin_finish_staff is idempotent
 select lives_ok(
-  $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from internal.staff_provisioning where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
+  $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from test_claim_ids where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
   'Finish is idempotent for completed reservation'
 );
 
 -- Test 15: admin_finish_staff rejects duplicate approval
 select throws_ok(
-  $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from internal.staff_provisioning where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
+  $$select public.admin_finish_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from test_claim_ids where email = 'request2_61@test.com'), '90000000-0000-0000-0000-000000000010'::uuid)$$,
   'PT409',
   'This access request has already been approved.',
   'Cannot approve already-approved request'

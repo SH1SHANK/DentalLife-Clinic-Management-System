@@ -17,7 +17,10 @@ dist-ssr
 .env.*
 !.env.example
 supabase/.temp/
+supabase/.branches/
 .gemini/
+.impeccable/
+*.tmp
 
 # Editor directories and files
 .vscode/*

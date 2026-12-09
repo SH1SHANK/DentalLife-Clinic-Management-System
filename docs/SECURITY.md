@@ -45,6 +45,8 @@ These are recorded, not mitigated by an executed test. Production rollout requir
 - **Historical approval consistency.** Approvals recorded by the previous workflow are retained. Where they carry no approved user ID, the protocol requires an active matching identity before replaying a successful decision. Historical inconsistencies are never reconciled automatically and need a separate, explicit review.
 - **Authorization revalidation.** Backend revocation applies immediately, but an open workspace reflects a membership change only at its next access check, including focus or token refresh. An administrator who loses a role keeps the already rendered workspace until that check; the database, RPCs and Edge Functions refuse the next call regardless.
 - **Google OAuth consent.** Live consent for Calendar was never exercised. Only the OAuth state, token encryption and worker paths are covered by the local suites.
+- **Orphaned Storage objects.** There is no reconciliation job. If the Storage delete fails after a file's metadata delete commits, the object remains unreferenced; the UI reports a warning. A future maintenance task must list `storage.objects` in `patient-files` without a matching `public.patient_files` row and remove them through the Storage API.
+- **Composite patient save.** A patient save is three client-orchestrated writes (patient row, treatment rows, file uploads). The database remains authoritative and each write is individually safe, but no single transaction spans them, so a mid-sequence failure can leave a saved patient with failed treatments or uploads. The UI reports each outcome and offers retries.
 
 ## Test environment isolation
 
@@ -61,6 +63,8 @@ Automated tests fail closed against production Supabase endpoints.
 - `patient-files` (private, 10 MiB limit, JPEG/PNG/WebP/PDF) and `user-avatars` (private, 2 MiB limit, JPEG/PNG/WebP) enforce bucket-level size and MIME allowlists.
 - `storage.objects` policies validate safe UUID-regex-guarded `{patient_id}/{uuid}.{ext}` paths against non-archived `public.patients` and bind reads to `public.patient_files`.
 - Staff may remove only their own `staged` uploads via `public.delete_own_unfinalized_patient_file()`; archival and deletion of finalized files are restricted to `admin`/`super_admin`.
+- The client deletes a file metadata-first: `delete_own_unfinalized_patient_file` / `delete_patient_file_admin` authorizes, audits and removes the row, then the returned authoritative `storage_path` is used to remove the object. An unauthorized or illegal delete therefore never touches Storage, and a metadata row can no longer outlive its object. A Storage cleanup failure after a committed metadata delete is reported to the operator; it leaves an unreferenced object, not a dangling record.
+- Uploads insert `patient_files` rows through the database default (`finalized`). The staged → `finalize_patient_file` lifecycle exists and is exposed by the file API, but the upload workflow does not use it, so the staged ownership rule is only reachable for rows created through another path.
 
 ## Google Calendar Credentials & Sync
 

@@ -19,16 +19,16 @@ Additional rules: no circular dependencies, no unresolved internal imports, and 
 | --- | --- | --- |
 | `app` | Provider composition, a module-scoped router, authentication and capability guards, the shell and route error boundaries | Application entry points |
 | `auth` | Session, clinic access, credentials, recovery, account setup, `AuthProvider` and the capability model | Provider, typed `useAuth`, guard views, credential changes and capability types |
-| `patients` | `api/{patient-search,patient-record}`, `components/{DateInputWithPicker,InternationalPhoneInput}`, `pages/{PatientsPage,PatientFormPage}` | pages imported by app; `searchPatients`, `getPatientFileUrl`, `DateInputWithPicker` |
+| `patients` | `api/{patient-search,patients}`, demographic/form model, workflow hooks (record load, form state, OP availability, unsaved changes), identity/contact/clinical form sections, header/footer, and the patient command palette | pages imported by app; `searchPatients`, `PatientCommandPalette`, `DateInputWithPicker`, patient lifecycle API and types |
 | `appointments` | `api/appointments`, `components/{AppointmentDialog,CalendarViews}`, `pages/CalendarPage` | `supabaseAppointmentAdapter`, appointment types |
-| `clinical-records` | `model/clinic.ts` (interim shared vocabulary: blood groups, sex options, treatment types, email/image helpers) | constants, `isValidEmail`, `downscaleImage`, `TreatmentType` |
-| `treatments` | `components/TreatmentDoneSection` | `TreatmentDoneSection`, `TreatmentDraft` |
-| `patient-files` | `components/PhotosDocumentsSection` | `PhotosDocumentsSection`, `SavedPatientFile`, `StagedPatientFile` |
+| `clinical-records` | `api/visits` (visit reads, `complete_appointment_with_visit`, `amend_visit`, revision history) | visit/amendment API and types |
+| `treatments` | `api/treatments`, `model/{treatment-types,treatment-draft}`, `hooks/useTreatmentDraft`, `components/TreatmentDoneSection` | treatment/session API, draft controller, `TreatmentDoneSection`, vocabulary |
+| `patient-files` | `api/patient-files`, file/staging/preview model, staged-file and signed-URL hooks, file rows/preview/upload-choice components | `PhotosDocumentsSection`, staged-file controller, file API and types |
 | `dashboard` | Dashboard page and snapshot API | Lazy route page |
 | `team` | Directory, access requests, provisioning, membership transactions and the team UI workflow | `submitAccessRequest` and the lazy route page |
 | `profile` | Profile reads and writes, signed avatar URLs, avatar storage and rollback | Lazy route page |
 | `settings` | Google Calendar connection status, OAuth start and disconnection | Lazy route page |
-| `shared` | `ui/primitives`, `ui/composites`, `ui/shell` (+ header context/hooks), `lib`, `styles`, `config` | entire shared surface (no feature imports) |
+| `shared` | `ui/primitives`, `ui/composites`, `ui/shell` (+ header context/hooks), `lib` (incl. `email`), `styles`, `config` | entire shared surface (no feature imports) |
 | `infrastructure` | Typed Supabase client, generated database types and shared Edge Function invocation | Infrastructure and feature APIs |
 
 ## Authentication and routing
@@ -80,11 +80,15 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 6 | Authentication, authorization and team management | Complete; [report](../PHASE_06_REPORT.md) |
 | 6.1 | Administrative transaction protocol and concurrency verification | Complete; reviewed in PR #1 |
 | 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
-| 7 | Not started | Requires separate approval after PR #1 is merged and the production rollout is approved |
+| 7 | Patient, clinical-record, treatment and file ownership; patient form and file-section decomposition; palette ownership | Complete; [report](../PHASE_07_REPORT.md) |
+| 8 | Not started | Requires separate approval after Phase 7 review |
 
 Production rollout of the Phase 6.1 migration and Edge Functions is a separate decision. It requires staging compatibility verification and explicit approval; no phase in this repository deploys to production.
 
 ## Known follow-ups
 
-- Mixed-domain services (`patients/api/patient-record.ts` and `clinical-records/model/clinic.ts`) keep interim ownership until their feature phases.
+- Patient saves remain a frontend composite across three owners (patient row, treatment rows, file uploads); no single database transaction spans them. Partial outcomes are reported per domain. A patient-save RPC would need its own migration and security review.
+- Patient files are inserted as `finalized` through the database default. `finalize_patient_file` and the staged lifecycle are exposed by the file API but are not used by the upload flow, so ownership-scoped deletion of staged uploads is currently unreachable from the UI.
+- File deletion is metadata-RPC first and Storage cleanup second. A Storage cleanup failure leaves an unreferenced object; there is no reconciliation job. See the security model's residual risks.
+- `LoginCard` and `TeamPage` keep their existing decomposition from earlier phases; Phase 7 covered the patient, clinical, treatment and file surfaces.
 - The residual security risks that no suite can prove — hosted Auth compatibility, invitation delivery, historical approval consistency and authorization revalidation — are recorded in [the security model](SECURITY.md#residual-risks).

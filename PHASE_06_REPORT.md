@@ -92,9 +92,9 @@ Counts use `wc -l` and include blank lines. The decomposition keeps the original
 | Lint and architecture | Passed. Zero lint warnings in modified modules. The boundary scan reported 116 production source files, 396 imports and zero cycles. Existing warnings elsewhere are out of scope. |
 | Strict TypeScript and production build | Passed with Node 26.14.0 and npm 11.21.3. |
 | Vitest with MSW and coverage | 78 tests passed across 19 files. Coverage is about 51% of source lines. Regression tests cover session transitions and stale results, restricted routes, role/target policy, form contracts, duplicate review submission, avatar rollback and Calendar endpoint contracts. |
-| Playwright and visual regression | Six Chromium tests passed against the production build with local Supabase configuration. The original desktop and mobile screenshots passed without baseline updates. Staff, admin and super-admin used synthetic accounts against real local Auth, Edge Functions, RLS and transactions. Browser tests verified sign-in, sign-out after reload, recovery, invite setup, status and role changes, review and provisioning, and profile ownership. |
+| Playwright and visual regression | Nine Chromium tests passed against the production build with local Supabase configuration. The original desktop and mobile screenshots passed without baseline updates. Staff, admin and super-admin used synthetic accounts against real local Auth, Edge Functions, RLS and transactions. Browser tests verified sign-in, sign-out after reload, recovery, invite setup, status and role changes, review and provisioning, and profile ownership. |
 | Deno | Shared module check and 26 tests passed with Deno 2.9.8. |
-| PostgreSQL | All 43 pgTAP assertions passed against the isolated CLI 3.5.0 stack. Five new assertions exercise saved OP numbers and staged/admin file permissions. |
+| PostgreSQL | All 92 pgTAP assertions passed across three files against the isolated CLI stack. The Phase 6.1 files add the administrative protocol (36) and administrative grants (10) suites to the Phase 6 schema suite (46). |
 | Database type drift | Passed with an empty schema type diff against the local stack. |
 
 Reproduce checks from the repository on macOS with Docker running.
@@ -114,7 +114,7 @@ SUPABASE_STACK=hms-auth-test npm run test:e2e
 - The workspace retains an already verified account during same-user revalidation to preserve in-progress forms. Backend revocation applies immediately. The workspace updates on the next access check.
 - Recovery and invitation tests use generated local links. Delivery through production email and live Google consent were outside the isolated test scope. The Calendar client contract is exercised with MSW, and the server's OAuth path is covered by the existing Deno suite.
 - Avatar writes compensate for a failed profile update. Storage deletion after a successful replacement is best-effort. The pre-existing clinical file workflow still has separate Storage and metadata operations.
-- Phase 6 identified the backend findings above. The Phase 6.1 section documents the reviewed repository changes and pending production rollout.
+- Phase 6 identified the backend findings above. The Phase 6.1 section records the executed verification, the defect found during it, and the scenarios that remain documented but untested.
 
 ## Commits and CI
 
@@ -145,15 +145,89 @@ Public access-request states remain pending, approved and rejected. A private cl
 
 ### Verification
 
-| Check | Evidence |
+All results below were reproduced locally on the review branch against an isolated local Supabase stack (`supabase db reset`, then the suites below). No command targeted a remote project.
+
+#### Implemented and executed tests
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| Migration replay | `supabase db reset` | All 18 migrations and the seed applied cleanly on an empty database. |
+| Upgrade compatibility | second stack reset to `20261209113624`, synthetic pre-upgrade fixtures, `supabase migration up` | Existing deactivated membership, Auth ban, profile and legacy approved/pending requests preserved. No historical approval IDs were inferred. |
+| pgTAP | `supabase test db` | `Files=3, Tests=92, Result: PASS`. |
+| Administrative concurrency | `./scripts/test-administrative-concurrency.sh` | 13 scenarios, 76 assertions, all passing. Run twice back to back with zero fixture residue. |
+| Auth ban compatibility | `./scripts/test-auth-ban-compatibility.sh` | 10 scenarios, 20 assertions, all passing against the real local GoTrue service. |
+| Database type drift | `supabase gen types --lang=typescript` diffed against `src/infrastructure/supabase/database.types.ts` | 0 differing lines. |
+| Frontend | `npm run verify` | EXIT 0: lint, `arch:check`, strict typecheck, production build, 78 Vitest tests across 19 files. |
+| Edge Functions | `deno check _shared/*.ts && deno task test` | 26 passed, 0 failed. |
+| Browser | `npm run test:e2e` | 9 Playwright tests passed against the production bundle and local Auth, including both existing visual baselines. |
+
+#### pgTAP structure
+
+The three files are `00_schema_and_rls.sql` (46 assertions), `06_administrative_protocol.sql` (36) and `07_administrative_grants.sql` (10).
+
+- Fixtures are created as the migration owner inside the test transaction. The suites do not delete fixtures manually; every file ends in `ROLLBACK`, so a failing run leaves no residue and a rerun is clean.
+- Administrative RPC calls set `request.jwt.claims` to `{"role":"service_role"}`. The RPCs authorize on the JWT claim, not the PostgreSQL role, so `set role service_role` alone does not satisfy `internal.assert_service_role()` and is not used.
+- Every suite asserts its effective role and transaction boundary before exercising privileged paths.
+- `07_administrative_grants.sql` separately proves that `anon` and `authenticated` receive `42501` for all five administrative RPCs. Production grants remain least-privilege: only `service_role` holds `EXECUTE`.
+
+#### Concurrency suite synchronization
+
+`scripts/test-administrative-concurrency.sh` replaces the earlier incomplete script. It uses no timing sleeps for coordination and no ordering assumptions:
+
+1. The leader session takes a session-level advisory lock (the gate) as its first statement and holds it until its RPC has acquired the clinic row lock.
+2. The launcher polls `pg_locks` until the gate is observed as held, then starts the follower, so the follower can never win the gate.
+3. The leader polls `pg_locks` until it observes an ungranted advisory request on the gate, proving the follower is queued.
+4. The leader opens the gate and polls `pg_locks` until a backend is blocked on its own transaction ID — the follower is queued behind the clinic row lock. Only then does the leader commit.
+5. Every session runs with `ON_ERROR_STOP=1` and a bounded `lock_timeout`; every `psql` process is wrapped in `timeout`. A lost handshake raises a named timeout error instead of hanging.
+
+Both scripts resolve their connection from the running stack through the shared `scripts/lib/local-supabase.sh`, which refuses any non-loopback API host. CI runs the same scripts against the ephemeral stack it starts.
+
+| Scenario | Covered outcome |
 | --- | --- |
-| Authorization and scheduling | Independent PostgreSQL sessions deliberately hold the clinic lock. Tests wait for `pg_blocking_pids` to identify the blocked API transaction before committing the first action. The suite covers caller demotion and deactivation, target promotion, revoked-reviewer finalization, approval and rejection winning in both orders, and opposing status changes. |
-| Failure and retry | Local Auth creates an actual invited identity and the test stops before membership finalization. Retrying through Edge resumes the reservation. Duplicate approvals and direct provisioning retain one membership. Temporary SQL triggers inject write failures on both sides of the status transaction and assert rollback. The Auth password endpoint confirms the committed ban becomes effective. |
-| Migration replay and upgrade | A fresh local reset applied the migration chain. A second local stack reset to `20261209113624`, received synthetic pre-upgrade fixtures and ran `supabase migration up`. The upgrade preserved the existing deactivated membership, Auth ban, profile and legacy approved and pending requests. No historical approval IDs were inferred during migration. |
-| Frontend | `npm run verify` covers lint, architecture, strict typecheck, production build and 78 Vitest tests. |
-| Edge and PostgreSQL | Deno check and 26 tests. Local pgTAP includes 46 assertions, with service-only RPC grants and private reservation checks. Generated types match the migrated local schema. |
-| Browser | Nine Playwright tests against the production bundle and local Auth, including both existing visual baselines. The browser suite has its own build output and blocks non-local Supabase endpoints. |
-| CI | The required frontend, Edge and database/Playwright jobs run on the review branch. [PR #1 checks](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/1/checks) |
+| Concurrent identical deactivations | One membership transition and one audit entry; both calls succeed. |
+| Opposing mutations, both orders | Deactivate-then-reactivate and reactivate-then-deactivate each converge to the second committed state with one audit entry per real transition. |
+| Revoked reviewer | An actor demoted mid-flight cannot finalize; the RPC returns `PT403` under the clinic lock. |
+| Target promoted mid-flight | A target promoted to admin mid-flight is refused by a non-super-admin actor. |
+| Approve/reject, both orders | Approval wins over a concurrent rejection; rejection wins over a concurrent approval. A rejected reservation cannot create an active membership. |
+| Superseded reservation | A direct reservation superseded by a later request for the same email cannot finalize membership. |
+| Duplicate concurrent provisioning | Two concurrent approvals of the same request yield exactly one membership and one invitation send. |
+| Expired invitation lease | A second attempt after the 60-second lease re-sends the invitation instead of blocking forever. |
+| Interrupted invitation | An Auth identity created by an invitation whose finalization never ran is reused and finalized by a retry; no membership exists before finalization. |
+| Mismatched Auth identity | A finish call naming a different Auth identity than the reservation is refused. |
+| Concurrent Super Admin deactivation | Both attempts are refused; the super-admin invariants hold. |
+
+#### Auth ban compatibility
+
+`scripts/test-auth-ban-compatibility.sh` verifies the direct `auth.users.banned_until` write against the real local GoTrue service rather than reasoning about it:
+
+| Check | Observed |
+| --- | --- |
+| Password grant before deactivation | `200`, access and refresh tokens issued. |
+| Existing access token before deactivation | `200`, resolves the user. |
+| Deactivation | Membership `deactivated` and `banned_until` written in one transaction. |
+| `internal.is_active_clinic_member()` after deactivation | `false` under an authenticated claim for the target. |
+| Pre-ban access token after deactivation | `403`, `error_code: user_banned`. |
+| New password grant after deactivation | `400`, `error_code: user_banned`. |
+| Refresh grant after deactivation | `400`, `error_code: user_banned`. |
+| Reactivation | Ban cleared, membership `active`, password grant returns `200` with a session. |
+| Shorter existing ban (2 years) | Extended to the protocol duration (99.93 years). |
+| Longer existing ban (200 years) | Preserved (199.99 years). |
+
+#### Defect found and fixed during verification
+
+`admin_change_staff` emitted a `staff_deactivated` or `staff_reactivated` audit event on every call, including no-op calls that changed nothing. A repeated or concurrent command therefore fabricated a transition that never occurred, and the audit trail could claim a `from` state equal to its `to` state. The RPC now tracks whether any row actually changed and audits only a real transition. Two pgTAP assertions cover the idempotent repeat and the absence of fabricated entries. The RPC's return shape is unchanged.
+
+#### Documented scenarios without an executed test
+
+These remain described, not proven:
+
+- Email delivery of invitations outside the local stack. Delivery has no exactly-once guarantee and is not asserted by any suite.
+- Live Google OAuth consent for Calendar.
+- Production GoTrue behaviour for `banned_until` on the hosted Auth control plane. The local suite proves the behaviour on the pinned local release only.
+
+### CI
+
+The required frontend, Edge and database/Playwright jobs run on the review branch. The database job executes the pgTAP suite, then both integration scripts, then type drift and Playwright. [PR #1 checks](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/1/checks)
 
 ### Remaining risks and rollout
 

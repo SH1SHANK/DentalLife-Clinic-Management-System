@@ -26,6 +26,22 @@ Admin and super-admin can review requests, provision staff and change staff stat
 
 The status transaction updates the existing `auth.users.banned_until` field used by the pinned GoTrue release. It creates no objects in the Auth schema. The forward migration checks that its owner can update that column. Reconfirm the field contract and grants on future Auth upgrades. Do not bypass the clinic transaction through the Auth dashboard for routine status changes. Before any approved rollout, drain older administrative invocations and deploy the new Edge handlers before retiring their legacy RPCs. [Supabase managed-schema restrictions](https://supabase.com/changelog/34270-restricting-access-on-auth-storage-and-realtime-schemas-on-april-21-2025)
 
+### Verified behaviour
+
+The following was executed against an isolated local Supabase stack and is reproducible with `./scripts/test-administrative-concurrency.sh` and `./scripts/test-auth-ban-compatibility.sh`. Neither script can target a remote project: both resolve the connection from `supabase status` and refuse a non-loopback API host.
+
+- **RPC authorization**: The administrative RPCs authorize on the JWT claim `request.jwt.claims ->> 'role'`, not the PostgreSQL role. Only `service_role` holds `EXECUTE`; `anon` and `authenticated` receive `42501`, asserted in `supabase/tests/07_administrative_grants.sql`.
+- **Auth ban enforcement** on the pinned local GoTrue release: an access token issued before deactivation is rejected with `403 user_banned`, a new password grant is refused with `400 user_banned`, and a refresh grant is refused with `400 user_banned`. Reactivation restores the password grant.
+- **Ban duration precedence**: an existing shorter ban is extended to the protocol duration; an existing longer ban is preserved.
+- **Audit integrity**: a repeated or no-op status command writes no audit entry. Only a real transition is recorded.
+- **Concurrency**: concurrent identical deactivations, opposing status mutations in both orders, revoked reviewers, mid-flight target promotion, approval and rejection in both orders, superseded reservations, duplicate provisioning, expired leases, interrupted invitations, mismatched Auth identities and concurrent super-admin deactivation all resolve to a single committed decision. Sessions synchronize by observing `pg_locks`, not by sleeping.
+
+### Not verified
+
+- Email delivery of invitations outside the local stack.
+- GoTrue `banned_until` behaviour on the hosted production Auth control plane.
+- Live Google OAuth consent for Calendar.
+
 ## Private Storage
 
 - `patient-files` (private, 10 MiB limit, JPEG/PNG/WebP/PDF) and `user-avatars` (private, 2 MiB limit, JPEG/PNG/WebP) enforce bucket-level size and MIME allowlists.

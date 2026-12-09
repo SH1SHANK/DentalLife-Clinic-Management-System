@@ -82,6 +82,8 @@ declare
   v_target public.clinic_members%rowtype;
   v_next text;
   v_now timestamptz;
+  v_rows integer;
+  v_changed boolean := false;
 begin
   perform internal.lock_administrative_clinic();
   v_actor := internal.lock_clinic_actor(p_actor_id, p_target_id, true);
@@ -120,6 +122,7 @@ begin
   if v_next = 'deactivated' and v_target.status <> v_next then
     update public.clinic_members set status = v_next, deactivated_at = v_now,
       deactivated_by = p_actor_id where id = v_target.id;
+    v_changed := true;
   end if;
 
   -- Keep the existing duration and preserve an already longer Auth ban.
@@ -130,6 +133,8 @@ begin
     and (case when v_next = 'deactivated'
       then banned_until is null or banned_until <= v_now or v_target.status <> v_next
       else banned_until is not null end);
+  get diagnostics v_rows = row_count;
+  v_changed := v_changed or v_rows > 0;
   if not exists (select 1 from auth.users where id = p_target_id and deleted_at is null) then
     raise sqlstate 'PT409' using message = 'The member has no usable Auth account.';
   end if;
@@ -137,12 +142,16 @@ begin
   if v_next = 'active' and v_target.status <> v_next then
     update public.clinic_members set status = v_next, deactivated_at = null,
       deactivated_by = null where id = v_target.id;
+    v_changed := true;
   end if;
 
-  perform internal.log_audit_event(p_actor_id, v_actor,
-    case v_next when 'active' then 'staff_reactivated' else 'staff_deactivated' end,
-    'clinic_members', p_target_id::text,
-    jsonb_build_object('from', v_target.status, 'to', v_next, 'auth_ban_synchronized', true));
+  -- Only a real transition is auditable; a repeated call must not fabricate one.
+  if v_changed then
+    perform internal.log_audit_event(p_actor_id, v_actor,
+      case v_next when 'active' then 'staff_reactivated' else 'staff_deactivated' end,
+      'clinic_members', p_target_id::text,
+      jsonb_build_object('from', v_target.status, 'to', v_next, 'auth_ban_synchronized', true));
+  end if;
   return jsonb_build_object('updated', true, 'status', v_next);
 end;
 $$;

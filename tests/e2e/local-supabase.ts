@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process"
 
 export function localSupabase() {
-  const raw = execFileSync("supabase", ["status", "--output-format", "json"], { encoding: "utf8" })
+  const stack = process.env.SUPABASE_STACK
+  const args = ["status", "--output-format", "json"]
+  if (stack) args.push("--stack", stack)
+  const raw = execFileSync("supabase", args, { encoding: "utf8" })
   const { identity, env } = JSON.parse(raw) as {
     identity?: { id?: string }
     env?: { API_URL?: string; ANON_KEY?: string; SERVICE_ROLE_KEY?: string }

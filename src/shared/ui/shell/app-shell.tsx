@@ -13,10 +13,12 @@ import { animate, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
 import {
   EASE_OUT,
-  ShellDarkContext,
-  ShellLinkContext,
+  ScopedDarkContext,
   useControllableState,
   useScopedDark,
+} from "@/shared/ui/lib/layer-surface"
+import {
+  ShellLinkContext,
   type AppShellProps,
 } from "@/shared/ui/shell/shell-context"
 import { MobileDrawer } from "@/shared/ui/shell/shell-drawer"
@@ -262,7 +264,7 @@ export function AppShell({
   )
 
   return (
-    <ShellDarkContext.Provider value={isDark}>
+    <ScopedDarkContext.Provider value={isDark}>
       <ShellLinkContext.Provider value={linkComponent}>
         <div
           ref={rootRef}
@@ -345,6 +347,6 @@ export function AppShell({
           />
         </div>
       </ShellLinkContext.Provider>
-    </ShellDarkContext.Provider>
+    </ScopedDarkContext.Provider>
   )
 }

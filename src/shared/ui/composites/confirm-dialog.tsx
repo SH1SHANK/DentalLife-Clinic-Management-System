@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useContext, type ReactNode } from "react"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/primitives/button"
-import { EASE_OUT, LAYER_SPRING, ShellDarkContext } from "@/shared/ui/shell/shell-context"
+import { EASE_OUT, LAYER_SPRING, ScopedDarkContext } from "@/shared/ui/lib/layer-surface"
 
 export type ConfirmDialogProps = {
   open: boolean
@@ -27,7 +27,7 @@ export function ConfirmDialog({
   tone = "default",
   onConfirm,
 }: ConfirmDialogProps) {
-  const isDark = useContext(ShellDarkContext)
+  const isDark = useContext(ScopedDarkContext)
   const reduceMotion = Boolean(useReducedMotion())
 
   return (

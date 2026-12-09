@@ -7,7 +7,7 @@ import {
 } from "react"
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
-import { FOLLOW_SPRING, HoverHighlightContext } from "@/shared/ui/shell/shell-context"
+import { FOLLOW_SPRING, HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
 
 /**
  * Shared hover highlight that glides between items in a list or tab bar.

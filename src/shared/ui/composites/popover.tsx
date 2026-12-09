@@ -4,11 +4,11 @@ import { useContext, type ComponentProps } from "react"
 import { cn } from "@/shared/lib/utils"
 import {
   LayerOpenContext,
-  ShellDarkContext,
+  ScopedDarkContext,
   layerClassName,
   layerMotion,
   useControllableState,
-} from "@/shared/ui/shell/shell-context"
+} from "@/shared/ui/lib/layer-surface"
 
 export type PopoverProps = ComponentProps<typeof PopoverPrimitive.Root>
 
@@ -49,7 +49,7 @@ export function PopoverContent({
   ...props
 }: PopoverContentProps) {
   const isOpen = useContext(LayerOpenContext)
-  const isDark = useContext(ShellDarkContext)
+  const isDark = useContext(ScopedDarkContext)
   const reduceMotion = Boolean(useReducedMotion())
 
   return (

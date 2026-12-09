@@ -5,9 +5,8 @@ import { motion, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
 import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 import { Button } from "@/shared/ui/primitives/button"
+import { HoverHighlightContext, PILL_SPRING } from "@/shared/ui/lib/layer-surface"
 import {
-  HoverHighlightContext,
-  PILL_SPRING,
   type ShellStatusTone,
   type ShellTab,
 } from "@/shared/ui/shell/shell-context"

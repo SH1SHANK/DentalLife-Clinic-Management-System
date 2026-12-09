@@ -6,11 +6,11 @@ import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
   LayerOpenContext,
-  ShellDarkContext,
+  ScopedDarkContext,
   layerClassName,
   layerMotion,
   useControllableState,
-} from "@/shared/ui/shell/shell-context"
+} from "@/shared/ui/lib/layer-surface"
 import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 
 export type MenuProps = ComponentProps<typeof DropdownMenuPrimitive.Root>
@@ -51,7 +51,7 @@ export function MenuContent({
   ...props
 }: MenuContentProps) {
   const isOpen = useContext(LayerOpenContext)
-  const isDark = useContext(ShellDarkContext)
+  const isDark = useContext(ScopedDarkContext)
   const reduceMotion = Boolean(useReducedMotion())
 
   return (

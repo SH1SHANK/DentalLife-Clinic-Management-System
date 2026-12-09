@@ -135,8 +135,8 @@ Do:
 - Do use tabular numerals for times, counts, OP numbers, and phone numbers.
 ## Shared UI Architecture
 
-- `src/shared/styles/shell.css` + `src/index.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` pink register).
+- `src/shared/styles/index.css` + `src/shared/styles/shell.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` pink register).
 - `src/shared/ui/primitives/`: 24 Radix/Tailwind UI primitives, including the canonical `Button` (`default`, `primary`, `secondary`, `muted`, `destructive`, `danger`, `outline`, `ghost`, `link`).
 - `src/shared/ui/composites/`: Reusable interactive composites (`ConfirmDialog`, `FilterMenu`, `HoverHighlightList`, `Menu*`, `Popover*`).
 - `src/shared/ui/shell/`: Modular application shell (`AppShell`, `DesktopSidebar`, `MobileDrawer`, `ShellHeader`, `ShellTabs`, `shell-context`).
-- `src/components/layout/ShellLayout.tsx`: Application-specific navigation and route adapter.
+- `src/app/layout/ShellLayout.tsx`: Application-specific navigation and route adapter.

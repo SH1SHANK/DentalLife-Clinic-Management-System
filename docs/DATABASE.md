@@ -2,7 +2,7 @@
 
 ## Overview
 
-Single-clinic PostgreSQL database managed via Supabase migrations in `supabase/migrations/`. Types are generated into `src/types/database.ts` via `npm run db:types` (and verified for drift in CI via `npm run db:types:check` against local Supabase).
+Single-clinic PostgreSQL database managed via Supabase migrations in `supabase/migrations/`. Types are generated into `src/infrastructure/supabase/database.types.ts` via `npm run db:types` (and verified for drift in CI via `npm run db:types:check` against local Supabase).
 
 ## Schemas
 

@@ -1,3 +1,33 @@
-export { DateInputWithPicker } from "./components/DateInputWithPicker.tsx"
-export { getPatientFileUrl } from "./api/patient-record.ts"
-export { searchPatients } from "./api/patient-search.ts"
+export {
+  archivePatient,
+  checkOpAvailability,
+  loadPatient,
+  restorePatient,
+  savePatient,
+  supabasePatientAdapter,
+} from "./api/patients"
+export type {
+  OpConflict,
+  PatientAdapter,
+  PatientRow,
+  PatientSaveInput,
+  PatientWritePayload,
+  SavePatientResult,
+} from "./api/patients"
+export {
+  buildPatientSearchFilter,
+  classifyNewPatientPrefill,
+  searchPatients,
+} from "./api/patient-search"
+export type {
+  PatientSearchAdapter,
+  PatientSearchQuery,
+  PatientSearchResult,
+} from "./api/patient-search"
+export { DateInputWithPicker } from "./components/DateInputWithPicker"
+export { InternationalPhoneInput } from "./components/InternationalPhoneInput"
+export { PatientCommandPalette } from "./components/PatientCommandPalette"
+export { FIELD_DOM_ID, PATIENT_FORM_DEFAULTS, patientSchema } from "./model/patient-form"
+export type { PatientFormValues } from "./model/patient-form"
+export { BLOOD_GROUPS, SEX_OPTIONS } from "./model/demographics"
+export type { BloodGroup, PatientSex } from "./model/demographics"

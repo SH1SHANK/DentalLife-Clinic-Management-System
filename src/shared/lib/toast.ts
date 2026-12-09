@@ -22,3 +22,14 @@ export function notifyError(message: string) {
     },
   })
 }
+
+/** For outcomes that completed but left recoverable cleanup behind. */
+export function notifyWarning(message: string) {
+  return toast.warning(message, {
+    duration: 8000,
+    action: {
+      label: "Dismiss",
+      onClick: () => {},
+    },
+  })
+}

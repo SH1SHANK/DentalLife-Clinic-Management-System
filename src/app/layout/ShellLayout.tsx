@@ -33,16 +33,7 @@ import {
 } from "@/shared/ui/shell"
 import { cn } from "@/shared/lib/utils"
 import { hasCapability } from "@/features/auth"
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/shared/ui/primitives/command"
-import { searchPatients } from "@/features/patients"
-import { isSupabaseConfigured } from "@/shared/config/env"
+import { PatientCommandPalette } from "@/features/patients"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
 const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"
@@ -92,13 +83,6 @@ const ShellRouterLink = React.forwardRef<
 >(function ShellRouterLink({ href = "/", ...props }, ref) {
   return <Link ref={ref} to={href} {...props} />
 })
-
-interface QuickPatientResult {
-  id: string
-  op_number: string
-  full_name: string
-  phone: string | null
-}
 
 interface ShellLayoutProps {
   userEmail?: string
@@ -185,8 +169,6 @@ export function ShellLayout({
   })
 
   const [commandOpen, setCommandOpen] = React.useState(false)
-  const [cmdQuery, setCmdQuery] = React.useState("")
-  const [cmdResults, setCmdResults] = React.useState<QuickPatientResult[]>([])
 
   const activeItemId =
     location.pathname === "/"
@@ -212,30 +194,6 @@ export function ShellLayout({
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
-
-  // Query patients for CommandDialog.
-  React.useEffect(() => {
-    if (!commandOpen || !isSupabaseConfigured) return
-    let active = true
-    const timer = window.setTimeout(async () => {
-      try {
-        const { rows } = await searchPatients<QuickPatientResult>({
-          query: cmdQuery,
-          limit: 12,
-          select: "id, op_number, full_name, phone",
-        })
-        if (active) {
-          setCmdResults(rows)
-        }
-      } catch {
-        // Ignore transient search errors in quick palette.
-      }
-    }, 150)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [commandOpen, cmdQuery])
 
   // Track scroll position on the shell content scroller for Patients list.
   React.useEffect(() => {
@@ -375,44 +333,7 @@ export function ShellLayout({
         </AppShell>
       </div>
 
-      <CommandDialog
-        open={commandOpen}
-        onOpenChange={setCommandOpen}
-        title="Search patients"
-        description="Search patients by name, phone number, or OP number"
-      >
-        <CommandInput
-          placeholder="Search patients by name, phone, or OP No..."
-          value={cmdQuery}
-          onValueChange={setCmdQuery}
-        />
-        <CommandList>
-          <CommandEmpty>No patient found.</CommandEmpty>
-          <CommandGroup
-            heading={cmdResults.length > 0 ? "Patients" : undefined}
-          >
-            {cmdResults.map((p) => (
-              <CommandItem
-                key={p.id}
-                value={`${p.full_name} ${p.op_number} ${p.phone ?? ""}`}
-                onSelect={() => {
-                  setCommandOpen(false)
-                  navigate(`/patients/${p.id}`)
-                }}
-              >
-                <User
-                  className="mr-2 size-4 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="truncate font-medium">{p.full_name}</span>
-                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-                  {p.op_number}
-                </span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-      </CommandDialog>
+      <PatientCommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </ShellHeaderProvider>
   )
 }

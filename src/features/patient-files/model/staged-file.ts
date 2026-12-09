@@ -1,0 +1,121 @@
+import {
+  MAX_BATCH_COUNT,
+  MAX_FILE_BYTES,
+  formatBytes,
+  isPdfFile,
+  type PatientFileCategory,
+} from "./file-rules"
+import { downscaleImage } from "./image-processing"
+
+export type StagedFileStatus = "queued" | "uploading" | "uploaded" | "failed"
+
+export interface StagedPatientFile {
+  localId: string
+  file: File
+  processedBlob: Blob
+  processedExt: string
+  processedMime: string
+  previewUrl: string | null
+  isPdf: boolean
+  category: PatientFileCategory
+  description: string
+  visitId: string
+  sizeBytes: number
+  status: StagedFileStatus
+  progress: number
+  error?: string
+}
+
+export function createStagedPreview(item: StagedPatientFile): string | null {
+  if (item.isPdf) return null
+  return URL.createObjectURL(item.processedBlob)
+}
+
+export function revokeStagedPreview(item: StagedPatientFile): void {
+  if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+}
+
+/**
+ * Validates and prepares raw files for staging. Image files are downscaled;
+ * PDFs are passed through. Images that never reach the queue must have their
+ * object URLs revoked by the caller when it abandons the result.
+ */
+export async function prepareStagedFiles(
+  rawFiles: File[],
+  imageCategory: PatientFileCategory = "clinical_photo",
+): Promise<{ prepared: StagedPatientFile[]; errors: string[] }> {
+  const errors: string[] = []
+  if (rawFiles.length === 0) return { prepared: [], errors }
+
+  const batch = rawFiles.slice(0, MAX_BATCH_COUNT)
+  if (rawFiles.length > MAX_BATCH_COUNT) {
+    errors.push(
+      `You selected ${rawFiles.length} files. Only the first ${MAX_BATCH_COUNT} files were added.`,
+    )
+  }
+
+  const prepared: StagedPatientFile[] = []
+
+  for (const file of batch) {
+    if (isPdfFile(file.name, file.type)) {
+      if (file.size > MAX_FILE_BYTES) {
+        errors.push(
+          `${file.name}: File is too large (${formatBytes(file.size)}). Maximum size is 15 MB.`,
+        )
+        continue
+      }
+      prepared.push({
+        localId: crypto.randomUUID(),
+        file,
+        processedBlob: file,
+        processedExt: "pdf",
+        processedMime: "application/pdf",
+        previewUrl: null,
+        isPdf: true,
+        category: "document",
+        description: "",
+        visitId: "",
+        sizeBytes: file.size,
+        status: "queued",
+        progress: 0,
+      })
+      continue
+    }
+
+    if (!file.type.startsWith("image/")) {
+      errors.push(`${file.name}: Choose an image or PDF file.`)
+      continue
+    }
+
+    try {
+      const { blob, ext, mimeType } = await downscaleImage(file, 1600, 0.8)
+      if (blob.size > MAX_FILE_BYTES) {
+        errors.push(
+          `${file.name}: File is still over 15 MB after resizing (${formatBytes(blob.size)}).`,
+        )
+        continue
+      }
+      prepared.push({
+        localId: crypto.randomUUID(),
+        file,
+        processedBlob: blob,
+        processedExt: ext,
+        processedMime: mimeType,
+        previewUrl: URL.createObjectURL(blob),
+        isPdf: false,
+        category: imageCategory,
+        description: "",
+        visitId: "",
+        sizeBytes: blob.size,
+        status: "queued",
+        progress: 0,
+      })
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : `Could not process ${file.name}.`
+      errors.push(`${file.name}: ${msg}`)
+    }
+  }
+
+  return { prepared, errors }
+}

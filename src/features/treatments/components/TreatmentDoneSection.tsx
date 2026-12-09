@@ -3,45 +3,19 @@ import { DateInputWithPicker } from "@/features/patients"
 import { Checkbox } from "@/shared/ui/primitives/checkbox"
 import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { TREATMENT_TYPES, type TreatmentType } from "@/features/clinical-records"
-import { getTodayInKolkata } from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
-
-export interface TreatmentDraft {
-  selected: TreatmentType[]
-  otherDescription: string
-  date: string
-}
+import type { TreatmentDraft } from "../model/treatment-draft"
+import { TREATMENT_TYPES } from "../model/treatment-types"
 
 interface TreatmentDoneSectionProps {
-  resetKey: number
+  draft: TreatmentDraft
   onDraftChange: (draft: TreatmentDraft) => void
 }
 
-const emptyDraft = (): TreatmentDraft => ({
-  selected: [],
-  otherDescription: "",
-  date: getTodayInKolkata(),
-})
-
 export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
-  resetKey,
+  draft,
   onDraftChange,
 }: TreatmentDoneSectionProps) {
-  const [draft, setDraft] = React.useState(emptyDraft)
-
-  React.useEffect(() => {
-    if (resetKey === 0) return
-    const nextDraft = emptyDraft()
-    setDraft(nextDraft)
-    onDraftChange(nextDraft)
-  }, [resetKey, onDraftChange])
-
-  const updateDraft = (nextDraft: TreatmentDraft) => {
-    setDraft(nextDraft)
-    onDraftChange(nextDraft)
-  }
-
   return (
     <section
       aria-labelledby="treatment-section-title"
@@ -72,7 +46,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
                       value === true
                         ? [...draft.selected, treatment]
                         : draft.selected.filter((item) => item !== treatment)
-                    updateDraft({ ...draft, selected })
+                    onDraftChange({ ...draft, selected })
                   }}
                 />
                 <span>{treatment}</span>
@@ -96,7 +70,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
             placeholder="Describe treatment"
             value={draft.otherDescription}
             onChange={(event) =>
-              updateDraft({ ...draft, otherDescription: event.target.value })
+              onDraftChange({ ...draft, otherDescription: event.target.value })
             }
           />
         </Field>
@@ -110,7 +84,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
           id="treatment-date"
           name="patient_treatment_date"
           value={draft.date}
-          onChange={(date) => updateDraft({ ...draft, date })}
+          onChange={(date) => onDraftChange({ ...draft, date })}
         />
       </Field>
     </section>

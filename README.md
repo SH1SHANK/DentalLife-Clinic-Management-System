@@ -9,22 +9,36 @@ Internal single-clinic practice management application for DentalLife (React 19,
 - **Google Calendar Sync**: Outbox-backed appointment synchronization with worker lease fencing and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
 - **Edge Functions**: CORS, structured redacted logging, and deployment are documented in [docs/EDGE_FUNCTIONS.md](docs/EDGE_FUNCTIONS.md).
 
+## Toolchain
+
+Pinned runtime and CLI versions (enforced in CI and `.node-version` / `.nvmrc` / `.tool-versions` / `package.json` `engines`):
+
+| Tool | Version | Source |
+| --- | --- | --- |
+| Node.js | `26.14.0` | `.node-version`, `.nvmrc`, `.tool-versions`, `package.json` |
+| Deno | `2.9.8` | `.tool-versions`, `.github/workflows/ci.yml` |
+| Supabase CLI | `3.5.0` | `.github/workflows/ci.yml`, `scripts/deploy-edge-functions.sh` |
+
 ## Local Development
 
 ```bash
-npm install
-npm run dev
+npm ci
+supabase start          # requires Docker; local Auth site_url is http://localhost:5173
+supabase db reset       # applies all migrations + supabase/seed.sql
+npm run dev             # starts Vite at http://localhost:5173
 ```
 
 Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`). Never expose `SUPABASE_SERVICE_ROLE_KEY` or Google OAuth secrets in frontend environment variables.
 
-## Verification
+## Verification & Database Types
 
 ```bash
-npm run lint
-npx tsc -b
-npm run build
-node --test tests/*.test.ts
+npm run lint            # oxlint
+npm run typecheck       # tsc -b (strict mode across src, vite.config.ts, tests)
+npm run build           # tsc -b && vite build
+npm test                # node --test tests/*.test.ts
+npm run db:types        # regenerate src/types/database.ts from local Supabase
+npm run db:types:check  # verify zero schema type drift against local Supabase
 cd supabase/functions && deno check _shared/*.ts && deno task test
-supabase test db   # requires Docker
+supabase test db        # pgTAP schema & RLS suite (requires Docker)
 ```

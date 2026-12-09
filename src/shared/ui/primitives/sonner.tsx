@@ -25,7 +25,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       position={isMobile ? "bottom-center" : "top-right"}
       mobileOffset={{ bottom: "96px" }}
       duration={6000}
-      className="toaster group obsidian-dashboard-shell-layer"
+      className="toaster group app-shell-layer"
       toastOptions={{
         classNames: {
           toast: "!text-base !leading-snug !min-h-12",

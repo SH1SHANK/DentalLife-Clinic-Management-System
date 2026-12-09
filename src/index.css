@@ -4,7 +4,7 @@
 @import "@fontsource-variable/outfit";
 @import "@fontsource-variable/manrope";
 @import "tw-animate-css";
-@import "./components/block/dashboard-shell.css";
+@import "./shared/styles/shell.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -259,34 +259,34 @@
   }
 }
 
-:root .obsidian-dashboard-shell,
-:root .obsidian-dashboard-shell-layer {
-  --obsidian-dashboard-shell-background: var(--color-background);
-  --obsidian-dashboard-shell-sidebar: #eff5f9;
-  --obsidian-dashboard-shell-panel: var(--color-surface);
-  --obsidian-dashboard-shell-control: var(--color-surface);
-  --obsidian-dashboard-shell-muted: var(--color-surface-low);
-  --obsidian-dashboard-shell-muted-hover: var(--color-surface-high);
-  --obsidian-dashboard-shell-border: var(--color-outline-light);
-  --obsidian-dashboard-shell-border-strong: #c8d1dc;
-  --obsidian-dashboard-shell-foreground: var(--color-text);
-  --obsidian-dashboard-shell-text-muted: var(--color-text-muted);
-  --obsidian-dashboard-shell-text-subtle: var(--color-text-muted);
-  --obsidian-dashboard-shell-icon: var(--color-text);
-  --obsidian-dashboard-shell-accent: #2a77a3;
-  --obsidian-dashboard-shell-accent-hover: #2c7ca8;
-  --obsidian-dashboard-shell-accent-soft: var(--color-primary-soft);
-  --obsidian-dashboard-shell-accent-foreground: #ffffff;
-  --obsidian-dashboard-shell-hover: rgb(42 119 163 / 0.06);
-  --obsidian-dashboard-shell-accent-shadow: none;
-  --obsidian-dashboard-shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.08);
-  --obsidian-dashboard-shell-menu-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28);
-  --obsidian-dashboard-shell-ring: var(--color-primary);
-  --obsidian-dashboard-shell-success: var(--color-success);
-  --obsidian-dashboard-shell-warning: var(--color-warning);
-  --obsidian-dashboard-shell-danger: var(--color-danger);
-  --obsidian-dashboard-shell-danger-solid: var(--color-danger);
-  --obsidian-dashboard-shell-danger-solid-hover: #a82828;
+:root .app-shell,
+:root .app-shell-layer {
+  --shell-background: var(--color-background);
+  --shell-sidebar: #eff5f9;
+  --shell-panel: var(--color-surface);
+  --shell-control: var(--color-surface);
+  --shell-muted: var(--color-surface-low);
+  --shell-muted-hover: var(--color-surface-high);
+  --shell-border: var(--color-outline-light);
+  --shell-border-strong: #c8d1dc;
+  --shell-foreground: var(--color-text);
+  --shell-text-muted: var(--color-text-muted);
+  --shell-text-subtle: var(--color-text-muted);
+  --shell-icon: var(--color-text);
+  --shell-accent: #2a77a3;
+  --shell-accent-hover: #2c7ca8;
+  --shell-accent-soft: var(--color-primary-soft);
+  --shell-accent-foreground: #ffffff;
+  --shell-hover: rgb(42 119 163 / 0.06);
+  --shell-accent-shadow: none;
+  --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.08);
+  --shell-menu-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28);
+  --shell-ring: var(--color-primary);
+  --shell-success: var(--color-success);
+  --shell-warning: var(--color-warning);
+  --shell-danger: var(--color-danger);
+  --shell-danger-solid: var(--color-danger);
+  --shell-danger-solid-hover: #a82828;
 }
 
 /* ==========================================================
@@ -301,11 +301,11 @@
   --color-primary-foreground: #ffffff;
   --pf-pink-soft: #fff0f7;
   --pf-fg-muted: #6e7582;
-  --obsidian-dashboard-shell-accent: #a50058;
-  --obsidian-dashboard-shell-accent-hover: #790041;
-  --obsidian-dashboard-shell-accent-soft: #fff0f7;
-  --obsidian-dashboard-shell-accent-foreground: #ffffff;
-  --obsidian-dashboard-shell-ring: #a50058;
+  --shell-accent: #a50058;
+  --shell-accent-hover: #790041;
+  --shell-accent-soft: #fff0f7;
+  --shell-accent-foreground: #ffffff;
+  --shell-ring: #a50058;
   --pf-text-base: 1rem;          /* 16px minimum everywhere */
   --pf-text-label: 1rem;         /* 16px semibold */
   --pf-text-control: 1.0625rem;  /* 17px input & chip text */

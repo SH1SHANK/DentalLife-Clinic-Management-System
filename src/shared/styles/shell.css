@@ -1,0 +1,107 @@
+/* Menus and popovers render in a portal outside the shell, so the layer class repeats the palette for them. */
+.app-shell,
+.app-shell-layer {
+  --shell-background: #ffffff;
+  --shell-sidebar: var(--shell-background);
+  --shell-panel: var(--shell-background);
+  --shell-control: #ffffff;
+  --shell-muted: #efefef;
+  --shell-muted-hover: #e6e6e6;
+  --shell-border: #e7e7e7;
+  --shell-border-strong: #d6d6d6;
+  --shell-foreground: #161616;
+  --shell-text-muted: #5c5c5c;
+  --shell-text-subtle: #737373;
+  --shell-icon: #161616;
+  --shell-hover: rgb(0 0 0 / 0.045);
+  --shell-accent: #2563eb;
+  --shell-accent-hover: #3b82f6;
+  --shell-accent-soft: #eff6ff;
+  --shell-accent-foreground: #f9fbff;
+  --shell-success: #16a34a;
+  --shell-warning: #d97706;
+  --shell-danger: #e5484d;
+  --shell-danger-solid: #dc2626;
+  --shell-danger-solid-hover: #c81e1e;
+  --shell-ring: #8b8b8b;
+  --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  --shell-accent-shadow: 0 2px 4px rgb(37 99 235 / 0.24), 0 0 0 1px #1d4ed8, inset 0 4px 6px rgb(255 255 255 / 0.2),
+    inset 0 0 0 1px rgb(255 255 255 / 0.15), inset 0 -8px 14px rgb(0 0 0 / 0.15);
+  --shell-menu: rgb(255 255 255 / 0.82);
+  --shell-menu-highlight: rgb(0 0 0 / 0.06);
+  --shell-menu-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.04), 0 12px 32px -6px rgb(0 0 0 / 0.16);
+}
+
+.dark .app-shell,
+.dark .app-shell-layer,
+.app-shell.dark,
+.app-shell-layer.dark {
+  --shell-background: #161616;
+  --shell-sidebar: var(--shell-background);
+  --shell-panel: var(--shell-background);
+  --shell-control: #1e1e1e;
+  --shell-muted: #2a2a2a;
+  --shell-muted-hover: #333333;
+  --shell-border: #232323;
+  --shell-border-strong: #393939;
+  --shell-foreground: #f9fbff;
+  --shell-text-muted: #9a9a9a;
+  --shell-text-subtle: #808080;
+  --shell-icon: #f9fbff;
+  --shell-hover: rgb(255 255 255 / 0.045);
+  --shell-accent-soft: rgb(42 119 163 / 0.16);
+  --shell-success: #22c55e;
+  --shell-warning: #fbbf24;
+  --shell-danger: #f97373;
+  --shell-ring: #676767;
+  --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shell-accent-shadow: 0 4px 4px rgb(42 42 42 / 0.32), 0 0 0 1px #0e0e0e, inset 0 4px 6px rgb(255 255 255 / 0.2),
+    inset 0 0 0 1px rgb(255 255 255 / 0.15), inset 0 -8px 14px rgb(0 0 0 / 0.15);
+  --shell-menu: rgb(30 30 30 / 0.78);
+  --shell-menu-highlight: rgb(255 255 255 / 0.07);
+  --shell-menu-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.06),
+    0 16px 36px -8px rgb(0 0 0 / 0.6);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .app-shell-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .app-shell-scroll:is(:hover, :focus-within) {
+    scrollbar-color: var(--shell-border-strong) transparent;
+  }
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .app-shell-scroll::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  .app-shell-scroll::-webkit-scrollbar-track,
+  .app-shell-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  .app-shell-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: transparent;
+  }
+
+  .app-shell-scroll:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
+    background: var(--shell-border-strong);
+  }
+
+  .app-shell-scroll::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+
+.app-shell[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}

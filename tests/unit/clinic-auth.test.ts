@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import test from "node:test"
+import { test } from "vitest"
 import {
   changeUserPassword,
   formatRoleLabel,
@@ -10,7 +10,7 @@ import {
   uploadUserAvatar,
   verifyInviteLink,
   type ClinicAuthAdapter,
-} from "../src/lib/clinic-auth.ts"
+} from "../../src/lib/clinic-auth.ts"
 
 function makeAdapter(overrides: Partial<ClinicAuthAdapter> = {}): ClinicAuthAdapter {
   return {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import test from "node:test"
+import { test } from "vitest"
 import {
   deletePatientFile,
   loadPatientRecord,
@@ -7,7 +7,7 @@ import {
   uploadPatientFileBatch,
   type PatientRecordAdapter,
   type StagedPatientFileInput,
-} from "../src/lib/patient-record.ts"
+} from "../../src/lib/patient-record.ts"
 
 function makeFakeAdapter(overrides: Partial<PatientRecordAdapter> = {}): PatientRecordAdapter {
   return {

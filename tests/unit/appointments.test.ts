@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import test from "node:test"
+import { test } from "vitest"
 import {
   isValidInviteEmail,
   positionAppointments,
@@ -7,7 +7,7 @@ import {
   transitionAppointmentStatus,
   validateAppointmentSlot,
   type AppointmentAdapter,
-} from "../src/lib/appointments.ts"
+} from "../../src/lib/appointments.ts"
 
 function makeFakeAdapter(overrides: Partial<AppointmentAdapter> = {}): AppointmentAdapter {
   return {

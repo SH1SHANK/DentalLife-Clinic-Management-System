@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
-import test from "node:test"
+import { test } from "vitest"
 import {
   buildPatientSearchFilter,
   classifyNewPatientPrefill,
   searchPatients,
   type PatientSearchAdapter,
-} from "../src/lib/patient-search.ts"
+} from "../../src/lib/patient-search.ts"
 
 test("buildPatientSearchFilter normalizes spaces and dashes for OP/phone and escapes PostgREST delimiters", () => {
   assert.equal(buildPatientSearchFilter("   "), null)

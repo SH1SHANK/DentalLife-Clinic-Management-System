@@ -6,7 +6,7 @@ import {
   isoToKolkataParts,
   parseTimeToMinutes,
 } from "@/shared/lib/date"
-import { STATUS_STYLE } from "./StatusChip"
+import { getStatusMeta } from "@/features/appointments"
 
 const DAY_START_MIN = OPD_START_HOUR * 60
 const DAY_END_MIN = OPD_END_HOUR * 60
@@ -73,7 +73,7 @@ export function DayTrack({
           />
         ))}
         {blocks.map(({ appt, lane, left, width }) => {
-          const style = STATUS_STYLE[appt.status] ?? STATUS_STYLE.scheduled
+          const style = getStatusMeta(appt.status as any)
           return (
             <Link
               key={appt.id}

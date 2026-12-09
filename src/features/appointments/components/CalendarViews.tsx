@@ -23,6 +23,7 @@ import {
   type AppointmentStatus,
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
+import { getStatusMeta } from "@/features/appointments/api/status"
 import {
   OPD_END_HOUR,
   OPD_START_HOUR,
@@ -32,32 +33,6 @@ import {
   parseTimeToMinutes,
 } from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
-
-export const STATUS_META: Record<
-  AppointmentStatus,
-  { label: string; tone: string; dot: string }
-> = {
-  scheduled: {
-    label: "Scheduled",
-    tone: "bg-[var(--status-scheduled-bg)] text-[var(--status-scheduled-fg)] ring-black/5",
-    dot: "bg-[var(--status-scheduled-fg)]",
-  },
-  completed: {
-    label: "Completed",
-    tone: "bg-[var(--status-completed-bg)] text-[var(--status-completed-fg)] ring-black/5",
-    dot: "bg-[var(--status-completed-fg)]",
-  },
-  cancelled: {
-    label: "Cancelled",
-    tone: "bg-[var(--status-cancelled-bg)] text-[var(--status-cancelled-fg)] ring-black/5",
-    dot: "bg-[var(--status-cancelled-fg)]",
-  },
-  no_show: {
-    label: "No-show",
-    tone: "bg-[var(--status-no-show-bg)] text-[var(--status-no-show-fg)] ring-black/5",
-    dot: "bg-[var(--status-no-show-fg)]",
-  },
-}
 
 const GRID_MINUTES = (OPD_END_HOUR - OPD_START_HOUR) * 60
 const PIXELS_PER_MINUTE = 1.6
@@ -162,7 +137,7 @@ export function MonthCalendar({
                           <button
                             key={appointment.id}
                             type="button"
-                            aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${STATUS_META[appointment.status].label}`}
+                            aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${getStatusMeta(appointment.status).label}`}
                             onClick={() => onSelect(appointment)}
                             className="flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
                           >
@@ -202,7 +177,7 @@ function AppointmentPill({
   appointment: CalendarAppointment
   onClick: () => void
 }) {
-  const status = STATUS_META[appointment.status]
+  const status = getStatusMeta(appointment.status)
   return (
     <button
       type="button"
@@ -372,7 +347,7 @@ export function TimeGrid({
                   )}
                   {positionAppointments(dayAppointments).map(
                     ({ appointment, top, height, lane, laneCount }) => {
-                      const status = STATUS_META[appointment.status]
+                      const status = getStatusMeta(appointment.status)
                       const laneWidth = 100 / laneCount
                       return (
                         <button
@@ -432,7 +407,7 @@ export function AppointmentDetailsDialog({
   retryingGoogleSync: boolean
 }) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
-  const status = appointment ? STATUS_META[appointment.status] : null
+  const status = appointment ? getStatusMeta(appointment.status) : null
 
   return (
     <>

@@ -8,7 +8,9 @@
 ## Frontend structure and boundaries
 
 - Feature-first: `src/app` (composition), `src/features/<feature>` (api/components/pages/model), `src/shared` (ui/lib/styles/config), `src/infrastructure` (Supabase client + generated types).
-- Dependency rules: app may compose features (public `index.ts` or page files), shared, infrastructure; features may use their own code, other features' `index.ts`, shared, infrastructure; shared may only use shared; infrastructure may only use shared/infrastructure; UI components must not import Supabase clients; no cycles or unresolved imports.
+- Dependency rules: app may compose features (public `index.ts` or page files) and shared modules. Features may use their own code, other features' `index.ts` and shared modules. Only infrastructure and feature APIs may import the Supabase client or SDK. No cycles or unresolved imports.
 - Run `npm run arch:check` before committing; CI enforces it. Full rules: `docs/ARCHITECTURE.md`.
-- Mixed-domain interim owners: `features/auth/api/clinic-auth.ts` (auth + team + profile + Google Calendar), `features/patients/api/patient-record.ts` (patient save + file upload), `features/clinical-records/model/clinic.ts` (clinical vocabulary). Decompose only in the owning feature phase.
+- Auth lifecycle belongs to `features/auth/providers/AuthProvider.tsx`. Use `useAuth` and its capability checks for workspace authorization. Keep routes in `src/app/router.tsx`. Team, profile and settings own their domain APIs.
+- Mixed-domain interim owners: `features/patients/api/patient-record.ts` (patient save + file upload) and `features/clinical-records/model/clinic.ts` (clinical vocabulary). Decompose only in the owning feature phase.
+- Run Playwright authorization tests against a disposable local Supabase stack. The suite creates synthetic accounts across all three roles and uses the canonical mock dataset for visual regression.
 - Verified commands: `npm run lint && npm run arch:check && npm run typecheck && npm run build && npm run test:coverage`; Deno: `cd supabase/functions && deno task test`.

@@ -12,6 +12,10 @@
   - `service_role` holds only the minimum grants required by Edge Functions and workers.
 - **Immutable Clinical Amendments & Audit Logs**: Finalized visits are protected from direct `UPDATE` and amended via `public.amend_visit()`, recording append-only snapshots in `public.visit_revisions`. Sensitive operations are logged to append-only `internal.audit_logs` (readable by admins via `public.get_audit_logs()`).
 
+Frontend capabilities are a UI policy derived from a recognized role on an active clinic membership. The backend independently enforces current membership and resource rules with RLS, grants, RPCs and Edge Functions. A signed-in session with unresolved access or a pending, rejected, deactivated or unknown membership cannot enter the workspace. Successful access checks are scoped to the session that requested them. The current workspace reflects membership changes after its next access check, including focus or token refresh. Backend revocation applies immediately.
+
+Admin and super-admin can review requests, provision staff and change staff status. Only super-admin can change roles or change another admin's status. The staff-management workflow protects the super-admin account and the caller's own membership. Profile changes are scoped to the authenticated user. The [Phase 6 report](../PHASE_06_REPORT.md#backend-security-findings) records transaction boundaries that need separate backend work.
+
 ## Private Storage
 
 - `patient-files` (private, 10 MiB limit, JPEG/PNG/WebP/PDF) and `user-avatars` (private, 2 MiB limit, JPEG/PNG/WebP) enforce bucket-level size and MIME allowlists.

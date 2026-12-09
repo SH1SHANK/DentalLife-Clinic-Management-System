@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T10:18:00Z",
+  "title": "Design System: DentalLife",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Clinical Ink",
+        "canonical": "#2a77a3",
+        "tonalRamp": ["oklch(24% 0.05 240)", "oklch(32% 0.07 240)", "oklch(40% 0.08 240)", "oklch(48% 0.09 240)", "oklch(56% 0.09 240)", "oklch(66% 0.08 240)", "oklch(78% 0.06 240)", "oklch(93% 0.02 240)"]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Ink Pressed",
+        "canonical": "#226287",
+        "tonalRamp": ["oklch(22% 0.05 240)", "oklch(29% 0.07 240)", "oklch(37% 0.08 240)", "oklch(44% 0.09 240)", "oklch(52% 0.09 240)", "oklch(63% 0.08 240)", "oklch(76% 0.06 240)", "oklch(92% 0.02 240)"]
+      },
+      "primary-soft": {
+        "role": "primary",
+        "displayName": "Ink Wash",
+        "canonical": "#e8f3fa",
+        "tonalRamp": ["oklch(26% 0.05 240)", "oklch(34% 0.07 240)", "oklch(43% 0.08 240)", "oklch(52% 0.09 240)", "oklch(62% 0.08 240)", "oklch(74% 0.06 240)", "oklch(86% 0.04 240)", "oklch(96% 0.015 240)"]
+      },
+      "secondary-pink": {
+        "role": "secondary",
+        "displayName": "Chart Pink",
+        "canonical": "#c94b86",
+        "tonalRamp": ["oklch(24% 0.08 355)", "oklch(33% 0.12 355)", "oklch(42% 0.16 355)", "oklch(50% 0.18 355)", "oklch(58% 0.17 355)", "oklch(68% 0.14 355)", "oklch(80% 0.08 355)", "oklch(94% 0.02 355)"]
+      },
+      "tertiary-plum": {
+        "role": "tertiary",
+        "displayName": "Record Plum",
+        "canonical": "#603b75",
+        "tonalRamp": ["oklch(22% 0.04 310)", "oklch(30% 0.06 310)", "oklch(37% 0.07 310)", "oklch(44% 0.08 310)", "oklch(52% 0.08 310)", "oklch(63% 0.06 310)", "oklch(77% 0.04 310)", "oklch(92% 0.015 310)"]
+      },
+      "form-accent": {
+        "role": "primary",
+        "displayName": "Form Ink",
+        "canonical": "#a50058",
+        "tonalRamp": ["oklch(22% 0.09 350)", "oklch(30% 0.14 350)", "oklch(38% 0.18 350)", "oklch(45% 0.2 350)", "oklch(54% 0.18 350)", "oklch(66% 0.14 350)", "oklch(80% 0.08 350)", "oklch(95% 0.02 350)"]
+      },
+      "success": {
+        "role": "neutral",
+        "displayName": "Chart Green",
+        "canonical": "#2f855a",
+        "tonalRamp": ["oklch(24% 0.05 155)", "oklch(32% 0.07 155)", "oklch(40% 0.08 155)", "oklch(48% 0.09 155)", "oklch(56% 0.09 155)", "oklch(66% 0.08 155)", "oklch(78% 0.06 155)", "oklch(93% 0.02 155)"]
+      },
+      "warning": {
+        "role": "neutral",
+        "displayName": "Caution Ochre",
+        "canonical": "#c97a16",
+        "tonalRamp": ["oklch(25% 0.06 70)", "oklch(33% 0.09 70)", "oklch(42% 0.12 70)", "oklch(50% 0.13 70)", "oklch(58% 0.13 70)", "oklch(68% 0.11 70)", "oklch(80% 0.07 70)", "oklch(94% 0.02 70)"]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Chart Red",
+        "canonical": "#c53030",
+        "tonalRamp": ["oklch(24% 0.08 27)", "oklch(32% 0.12 27)", "oklch(40% 0.15 27)", "oklch(48% 0.17 27)", "oklch(56% 0.16 27)", "oklch(67% 0.13 27)", "oklch(80% 0.07 27)", "oklch(94% 0.02 27)"]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f6f8fa",
+        "tonalRamp": ["oklch(20% 0.008 240)", "oklch(30% 0.008 240)", "oklch(40% 0.008 240)", "oklch(52% 0.008 240)", "oklch(64% 0.007 240)", "oklch(76% 0.006 240)", "oklch(87% 0.005 240)", "oklch(98% 0.003 240)"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#ffffff",
+        "tonalRamp": ["oklch(20% 0 0)", "oklch(30% 0 0)", "oklch(40% 0 0)", "oklch(52% 0 0)", "oklch(64% 0 0)", "oklch(76% 0 0)", "oklch(88% 0 0)", "oklch(100% 0 0)"]
+      },
+      "outline-light": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#dce2ea",
+        "tonalRamp": ["oklch(22% 0.006 240)", "oklch(32% 0.007 240)", "oklch(42% 0.007 240)", "oklch(54% 0.008 240)", "oklch(66% 0.008 240)", "oklch(78% 0.008 240)", "oklch(90% 0.008 240)", "oklch(97% 0.004 240)"]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Carbon",
+        "canonical": "#272d35",
+        "tonalRamp": ["oklch(18% 0.008 250)", "oklch(26% 0.01 250)", "oklch(34% 0.012 250)", "oklch(44% 0.012 250)", "oklch(56% 0.011 250)", "oklch(68% 0.01 250)", "oklch(82% 0.008 250)", "oklch(94% 0.004 250)"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Faded Ink",
+        "canonical": "#5c6572",
+        "tonalRamp": ["oklch(24% 0.01 250)", "oklch(32% 0.012 250)", "oklch(40% 0.013 250)", "oklch(48% 0.014 250)", "oklch(58% 0.013 250)", "oklch(70% 0.011 250)", "oklch(83% 0.008 250)", "oklch(95% 0.004 250)"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles and the largest ranked figures only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings inside panels; carries hierarchy with weight, not size jumps."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Record text, descriptions, and table cells; keep under ~75ch."
+      },
+      "label": {
+        "displayName": "Kicker / Label",
+        "purpose": "Tracked uppercase section labels, table heads, chips, and metadata keys."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28)",
+        "purpose": "Menus, dropdowns, and popovers only; page surfaces stay flat."
+      },
+      {
+        "name": "focus-glow",
+        "value": "0 0 0 0.22rem rgb(57 141 187 / 0.22)",
+        "purpose": "Reserved focus emphasis where a ring alone is not enough."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "150ms cubic-bezier(0.25, 1, 0.5, 1)",
+        "purpose": "Default transition for controls and hover states."
+      },
+      {
+        "name": "menu-spring",
+        "value": "spring(stiffness 560, damping 26, mass 0.7)",
+        "purpose": "Layer settle for menus and popovers."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms, single iteration",
+        "purpose": "Global reduction for prefers-reduced-motion; state stays legible without motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "shell-dock", "value": "672px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single saturated action on a surface; flat fill, no halo.",
+      "html": "<button class=\"ds-btn-primary\">Save patient</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: none; border-radius: var(--radius-md, 6px); background: var(--color-primary, #2a77a3); color: #ffffff; font-family: var(--font-body, system-ui, sans-serif); font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: background-color 150ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-btn-primary:hover { background: var(--color-primary-hover, #226287); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-surface, #fff), 0 0 0 4px var(--color-primary, #2a77a3); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Sheet fill with a hairline ring; used beside a primary action.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--radius-md, 6px); background: var(--color-surface, #ffffff); color: var(--color-text, #272d35); border: none; box-shadow: 0 0 0 1px rgb(39 45 53 / 0.08); font-family: var(--font-body, system-ui, sans-serif); font-size: 14px; font-weight: 500; line-height: 1; cursor: pointer; transition: background-color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-btn-secondary:hover { background: var(--color-surface-low, #eef2f6); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-primary, #2a77a3); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive confirmation only, always inside a dialog.",
+      "html": "<button class=\"ds-btn-danger\">Archive patient</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border: none; border-radius: var(--radius-md, 6px); background: var(--color-danger, #c53030); color: #ffffff; font-family: var(--font-body, system-ui, sans-serif); font-size: 14px; font-weight: 600; cursor: pointer; } .ds-btn-danger:hover { background: #a82828; } .ds-btn-danger:focus-visible { outline: 2px solid var(--color-danger, #c53030); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Hairline field; 44px tall with 16px text in record forms, 36-40px in search contexts.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Patient name</span><input class=\"ds-input\" placeholder=\"Aarav Sharma\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; width: 100%; font-family: var(--font-body, system-ui, sans-serif); } .ds-field-label { font-size: 13px; font-weight: 600; color: var(--color-text, #272d35); } .ds-input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--color-outline, #7b8491); border-radius: var(--radius-md, 6px); background: var(--color-surface, #ffffff); color: var(--color-text, #272d35); font-size: 16px; box-shadow: none; transition: border-color 150ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-input::placeholder { color: var(--color-text-muted, #5c6572); } .ds-input:hover { border-color: var(--color-primary, #2a77a3); } .ds-input:focus-visible { outline: none; border-color: var(--color-primary, #2a77a3); box-shadow: 0 0 0 2px rgb(42 119 163 / 0.18); }"
+    },
+    {
+      "name": "Record Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Sheet panel defined by a hairline border; never lifted by a shadow.",
+      "html": "<section class=\"ds-card\"><p class=\"ds-card-kicker\">Patient records</p><h2 class=\"ds-card-title\">Today's schedule</h2><p class=\"ds-card-body\">12 booked, 4 completed.</p></section>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; border: 1px solid var(--color-outline-light, #dce2ea); border-radius: var(--radius-lg, 10px); background: var(--color-surface, #ffffff); color: var(--color-text, #272d35); box-shadow: none; font-family: var(--font-body, system-ui, sans-serif); } .ds-card-kicker { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-text-muted, #5c6572); } .ds-card-title { margin: 0; font-family: var(--font-heading, system-ui, sans-serif); font-size: 17px; font-weight: 600; letter-spacing: -0.015em; } .ds-card-body { margin: 0; font-size: 15px; line-height: 1.5; color: var(--color-text-muted, #5c6572); }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Read-only appointment state; soft ground with the matching status ink.",
+      "html": "<span class=\"ds-chip\">Scheduled</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: var(--radius-sm, 3px); background: var(--status-scheduled-bg, #e8f3fa); color: var(--status-scheduled-fg, #1d5779); font-family: var(--font-body, system-ui, sans-serif); font-size: 11px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Measure Figure",
+      "kind": "custom",
+      "description": "The signature ranked-figure field: kicker, tabular value, one note, shared baseline.",
+      "html": "<a class=\"ds-figure\" href=\"#\"><span class=\"ds-figure-label\">Today's appointments</span><span class=\"ds-figure-value\">12</span><span class=\"ds-figure-note\">Next at 10:30 AM</span></a>",
+      "css": ".ds-figure { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; text-decoration: none; } .ds-figure-label { font-family: var(--font-body, system-ui, sans-serif); font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-text-muted, #5c6572); } .ds-figure-value { font-family: var(--font-heading, system-ui, sans-serif); font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--color-text, #272d35); } .ds-figure-note { font-family: var(--font-body, system-ui, sans-serif); font-size: 12px; line-height: 1.4; color: var(--color-text-muted, #5c6572); } .ds-figure:hover .ds-figure-note { color: var(--color-text, #272d35); } .ds-figure:focus-visible { outline: 2px solid var(--color-primary, #2a77a3); outline-offset: 2px; }"
+    },
+    {
+      "name": "Rail Nav Item",
+      "kind": "nav",
+      "description": "Sidebar link; the active item takes ink text on an ink-wash ground.",
+      "html": "<a class=\"ds-nav\" data-active=\"true\" href=\"#\">Patients</a>",
+      "css": ".ds-nav { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: var(--radius-md, 6px); color: var(--color-text-muted, #5c6572); background: transparent; font-family: var(--font-body, system-ui, sans-serif); font-size: 15px; font-weight: 500; text-decoration: none; transition: background-color 150ms cubic-bezier(0.25, 1, 0.5, 1), color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-nav:hover { background: var(--color-surface-low, #eef2f6); color: var(--color-text, #272d35); } .ds-nav[data-active=\"true\"] { background: var(--color-primary-soft, #e8f3fa); color: var(--color-primary, #2a77a3); font-weight: 600; } .ds-nav:focus-visible { outline: 2px solid var(--color-primary, #2a77a3); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Evidence Journal",
+    "overview": "DentalLife is one dentist's practice record, not a product catalogue. The interface is built to be read the way a clinician reads a chart: dated, ruled, measured, and current. Type does the ranking, hairlines do the separating, and the palette stays quiet so status inks and the blue action color carry meaning. It is a working desk, not a dashboard of tiles. The world contributes four things and nothing more: type, palette, density, and one signature move — the measure field. Navigation, controls, tables, and dialogs remain the platform-standard components staff already know. Decoration is refused: no glass, no ambient glows, no icon tiles, no equal-card metric grids.",
+    "keyCharacteristics": [
+      "Hairline rules and border-defined surfaces instead of shadows.",
+      "Small-caps tracked kickers over every section; the heading carries the hierarchy.",
+      "Tabular figures on a shared baseline; importance expressed by size, not by card chrome.",
+      "One live \"now\" rule and a time gutter as the recurring signature.",
+      "Blue ink for action and currency; status inks only for real states."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Blue marks what can be pressed or what is current. It never fills a surface larger than a control or an active row.",
+        "section": "colors"
+      },
+      {
+        "name": "The Form Register Rule",
+        "body": "Inside the patient form, pink (#a50058) replaces blue as the action ink; no other surface borrows it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ranked Figures Rule",
+        "body": "Numbers that lead a region are set in one shared field and differ by size and weight, never by equal cards.",
+        "section": "typography"
+      },
+      {
+        "name": "The Kicker Rule",
+        "body": "Section labels are small-caps tracked labels; a kicker never sits above the page title.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "If a surface is part of the page, it has a border and no shadow. Shadows belong to layers that float.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No-Halo Rule",
+        "body": "No zero-offset colored glow, no inset bevel, no gradient fill on controls.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do separate with 1px hairlines and whitespace before reaching for a container.",
+      "Do set every leading number in the figure field, ranked by size on a shared baseline.",
+      "Do use tracked uppercase kickers for section labels and table heads.",
+      "Do keep all colors on the existing tokens; status inks only for real states.",
+      "Do keep the patient form's pink register (44px controls, 16px+ text) intact inside this world.",
+      "Do use tabular numerals for times, counts, OP numbers, and phone numbers."
+    ],
+    "donts": [
+      "Don't put shadows on cards, sections, or tables; shadows belong to floating layers only.",
+      "Don't build equal stat-card rows for metrics.",
+      "Don't add icon tiles, glass/blur decoration, dot textures, or gradient fills.",
+      "Don't introduce a serif or monospace face as a costume for \"editorial\".",
+      "Don't place a kicker above a page title, or use one accent color as large background fields.",
+      "Don't nest cards, or turn a table into ruled-paper decoration."
+    ]
+  }
+}

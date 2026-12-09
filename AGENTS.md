@@ -1,3 +1,6 @@
 # AGENTS.md
 
-Before using `ui-sdk`, follow the `ui-sdk` skill if it's installed, and read `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
+- Supabase mock data: markers, FK-safe removal, and re-seeding live in `docs/MOCK_DATA.md`; the seed script is `supabase/seed/mock-data.sql`. Read the doc before inserting or deleting database rows.
+- Edge functions, CORS contract, and deployment: `docs/EDGE_FUNCTIONS.md`; redeploy with `./scripts/deploy-edge-functions.sh`.
+- Security audit, advisor exemptions, and approval gates: `docs/SECURITY_AUDIT.md`. Read it before changing RLS, grants, or deploying backend changes.
+- Database schema and RLS: `docs/DATABASE.md`. Security posture: `docs/SECURITY.md`.

@@ -1,12 +1,13 @@
 # DentalLife Clinic Management System
 
-Internal clinic management application for DentalLife (React 19, Vite, TypeScript, Shadcn UI, Supabase Auth, PostgreSQL RLS, and Supabase Edge Functions).
+Internal single-clinic practice management application for DentalLife (React 19, Vite, TypeScript, Tailwind/shadcn + custom shell UI, Supabase Auth, PostgreSQL RLS, and Supabase Edge Functions).
 
 ## Architecture & Security
 
-- **Authentication & RBAC**: Three-role hierarchy (`super_admin`, `admin`, and `staff`) backed by `public.users`, `public.clinic_members`, and `public.access_requests`. Public sign-ups are disabled; staff submit access requests on `/request-access`, complete setup via `/create-account`, and manage their profile on `/profile`. Only the single Super Admin (`cloud.dentallife@gmail.com`) can promote/demote or deactivate Admins. See [docs/SECURITY.md](docs/SECURITY.md).
-- **Database & Migrations**: PostgreSQL schema, RLS policies, and pgTAP tests live in `supabase/`. See [docs/DATABASE.md](docs/DATABASE.md).
-- **Google Calendar Sync**: Outbox-backed appointment synchronization and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
+- **Authentication & RBAC**: Single-clinic (`DentalLife Clinic`) three-role hierarchy (`super_admin`, `admin`, and `staff`). `auth.users` owns identity and verified email, `public.users` owns profile metadata, and `public.clinic_members` is the single authoritative source for role and activation status. See [docs/SECURITY.md](docs/SECURITY.md).
+- **Database & Migrations**: PostgreSQL schema, `internal` non-exposed schema, RLS policies, column-level grants, audit logging, and pgTAP tests live in `supabase/`. Generated types live in `src/types/database.ts`. See [docs/DATABASE.md](docs/DATABASE.md).
+- **Google Calendar Sync**: Outbox-backed appointment synchronization with worker lease fencing and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
+- **Edge Functions**: CORS, structured redacted logging, and deployment are documented in [docs/EDGE_FUNCTIONS.md](docs/EDGE_FUNCTIONS.md).
 
 ## Local Development
 
@@ -20,8 +21,10 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.
 ## Verification
 
 ```bash
-npm run build
 npm run lint
-deno test --allow-env supabase/functions/_shared/
+npx tsc -b
+npm run build
+node --test tests/*.test.ts
+cd supabase/functions && deno check _shared/*.ts && deno task test
 supabase test db   # requires Docker
 ```

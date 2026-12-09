@@ -8,31 +8,51 @@ web
 
 ## Users
 
-Dental clinic staff (front desk, dentists, assistants) managing daily operations, with the doctor as the primary operator managing her patients' medical records.
+- **The doctor (owner-operator):** the primary user and the clinic's only `super_admin`; manages patient medical records, scheduling, team access, and clinic settings herself.
+- **Clinic staff (front desk, dentists, assistants):** reach the app through a staff account that must be requested and approved; they work with patients and the calendar under role gates.
+- **Hierarchical roles:** `super_admin`, `admin`, `staff`. Only the doctor's account (`cloud.dentallife@gmail.com`) may hold `super_admin`/`admin`; role, status, and email are enforced server-side.
 
 ## Product Purpose
 
-An internal tool for the doctor to manage her patients' medical records and daily dental clinic operations.
+An internal practice-management tool for one dental clinic: patients' medical records (including photos and documents), appointments and calendar, and control over who on the team can access them. Success means the doctor and staff can get through a day of patient care quickly, with records that are complete and trustworthy.
 
 ## Positioning
 
-A focused, internal-use clinic management tool built specifically for the doctor's practice rather than a generic multi-tenant SaaS.
+A single-practice, owner-operated clinic tool, not a generic multi-tenant SaaS. Its value is fit to this one practice's workflow — patient record depth, calendar with optional Google Calendar sync, and a locked-down account approval model — which a neighboring generic product could not truthfully claim.
 
 ## Operating Context
 
-Used in a dental clinic environment by the doctor and clinic staff during daily patient care and record management.
+Used inside a dental clinic during daily patient care and record management: at the front desk and chairside, in a desktop browser. When connected, appointments synchronize with the clinic's Google Calendar.
 
 ## Capabilities and Constraints
 
-- Built with React, TypeScript, Vite, Tailwind/shadcn, and `@ui-sdk/react` backed by Supabase.
-- No special constraints beyond standard web best practices.
+- Patient records: demographics, contact details, medical/history notes, and photo/document attachments.
+- Appointments and calendar views.
+- Two-way Google Calendar sync via OAuth, with queued sync jobs and revision tracking.
+- Team management: staff request access, the doctor approves or rejects requests, and accounts can be activated or deactivated.
+- User profiles with avatars.
+- Stack: React 19 + TypeScript + Vite, Tailwind/shadcn and `@ui-sdk/react`, Supabase (Postgres, RLS, storage, Deno edge functions).
+- Single clinic: one practice, no tenant switching or per-location settings.
+- Authorization is enforced server-side through RLS and triggers, not only in the UI.
+- Privacy stance (confirmed): no formal regulatory standard (HIPAA, DPDP, or similar) is claimed. Handle patient data conservatively, but do not claim compliance in UI copy or marketing.
 
 ## Brand Commitments
 
-- Name: DentalLife
+- Name: DentalLife.
+
+## Evidence on Hand
+
+- No testimonials, press, customer logos, benchmarks, or marketing claims exist; future work must not invent them.
+- Real patient/clinical data is not available for design work; use clearly fictional sample data in demos, screenshots, and empty-state examples.
 
 ## Product Principles
 
 - Keep daily patient record management fast, clear, and reliable for clinic staff.
-- Prioritize operational clarity over marketing flair.
-- Follow standard web accessibility and usability best practices.
+- Prioritize operational clarity over marketing flair; this is an Operate surface, not a showcase.
+- Least privilege: access is requested, approved, and revocable; never weaken the role model for convenience.
+- Never overstate privacy or compliance; be conservative with patient data and honest in copy.
+- Stay a single-practice tool; resist features that assume multi-tenant SaaS.
+
+## Accessibility & Inclusion
+
+- Follow standard web accessibility and usability best practices; no product-specific accessibility requirement has been established.

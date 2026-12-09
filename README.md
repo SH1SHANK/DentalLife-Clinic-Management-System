@@ -8,6 +8,7 @@ Internal single-clinic practice management application for DentalLife (React 19,
 - **Database & Migrations**: PostgreSQL schema, `internal` non-exposed schema, RLS policies, column-level grants, audit logging, and pgTAP tests live in `supabase/`. Generated types live in `src/types/database.ts`. See [docs/DATABASE.md](docs/DATABASE.md).
 - **Google Calendar Sync**: Outbox-backed appointment synchronization with worker lease fencing and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
 - **Edge Functions**: CORS, structured redacted logging, and deployment are documented in [docs/EDGE_FUNCTIONS.md](docs/EDGE_FUNCTIONS.md).
+- **Design System & Shell**: Application-owned primitives (`src/shared/ui/primitives/`), composites (`src/shared/ui/composites/`), modular shell (`src/shared/ui/shell/`), and semantic shell tokens (`src/shared/styles/shell.css`) are documented in [DESIGN.md](DESIGN.md).
 
 ## Toolchain
 

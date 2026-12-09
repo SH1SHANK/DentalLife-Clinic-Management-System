@@ -133,4 +133,10 @@ Do:
 - Do keep all colors on the existing tokens; status inks only for real states.
 - Do keep the patient form's pink register (44px controls, 16px+ text) intact inside this world.
 - Do use tabular numerals for times, counts, OP numbers, and phone numbers.
-Full: .impeccable/design-full.md (read a section when you need its detail)
+## Shared UI Architecture
+
+- `src/shared/styles/shell.css` + `src/index.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` pink register).
+- `src/shared/ui/primitives/`: 24 Radix/Tailwind UI primitives, including the canonical `Button` (`default`, `primary`, `secondary`, `muted`, `destructive`, `danger`, `outline`, `ghost`, `link`).
+- `src/shared/ui/composites/`: Reusable interactive composites (`ConfirmDialog`, `FilterMenu`, `HoverHighlightList`, `Menu*`, `Popover*`).
+- `src/shared/ui/shell/`: Modular application shell (`AppShell`, `DesktopSidebar`, `MobileDrawer`, `ShellHeader`, `ShellTabs`, `shell-context`).
+- `src/components/layout/ShellLayout.tsx`: Application-specific navigation and route adapter.

@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(43);
+select plan(46);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -361,6 +361,30 @@ select lives_ok(
   $$select public.delete_patient_file_admin((select id from public.patient_files where original_file_name = 'pgtap-admin.pdf'))$$,
   'An admin can use the admin file deletion RPC'
 );
+
+-- The public namespace exposes the administrative protocol only to service_role.
+reset role;
+with administrative as (
+  select oid from pg_proc
+  where pronamespace = 'public'::regnamespace and proname in (
+    'admin_change_staff', 'admin_prepare_staff', 'admin_finish_staff',
+    'admin_reject_access_request', 'complete_account_setup_tx'
+  )
+)
+select ok(count(*) = 5 and bool_and(
+  has_function_privilege('service_role', oid, 'EXECUTE')
+  and not has_function_privilege('authenticated', oid, 'EXECUTE')
+  and not has_function_privilege('anon', oid, 'EXECUTE')
+), 'Administrative mutations are reachable only through the verified service path') from administrative;
+
+select ok(not exists (
+  select from pg_proc where pronamespace = 'public'::regnamespace
+    and proname in ('set_staff_role_tx', 'set_staff_status_tx', 'provision_staff_tx')
+), 'Legacy staff write RPCs are retired');
+
+select ok(not has_table_privilege('service_role', 'internal.staff_provisioning', 'SELECT')
+  and not has_table_privilege('authenticated', 'internal.staff_provisioning', 'SELECT'),
+  'Provisioning reservations are private to their RPC owner');
 
 select * from finish();
 rollback;

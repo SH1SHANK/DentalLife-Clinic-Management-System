@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process"
 
 export function localSupabase() {
   const raw = execFileSync("supabase", ["status", "--output-format", "json"], { encoding: "utf8" })
-  const { env } = JSON.parse(raw) as {
+  const { identity, env } = JSON.parse(raw) as {
+    identity?: { id?: string }
     env?: { API_URL?: string; ANON_KEY?: string; SERVICE_ROLE_KEY?: string }
   }
   const apiUrl = env?.API_URL && new URL(env.API_URL)
@@ -11,5 +12,5 @@ export function localSupabase() {
       !env?.ANON_KEY || !env.SERVICE_ROLE_KEY) {
     throw new Error("Run supabase start for an isolated loopback stack before Playwright.")
   }
-  return { apiUrl: apiUrl.origin, anonKey: env.ANON_KEY, serviceRoleKey: env.SERVICE_ROLE_KEY }
+  return { apiUrl: apiUrl.origin, anonKey: env.ANON_KEY, serviceRoleKey: env.SERVICE_ROLE_KEY, stackId: identity?.id }
 }

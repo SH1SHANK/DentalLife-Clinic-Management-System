@@ -2,6 +2,8 @@
 
 ## Backend security findings
 
+The findings below describe the Phase 6 baseline. Phase 6.1 addresses them in the review branch.
+
 The repository's staff-status handler authorizes the caller and checks the target's role before changing the Auth ban and calling `set_staff_status_tx`. The transaction locks and rechecks the target for super-admin protection, but it does not recheck caller membership or the rule that only a super-admin may change an admin's status. A concurrent role or membership change can make the Edge Function's earlier decision stale. The role-change transaction similarly relies on the caller check outside its transaction.
 
 A separate backend change should revalidate the actor and target under consistent locks at the point of mutation and address reconciliation of the Auth ban with the committed membership status. Phase 6 leaves deployed handlers, permissions, and database contracts unchanged. This finding is from repository source review.
@@ -112,7 +114,7 @@ SUPABASE_STACK=hms-auth-test npm run test:e2e
 - The workspace retains an already verified account during same-user revalidation to preserve in-progress forms. Backend revocation applies immediately. The workspace updates on the next access check.
 - Recovery and invitation tests use generated local links. Delivery through production email and live Google consent were outside the isolated test scope. The Calendar client contract is exercised with MSW, and the server's OAuth path is covered by the existing Deno suite.
 - Avatar writes compensate for a failed profile update. Storage deletion after a successful replacement is best-effort. The pre-existing clinical file workflow still has separate Storage and metadata operations.
-- The backend findings above remain open for separate review. Phase 6 changes no deployed functions, migrations, production data or authorization grants.
+- Phase 6 identified the backend findings above. The Phase 6.1 section documents the reviewed repository changes and pending production rollout.
 
 ## Commits and CI
 
@@ -124,3 +126,39 @@ SUPABASE_STACK=hms-auth-test npm run test:e2e
 The required jobs are frontend validation, Edge Function check and tests, and Supabase migrations/pgTAP/type drift/Playwright. All three jobs passed on the initial Phase 6 code and test commits. [Initial GitHub Actions run](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/actions/runs/48317111834)
 
 The draft pull request’s Checks tab records all job conclusions against the latest commit. [Phase 6 Checks](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/1/checks)
+
+
+## Phase 6.1 — Administrative concurrency
+
+PR #1 remains open for review. The Phase 6.1 migration is forward-only and the frontend payloads and URLs are unchanged. Production approval is required for both the Edge deployment and the migration.
+
+### Transaction protocol
+
+| Operation | Lock and decision boundary | Recovery |
+| --- | --- | --- |
+| Staff role and status | Lock the single clinic, then caller and target memberships by UUID. Verify the caller's Auth identity, current membership and role before acting. Check current target role and protect the super-admin and self. The status RPC writes the Auth ban and membership in the same PostgreSQL transaction. | Database rollback restores both values after an injected write failure in either order. Repeating an already-applied deactivation preserves an unexpired ban. An explicitly authorized reactivation clears the ban as part of making membership active. |
+| Public access review and staff creation | Prepare records a private reservation under the clinic lock and resolves the Auth identity by normalized email. A 60-second lease limits duplicate invitation sends while no identity is visible. Existing active members can be approved without rewriting their profile or role. Once Auth identity exists, finish rechecks the caller, claim, request and exact identity. Membership, approved user ID, reviewer and audit record commit together. | Retrying a pending reservation resumes with the same Auth identity. A success response lost in transit can be recovered from the completed decision. A deactivated or banned account requires separate status resolution. |
+| Rejection | A pending request transitions to rejected in one transaction. Rejection invalidates any unfinished claim for the request or unfinished direct-create claim for that email. A finalized approval wins against a later rejection. | A stale finish fails after rejection and cannot create membership. A cancelled invitation may leave an Auth identity with no clinic permissions. A later authorized request can reuse it and handle link delivery through Auth administration. |
+| Account setup | The RPC locks and validates the signed-in user's own active membership before writing profile fields. | The caller can retry the same setup if its prior response is lost. The API never accepts a profile role from the client. |
+
+Public access-request states remain pending, approved and rejected. A private claim represents reserved pending work. The Auth invitation takes place outside the decision transaction. A claim carries no authority to grant membership without a fresh reviewer check. SQL grants permit only the service-role Edge path to use the administrative RPCs. The three older staff-write RPCs are removed by the migration.
+
+### Verification
+
+| Check | Evidence |
+| --- | --- |
+| Authorization and scheduling | Independent PostgreSQL sessions deliberately hold the clinic lock. Tests wait for `pg_blocking_pids` to identify the blocked API transaction before committing the first action. The suite covers caller demotion and deactivation, target promotion, revoked-reviewer finalization, approval and rejection winning in both orders, and opposing status changes. |
+| Failure and retry | Local Auth creates an actual invited identity and the test stops before membership finalization. Retrying through Edge resumes the reservation. Duplicate approvals and direct provisioning retain one membership. Temporary SQL triggers inject write failures on both sides of the status transaction and assert rollback. The Auth password endpoint confirms the committed ban becomes effective. |
+| Migration replay and upgrade | A fresh local reset applied the migration chain. A second local stack reset to `20261209113624`, received synthetic pre-upgrade fixtures and ran `supabase migration up`. The upgrade preserved the existing deactivated membership, Auth ban, profile and legacy approved and pending requests. No historical approval IDs were inferred during migration. |
+| Frontend | `npm run verify` covers lint, architecture, strict typecheck, production build and 78 Vitest tests. |
+| Edge and PostgreSQL | Deno check and 26 tests. Local pgTAP includes 46 assertions, with service-only RPC grants and private reservation checks. Generated types match the migrated local schema. |
+| Browser | Nine Playwright tests against the production bundle and local Auth, including both existing visual baselines. The browser suite has its own build output and blocks non-local Supabase endpoints. |
+| CI | The required frontend, Edge and database/Playwright jobs run on the review branch. [PR #1 checks](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/1/checks) |
+
+### Remaining risks and rollout
+
+- Invitation delivery can be interrupted separately from database commit. A delayed delivery response can outlive the invitation lease, so mail delivery itself has no exactly-once guarantee. The review flow avoids deleting Auth identities automatically. A missing or expired link requires authorized email recovery, even if membership finalization succeeds.
+- The atomic status change depends on the GoTrue `banned_until` column and migration-owner write permission. Production compatibility has not been exercised. See the migration preflight and the rollout notes in [the security model](docs/SECURITY.md#administrative-writes).
+- A failed status transaction returns an error and preserves the previous committed state. Administrative changes issued through a separate Auth control plane can still create drift. The next explicitly authorized status command reconciles it. Existing access JWTs are denied by membership checks while deactivated.
+- Historical approvals from the previous workflow are retained. Where they have no recorded approved user ID, the new protocol requires an active matching identity before returning a successful replay. A historical inconsistency needs a separate, explicit review.
+- One local browser run was stopped after a concurrent regular build overwrote its shared assets. It may have attempted a sign-in with synthetic credentials against the hosted Auth endpoint. No administrative call, data migration or Edge deployment targeted production. Subsequent tests used segregated assets and local endpoints.

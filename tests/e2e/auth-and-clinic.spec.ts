@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
 import { localSupabase } from "./local-supabase"
+import { localAdminSql, uuid } from "./local-admin-sql"
 
 const CLINIC_ID = "00000000-0000-0000-0000-000000000001"
 const password = "E2eTestPassword!2026"
@@ -26,10 +27,25 @@ async function signIn(page: Page, account: TestUser, path: string) {
   return headersFor(anonKey, token)
 }
 
+async function passwordHeaders(request: APIRequestContext, email: string) {
+  const response = await request.post(`${apiUrl}/auth/v1/token?grant_type=password`, {
+    headers: headersFor(anonKey), data: { email, password },
+  })
+  expect(response.ok()).toBeTruthy()
+  return headersFor(anonKey, (await response.json() as { access_token: string }).access_token)
+}
+
 test.describe("Isolated local Supabase E2E flows", () => {
   const accounts = new Map<Role, TestUser>()
   const extraUsers = new Set<string>()
   const accessRequests: string[] = []
+
+  test.beforeEach(async ({ context }) => {
+    await context.route(
+      (url) => url.origin !== apiUrl && /^\/(auth|rest|functions|storage)\/v1(\/|$)/.test(url.pathname),
+      (route) => route.abort("blockedbyclient"),
+    )
+  })
 
   test.beforeAll(async ({ request }) => {
     const headers = headersFor(serviceRoleKey)
@@ -245,6 +261,12 @@ test.describe("Isolated local Supabase E2E flows", () => {
       data: { action: "create_staff", full_name: "E2E Provisioned Staff", email: forProvision.email },
     })
     expect(provision.ok()).toBeTruthy()
+    const repeatProvision = await page.request.post(`${apiUrl}/functions/v1/manage-staff`, {
+      headers,
+      data: { action: "create_staff", full_name: "E2E Provisioned Staff", email: forProvision.email },
+    })
+    expect(repeatProvision.ok()).toBeTruthy()
+    expect(await repeatProvision.json()).toMatchObject({ created: true, user_id: forProvision.id })
     const directory = await page.request.get(`${apiUrl}/functions/v1/manage-staff`, { headers })
     expect(await directory.json()).toMatchObject({
       members: expect.arrayContaining([
@@ -259,6 +281,250 @@ test.describe("Isolated local Supabase E2E flows", () => {
         expect.objectContaining({ id: rejectedId, status: "rejected" }),
       ]),
     })
+  })
+
+  test("administrative mutations recheck caller and target at the PostgreSQL lock boundary", async ({ request }) => {
+    test.setTimeout(60_000)
+    const { race, run } = localAdminSql()
+    const owner = accounts.get("super_admin")!
+    const admin = accounts.get("admin")!
+    const staff = accounts.get("staff")!
+    const adminHeaders = await passwordHeaders(request, admin.email)
+    const ownerHeaders = await passwordHeaders(request, owner.email)
+    const change = (headers: ReturnType<typeof headersFor>, action: string, member_id: string) =>
+      request.post(`${apiUrl}/functions/v1/manage-staff`, { headers, data: { action, member_id } })
+    const hold = (target: TestUser, action: string) =>
+      `select public.admin_change_staff(${uuid(owner.id)}, ${uuid(target.id)}, '${action}')`
+    const staffStatus = () => run(`select status from public.clinic_members where user_id = ${uuid(staff.id)}`)
+
+    const demotedCaller = await race(hold(admin, "demote_to_staff"), "admin_change_staff",
+      () => change(adminHeaders, "deactivate", staff.id))
+    expect(demotedCaller.status()).toBe(403)
+    expect(await staffStatus()).toBe("active")
+    expect((await change(ownerHeaders, "promote_to_admin", admin.id)).ok()).toBeTruthy()
+
+    const deactivatedCaller = await race(hold(admin, "deactivate"), "admin_change_staff",
+      () => change(adminHeaders, "deactivate", staff.id))
+    expect(deactivatedCaller.status()).toBe(403)
+    expect(await staffStatus()).toBe("active")
+    expect((await change(ownerHeaders, "reactivate", admin.id)).ok()).toBeTruthy()
+
+    const promotedTarget = await race(hold(staff, "promote_to_admin"), "admin_change_staff",
+      () => change(adminHeaders, "deactivate", staff.id))
+    expect(promotedTarget.status()).toBe(403)
+    expect(await staffStatus()).toBe("active")
+    expect((await change(ownerHeaders, "demote_to_staff", staff.id)).ok()).toBeTruthy()
+    expect((await change(ownerHeaders, "deactivate", owner.id)).status()).toBe(400)
+    expect((await change(adminHeaders, "deactivate", admin.id)).status()).toBe(400)
+
+    const reactivated = await race(hold(staff, "deactivate"), "admin_change_staff",
+      () => change(ownerHeaders, "reactivate", staff.id))
+    expect(await reactivated.json()).toEqual({ updated: true, status: "active" })
+    expect(await staffStatus()).toBe("active")
+    expect(await run(`select banned_until is null from auth.users where id = ${uuid(staff.id)}`)).toBe("t")
+
+    expect((await change(ownerHeaders, "deactivate", staff.id)).ok()).toBeTruthy()
+    const deactivated = await race(hold(staff, "reactivate"), "admin_change_staff",
+      () => change(ownerHeaders, "deactivate", staff.id))
+    expect(await deactivated.json()).toEqual({ updated: true, status: "deactivated" })
+    expect(await staffStatus()).toBe("deactivated")
+    expect(await run(`select banned_until > now() from auth.users where id = ${uuid(staff.id)}`)).toBe("t")
+    const bannedLogin = await request.post(`${apiUrl}/auth/v1/token?grant_type=password`, {
+      headers: headersFor(anonKey), data: { email: staff.email, password },
+    })
+    expect(bannedLogin.ok()).toBe(false)
+    expect(await bannedLogin.json()).toMatchObject({ error_code: "user_banned" })
+    expect((await change(ownerHeaders, "reactivate", staff.id)).ok()).toBeTruthy()
+    await passwordHeaders(request, staff.email)
+  })
+
+  test("membership and Auth bans roll back together when either write fails", async () => {
+    const { run } = localAdminSql()
+    const owner = uuid(accounts.get("super_admin")!.id)
+    const staff = uuid(accounts.get("staff")!.id)
+    const output = await run(`
+      begin;
+      set local request.jwt.claims = '{"role":"service_role"}';
+      create function pg_temp.fail_mutation() returns trigger
+      language plpgsql as $body$ begin
+        raise sqlstate 'P0610' using message = 'Injected local transaction failure';
+      end $body$;
+      create trigger phase061_auth_failure before update of banned_until on auth.users
+        for each row when (new.id = ${staff}) execute function pg_temp.fail_mutation();
+      do $checks$ begin
+        begin
+          perform public.admin_change_staff(${owner}, ${staff}, 'deactivate');
+          raise exception 'Expected the Auth ban write to fail';
+        exception when sqlstate 'P0610' then null;
+        end;
+        if (select status from public.clinic_members where user_id = ${staff}) <> 'active'
+          or (select banned_until from auth.users where id = ${staff}) is not null then
+          raise exception 'Auth failure left membership or ban state changed';
+        end if;
+      end $checks$;
+      drop trigger phase061_auth_failure on auth.users;
+      create trigger phase061_audit_failure before insert on internal.audit_logs
+        for each row when (new.entity_id = ${staff}::text) execute function pg_temp.fail_mutation();
+      do $checks$ begin
+        begin
+          perform public.admin_change_staff(${owner}, ${staff}, 'deactivate');
+          raise exception 'Expected the final audit write to fail';
+        exception when sqlstate 'P0610' then null;
+        end;
+        if (select status from public.clinic_members where user_id = ${staff}) <> 'active'
+          or (select banned_until from auth.users where id = ${staff}) is not null then
+          raise exception 'Final database failure left the earlier ban or membership change committed';
+        end if;
+      end $checks$;
+      drop trigger phase061_audit_failure on internal.audit_logs;
+      do $deactivate$ begin
+        perform public.admin_change_staff(${owner}, ${staff}, 'deactivate');
+      end $deactivate$;
+      create trigger phase061_membership_failure before update of status on public.clinic_members
+        for each row when (new.user_id = ${staff}) execute function pg_temp.fail_mutation();
+      do $checks$ begin
+        begin
+          perform public.admin_change_staff(${owner}, ${staff}, 'reactivate');
+          raise exception 'Expected membership write to fail';
+        exception when sqlstate 'P0610' then null;
+        end;
+        if (select status from public.clinic_members where user_id = ${staff}) <> 'deactivated'
+          or (select banned_until from auth.users where id = ${staff}) is null then
+          raise exception 'Membership failure left the Auth ban cleared';
+        end if;
+      end $checks$;
+      select 'all rollbacks verified';
+      rollback;
+    `)
+    expect(output).toBe("all rollbacks verified")
+  })
+
+  test("access reviews serialize and an interrupted invitation resumes safely", async ({ request }) => {
+    test.setTimeout(60_000)
+    const { race } = localAdminSql()
+    const admin = accounts.get("admin")!
+    const headers = await passwordHeaders(request, admin.email)
+    const service = headersFor(serviceRoleKey)
+    const toReview = async (label: string) => {
+      const id = crypto.randomUUID()
+      const email = `e2e.${label}.${rand}@example.com`
+      accessRequests.push(id)
+      expect((await request.post(`${apiUrl}/rest/v1/access_requests`, {
+        headers: service,
+        data: { id, email, full_name: "Synthetic concurrency applicant" },
+      })).ok()).toBeTruthy()
+      return { id, email }
+    }
+    const reserve = async (id: string) => {
+      const response = await request.post(`${apiUrl}/rest/v1/rpc/admin_prepare_staff`, {
+        headers: service, data: { p_actor_id: admin.id, p_request_id: id },
+      })
+      expect(response.ok()).toBeTruthy()
+      return (await response.json() as { claim_id: string }).claim_id
+    }
+    const invite = async (email: string) => {
+      // The real Auth service creates the invited identity without sending mail.
+      const response = await request.post(`${apiUrl}/auth/v1/admin/generate_link`, {
+        headers: service, data: { type: "invite", email },
+      })
+      expect(response.ok()).toBeTruthy()
+      const { id } = await response.json() as { id: string }
+      extraUsers.add(id)
+      return id
+    }
+    const decide = (decision: "approve" | "reject", id: string) =>
+      request.post(`${apiUrl}/functions/v1/${decision}-access-request`, {
+        headers, data: { request_id: id },
+      })
+    const membership = async (id: string) => {
+      const response = await request.get(`${apiUrl}/rest/v1/clinic_members?user_id=eq.${id}&select=role,status`, {
+        headers: service,
+      })
+      expect(response.ok()).toBeTruthy()
+      return response.json()
+    }
+
+    const recordedDecision = async (id: string) => {
+      const response = await request.get(`${apiUrl}/rest/v1/access_requests?id=eq.${id}&select=status,approved_user_id`, {
+        headers: service,
+      })
+      expect(response.ok()).toBeTruthy()
+      return response.json()
+    }
+
+    const approval = await toReview("approval-race")
+    const claim = await reserve(approval.id)
+    const duplicateInvite = await decide("approve", approval.id)
+    expect(duplicateInvite.status()).toBe(409)
+    expect(await duplicateInvite.json()).toMatchObject({ error: expect.stringContaining("invitation is already in progress") })
+    const invited = await invite(approval.email)
+    expect(await membership(invited)).toEqual([])
+    const rejectedAfterApproval = await race(
+      `select public.admin_finish_staff(${uuid(admin.id)}, ${uuid(claim)}, ${uuid(invited)})`,
+      "admin_reject_access_request",
+      () => decide("reject", approval.id),
+    )
+    expect(rejectedAfterApproval.status()).toBe(409)
+    const [retryOne, retryTwo] = await Promise.all([
+      decide("approve", approval.id), decide("approve", approval.id),
+    ])
+    for (const retry of [retryOne, retryTwo]) {
+      expect(retry.ok()).toBeTruthy()
+      expect(await retry.json()).toMatchObject({ approved: true, invited: true, user_id: invited })
+    }
+    expect(await membership(invited)).toEqual([{ role: "staff", status: "active" }])
+    expect(await recordedDecision(approval.id)).toEqual([{ status: "approved", approved_user_id: invited }])
+
+    const rejection = await toReview("rejection-race")
+    const cancelledClaim = await reserve(rejection.id)
+    const orphanedInvite = await invite(rejection.email)
+    const approvedAfterRejection = await race(
+      `select public.admin_reject_access_request(${uuid(admin.id)}, ${uuid(rejection.id)})`,
+      "admin_prepare_staff",
+      () => decide("approve", rejection.id),
+    )
+    expect(approvedAfterRejection.status()).toBe(409)
+    const rejectedRetry = await decide("reject", rejection.id)
+    expect(await rejectedRetry.json()).toEqual({ rejected: true })
+    const cancelledFinish = await request.post(`${apiUrl}/rest/v1/rpc/admin_finish_staff`, {
+      headers: service, data: { p_actor_id: admin.id, p_claim_id: cancelledClaim, p_user_id: orphanedInvite },
+    })
+    expect(cancelledFinish.status()).toBe(409)
+    expect(await membership(orphanedInvite)).toEqual([])
+    expect(await recordedDecision(rejection.id)).toEqual([{ status: "rejected", approved_user_id: null }])
+
+    const interrupted = await toReview("interrupted")
+    await reserve(interrupted.id)
+    const interruptedUser = await invite(interrupted.email)
+    expect(await membership(interruptedUser)).toEqual([])
+    const resumed = await decide("approve", interrupted.id)
+    expect(resumed.ok()).toBeTruthy()
+    expect(await resumed.json()).toMatchObject({ approved: true, invited: true, user_id: interruptedUser })
+    expect(await membership(interruptedUser)).toEqual([{ role: "staff", status: "active" }])
+
+    const revocation = await toReview("revoked-reviewer")
+    const staleClaim = await reserve(revocation.id)
+    const staleInvite = await invite(revocation.email)
+    const owner = accounts.get("super_admin")!
+    const ownerHeaders = await passwordHeaders(request, owner.email)
+    const staleFinalize = await race(
+      `select public.admin_change_staff(${uuid(owner.id)}, ${uuid(admin.id)}, 'demote_to_staff')`,
+      "admin_finish_staff",
+      () => request.post(`${apiUrl}/rest/v1/rpc/admin_finish_staff`, {
+        headers: service, data: { p_actor_id: admin.id, p_claim_id: staleClaim, p_user_id: staleInvite },
+      }),
+    )
+    expect(staleFinalize.status()).toBe(403)
+    expect(await membership(staleInvite)).toEqual([])
+    expect(await recordedDecision(revocation.id)).toEqual([{ status: "pending", approved_user_id: null }])
+    expect((await request.post(`${apiUrl}/functions/v1/manage-staff`, {
+      headers: ownerHeaders, data: { action: "promote_to_admin", member_id: admin.id },
+    })).ok()).toBeTruthy()
+
+    const directRpc = await request.post(`${apiUrl}/rest/v1/rpc/admin_change_staff`, {
+      headers, data: { p_actor_id: admin.id, p_target_id: interruptedUser, p_action: "deactivate" },
+    })
+    expect(directRpc.ok()).toBe(false)
   })
 
   test("a local recovery link stays in password update until the new password is saved", async ({ page }) => {

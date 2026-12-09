@@ -33,7 +33,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run build && npm run preview -- --port 5173 --strictPort",
+    command: "npm run build -- --outDir .playwright-build && npm run preview -- --outDir .playwright-build --port 5173 --strictPort",
     url: "http://localhost:5173",
     reuseExistingServer: false,
     timeout: 60_000,

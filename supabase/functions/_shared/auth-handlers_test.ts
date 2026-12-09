@@ -153,302 +153,115 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
   }
 });
 
-Deno.test("approveAccessRequest invites staff, creates user & membership, and marks approved", async () => {
+const ACTOR_ID = "11111111-1111-1111-1111-111111111111";
+const REQUEST_ID = "22222222-2222-2222-2222-222222222222";
+const TARGET_ID = "33333333-3333-3333-3333-333333333333";
+
+function post(body: Record<string, unknown>) {
+  return new Request("https://example.supabase.co/functions/v1/administration", {
+    method: "POST",
+    headers: { Authorization: "Bearer actor-jwt", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function actorResponse(path: string) {
+  if (path === "/auth/v1/user") return jsonResponse({ id: ACTOR_ID });
+  if (path === "/rest/v1/clinic_members") {
+    return jsonResponse({ user_id: ACTOR_ID, role: "admin", status: "active" });
+  }
+}
+
+Deno.test("approval reserves before inviting and finalizes with the verified actor and original claim", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
-  let invitedEmail = "";
-  let createdRole = "";
-  let updatedStatus = "";
-
-  globalThis.fetch = async (input, init = {}) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = input instanceof Request ? input.method : (init.method ?? "GET");
-
-    if (url.includes("/auth/v1/user")) {
-      return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
-    }
-    if (url.includes("/rest/v1/clinic_members")) {
-      if (method === "GET") {
-        if (url.includes("user_id=eq.11111111-1111-1111-1111-111111111111")) {
+  const calls: string[] = [];
+  try {
+    globalThis.fetch = async (input, init = {}) => {
+      const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+      const actor = actorResponse(path);
+      if (actor) return actor;
+      calls.push(path);
+      const body = JSON.parse(String(init.body));
+      switch (path) {
+        case "/rest/v1/rpc/admin_prepare_staff":
+          if (body.p_actor_id !== ACTOR_ID || body.p_request_id !== REQUEST_ID) {
+            throw new Error("Preparation must use the verified actor and request");
+          }
           return jsonResponse({
-            user_id: "11111111-1111-1111-1111-111111111111",
-            role: "admin",
-            status: "active",
+            complete: false, claim_id: REQUEST_ID, user_id: null, send_invite: true,
+            email: "priya@example.test", full_name: "Priya Sharma",
           });
-        }
-        return jsonResponse(null);
+        case "/auth/v1/invite":
+          if (body.email !== "priya@example.test") throw new Error("Wrong invite recipient");
+          return jsonResponse({ id: TARGET_ID });
+        case "/rest/v1/rpc/admin_finish_staff":
+          if (body.p_actor_id !== ACTOR_ID || body.p_claim_id !== REQUEST_ID || body.p_user_id !== TARGET_ID) {
+            throw new Error("Finalization did not preserve the actor, claim and recipient");
+          }
+          return jsonResponse({ invited: true, user_id: TARGET_ID });
+        default:
+          return new Response("Unexpected request", { status: 500 });
       }
-    }
-    if (url.includes("/rest/v1/rpc/provision_staff_tx")) {
-      createdRole = "staff";
-      return new Response(null, { status: 204 });
-    }
-    if (url.includes("/rest/v1/access_requests")) {
-      if (method === "GET") {
-        return jsonResponse({
-          id: "22222222-2222-2222-2222-222222222222",
-          clinic_id: "00000000-0000-0000-0000-000000000001",
-          full_name: "Priya Sharma",
-          email: "priya@example.test",
-          designation: "Receptionist",
-          status: "pending",
-        });
-      }
-      if (method === "PATCH") {
-        const body = JSON.parse(String(init.body)) as { status: string };
-        updatedStatus = body.status;
-        return jsonResponse({ id: "22222222-2222-2222-2222-222222222222" });
-      }
-    }
-    if (url.includes("/auth/v1/admin/users")) {
-      return jsonResponse({ users: [] });
-    }
-    if (url.includes("/auth/v1/invite")) {
-      const body = JSON.parse(String(init.body)) as { email: string };
-      invitedEmail = body.email;
-      return jsonResponse({ id: "33333333-3333-3333-3333-333333333333" });
-    }
-    return new Response("Not found", { status: 404 });
-  };
-
-  try {
-    const res = await approveAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/approve-access-request", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer admin-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          request_id: "22222222-2222-2222-2222-222222222222",
-        }),
-      }),
-    );
-    if (
-      res.status !== 200 ||
-      invitedEmail !== "priya@example.test" ||
-      createdRole !== "staff" ||
-      updatedStatus !== "approved"
-    ) {
-      throw new Error("Approval workflow did not invite, add staff, and approve");
+    };
+    const res = await approveAccessRequest(post({ request_id: REQUEST_ID, p_actor_id: TARGET_ID }));
+    const result = await res.json();
+    if (res.status !== 200 || !result.approved || !result.invited || calls.length !== 3) {
+      throw new Error("Approval did not preserve the reservation/invitation/finalization protocol");
     }
   } finally {
     globalThis.fetch = prevFetch;
   }
 });
 
-Deno.test("hierarchical role management enforces Super Admin vs Admin boundaries", async () => {
+Deno.test("staff actions and rejection pass the verified actor and map transactional denials", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
-  let callerRole: "super_admin" | "admin" = "admin";
-  let targetRole: "super_admin" | "admin" | "staff" = "staff";
-  let lastRoleUpdate: string = "";
-  let lastStatusUpdate: string = "";
-  let rejectedStatus: string = "";
-
-  globalThis.fetch = async (input, init = {}) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = input instanceof Request ? input.method : (init.method ?? "GET");
-
-    if (url.includes("/auth/v1/user")) {
-      return jsonResponse({ id: "11111111-1111-1111-1111-111111111111" });
-    }
-    if (url.includes("/rest/v1/clinic_members")) {
-      if (url.includes("user_id=eq.11111111-1111-1111-1111-111111111111")) {
-        return jsonResponse({
-          user_id: "11111111-1111-1111-1111-111111111111",
-          role: callerRole,
-          status: "active",
-        });
-      }
-      return jsonResponse({
-        user_id: "55555555-5555-5555-5555-555555555555",
-        role: targetRole,
-        status: "active",
-      });
-    }
-    if (url.includes("/rest/v1/rpc/set_staff_role_tx")) {
-      const body = JSON.parse(String(init.body)) as { p_next_role: string };
-      lastRoleUpdate = body.p_next_role;
-      return jsonResponse(body.p_next_role);
-    }
-    if (url.includes("/rest/v1/rpc/set_staff_status_tx")) {
-      const body = JSON.parse(String(init.body)) as { p_next_status: string };
-      lastStatusUpdate = body.p_next_status;
-      return jsonResponse(body.p_next_status);
-    }
-    if (url.includes("/auth/v1/admin/users/55555555-5555-5555-5555-555555555555")) {
-      return jsonResponse({ id: "55555555-5555-5555-5555-555555555555" });
-    }
-    if (url.includes("/rest/v1/access_requests")) {
-      if (method === "GET") {
-        return jsonResponse({
-          id: "22222222-2222-2222-2222-222222222222",
-          status: "pending",
-        });
-      }
-      if (method === "PATCH") {
-        const body = JSON.parse(String(init.body)) as { status: string };
-        rejectedStatus = body.status;
-        return jsonResponse({ id: "22222222-2222-2222-2222-222222222222" });
-      }
-    }
-    return new Response("Not found", { status: 404 });
-  };
-
-  const postAction = (body: Record<string, unknown>) =>
-    manageStaff(
-      new Request("https://example.supabase.co/functions/v1/manage-staff", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer caller-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      }),
-    );
-
   try {
-    const rejRes = await rejectAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/reject-access-request", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer caller-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          request_id: "22222222-2222-2222-2222-222222222222",
-        }),
-      }),
-    );
-    if (rejRes.status !== 200 || rejectedStatus !== "rejected") {
-      throw new Error("Expected request rejection to succeed");
-    }
-
-    // Admin cannot promote staff to admin (403)
-    callerRole = "admin";
-    targetRole = "staff";
-    const adminPromote = await postAction({
-      action: "promote_to_admin",
-      member_id: "55555555-5555-5555-5555-555555555555",
-    });
-    if (adminPromote.status !== 403) {
-      throw new Error(`Admin should not promote to admin, got ${adminPromote.status}`);
-    }
-
-    // Admin cannot deactivate another Admin (403)
-    targetRole = "admin";
-    const adminDeactivateAdmin = await postAction({
-      action: "deactivate",
-      member_id: "55555555-5555-5555-5555-555555555555",
-    });
-    if (adminDeactivateAdmin.status !== 403) {
-      throw new Error(`Admin should not deactivate admin, got ${adminDeactivateAdmin.status}`);
-    }
-
-    // Super Admin cannot modify Super Admin (400)
-    callerRole = "super_admin";
-    targetRole = "super_admin";
-    const modSuper = await postAction({
-      action: "deactivate",
-      member_id: "55555555-5555-5555-5555-555555555555",
-    });
-    if (modSuper.status !== 400) {
-      throw new Error("Super Admin account must be protected");
-    }
-
-    // Super Admin promotes staff to admin, demotes admin to staff, and deactivates admin
-    targetRole = "staff";
-    const promoteRes = await postAction({
-      action: "promote_to_admin",
-      member_id: "55555555-5555-5555-5555-555555555555",
-    });
-    if (promoteRes.status !== 200 || lastRoleUpdate !== "admin") {
-      throw new Error("Super Admin promotion failed");
-    }
-
-    lastRoleUpdate = "";
-    targetRole = "admin";
-    const demoteRes = await postAction({
-      action: "demote_to_staff",
-      member_id: "55555555-5555-5555-5555-555555555555",
-    });
-    if (demoteRes.status !== 200 || lastRoleUpdate !== "staff") {
-      throw new Error("Super Admin demotion failed");
-    }
-
-    const deactAdminRes = await postAction({
-      action: "deactivate",
-      member_id: "55555555-5555-5555-5555-555555555555",
-    });
-    if (deactAdminRes.status !== 200 || lastStatusUpdate !== "deactivated") {
-      throw new Error("Super Admin deactivation of Admin failed");
+    globalThis.fetch = async (input, init = {}) => {
+      const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+      const actor = actorResponse(path);
+      if (actor) return actor;
+      const body = JSON.parse(String(init.body));
+      if (body.p_actor_id !== ACTOR_ID) throw new Error("Wrong transactional actor");
+      if (path === "/rest/v1/rpc/admin_change_staff" && body.p_target_id === TARGET_ID) {
+        return jsonResponse(
+          { code: "PT403", message: "Super Admin access required" }, { status: 403 },
+        );
+      }
+      if (path === "/rest/v1/rpc/admin_reject_access_request" && body.p_request_id === REQUEST_ID) {
+        return jsonResponse({ rejected: true });
+      }
+      return new Response("Unexpected request", { status: 500 });
+    };
+    const denied = await manageStaff(post({ member_id: TARGET_ID, action: "promote_to_admin" }));
+    const rejected = await rejectAccessRequest(post({ request_id: REQUEST_ID }));
+    if (denied.status !== 403 || rejected.status !== 200 || !(await rejected.json()).rejected) {
+      throw new Error("Transactional decisions did not reach the frontend");
     }
   } finally {
     globalThis.fetch = prevFetch;
   }
 });
 
-Deno.test("completeAccountSetup updates active user's profile without altering role", async () => {
+Deno.test("account setup delegates profile fields without accepting a client-selected role", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
-  let patchedBody: Record<string, unknown> | null = null;
-
-  globalThis.fetch = async (input, init = {}) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = input instanceof Request ? input.method : (init.method ?? "GET");
-
-    if (url.includes("/auth/v1/user")) {
-      return jsonResponse({
-        id: "11111111-1111-1111-1111-111111111111",
-        email: "priya@example.test",
-      });
-    }
-    if (url.includes("/rest/v1/clinic_members")) {
-      return jsonResponse({
-        user_id: "11111111-1111-1111-1111-111111111111",
-        role: "staff",
-        status: "active",
-      });
-    }
-    if (url.includes("/rest/v1/users") && method === "PATCH") {
-      patchedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return jsonResponse({
-        id: "11111111-1111-1111-1111-111111111111",
-        full_name: "Priya Sharma",
-        phone: "+919876543210",
-        designation: "Receptionist",
-        avatar_url: null,
-        created_at: "2026-12-09T00:00:00Z",
-        last_login_at: "2026-12-09T00:00:00Z",
-      });
-    }
-    return new Response("Not found", { status: 404 });
-  };
-
   try {
-    const res = await completeAccountSetup(
-      new Request("https://example.supabase.co/functions/v1/complete-account-setup", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer staff-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          full_name: "Priya Sharma",
-          phone: "+919876543210",
-          designation: "Receptionist",
-          role: "super_admin",
-        }),
-      }),
-    );
-    if (
-      res.status !== 200 ||
-      !patchedBody ||
-      "role" in patchedBody ||
-      "status" in patchedBody
-    ) {
-      throw new Error("completeAccountSetup must never accept client role or status");
+    globalThis.fetch = async (input, init = {}) => {
+      const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+      const actor = actorResponse(path);
+      if (actor) return actor;
+      const body = JSON.parse(String(init.body));
+      if (path !== "/rest/v1/rpc/complete_account_setup_tx" ||
+          body.p_actor_id !== ACTOR_ID || "role" in body || "status" in body) {
+        return new Response("Unexpected request", { status: 500 });
+      }
+      return jsonResponse({ completed: true, role: "staff" });
+    };
+    const result = await completeAccountSetup(post({ full_name: "Priya Sharma", role: "super_admin" }));
+    if (result.status !== 200 || (await result.json()).role !== "staff") {
+      throw new Error("Account setup did not retain the authoritative role");
     }
   } finally {
     globalThis.fetch = prevFetch;

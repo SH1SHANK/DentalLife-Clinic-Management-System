@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "access_requests": {
                   Row: {
-                    "clinic_id": string,"designation": string | null,"email": string,"full_name": string,"id": string,"rejection_reason": string | null,"requested_at": string,"reviewed_at": string | null,"reviewed_by": string | null,"status": string
+                    "approved_user_id": string | null,"clinic_id": string,"designation": string | null,"email": string,"full_name": string,"id": string,"rejection_reason": string | null,"requested_at": string,"reviewed_at": string | null,"reviewed_by": string | null,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "clinic_id"?: string,"designation"?: string | null,"email": string,"full_name": string,"id"?: string,"rejection_reason"?: string | null,"requested_at"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: string
+                    "approved_user_id"?: string | null,"clinic_id"?: string,"designation"?: string | null,"email": string,"full_name": string,"id"?: string,"rejection_reason"?: string | null,"requested_at"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: string
                   }
                   Update: {
-                    "clinic_id"?: string,"designation"?: string | null,"email"?: string,"full_name"?: string,"id"?: string,"rejection_reason"?: string | null,"requested_at"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: string
+                    "approved_user_id"?: string | null,"clinic_id"?: string,"designation"?: string | null,"email"?: string,"full_name"?: string,"id"?: string,"rejection_reason"?: string | null,"requested_at"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: string
                   }
                   Relationships: [
                     {
@@ -261,7 +261,19 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "amend_visit":
+            "admin_change_staff":
+{ Args: { "p_action": string,"p_actor_id": string,"p_target_id": string }; Returns: Json
+                           },
+"admin_finish_staff":
+{ Args: { "p_actor_id": string,"p_claim_id": string,"p_user_id": string }; Returns: Json
+                           },
+"admin_prepare_staff":
+{ Args: { "p_actor_id": string,"p_designation"?: string,"p_email"?: string,"p_full_name"?: string,"p_request_id"?: string }; Returns: Json
+                           },
+"admin_reject_access_request":
+{ Args: { "p_actor_id": string,"p_reason"?: string,"p_request_id": string }; Returns: Json
+                           },
+"amend_visit":
 { Args: { "p_chief_complaint"?: string,"p_clinical_findings"?: string,"p_clinical_notes"?: string,"p_consent_details"?: string,"p_diagnosis"?: string,"p_procedures_performed"?: string,"p_reason"?: string,"p_visit_id": string }; Returns: {
               "amended_at": string | null,
 "amended_by": string | null,
@@ -294,6 +306,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number }; Returns: {
               "appointment_id": string,"attempts": number,"id": string,"operation": string,"revision": number,"worker_token": string
             }[]
+                           },
+"complete_account_setup_tx":
+{ Args: { "p_actor_id": string,"p_designation": string,"p_full_name": string,"p_phone": string }; Returns: Json
                            },
 "complete_appointment_with_visit":
 { Args: { "p_appointment_id": string,"p_chief_complaint"?: string,"p_clinical_findings"?: string,"p_clinical_notes"?: string,"p_consent_details"?: string,"p_diagnosis"?: string,"p_finalize"?: boolean,"p_procedures_performed"?: string,"p_visited_at"?: string }; Returns: {
@@ -384,9 +399,6 @@ isOneToOne: false
 "mark_google_calendar_connection_expired":
 { Args: { "p_error": string }; Returns: undefined
                            },
-"provision_staff_tx":
-{ Args: { "p_actor_id": string,"p_designation": string,"p_full_name": string,"p_user_id": string }; Returns: undefined
-                           },
 "record_login_activity":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -395,12 +407,6 @@ isOneToOne: false
                            },
 "retry_google_calendar_sync":
 { Args: { "p_appointment_id": string }; Returns: undefined
-                           },
-"set_staff_role_tx":
-{ Args: { "p_actor_id": string,"p_next_role": string,"p_target_user_id": string }; Returns: string
-                           },
-"set_staff_status_tx":
-{ Args: { "p_actor_id": string,"p_next_status": string,"p_target_user_id": string }; Returns: string
                            },
 "transfer_super_admin_ownership":
 { Args: { "p_target_user_id": string }; Returns: undefined

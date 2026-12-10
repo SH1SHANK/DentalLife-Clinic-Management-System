@@ -9,9 +9,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-(--color-primary-active)",
         primary:
-          "bg-(--shell-accent) text-(--shell-accent-foreground) shadow-(--shell-accent-shadow) hover:bg-(--shell-accent-hover) focus-visible:ring-(--shell-ring)",
+          "bg-(--shell-accent) text-(--shell-accent-foreground) shadow-(--shell-accent-shadow) hover:bg-(--shell-accent-hover) active:bg-(--color-primary-active) focus-visible:ring-(--shell-ring)",
         secondary:
           "bg-(--shell-control) text-(--shell-foreground) shadow-(--shell-control-shadow) hover:bg-(--shell-muted) data-[state=open]:bg-(--shell-muted) focus-visible:ring-(--shell-ring)",
         muted:

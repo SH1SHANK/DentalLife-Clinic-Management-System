@@ -79,6 +79,15 @@ function Calendar({
   // grid; arrows move by day/week, Home/End to week bounds, PageUp/PageDown
   // by month. Focus date defaults to the selection, else today.
   const [focusDate, setFocusDate] = React.useState<Date>(() => selected ?? today)
+  // Keep the tab stop on the selection when the parent moves it externally
+  // (e.g. CalendarPage "Today"); arrow navigation does not change `selected`
+  // until a day is chosen, so this cannot fight keyboard navigation.
+  // Render-phase adjustment (React-endorsed prop-sync pattern).
+  const [prevSelected, setPrevSelected] = React.useState(selected)
+  if (selected && selected !== prevSelected) {
+    setPrevSelected(selected)
+    setFocusDate(selected)
+  }
   const focusRequested = React.useRef(false)
   const dayRefs = React.useRef(new Map<string, HTMLButtonElement>())
   React.useEffect(() => {

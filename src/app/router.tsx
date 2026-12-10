@@ -31,7 +31,7 @@ function guardedPage(path: string, capability: Capability, element: ReactNode): 
 }
 
 const ShowcasePage = lazy(() =>
-  import("./showcase/ShowcasePage").then((m) => ({ default: m.ShowcasePage })),
+  import(/* @vite-ignore */ "./showcase/ShowcasePage").then((m) => ({ default: m.ShowcasePage })),
 )
 
 const routes: RouteObject[] = [

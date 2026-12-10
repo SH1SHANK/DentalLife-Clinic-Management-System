@@ -8,14 +8,11 @@ import {
   logEvent,
   preflight,
   requireClinicAdmin,
-  sanitizeErrorClass,
   serviceClient,
 } from "./clinic-edge.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const REQUEST_CONFIRMATION =
-  "Your access request has been submitted. The clinic administrator will review your request.";
 
 class AdministrativeError extends Error {
   constructor(message: string, readonly status: number) {
@@ -104,114 +101,6 @@ async function provisionStaffUser(
     p_claim_id: reservation.claim_id,
     p_user_id: userId,
   });
-}
-
-export async function submitAccessRequest(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-
-    const body = await request.json().catch(() => null) as {
-      full_name?: unknown;
-      email?: unknown;
-      designation?: unknown;
-    } | null;
-
-    const fullName = typeof body?.full_name === "string"
-      ? body.full_name.trim()
-      : "";
-    const email = typeof body?.email === "string"
-      ? body.email.trim().toLowerCase()
-      : "";
-    const designation = typeof body?.designation === "string"
-      ? body.designation.trim().slice(0, 100) || null
-      : null;
-
-    if (fullName.length < 2 || fullName.length > 120) {
-      return json(
-        request,
-        { error: "Enter your full name (2 to 120 characters)." },
-        400,
-      );
-    }
-    if (!EMAIL_RE.test(email) || email.length > 254) {
-      return json(request, { error: "Enter a valid email address." }, 400);
-    }
-
-    const admin = serviceClient();
-
-    const fiveMinAgo = new Date(Date.now() - 5 * 60_000).toISOString();
-    const { count: recentCount } = await admin
-      .from("access_requests")
-      .select("id", { count: "exact", head: true })
-      .gte("requested_at", fiveMinAgo);
-
-    if ((recentCount ?? 0) >= 20) {
-      return json(
-        request,
-        { error: "Too many access requests right now. Please try again later." },
-        429,
-      );
-    }
-
-    const { data: existingMember } = await admin.rpc(
-      "has_clinic_member_email",
-      { p_email: email },
-    );
-    if (existingMember) {
-      return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
-    }
-
-    const { data: existingPending } = await admin
-      .from("access_requests")
-      .select("id")
-      .eq("email", email)
-      .eq("status", "pending")
-      .maybeSingle();
-    if (existingPending) {
-      return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
-    }
-
-    const fifteenMinAgo = new Date(Date.now() - 15 * 60_000).toISOString();
-    const { data: recentForEmail } = await admin
-      .from("access_requests")
-      .select("id")
-      .eq("email", email)
-      .gte("requested_at", fifteenMinAgo)
-      .maybeSingle();
-    if (recentForEmail) {
-      return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
-    }
-
-    const { error: insertError } = await admin.from("access_requests").insert({
-      full_name: fullName,
-      email,
-      designation,
-      status: "pending",
-    });
-    if (insertError) {
-      if (insertError.code === "23505") {
-        return json(request, {
-          submitted: true,
-          message: REQUEST_CONFIRMATION,
-        });
-      }
-      throw insertError;
-    }
-
-    logEvent("info", "access_request_submitted", {
-      outcome: "ok",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { submitted: true, message: REQUEST_CONFIRMATION }, 200, requestId);
-  } catch (error) {
-    return authErrorResponse(request, error, "Request failed.", requestId);
-  }
 }
 
 export async function approveAccessRequest(

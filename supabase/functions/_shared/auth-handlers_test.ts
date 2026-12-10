@@ -1,7 +1,6 @@
 import {
   approveAccessRequest,
   manageStaff,
-  submitAccessRequest,
 } from "./auth-handlers.ts";
 
 const TEST_ENV: Record<string, string> = {
@@ -24,76 +23,6 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
     ...init,
   });
 }
-
-Deno.test("submitAccessRequest validates input and avoids leaking existing accounts", async () => {
-  setupEnv();
-  const prevFetch = globalThis.fetch;
-  let existingUser = false;
-  let inserted = false;
-
-  globalThis.fetch = async (input, init = {}) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = input instanceof Request ? input.method : (init.method ?? "GET");
-    if (url.includes("/rest/v1/access_requests")) {
-      if (method === "HEAD") {
-        return new Response(null, { status: 200, headers: { "content-range": "0-0/0" } });
-      }
-      if (method === "GET") return jsonResponse(null);
-      if (method === "POST") {
-        inserted = true;
-        return new Response(null, { status: 201 });
-      }
-    }
-    if (url.includes("/rest/v1/rpc/has_clinic_member_email")) {
-      return jsonResponse(existingUser);
-    }
-    return new Response("Not found", { status: 404 });
-  };
-
-  try {
-    const bad = await submitAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ full_name: "A", email: "bad-email" }),
-      }),
-    );
-    if (bad.status !== 400) throw new Error(`Expected 400, got ${bad.status}`);
-
-    existingUser = true;
-    const dupRes = await submitAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: "Existing Staff",
-          email: "staff@example.test",
-        }),
-      }),
-    );
-    if (dupRes.status !== 200 || inserted) {
-      throw new Error("Existing user should return generic 200 without inserting");
-    }
-
-    existingUser = false;
-    const okRes = await submitAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: "Priya Sharma",
-          email: "priya@example.test",
-          designation: "Receptionist",
-        }),
-      }),
-    );
-    if (okRes.status !== 200 || !inserted) {
-      throw new Error("Valid request should return 200 and insert row");
-    }
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
-});
 
 Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated callers", async () => {
   setupEnv();

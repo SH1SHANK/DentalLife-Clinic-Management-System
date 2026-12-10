@@ -63,11 +63,13 @@ export async function rejectAccessRequest(requestId: string): Promise<void> {
 export async function manageStaffMember(
   action: StaffMemberAction,
   memberId: string,
-  adapter: TeamAdapter = supabaseTeamAdapter
 ): Promise<void> {
-  await adapter.invokeFunction("manage-staff", {
-    body: { action, member_id: memberId },
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { error } = await supabase.rpc("change_clinic_staff", {
+    p_target_id: memberId,
+    p_action: action,
   })
+  if (error) throw new Error(error.message)
 }
 
 export async function createStaffMember(
@@ -86,20 +88,20 @@ export async function createStaffMember(
 
 export async function submitAccessRequest(
   params: { fullName: string; email: string; designation?: string },
-  adapter: TeamAdapter = supabaseTeamAdapter
 ): Promise<string> {
-  const data = await adapter.invokeFunction<{ message?: string } | null>(
-    "submit-access-request",
-    {
-      body: {
-        full_name: params.fullName.trim(),
-        email: params.email.trim().toLowerCase(),
-        designation: params.designation?.trim() || undefined,
-      },
-    }
-  )
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase.rpc("submit_clinic_access_request", {
+    p_full_name: params.fullName.trim(),
+    p_email: params.email.trim().toLowerCase(),
+    p_designation: params.designation?.trim() || undefined,
+  })
+  if (error) throw new Error(error.message)
+  const res = data as { outcome?: string; message?: string } | null
+  if (res?.outcome === "validation" || res?.outcome === "rate_limited") {
+    throw new Error(res.message || "Could not submit access request.")
+  }
   return (
-    data?.message ||
+    res?.message ||
     "Your access request has been submitted. The clinic administrator will review your request."
   )
 }

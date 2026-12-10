@@ -199,3 +199,62 @@ Forward replay from Phase 9.4 preserved row counts and fingerprints across the 1
 Implementation commit `4b6dc6c902403d687e2f7c1fa2a091f065dc6097` is in [draft PR #8](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/8). Initial CI exposed a Storage fixture teardown that attempted a direct SQL delete and rolled back, leaving three synthetic patients. The Storage suite now removes fixture objects through the Storage API and fails on teardown errors. With the same 12 patient rows, text rendering and the search field width still differ between macOS and the CI runner. Both use a loaded-directory snapshot with the original comparison tolerance. The final commit and its checks are on the [draft PR](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/8/checks).
 
 Billing-cycle egress, Edge and platform log savings require production traffic after an approved rollout. No Phase 10 code or schema was deployed, and the pull request is unmerged.
+
+---
+
+## Phase 10.1 — Radical Architectural Simplification
+
+### 1. Aggressive Complexity Audit & Removal Decisions
+
+| Layer | Item | Classification | Phase 10.1 Action |
+| --- | --- | --- | --- |
+| Edge Function | `submit-access-request` | Redundant | **Removed**; replaced with database-native `public.submit_clinic_access_request(text, text, text)` (`anon`/`authenticated`), preserving validation, 20/5-min global rate limit, 15-min per-email cooldown, and duplicate-account privacy. |
+| Edge Function | `manage-staff` (status/role actions) | Overengineered for status/role | **Cut over** `manageStaffMember` in `src/features/team/api/team.ts` to authenticated `public.change_clinic_staff(uuid, text)`; retained `manage-staff` solely for Auth Admin `create_staff` (`inviteUserByEmail`). |
+| Edge Function | `approve-access-request`, `manage-staff` (`create_staff`), `google-calendar-*` (4), `patient-file-cleanup`, `patient-file-reconciliation` | Essential (8 total) | **Retained**; each requires Auth Admin APIs, Google OAuth/token crypto/HTTP I/O, or Storage API object operations. |
+| Database RPCs | 9 obsolete/dead routines (`complete_google_calendar_sync_job` 9-arg, `reschedule_google_calendar_sync_job` 4-arg, `fail_google_calendar_sync_job` 5-arg, `list_clinic_directory`, `get_audit_logs`, `effective_age_years`, `has_clinic_member_email`, `list_expired_patient_file_reservations`, `get_operational_diagnostics(uuid)`) | Obsolete / Redundant | **Dropped** in `20261210220000_phase_10_1_radical_simplification.sql` after inlining `get_operational_diagnostics()`. |
+| Database Schema | `internal.patient_file_reconciliation_state` (`cursor_text`, `cursor_offset`) | Unused columns | **Dropped** unused columns (`214 -> 212` total columns). |
+| npm Dependencies | `date-fns`, `motion`, `@tailwindcss/vite` (prod) | Redundant / Misplaced | **Removed** `date-fns` (replaced by native `Date` + cached `Intl.DateTimeFormat` in `src/shared/lib/date.ts`) and `motion` (replaced by CSS transitions and Radix `data-[state]` animations); moved `@tailwindcss/vite` to `devDependencies`. |
+| Entry Bundle | `<Toaster />` (`sonner`) in `src/app/App.tsx` | Eager non-critical | **Lazy-loaded** via `React.lazy` + `Suspense`. |
+
+### 2. Compatibility Retirement Plan
+
+Retained temporarily for legacy E2E/concurrency harness compatibility (eligible for removal once those harnesses cut over exclusively to the authenticated RPCs):
+- `public.admin_change_staff(uuid, uuid, text)` -> shares `internal.change_clinic_staff` with `public.change_clinic_staff`; retire after `test-administrative-concurrency.sh` and `auth-and-clinic.spec.ts` target `change_clinic_staff`.
+- `public.admin_reject_access_request(uuid, uuid, text)` -> retire after `auth-and-clinic.spec.ts` and `test-administrative-concurrency.sh` target `reject_clinic_access_request`.
+- `public.complete_account_setup_tx` / `public.retry_patient_file_deletion(uuid, uuid)` -> retire once concurrency tests target `complete_my_account_setup` and `retry_failed_patient_file_deletion` directly.
+
+### 3. Before-and-After Complexity & Bundle Metrics
+
+| Metric | Phase 9.4 Baseline | Phase 10 | Phase 10.1 | Net Change vs Baseline |
+| --- | ---: | ---: | ---: | ---: |
+| Edge Functions | 16 | 9 | **8** | **-50.0%** |
+| Production source files (`src` + `supabase/functions`, excl. generated types) | 173 | 166 | **162** | **-6.4%** |
+| Physical lines in production source files | 21,195 | 20,768 | **20,094** | **-5.2%** |
+| Direct npm production / dev dependencies | 35 / 16 | 35 / 16 | **32 / 17** | **-3 prod deps** |
+| Entry JavaScript (raw / gzip) | 1,303,280 B / 385,379 B | 565,765 B / 172,970 B | **564,411 B / 172,539 B** | **-56.7% / -55.2%** |
+| Calendar `date-*.js` chunk (raw / gzip) | 160.00 kB / 56.67 kB | 160.00 kB / 56.67 kB | **43.78 kB / 14.32 kB** | **-72.6% / -74.7%** |
+| Public / internal database routines | 57 / 29 (86) | 65 / 34 (99) | **58 / 35 (93)** | **-6 routines vs Phase 10** |
+| Public + internal columns | 214 | 214 | **212** | **-2 columns** |
+
+### 4. Additional Measured Performance & Telemetry Evidence (Local Stack)
+
+Measured over 20 warm iterations on the canonically seeded local PostgreSQL stack (distinct from projected production savings):
+- `search_active_patients`: **p50 = 0.066 ms**, **p95 = 0.099 ms**
+- `get_dashboard_snapshot`: **p50 = 0.551 ms**, **p95 = 0.931 ms**
+- `get_team_directory`: **p50 = 0.050 ms**, **p95 = 0.137 ms**
+- `get_operational_diagnostics`: **p50 = 0.117 ms**, **p95 = 0.334 ms**
+- `internal.worker_telemetry` total relation size after regression: **49,152 bytes** (48 KB), bounded by 48-hour retention.
+
+### 5. Phase 10.1 Verification Inventory (726/726 Passed)
+
+| Suite | Checks | Notes |
+| --- | ---: | --- |
+| Vitest | 227 | Includes updated `submit_clinic_access_request` RPC unit & UI tests |
+| Deno | 42 | All 8 Edge Functions + `_shared` typechecked and tested |
+| pgTAP | 282 | 13 files, including 13 new checks in `17_phase_10_1_simplification.sql` |
+| Administrative concurrency | 87 | Includes Phase 9.3 retry concurrency |
+| Auth ban compatibility | 20 | Auth service + `banned_until` parity |
+| Scheduling concurrency | 19 | Exclusion constraints + atomic completion |
+| Patient-file worker & Storage integration | 32 | Real local Storage + `pg_cron` -> `pg_net` correlation |
+| Playwright E2E | 17 | Full browser & visual regression |
+| **Total** | **726** | All local static, arch, build, and `db:types:check` checks passed |

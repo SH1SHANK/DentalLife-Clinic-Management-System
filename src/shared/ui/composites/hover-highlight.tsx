@@ -5,9 +5,8 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { animate, motion, useMotionValue, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
-import { FOLLOW_SPRING, HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
+import { HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
 
 /**
  * Shared hover highlight that glides between items in a list or tab bar.
@@ -21,50 +20,39 @@ export function HoverHighlightList({
   highlightClassName?: string
   children: ReactNode
 }) {
-  const reduceMotion = Boolean(useReducedMotion())
   const listRef = useRef<HTMLDivElement>(null)
-  const x = useMotionValue(0)
-  const y = useMotionValue(0)
-  const width = useMotionValue(0)
-  const height = useMotionValue(0)
-  const [isVisible, setIsVisible] = useState(false)
+  const [rect, setRect] = useState({ x: 0, y: 0, width: 0, height: 0, visible: false })
   const isShown = useRef(false)
   const hiddenAt = useRef(0)
 
-  const show = useCallback(
-    (element: HTMLElement) => {
-      const list = listRef.current
-      if (!list) return
-      let top = 0
-      let left = 0
-      for (
-        let node: HTMLElement | null = element;
-        node && node !== list;
-        node = node.offsetParent as HTMLElement | null
-      ) {
-        top += node.offsetTop
-        left += node.offsetLeft
-      }
-      const glide =
-        !reduceMotion &&
-        (isShown.current || performance.now() - hiddenAt.current < 150)
-      const moveTo = (value: typeof x, target: number) =>
-        glide ? animate(value, target, FOLLOW_SPRING) : value.jump(target)
-      moveTo(x, left)
-      moveTo(y, top)
-      moveTo(width, element.offsetWidth)
-      moveTo(height, element.offsetHeight)
-      isShown.current = true
-      setIsVisible(true)
-    },
-    [height, reduceMotion, width, x, y],
-  )
+  const show = useCallback((element: HTMLElement) => {
+    const list = listRef.current
+    if (!list) return
+    let top = 0
+    let left = 0
+    for (
+      let node: HTMLElement | null = element;
+      node && node !== list;
+      node = node.offsetParent as HTMLElement | null
+    ) {
+      top += node.offsetTop
+      left += node.offsetLeft
+    }
+    isShown.current = true
+    setRect({
+      x: left,
+      y: top,
+      width: element.offsetWidth,
+      height: element.offsetHeight,
+      visible: true,
+    })
+  }, [])
 
   const hide = useCallback(() => {
     if (!isShown.current) return
     isShown.current = false
     hiddenAt.current = performance.now()
-    setIsVisible(false)
+    setRect((prev) => ({ ...prev, visible: false }))
   }, [])
 
   const highlight = useMemo(() => ({ show, hide }), [show, hide])
@@ -76,16 +64,18 @@ export function HoverHighlightList({
         className={cn("relative", className)}
         onPointerLeave={hide}
       >
-        <motion.span
+        <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute left-0 top-0",
+            "pointer-events-none absolute left-0 top-0 transition-[transform,width,height,opacity] duration-150 ease-out motion-reduce:transition-none",
             highlightClassName,
           )}
-          style={{ x, y, width, height }}
-          initial={false}
-          animate={{ opacity: isVisible ? 1 : 0 }}
-          transition={{ duration: isVisible ? 0.12 : 0.15, ease: "easeOut" }}
+          style={{
+            transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
+            width: rect.width,
+            height: rect.height,
+            opacity: rect.visible ? 1 : 0,
+          }}
         />
         {children}
       </div>

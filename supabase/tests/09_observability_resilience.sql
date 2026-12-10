@@ -2,7 +2,7 @@
 -- Run with: supabase test db (isolated local stack only).
 
 begin;
-select plan(22);
+select plan(21);
 
 -- Fixtures
 insert into auth.users (id, email, email_confirmed_at) values
@@ -28,10 +28,6 @@ select throws_ok(
 select throws_ok(
   $$select public.record_worker_telemetry('test', 'evt')$$,
   '42501', null, 'authenticated cannot call record_worker_telemetry');
-
-select throws_ok(
-  $$select public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)$$,
-  '42501', null, 'authenticated cannot call get_operational_diagnostics directly');
 
 -- 2) Telemetry sanitization / redaction & separation from clinical audit_logs
 reset role;
@@ -126,13 +122,17 @@ insert into internal.patient_file_deletions (
 set local role service_role;
 set local request.jwt.claims to '{"role":"service_role"}';
 
--- Diagnostics detects expired lease before reclaim
+-- Diagnostics detects expired lease before reclaim (as authenticated admin)
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'active_alerts')::text
+  (public.get_operational_diagnostics()->'active_alerts')::text
     like '%EXPIRED_LEASES_DETECTED%',
   'diagnostics surfaces EXPIRED_LEASES_DETECTED alert');
 
 -- Reclaim expired lease and fail on attempt 5 -> terminal failed
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
 select id as claimed_id, worker_token as claimed_tok
 from public.claim_patient_file_deletion_jobs(1)
 where id = '94000000-0000-4000-8000-000000000013'::uuid \gset
@@ -141,32 +141,41 @@ select is(
   public.fail_patient_file_deletion_job(:'claimed_id'::uuid, :'claimed_tok'::uuid, 'injected storage 503'),
   true, 'fail_patient_file_deletion_job accepts reclaimed worker token');
 
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'active_alerts')::text
+  (public.get_operational_diagnostics()->'active_alerts')::text
     like '%TERMINAL_DELETION_FAILURES%',
   'diagnostics surfaces TERMINAL_DELETION_FAILURES alert after 5th failure');
 
 -- Recovery via retry_patient_file_deletion clears terminal failure alert
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
 select is(
   public.retry_patient_file_deletion(:'claimed_id'::uuid, '94000000-0000-4000-8000-000000000002'::uuid),
   true, 'admin can recover terminal deletion job');
 
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'active_alerts')::text
+  (public.get_operational_diagnostics()->'active_alerts')::text
     not like '%TERMINAL_DELETION_FAILURES%',
   'TERMINAL_DELETION_FAILURES alert clears after recovery');
 
 -- 6) Diagnostics authorization & secret non-exposure
+set local request.jwt.claims to '{"role":"authenticated"}';
 select throws_ok(
-  $$select public.get_operational_diagnostics(null)$$,
+  $$select public.get_operational_diagnostics()$$,
   'PT403', null, 'get_operational_diagnostics rejects null actor');
 
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000001","role":"authenticated"}';
 select throws_ok(
-  $$select public.get_operational_diagnostics('94000000-0000-4000-8000-000000000001'::uuid)$$,
+  $$select public.get_operational_diagnostics()$$,
   'PT403', null, 'get_operational_diagnostics rejects non-admin staff');
 
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'vault_config'->>'google_calendar_ready')::boolean = false,
+  (public.get_operational_diagnostics()->'vault_config'->>'google_calendar_ready')::boolean = false,
   'diagnostics reports missing vault readiness without exposing secrets');
 
 reset role;

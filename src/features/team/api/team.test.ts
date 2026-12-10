@@ -8,20 +8,17 @@ import { loadTeamDirectory, submitAccessRequest } from "./team.ts"
 
 test("submitAccessRequest trims inputs and returns confirmation copy", async () => {
   let capturedBody: Record<string, unknown> | undefined
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_clinic_access_request`, async ({ request }) => {
+    capturedBody = (await request.json()) as Record<string, unknown>
+    return HttpResponse.json({ outcome: "ok", submitted: true, message: "Submitted" })
+  }))
   const message = await submitAccessRequest(
     { fullName: "  Dr. Asha  ", email: " asha@clinic.in ", designation: "  " },
-    {
-      async invokeFunction<T>(_name: string, options?: { body?: Record<string, unknown> }) {
-        capturedBody = options?.body
-        return { message: "Submitted" } as T
-      },
-    },
   )
   assert.equal(message, "Submitted")
   assert.deepEqual(capturedBody, {
-    full_name: "Dr. Asha",
-    email: "asha@clinic.in",
-    designation: undefined,
+    p_full_name: "Dr. Asha",
+    p_email: "asha@clinic.in",
   })
 })
 

@@ -125,9 +125,9 @@ isOneToOne: false
                   ]
                 },"patients": {
                   Row: {
-                    "address": string | null,"age_recorded_at": string | null,"age_years": number | null,"archived_at": string | null,"archived_by": string | null,"blood_group": string | null,"created_at": string,"date_of_birth": string | null,"email": string | null,"full_name": string,"general_notes": string | null,"id": string,"medical_alerts": string | null,"op_number": string,"phone": string | null,"phone_secondary": string | null,"revision": number,"sex": string | null,"updated_at": string,"effective_age_years": number | null
+                    "address": string | null,"age_recorded_at": string | null,"age_years": number | null,"archived_at": string | null,"archived_by": string | null,"blood_group": string | null,"created_at": string,"date_of_birth": string | null,"email": string | null,"full_name": string,"general_notes": string | null,"id": string,"medical_alerts": string | null,"op_number": string,"phone": string | null,"phone_secondary": string | null,"revision": number,"sex": string | null,"updated_at": string
                   }
-                  ComputedFields: "effective_age_years"
+                  ComputedFields: never
                   Insert: {
                     "address"?: string | null,"age_recorded_at"?: string | null,"age_years"?: number | null,"archived_at"?: string | null,"archived_by"?: string | null,"blood_group"?: string | null,"created_at"?: string,"date_of_birth"?: string | null,"email"?: string | null,"full_name": string,"general_notes"?: string | null,"id"?: string,"medical_alerts"?: string | null,"op_number": string,"phone"?: string | null,"phone_secondary"?: string | null,"revision"?: number,"sex"?: string | null,"updated_at"?: string
                   }
@@ -302,6 +302,9 @@ isOneToOne: false
 "archive_patient_file":
 { Args: { "p_file_id": string,"p_reason"?: string }; Returns: Json
                            },
+"change_clinic_staff":
+{ Args: { "p_action": string,"p_target_id": string }; Returns: Json
+                           },
 "claim_google_calendar_sync_jobs":
 { Args: { "p_limit"?: number }; Returns: {
               "appointment_id": string,"attempts": number,"connection_generation": number,"id": string,"operation": string,"revision": number,"worker_token": string
@@ -342,8 +345,6 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "complete_google_calendar_sync_job":
-{ Args: { "p_appointment_id": string,"p_calendar_id"?: string,"p_event_id"?: string,"p_job_id": string,"p_revision": number,"p_status": string,"p_sync_error"?: string,"p_synced_at"?: string,"p_worker_token": string }; Returns: boolean
-                           } |
 { Args: { "p_appointment_id": string,"p_calendar_id"?: string,"p_connection_generation"?: number,"p_event_id"?: string,"p_job_id": string,"p_revision": number,"p_status": string,"p_sync_error"?: string,"p_synced_at"?: string,"p_worker_token": string }; Returns: boolean
                            },
 "complete_my_account_setup":
@@ -376,15 +377,10 @@ isOneToOne: false
                            } |
 { Args: { "p_connection_generation"?: number,"p_job_id": string,"p_worker_token": string }; Returns: boolean
                            },
-"effective_age_years":
-{ Args: { "p": Omit<Database["public"]['Tables']["patients"]['Row'], Database["public"]['Tables']["patients"]['ComputedFields']> }; Returns: number
-                           },
 "enqueue_orphaned_patient_file_deletion":
 { Args: { "p_file_id": string,"p_grace_minutes"?: number,"p_patient_id": string,"p_reason": string,"p_requested_by": string,"p_storage_path": string }; Returns: string
                            },
 "fail_google_calendar_sync_job":
-{ Args: { "p_appointment_id": string,"p_error": string,"p_job_id": string,"p_revision": number,"p_worker_token": string }; Returns: boolean
-                           } |
 { Args: { "p_appointment_id": string,"p_connection_generation"?: number,"p_error": string,"p_job_id": string,"p_revision": number,"p_worker_token": string }; Returns: boolean
                            },
 "fail_patient_file_deletion_job":
@@ -396,11 +392,6 @@ isOneToOne: false
 "find_patient_file_paths":
 { Args: { "p_paths": (string)[] }; Returns: {
               "storage_path": string
-            }[]
-                           },
-"get_audit_logs":
-{ Args: { "p_limit"?: number }; Returns: {
-              "action": string,"actor_id": string,"actor_role": string,"entity_id": string,"entity_type": string,"id": string,"metadata": Json,"occurred_at": string
             }[]
                            },
 "get_dashboard_snapshot":
@@ -416,33 +407,18 @@ isOneToOne: false
                            },
 "get_operational_diagnostics":
 { Args: Record<PropertyKey, never>; Returns: Json
-                           } |
-{ Args: { "p_actor_id": string }; Returns: Json
                            },
 "get_patient_file_reconciliation_state":
 { Args: { "p_scan_key": string }; Returns: {
-              "cursor_id": string,"cursor_offset": number,"cursor_reserved_at": string,"cursor_text": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
+              "cursor_id": string,"cursor_reserved_at": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
             }[]
                            },
 "get_team_directory":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
-"has_clinic_member_email":
-{ Args: { "p_email": string }; Returns: boolean
-                           },
-"list_clinic_directory":
-{ Args: Record<PropertyKey, never>; Returns: {
-              "avatar_url": string,"created_at": string,"designation": string,"email": string,"full_name": string,"id": string,"last_login_at": string,"phone": string,"role": string,"status": string
-            }[]
-                           },
 "list_clinic_directory_service":
 { Args: Record<PropertyKey, never>; Returns: {
               "avatar_url": string,"created_at": string,"designation": string,"email": string,"full_name": string,"id": string,"last_login_at": string,"phone": string,"role": string,"status": string
-            }[]
-                           },
-"list_expired_patient_file_reservations":
-{ Args: { "p_grace_minutes"?: number,"p_limit"?: number }; Returns: {
-              "file_id": string,"patient_id": string,"reserved_at": string,"storage_path": string
             }[]
                            },
 "list_expired_patient_file_reservations_paginated":
@@ -474,8 +450,6 @@ isOneToOne: false
 { Args: { "p_file_id": string,"p_reason"?: string }; Returns: Json
                            },
 "reschedule_google_calendar_sync_job":
-{ Args: { "p_available_at": string,"p_job_id": string,"p_last_error": string,"p_worker_token": string }; Returns: boolean
-                           } |
 { Args: { "p_available_at": string,"p_connection_generation"?: number,"p_job_id": string,"p_last_error": string,"p_worker_token": string }; Returns: boolean
                            },
 "reserve_patient_file":
@@ -491,7 +465,7 @@ isOneToOne: false
 { Args: { "p_actor_id": string,"p_job_id": string }; Returns: boolean
                            },
 "save_patient_file_reconciliation_state":
-{ Args: { "p_completed"?: boolean,"p_cursor_id"?: string,"p_cursor_offset"?: number,"p_cursor_reserved_at"?: string,"p_cursor_text"?: string,"p_scan_key": string }; Returns: undefined
+{ Args: { "p_completed"?: boolean,"p_cursor_id"?: string,"p_cursor_reserved_at"?: string,"p_scan_key": string }; Returns: undefined
                            },
 "save_patient_tx":
 { Args: { "p_expected_revision"?: number,"p_input": Json,"p_operation_id": string,"p_patient_id"?: string,"p_treatments"?: Json }; Returns: Json
@@ -506,6 +480,9 @@ isOneToOne: false
                            },
 "set_patient_archived_tx":
 { Args: { "p_archived": boolean,"p_expected_revision": number,"p_patient_id": string }; Returns: Json
+                           },
+"submit_clinic_access_request":
+{ Args: { "p_designation"?: string,"p_email": string,"p_full_name": string }; Returns: Json
                            },
 "transfer_super_admin_ownership":
 { Args: { "p_target_user_id": string }; Returns: undefined

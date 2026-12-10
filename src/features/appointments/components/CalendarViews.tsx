@@ -1,5 +1,14 @@
 import * as React from "react"
-import { format, isSameMonth } from "date-fns"
+import {
+  OPD_END_HOUR,
+  OPD_START_HOUR,
+  formatCalendarDate as format,
+  formatKolkataDateTime,
+  formatMinutes12h,
+  getCurrentTimeInKolkata,
+  isSameMonth,
+  parseTimeToMinutes,
+} from "@/shared/lib/date"
 import { Clock3, UserRound } from "lucide-react"
 import { Link } from "react-router"
 import {
@@ -24,14 +33,6 @@ import {
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
 import { getStatusMeta } from "@/features/appointments/api/status"
-import {
-  OPD_END_HOUR,
-  OPD_START_HOUR,
-  formatKolkataDateTime,
-  formatMinutes12h,
-  getCurrentTimeInKolkata,
-  parseTimeToMinutes,
-} from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
 
 const GRID_MINUTES = (OPD_END_HOUR - OPD_START_HOUR) * 60

@@ -24,7 +24,6 @@ deploy manage-staff
 # These authenticate themselves: OAuth callback, worker secret, public access request.
 deploy google-calendar-callback --no-verify-jwt
 deploy google-calendar-worker --no-verify-jwt
-deploy submit-access-request --no-verify-jwt
 deploy patient-file-cleanup --no-verify-jwt
 deploy patient-file-reconciliation --no-verify-jwt
 

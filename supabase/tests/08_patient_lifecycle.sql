@@ -443,7 +443,7 @@ set local role service_role;
 set local request.jwt.claims to '{"role":"service_role"}';
 
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 10)
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 10, null, null)
     where file_id = '74000000-0000-4000-8000-000000000001'),
   1, 'expired reservations are reported to the reconciler');
 
@@ -676,12 +676,12 @@ set local request.jwt.claims to '{"role":"service_role"}';
 
 -- Even with grace_minutes=1, the database enforces 60-minute minimum
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(1, 10)
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(1, 10, null, null)
     where file_id = '75000000-0000-4000-8000-000000000001'),
   0, 'database enforces 60-minute minimum grace period');
 
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 10)
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 10, null, null)
     where file_id = '75000000-0000-4000-8000-000000000002'),
   1, 'reservations older than 60 minutes are eligible');
 
@@ -739,13 +739,13 @@ set local request.jwt.claims to '{"role":"service_role"}';
 
 -- Verify that the limit parameter is respected (max 200)
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 300)),
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 300, null, null)),
   :total_expired,
   'limit is bounded to actual count when less than 200');
 
 -- Verify that requesting 200 items works
 select ok(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 200)) <= 200,
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 200, null, null)) <= 200,
   'limit parameter caps results at 200');
 
 -- ============================================================================

@@ -172,8 +172,6 @@ function fakeReconciliationStore(input: {
           scan_key: state.scanKey,
           cursor_reserved_at: state.cursorReservedAt ?? null,
           cursor_id: state.cursorId ?? null,
-          cursor_text: state.cursorText ?? null,
-          cursor_offset: state.cursorOffset ?? 0,
         });
       }
     },

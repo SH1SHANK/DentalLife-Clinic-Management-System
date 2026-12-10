@@ -183,3 +183,98 @@ export function formatCurrentTime12hInKolkata(): string {
     hour12: true,
   }).format(new Date())
 }
+
+const calFormatters = new Map<string, Intl.DateTimeFormat>()
+function calFmt(key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  let fmt = calFormatters.get(key)
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", options)
+    calFormatters.set(key, fmt)
+  }
+  return fmt
+}
+
+export function addDays(date: Date, days: number): Date {
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+  return next
+}
+
+export function addWeeks(date: Date, weeks: number): Date {
+  return addDays(date, weeks * 7)
+}
+
+export function addMonths(date: Date, months: number): Date {
+  const next = new Date(date.getFullYear(), date.getMonth() + months, date.getDate())
+  if (next.getMonth() !== ((date.getMonth() + months) % 12 + 12) % 12) {
+    next.setDate(0)
+  }
+  return next
+}
+
+export function startOfWeek(date: Date, options?: { weekStartsOn?: number }): Date {
+  const weekStartsOn = options?.weekStartsOn ?? 0
+  const diff = (date.getDay() - weekStartsOn + 7) % 7
+  return addDays(date, -diff)
+}
+
+export function endOfWeek(date: Date, options?: { weekStartsOn?: number }): Date {
+  return addDays(startOfWeek(date, options), 6)
+}
+
+export function startOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1)
+}
+
+export function endOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0)
+}
+
+export function isSameMonth(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()
+}
+
+export function eachDayOfInterval({ start, end }: { start: Date; end: Date }): Date[] {
+  const days: Date[] = []
+  let cur = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const endMs = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime()
+  while (cur.getTime() <= endMs) {
+    days.push(cur)
+    cur = addDays(cur, 1)
+  }
+  return days
+}
+
+export function formatCalendarDate(date: Date, pattern: string): string {
+  switch (pattern) {
+    case "yyyy-MM-dd": {
+      const y = date.getFullYear()
+      const m = String(date.getMonth() + 1).padStart(2, "0")
+      const d = String(date.getDate()).padStart(2, "0")
+      return `${y}-${m}-${d}`
+    }
+    case "d":
+      return String(date.getDate())
+    case "d, yyyy":
+      return `${date.getDate()}, ${date.getFullYear()}`
+    case "EEEE":
+      return calFmt("EEEE", { weekday: "long" }).format(date)
+    case "MMMM yyyy":
+      return calFmt("MMMM yyyy", { month: "long", year: "numeric" }).format(date)
+    case "MMMM d":
+      return calFmt("MMMM d", { month: "long", day: "numeric" }).format(date)
+    case "MMM d":
+      return calFmt("MMM d", { month: "short", day: "numeric" }).format(date)
+    case "MMM d, yyyy":
+      return calFmt("MMM d, yyyy", { month: "short", day: "numeric", year: "numeric" }).format(date)
+    case "EEEE, MMM d":
+      return calFmt("EEEE, MMM d", { weekday: "long", month: "short", day: "numeric" }).format(date)
+    case "EEEE, MMMM d":
+      return calFmt("EEEE, MMMM d", { weekday: "long", month: "long", day: "numeric" }).format(date)
+    case "EEEE, MMMM d, yyyy":
+      return calFmt("EEEE, MMMM d, yyyy", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date)
+    case "EEEE, d MMMM yyyy":
+      return `${calFmt("EEEE", { weekday: "long" }).format(date)}, ${date.getDate()} ${calFmt("MMMM yyyy", { month: "long", year: "numeric" }).format(date)}`
+    default:
+      return date.toDateString()
+  }
+}

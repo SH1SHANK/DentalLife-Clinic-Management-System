@@ -85,4 +85,10 @@ Validation: `deno check _shared/*.ts` clean; `deno task test` → **26 passed, 0
 - Transactionality of multi-table admin mutations remains per-call (SEC-11); transactional RPC is the documented native remedy.
 - Single-tenant isolation is a product constraint (SEC-15).
 
+## Phase 9.4 observability and operational security
+
+- **Telemetry separation & redaction**: `internal.worker_telemetry` is isolated in `internal` with RLS enabled and zero grants to `public`/`anon`/`authenticated`. `public.record_worker_telemetry` (service-role only) sanitizes `metrics` via `internal.sanitize_telemetry_metrics()` before persistence, keeping disposable operational telemetry separate from clinical `internal.audit_logs`.
+- **Bounded retention**: `internal.prune_worker_telemetry(30, 50000)` is scheduled daily (`dentallife-prune-worker-telemetry`) to bound table growth by age and row count.
+- **Read-only diagnostics**: `public.get_operational_diagnostics(p_actor_id)` requires `service_role` and an active `admin`/`super_admin` in `clinic_members` (with `auth.users` ban/deletion checks), returning only aggregate operational state, Vault readiness booleans/key names, and sanitized alerts.
+
 No public API contracts changed in this pass. The only behavioral change proposed is SEC-02/SEC-03.

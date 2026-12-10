@@ -95,14 +95,19 @@ export function getRequestId(request: Request): string {
   return request.headers.get("x-request-id") ?? crypto.randomUUID()
 }
 
-export function json(request: Request, body: unknown, status = 200): Response {
-  const requestId = getRequestId(request)
+export function json(
+  request: Request,
+  body: unknown,
+  status = 200,
+  requestId?: string,
+): Response {
+  const id = requestId ?? getRequestId(request)
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       ...corsHeaders(request),
       "Content-Type": "application/json",
-      "X-Request-ID": requestId,
+      "X-Request-ID": id,
     },
   })
 }
@@ -126,7 +131,59 @@ export class ClinicAuthError extends Error {
 }
 
 const SENSITIVE_FIELD =
-  /(authorization|apikey|api_key|token|secret|password|email|phone)/i
+  /(authorization|apikey|api_key|token|secret|password|email|phone|cookie|credential|diagnosis|complaint|clinical)/i
+
+export function elapsedMs(startedAt: number): number {
+  return Math.max(0, Math.round(performance.now() - startedAt))
+}
+
+export function sanitizeErrorClass(error: unknown): string {
+  if (error instanceof ClinicAuthError) {
+    return error.status === 401 ? "unauthenticated" : "forbidden"
+  }
+  const message = error instanceof Error
+    ? error.message.toLowerCase()
+    : typeof error === "object" && error !== null && "message" in error
+    ? String((error as { message: unknown }).message).toLowerCase()
+    : ""
+  if (message.includes("timeout") || message.includes("abort")) return "timeout"
+  if (message.includes("expired") || message.includes("revoked") || message.includes("not connected")) {
+    return "permanent_auth"
+  }
+  if (message.includes("storage")) return "storage_error"
+  if (message.includes("queue unavailable")) return "queue_unavailable"
+  if (message.includes("google") || message.includes("fetch")) return "transient_external"
+  return "internal_error"
+}
+
+export async function recordTelemetry(
+  admin: ReturnType<typeof serviceClient>,
+  entry: {
+    component: string
+    event: string
+    severity: "info" | "warn" | "error"
+    requestId?: string
+    outcome?: string
+    durationMs?: number
+    errorClass?: string
+    metrics?: Record<string, unknown>
+  },
+): Promise<void> {
+  try {
+    await admin.rpc("record_worker_telemetry", {
+      p_component: entry.component,
+      p_event: entry.event,
+      p_severity: entry.severity,
+      p_request_id: entry.requestId ?? null,
+      p_outcome: entry.outcome ?? null,
+      p_duration_ms: entry.durationMs ?? null,
+      p_error_class: entry.errorClass ?? null,
+      p_metrics: entry.metrics ?? {},
+    })
+  } catch {
+    // Telemetry is best-effort and must never fail primary operations.
+  }
+}
 
 export function logEvent(
   level: "info" | "warn" | "error",
@@ -153,14 +210,18 @@ export function authErrorResponse(
   request: Request,
   error: unknown,
   fallbackMessage = "Request failed.",
+  requestId?: string,
 ): Response {
+  const id = requestId ?? getRequestId(request)
   if (error instanceof ClinicAuthError) {
-    return json(request, { error: error.message }, error.status)
+    return json(request, { error: error.message }, error.status, id)
   }
   logEvent("error", "edge_request_failed", {
+    outcome: "error",
+    error_class: sanitizeErrorClass(error),
     error: error instanceof Error ? error.name : "unknown",
-  })
-  return json(request, { error: fallbackMessage }, 500)
+  }, id)
+  return json(request, { error: fallbackMessage }, 500, id)
 }
 
 export async function requireClinicMember(

@@ -70,10 +70,19 @@ export interface GoogleCalendarGateway {
   deleteEvent: (accessToken: string, appointment: AppointmentForGoogle) => Promise<void>;
 }
 
+export interface SyncRunSummary {
+  processed: number;
+  rescheduled: number;
+  failed: number;
+  stale_dropped: number;
+  backoff_triggered: boolean;
+}
+
 export function classifySyncFailure(
   error: unknown,
   googleFailure: boolean,
   attempts: number,
+  jitterRatio = 0,
 ): { shouldRetry: boolean; message: string; delaySeconds: number } {
   const message = safeErrorMessage(error);
   const match = message.match(/\((\d{3})\)/);
@@ -88,29 +97,38 @@ export function classifySyncFailure(
   return {
     shouldRetry: transient && attempts < MAX_SYNC_ATTEMPTS,
     message,
-    delaySeconds: retryDelaySeconds(attempts),
+    delaySeconds: retryDelaySeconds(attempts, jitterRatio),
   };
 }
 
-export async function processSyncJobs(
+export async function processSyncJobsDetailed(
   store: SyncJobStore,
   gateway: GoogleCalendarGateway,
   nowMs: () => number = () => Date.now(),
-): Promise<number> {
+): Promise<SyncRunSummary> {
   const jobs = await store.claimJobs(10);
-  let processed = 0;
+  const summary: SyncRunSummary = {
+    processed: 0,
+    rescheduled: 0,
+    failed: 0,
+    stale_dropped: 0,
+    backoff_triggered: false,
+  };
 
   for (const job of jobs) {
     let current: AppointmentForGoogle | null = null;
     try {
       current = await store.getAppointment(job.appointment_id);
     } catch (appointmentError) {
-      await handleJobFailure(store, job, appointmentError, false, nowMs);
+      const retried = await handleJobFailure(store, job, appointmentError, false, nowMs);
+      if (retried) summary.rescheduled++;
+      else summary.failed++;
       continue;
     }
 
     if (!current || current.google_sync_revision > job.revision) {
       await store.deleteJob(job.id, job.worker_token, job.connection_generation);
+      summary.stale_dropped++;
       continue;
     }
 
@@ -149,20 +167,36 @@ export async function processSyncJobs(
       }
 
       await store.deleteJob(job.id, job.worker_token, job.connection_generation);
-      processed++;
+      summary.processed++;
     } catch (error) {
       // If token refresh fails, set backoff and stop processing remaining jobs
       if (isTokenFailure(error)) {
-        const backoffUntil = new Date(nowMs() + retryDelaySeconds(Number(job.attempts ?? 1)) * 1000).toISOString();
+        const backoffUntil = new Date(
+          nowMs() + retryDelaySeconds(Number(job.attempts ?? 1), Math.random() * 0.25) * 1000,
+        ).toISOString();
         await store.setBackoff(backoffUntil);
-        await handleJobFailure(store, job, error, true, nowMs);
+        summary.backoff_triggered = true;
+        const retried = await handleJobFailure(store, job, error, true, nowMs);
+        if (retried) summary.rescheduled++;
+        else summary.failed++;
         break;
       }
-      await handleJobFailure(store, job, error, true, nowMs);
+      const retried = await handleJobFailure(store, job, error, true, nowMs);
+      if (retried) summary.rescheduled++;
+      else summary.failed++;
     }
   }
 
-  return processed;
+  return summary;
+}
+
+export async function processSyncJobs(
+  store: SyncJobStore,
+  gateway: GoogleCalendarGateway,
+  nowMs: () => number = () => Date.now(),
+): Promise<number> {
+  const summary = await processSyncJobsDetailed(store, gateway, nowMs);
+  return summary.processed;
 }
 
 function isTokenFailure(error: unknown): boolean {
@@ -178,19 +212,21 @@ async function handleJobFailure(
   error: unknown,
   googleFailure: boolean,
   nowMs: () => number,
-) {
+): Promise<boolean> {
   const attempts = Number(job.attempts ?? 1);
   const { shouldRetry, message, delaySeconds } = classifySyncFailure(
     error,
     googleFailure,
     attempts,
+    Math.random() * 0.25,
   );
   if (shouldRetry) {
     const availableAt = new Date(nowMs() + delaySeconds * 1000).toISOString();
     await store.rescheduleJob(job.id, availableAt, message, job.worker_token, job.connection_generation);
-    return;
+    return true;
   }
   await store.markFailed(job.appointment_id, job.revision, message, job.id, job.worker_token, job.connection_generation);
+  return false;
 }
 
 export function createSupabaseSyncStore(
@@ -220,16 +256,17 @@ export function createSupabaseSyncStore(
 
     async deleteJob(jobId, workerToken, connectionGeneration) {
       if (!workerToken) return;
-      await admin.rpc("drop_stale_google_calendar_sync_job", {
+      const { error } = await admin.rpc("drop_stale_google_calendar_sync_job", {
         p_job_id: jobId,
         p_worker_token: workerToken,
         p_connection_generation: connectionGeneration ?? null,
       });
+      if (error) throw error;
     },
 
     async markCancelled(appointmentId, revision, syncedAt, jobId, workerToken, connectionGeneration) {
       if (!jobId || !workerToken) return;
-      await admin.rpc("complete_google_calendar_sync_job", {
+      const { error } = await admin.rpc("complete_google_calendar_sync_job", {
         p_job_id: jobId,
         p_worker_token: workerToken,
         p_appointment_id: appointmentId,
@@ -238,6 +275,7 @@ export function createSupabaseSyncStore(
         p_synced_at: syncedAt,
         p_connection_generation: connectionGeneration ?? null,
       });
+      if (error) throw error;
     },
 
     async markSynced({
@@ -269,18 +307,19 @@ export function createSupabaseSyncStore(
 
     async rescheduleJob(jobId, availableAt, lastError, workerToken, connectionGeneration) {
       if (!workerToken) return;
-      await admin.rpc("reschedule_google_calendar_sync_job", {
+      const { error } = await admin.rpc("reschedule_google_calendar_sync_job", {
         p_job_id: jobId,
         p_worker_token: workerToken,
         p_available_at: availableAt,
         p_last_error: lastError,
         p_connection_generation: connectionGeneration ?? null,
       });
+      if (error) throw error;
     },
 
     async markFailed(appointmentId, revision, message, jobId, workerToken, connectionGeneration) {
       if (!workerToken) return;
-      await admin.rpc("fail_google_calendar_sync_job", {
+      const { error } = await admin.rpc("fail_google_calendar_sync_job", {
         p_job_id: jobId,
         p_worker_token: workerToken,
         p_appointment_id: appointmentId,
@@ -288,12 +327,14 @@ export function createSupabaseSyncStore(
         p_error: message,
         p_connection_generation: connectionGeneration ?? null,
       });
+      if (error) throw error;
     },
 
     async setBackoff(until) {
-      await admin.rpc("set_google_calendar_backoff", {
+      const { error } = await admin.rpc("set_google_calendar_backoff", {
         p_until: until,
       });
+      if (error) throw error;
     },
   };
 }

@@ -402,6 +402,12 @@ Deno.test("worker handles auth, sync, cancel, stale revisions, transient retries
       jobDeleted = true;
       return jsonResponse(true);
     }
+    if (url.includes("/rest/v1/rpc/set_google_calendar_backoff")) {
+      return jsonResponse(null);
+    }
+    if (url.includes("/rest/v1/rpc/record_worker_telemetry")) {
+      return jsonResponse(crypto.randomUUID());
+    }
     if (url === "https://oauth2.googleapis.com/token") {
       if (scenario === "revoked") {
         return jsonResponse({ error: "invalid_grant" }, { status: 400 });

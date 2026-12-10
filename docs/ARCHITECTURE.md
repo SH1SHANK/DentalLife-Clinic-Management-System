@@ -163,3 +163,7 @@ The reconciliation worker (`patient-file-reconciliation` Edge Function) identifi
 - Orphaned objects (files that should have been deleted)
 
 Reconciliation enqueues durable deletion jobs for orphaned objects. Reports are privacy-safe (UUIDs only, no patient data).
+
+### Operational Observability and Diagnostics (Phase 9.4)
+
+Background workers (`google-calendar-worker`, `patient-file-cleanup`, `patient-file-reconciliation`) and `pg_cron` schedulers propagate `x-request-id` correlation IDs across scheduler, HTTP, and RPC boundaries. Disposable operational telemetry is stored in `internal.worker_telemetry` (separate from clinical `internal.audit_logs`, with 30-day / 50,000-row retention), and clinic administrators can inspect queue health, expired leases, terminal failures, Vault readiness, and active alerts via the read-only `operational-diagnostics` Edge Function (`public.get_operational_diagnostics`).

@@ -4,7 +4,7 @@
 
 - Supabase client: `@supabase/supabase-js` pinned in `supabase/functions/deno.json` to JSR `2.120.0` (service client for server work, anon client only to call `auth.getUser(token)`).
 - Base64: `@std/encoding@1.0.11/base64` — no hand-rolled encoders.
-- Tests: `deno task test` from `supabase/functions/` (42 tests, includes CORS/redaction/crypto regressions and patient file worker logic).
+- Tests: `deno task test` from `supabase/functions/` (45 tests, includes CORS/redaction/crypto regressions, Google Calendar sync, and patient file worker logic).
 - Authentication is Supabase's: the gateway verifies JWTs on user-facing functions (`verify_jwt: true`), then the handler calls `supabase.auth.getUser(token)` for the user record. There is no custom JWT parsing or session handling in the edge layer.
 - CORS: one shared implementation in `supabase/functions/_shared/clinic-edge.ts`. The allow-header list mirrors the official SDK list (including trace headers) plus `x-worker-secret`; origins are dynamic and restricted to HTTPS or loopback. Never add a second copy.
 - `@supabase/server` (`withSupabase`) was evaluated and deferred; see `docs/SECURITY_AUDIT.md` for the rationale.
@@ -31,7 +31,13 @@ Three edge functions manage patient file lifecycle:
 
 All worker functions use the `PATIENT_FILE_WORKER_SECRET` environment variable (or vault secret `dentallife_patient_file_worker_secret` in production). The retry endpoint is user-facing and requires admin privileges.
 
-Cron jobs invoke workers via `internal.invoke_patient_file_cleanup_worker()` and `internal.invoke_patient_file_reconciliation_worker()`. These functions read credentials from Supabase Vault and return early if secrets are not configured, allowing safe deployment before vault setup.
+Cron jobs invoke workers via `internal.invoke_google_calendar_worker()`, `internal.invoke_patient_file_cleanup_worker()`, and `internal.invoke_patient_file_reconciliation_worker()`. These functions read credentials from Supabase Vault, propagate an `x-request-id` correlation header, and record `scheduler_dispatched` or `scheduler_skipped_missing_vault_config` events in `internal.worker_telemetry` (naming only missing Vault keys, never secret values).
+
+## Observability and diagnostics (Phase 9.4)
+
+- **Structured logging**: All 16 Edge Functions emit JSON logs via `logEvent()` with `request_id`, `duration_ms`, `outcome`, and sanitized `error_class` (`sanitizeErrorClass`). Sensitive keys (`authorization`, `apikey`, `token`, `secret`, `password`, `email`, `phone`, `cookie`, `credential`, `diagnosis`, `complaint`, `clinical`) are redacted to `[redacted]`.
+- **Operational telemetry**: `internal.worker_telemetry` stores disposable worker/scheduler telemetry separately from clinical `internal.audit_logs`, with 30-day / 50,000-row bounded retention (`internal.prune_worker_telemetry`).
+- **Admin diagnostics**: `operational-diagnostics` (`GET /functions/v1/operational-diagnostics`, JWT + active clinic admin) calls `public.get_operational_diagnostics(p_actor_id)` to return Vault readiness, `pg_cron` scheduler status, `pg_net` 24h HTTP delivery counts, queue depths/oldest pending jobs/expired leases, terminal failures, reconciliation cursor state, recent telemetry, and active threshold alerts without exposing secrets or clinical/patient PII.
 
 The CLI is linked to `ivuxbezewdyteqzeizvx` and deploys succeed from this workspace. If a different machine fails with 403, re-run `supabase login` with an account that owns the project.
 

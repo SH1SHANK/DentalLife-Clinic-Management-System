@@ -401,6 +401,34 @@ CRON_RUNS=$(sql "select count(*) from cron.job_run_details jrd join cron.job j o
 assert_ge "Accelerated pg_cron job executed successfully" 1 "$CRON_RUNS"
 assert_eq "pg_cron delivered authenticated HTTP 200 dry-run to reconciliation worker" "1" "$DELIVERED"
 
+DISPATCH_REQ_ID=$(sql "select request_id from internal.worker_telemetry where component = 'cron-scheduler' and event = 'scheduler_dispatched' and metrics->>'worker' = 'patient-file-reconciliation' order by occurred_at desc limit 1")
+if [ -n "$DISPATCH_REQ_ID" ]; then
+  pass "Scheduler recorded correlation request_id ($DISPATCH_REQ_ID)"
+else
+  fail "Expected scheduler correlation request_id in internal.worker_telemetry"
+fi
+assert_eq "Worker telemetry recorded matching correlation request_id" "1" \
+  "$(sql "select count(*) from internal.worker_telemetry where component = 'patient-file-reconciliation' and event = 'patient_file_reconciliation_complete' and request_id = '$DISPATCH_REQ_ID'")"
+
+echo ""
+echo "5) Operational diagnostics endpoint authorization and read-only snapshot"
+UNAUTH_DIAG=$(curl -s -o /dev/null -w '%{http_code}' -X GET "$API_URL/functions/v1/operational-diagnostics")
+assert_eq "Operational diagnostics rejects unauthenticated caller" "401" "$UNAUTH_DIAG"
+
+DIAG_RES=$(curl -s -X GET "$API_URL/functions/v1/operational-diagnostics" \
+  -H "apikey: $ANON_KEY" \
+  -H "Authorization: Bearer $USER_JWT")
+if printf '%s' "$DIAG_RES" | grep -q '"patient_file_deletions"' && printf '%s' "$DIAG_RES" | grep -q '"vault_config"'; then
+  pass "Operational diagnostics returns structured health snapshot to admin"
+else
+  fail "Unexpected operational diagnostics payload: $DIAG_RES"
+fi
+if printf '%s' "$DIAG_RES" | grep -q "$WORKER_SECRET"; then
+  fail "Operational diagnostics leaked worker secret!"
+else
+  pass "Operational diagnostics does not expose worker secret"
+fi
+
 echo ""
 echo "=== Results ==="
 echo "Passed: $PASS_COUNT"

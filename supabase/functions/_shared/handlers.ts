@@ -1,20 +1,23 @@
 import {
   createGoogleCalendarGateway,
   createSupabaseSyncStore,
-  processSyncJobs,
+  processSyncJobsDetailed,
 } from "./calendar-sync.ts";
 import {
   SINGLE_CLINIC_ID,
   authErrorResponse,
   configuredClinicGoogleEmail,
+  elapsedMs,
   getRequestId,
   json,
   logEvent,
   preflight,
+  recordTelemetry,
   redirect,
   requireClinicAdmin,
   requireClinicMember,
   requiredEnv,
+  sanitizeErrorClass,
   serviceClient,
 } from "./clinic-edge.ts";
 import {
@@ -30,16 +33,18 @@ import {
   workerUnauthorizedResponse,
 } from "./workers/auth.ts";
 
-function authenticatedError(request: Request, error: unknown) {
-  return authErrorResponse(request, error, "Google Calendar request failed.");
+function authenticatedError(request: Request, error: unknown, requestId?: string) {
+  return authErrorResponse(request, error, "Google Calendar request failed.", requestId);
 }
 
 export async function connect(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { user, admin } = await requireClinicAdmin(request);
     const state = crypto.randomUUID() + crypto.randomUUID();
@@ -51,9 +56,13 @@ export async function connect(request: Request): Promise<Response> {
       p_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     });
     if (error) throw error;
-    return json(request, { authorization_url: googleAuthorizationUrl(state) });
+    logEvent("info", "google_calendar_connect_started", {
+      outcome: "ok",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, { authorization_url: googleAuthorizationUrl(state) }, 200, requestId);
   } catch (error) {
-    return authenticatedError(request, error);
+    return authenticatedError(request, error, requestId);
   }
 }
 
@@ -166,9 +175,20 @@ export async function callback(request: Request): Promise<Response> {
         p_actor_id: stateRow.user_id,
       },
     );
-    if (storeError) return redirect("/settings?google_calendar=failed");
+    if (storeError) {
+      logEvent("error", "google_calendar_callback_failed", {
+        outcome: "failed",
+        error_class: "database_error",
+      }, getRequestId(request));
+      return redirect("/settings?google_calendar=failed");
+    }
+    logEvent("info", "google_calendar_connected", { outcome: "ok" }, getRequestId(request));
     return redirect("/settings?google_calendar=connected");
-  } catch {
+  } catch (error) {
+    logEvent("error", "google_calendar_callback_failed", {
+      outcome: "failed",
+      error_class: sanitizeErrorClass(error),
+    }, getRequestId(request));
     return redirect("/settings?google_calendar=failed");
   }
 }
@@ -176,6 +196,8 @@ export async function callback(request: Request): Promise<Response> {
 export async function status(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     const { admin } = await requireClinicAdmin(request);
     const { data: rows, error } = await admin.rpc(
@@ -184,24 +206,31 @@ export async function status(request: Request): Promise<Response> {
     );
     if (error) throw error;
     const data = Array.isArray(rows) ? rows[0] : rows;
+    logEvent("info", "google_calendar_status_checked", {
+      outcome: "ok",
+      status: data?.status ?? "not_connected",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
     return json(request, {
       connected: data?.status === "connected",
       status: data?.status ?? "not_connected",
       account_email: data?.account_email ?? null,
       last_synced_at: data?.last_synced_at ?? null,
       error: data?.last_error ?? null,
-    });
+    }, 200, requestId);
   } catch (error) {
-    return authenticatedError(request, error);
+    return authenticatedError(request, error, requestId);
   }
 }
 
 export async function disconnect(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { user, admin } = await requireClinicAdmin(request);
     
@@ -230,18 +259,24 @@ export async function disconnect(request: Request): Promise<Response> {
       }).catch(() => undefined);
     }
     
-    return json(request, { disconnected: true });
+    logEvent("info", "google_calendar_disconnected", {
+      outcome: "ok",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, { disconnected: true }, 200, requestId);
   } catch (error) {
-    return authenticatedError(request, error);
+    return authenticatedError(request, error, requestId);
   }
 }
 
 export async function retryAppointment(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { admin } = await requireClinicMember(request);
     const body = await request.json().catch(() => null) as {
@@ -257,6 +292,7 @@ export async function retryAppointment(request: Request): Promise<Response> {
         request,
         { error: "A valid appointment ID is required." },
         400,
+        requestId,
       );
     }
     const { data: appointment, error: lookupError } = await admin
@@ -264,29 +300,35 @@ export async function retryAppointment(request: Request): Promise<Response> {
       .maybeSingle();
     if (lookupError) throw lookupError;
     if (!appointment) {
-      return json(request, { error: "Appointment not found." }, 404);
+      return json(request, { error: "Appointment not found." }, 404, requestId);
     }
     const { error } = await admin.rpc("retry_google_calendar_sync", {
       p_appointment_id: body.appointment_id,
     });
     if (error) throw error;
-    return json(request, { queued: true });
+    logEvent("info", "google_calendar_sync_retried", {
+      outcome: "ok",
+      appointment_id: body.appointment_id,
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, { queued: true }, 200, requestId);
   } catch (error) {
-    return authenticatedError(request, error);
+    return authenticatedError(request, error, requestId);
   }
 }
 
 export async function worker(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   if (request.method !== "POST") {
-    return json(request, { error: "Method not allowed." }, 405);
+    return json(request, { error: "Method not allowed." }, 405, requestId);
   }
   if (!authenticateWorker(request, GOOGLE_CALENDAR_WORKER_CREDENTIALS)) {
-    return workerUnauthorizedResponse(request);
+    return workerUnauthorizedResponse(request, requestId);
   }
 
-  const requestId = getRequestId(request);
   const admin = serviceClient();
   const { data: connectionRows, error: connectionError } = await admin.rpc(
     "get_google_calendar_connection",
@@ -296,22 +338,89 @@ export async function worker(request: Request): Promise<Response> {
     ? connectionRows[0]
     : connectionRows;
   if (connectionError) {
-    logEvent("error", "google_calendar_connection_unavailable", {}, requestId);
-    return json(request, { error: "Connection status unavailable" }, 500);
+    const durationMs = elapsedMs(startedAt);
+    logEvent("error", "google_calendar_connection_unavailable", {
+      outcome: "failed",
+      error_class: "database_error",
+      duration_ms: durationMs,
+    }, requestId);
+    await recordTelemetry(admin, {
+      component: "google-calendar-worker",
+      event: "google_calendar_connection_unavailable",
+      severity: "error",
+      requestId,
+      outcome: "failed",
+      durationMs,
+      errorClass: "database_error",
+    });
+    return json(request, { error: "Connection status unavailable" }, 500, requestId);
   }
   if (connection?.status !== "connected") {
-    return json(request, { processed: 0, reason: "not_connected" });
+    const durationMs = elapsedMs(startedAt);
+    logEvent("info", "google_calendar_worker_skipped", {
+      outcome: "not_connected",
+      duration_ms: durationMs,
+    }, requestId);
+    return json(request, { processed: 0, reason: "not_connected" }, 200, requestId);
   }
 
   // Check backoff
   if (connection?.backoff_until && new Date(connection.backoff_until) > new Date()) {
-    return json(request, { processed: 0, reason: "backoff" });
+    const durationMs = elapsedMs(startedAt);
+    logEvent("warn", "google_calendar_worker_backoff", {
+      outcome: "backoff",
+      duration_ms: durationMs,
+    }, requestId);
+    await recordTelemetry(admin, {
+      component: "google-calendar-worker",
+      event: "google_calendar_worker_backoff",
+      severity: "warn",
+      requestId,
+      outcome: "backoff",
+      durationMs,
+    });
+    return json(request, { processed: 0, reason: "backoff" }, 200, requestId);
   }
 
-  const processed = await processSyncJobs(
-    createSupabaseSyncStore(admin),
-    createGoogleCalendarGateway(admin),
-  );
-  logEvent("info", "google_calendar_worker_complete", { processed }, requestId);
-  return json(request, { processed });
+  try {
+    const summary = await processSyncJobsDetailed(
+      createSupabaseSyncStore(admin),
+      createGoogleCalendarGateway(admin),
+    );
+    const durationMs = elapsedMs(startedAt);
+    const severity = summary.failed > 0 || summary.backoff_triggered ? "warn" : "info";
+    logEvent(severity, "google_calendar_worker_complete", {
+      outcome: "ok",
+      duration_ms: durationMs,
+      ...summary,
+    }, requestId);
+    await recordTelemetry(admin, {
+      component: "google-calendar-worker",
+      event: "google_calendar_worker_complete",
+      severity,
+      requestId,
+      outcome: "ok",
+      durationMs,
+      metrics: { ...summary },
+    });
+    return json(request, { processed: summary.processed }, 200, requestId);
+  } catch (error) {
+    const durationMs = elapsedMs(startedAt);
+    const errorClass = sanitizeErrorClass(error);
+    logEvent("error", "google_calendar_worker_failed", {
+      outcome: "failed",
+      error_class: errorClass,
+      duration_ms: durationMs,
+    }, requestId);
+    await recordTelemetry(admin, {
+      component: "google-calendar-worker",
+      event: "google_calendar_worker_failed",
+      severity: "error",
+      requestId,
+      outcome: "failed",
+      durationMs,
+      errorClass,
+    });
+    return json(request, { error: "Google Calendar worker failed." }, 500, requestId);
+  }
 }

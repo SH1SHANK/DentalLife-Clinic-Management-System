@@ -2,11 +2,14 @@ import {
   appUrl,
   authErrorResponse,
   configuredClinicGoogleEmail,
+  elapsedMs,
+  getRequestId,
   json,
   logEvent,
   preflight,
   requireClinicAdmin,
   requireClinicMember,
+  sanitizeErrorClass,
   serviceClient,
 } from "./clinic-edge.ts";
 
@@ -21,11 +24,17 @@ class AdministrativeError extends Error {
   }
 }
 
-function administrativeResponse(request: Request, error: unknown) {
+function administrativeResponse(request: Request, error: unknown, requestId?: string) {
+  const id = requestId ?? getRequestId(request);
   if (error instanceof AdministrativeError) {
-    return json(request, { error: error.message }, error.status);
+    logEvent("warn", "administrative_request_rejected", {
+      outcome: "rejected",
+      status: error.status,
+      error_class: error.status === 403 ? "forbidden" : "validation_error",
+    }, id);
+    return json(request, { error: error.message }, error.status, id);
   }
-  return authErrorResponse(request, error);
+  return authErrorResponse(request, error, "Request failed.", id);
 }
 
 async function administrativeRpc<T>(
@@ -101,9 +110,11 @@ async function provisionStaffUser(
 export async function submitAccessRequest(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
 
     const body = await request.json().catch(() => null) as {
@@ -194,18 +205,24 @@ export async function submitAccessRequest(request: Request): Promise<Response> {
       throw insertError;
     }
 
-    return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
+    logEvent("info", "access_request_submitted", {
+      outcome: "ok",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, { submitted: true, message: REQUEST_CONFIRMATION }, 200, requestId);
   } catch (error) {
-    return authErrorResponse(request, error);
+    return authErrorResponse(request, error, "Request failed.", requestId);
   }
 }
 
 export async function listAccessRequests(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "GET" && request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { admin } = await requireClinicAdmin(request);
     const { data, error } = await admin
@@ -216,9 +233,14 @@ export async function listAccessRequests(request: Request): Promise<Response> {
       .order("requested_at", { ascending: false })
       .limit(200);
     if (error) throw error;
-    return json(request, { requests: data ?? [] });
+    logEvent("info", "access_requests_listed", {
+      outcome: "ok",
+      count: (data ?? []).length,
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, { requests: data ?? [] }, 200, requestId);
   } catch (error) {
-    return authErrorResponse(request, error);
+    return authErrorResponse(request, error, "Request failed.", requestId);
   }
 }
 
@@ -227,9 +249,11 @@ export async function approveAccessRequest(
 ): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { user: adminUser, admin } = await requireClinicAdmin(request);
     const body = await request.json().catch(() => null) as {
@@ -237,16 +261,20 @@ export async function approveAccessRequest(
     } | null;
 
     if (!body?.request_id || !UUID_RE.test(body.request_id)) {
-      return json(request, { error: "A valid request ID is required." }, 400);
+      return json(request, { error: "A valid request ID is required." }, 400, requestId);
     }
 
     const result = await provisionStaffUser(admin, {
       p_actor_id: adminUser.id,
       p_request_id: body.request_id,
     });
-    return json(request, { approved: true, ...result });
+    logEvent("info", "access_request_approved", {
+      outcome: "ok",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, { approved: true, ...result }, 200, requestId);
   } catch (error) {
-    return administrativeResponse(request, error);
+    return administrativeResponse(request, error, requestId);
   }
 }
 
@@ -255,9 +283,11 @@ export async function rejectAccessRequest(
 ): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { user: adminUser, admin } = await requireClinicAdmin(request);
     const body = await request.json().catch(() => null) as {
@@ -266,7 +296,7 @@ export async function rejectAccessRequest(
     } | null;
 
     if (!body?.request_id || !UUID_RE.test(body.request_id)) {
-      return json(request, { error: "A valid request ID is required." }, 400);
+      return json(request, { error: "A valid request ID is required." }, 400, requestId);
     }
 
     const reason = typeof body.rejection_reason === "string"
@@ -277,15 +307,21 @@ export async function rejectAccessRequest(
       p_request_id: body.request_id,
       p_reason: reason,
     });
-    return json(request, result);
+    logEvent("info", "access_request_rejected", {
+      outcome: "ok",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, result, 200, requestId);
   } catch (error) {
-    return administrativeResponse(request, error);
+    return administrativeResponse(request, error, requestId);
   }
 }
 
 export async function manageStaff(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     const { user: callerUser, admin } =
       await requireClinicAdmin(request);
@@ -293,11 +329,16 @@ export async function manageStaff(request: Request): Promise<Response> {
     if (request.method === "GET") {
       const { data, error } = await admin.rpc("list_clinic_directory_service");
       if (error) throw error;
-      return json(request, { members: data ?? [] });
+      logEvent("info", "staff_directory_listed", {
+        outcome: "ok",
+        count: (data ?? []).length,
+        duration_ms: elapsedMs(startedAt),
+      }, requestId);
+      return json(request, { members: data ?? [] }, 200, requestId);
     }
 
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
 
     const body = await request.json().catch(() => null) as {
@@ -320,16 +361,17 @@ export async function manageStaff(request: Request): Promise<Response> {
         : null;
 
       if (fullName.length < 2 || fullName.length > 120) {
-        return json(request, { error: "Enter a valid full name." }, 400);
+        return json(request, { error: "Enter a valid full name." }, 400, requestId);
       }
       if (!EMAIL_RE.test(email) || email.length > 254) {
-        return json(request, { error: "Enter a valid email address." }, 400);
+        return json(request, { error: "Enter a valid email address." }, 400, requestId);
       }
       if (email === configuredClinicGoogleEmail()) {
         return json(
           request,
           { error: "Super Admin email cannot be created as staff." },
           400,
+          requestId,
         );
       }
 
@@ -339,7 +381,11 @@ export async function manageStaff(request: Request): Promise<Response> {
         p_email: email,
         p_designation: designation,
       });
-      return json(request, { created: true, ...result });
+      logEvent("info", "staff_created", {
+        outcome: "ok",
+        duration_ms: elapsedMs(startedAt),
+      }, requestId);
+      return json(request, { created: true, ...result }, 200, requestId);
     }
 
     const action = body?.action;
@@ -356,6 +402,7 @@ export async function manageStaff(request: Request): Promise<Response> {
         request,
         { error: "Valid action and user ID are required." },
         400,
+        requestId,
       );
     }
 
@@ -364,9 +411,14 @@ export async function manageStaff(request: Request): Promise<Response> {
       p_target_id: memberId,
       p_action: action,
     });
-    return json(request, result);
+    logEvent("info", "staff_status_changed", {
+      outcome: "ok",
+      action,
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, result, 200, requestId);
   } catch (error) {
-    return administrativeResponse(request, error);
+    return administrativeResponse(request, error, requestId);
   }
 }
 
@@ -375,9 +427,11 @@ export async function completeAccountSetup(
 ): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
+  const startedAt = performance.now();
+  const requestId = getRequestId(request);
   try {
     if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405);
+      return json(request, { error: "Method not allowed." }, 405, requestId);
     }
     const { user, admin } = await requireClinicMember(request);
     const body = await request.json().catch(() => null) as {
@@ -401,6 +455,7 @@ export async function completeAccountSetup(
         request,
         { error: "Enter your full name (2 to 120 characters)." },
         400,
+        requestId,
       );
     }
 
@@ -410,8 +465,12 @@ export async function completeAccountSetup(
       p_phone: phone,
       p_designation: designation,
     });
-    return json(request, result);
+    logEvent("info", "account_setup_completed", {
+      outcome: "ok",
+      duration_ms: elapsedMs(startedAt),
+    }, requestId);
+    return json(request, result, 200, requestId);
   } catch (error) {
-    return administrativeResponse(request, error);
+    return administrativeResponse(request, error, requestId);
   }
 }

@@ -26,6 +26,7 @@ export default defineConfig({
     include: [
       "src/features/**/*.test.ts",
       "src/features/**/*.test.tsx",
+      "src/shared/**/*.test.ts",
       "tests/component/**/*.test.tsx",
       "tests/integration/**/*.test.{ts,tsx}",
     ],

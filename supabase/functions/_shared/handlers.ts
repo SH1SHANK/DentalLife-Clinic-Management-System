@@ -204,10 +204,20 @@ export async function disconnect(request: Request): Promise<Response> {
       return json(request, { error: "Method not allowed." }, 405);
     }
     const { user, admin } = await requireClinicAdmin(request);
+    
+    // Get connection for token revocation
     const { data: rows } = await admin.rpc("get_google_calendar_connection", {
       p_include_secret: true,
     });
     const connection = Array.isArray(rows) ? rows[0] : rows;
+    
+    // Atomic disconnect (deletes connection + pending jobs)
+    const { error } = await admin.rpc("disconnect_google_calendar", {
+      p_actor_id: user.id,
+    });
+    if (error) throw error;
+    
+    // Best-effort token revocation
     if (connection?.encrypted_refresh_token && connection?.token_iv) {
       const token = await decryptRefreshToken(
         connection.encrypted_refresh_token,
@@ -218,11 +228,8 @@ export async function disconnect(request: Request): Promise<Response> {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token }),
       }).catch(() => undefined);
-      const { error } = await admin.rpc("delete_google_calendar_connection", {
-        p_actor_id: user.id,
-      });
-      if (error) throw error;
     }
+    
     return json(request, { disconnected: true });
   } catch (error) {
     return authenticatedError(request, error);
@@ -294,6 +301,11 @@ export async function worker(request: Request): Promise<Response> {
   }
   if (connection?.status !== "connected") {
     return json(request, { processed: 0, reason: "not_connected" });
+  }
+
+  // Check backoff
+  if (connection?.backoff_until && new Date(connection.backoff_until) > new Date()) {
+    return json(request, { processed: 0, reason: "backoff" });
   }
 
   const processed = await processSyncJobs(

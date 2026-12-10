@@ -20,18 +20,20 @@ export interface SyncJob {
   operation: string;
   attempts?: number;
   worker_token?: string;
+  connection_generation?: number;
 }
 
 export interface SyncJobStore {
   claimJobs: (limit: number) => Promise<SyncJob[]>;
   getAppointment: (appointmentId: string) => Promise<AppointmentForGoogle | null>;
-  deleteJob: (jobId: string, workerToken?: string) => Promise<void>;
+  deleteJob: (jobId: string, workerToken?: string, connectionGeneration?: number) => Promise<void>;
   markCancelled: (
     appointmentId: string,
     revision: number,
     syncedAt: string,
     jobId?: string,
     workerToken?: string,
+    connectionGeneration?: number,
   ) => Promise<void>;
   markSynced: (params: {
     jobId?: string;
@@ -42,13 +44,14 @@ export interface SyncJobStore {
     calendarId: string;
     syncedAt: string;
     syncError: string | null;
+    connectionGeneration?: number;
   }) => Promise<void>;
-  markConnectionSynced: (syncedAt: string) => Promise<void>;
   rescheduleJob: (
     jobId: string,
     availableAt: string,
     lastError: string,
     workerToken?: string,
+    connectionGeneration?: number,
   ) => Promise<void>;
   markFailed: (
     appointmentId: string,
@@ -56,7 +59,9 @@ export interface SyncJobStore {
     message: string,
     jobId: string,
     workerToken?: string,
+    connectionGeneration?: number,
   ) => Promise<void>;
+  setBackoff: (until: string) => Promise<void>;
 }
 
 export interface GoogleCalendarGateway {
@@ -105,7 +110,7 @@ export async function processSyncJobs(
     }
 
     if (!current || current.google_sync_revision > job.revision) {
-      await store.deleteJob(job.id, job.worker_token);
+      await store.deleteJob(job.id, job.worker_token, job.connection_generation);
       continue;
     }
 
@@ -115,8 +120,14 @@ export async function processSyncJobs(
 
       if (current.status === "cancelled" || job.operation === "cancel") {
         await gateway.deleteEvent(accessToken, current);
-        await store.markCancelled(current.id, job.revision, nowIso, job.id, job.worker_token);
-        await store.markConnectionSynced(nowIso);
+        await store.markCancelled(
+          current.id,
+          job.revision,
+          nowIso,
+          job.id,
+          job.worker_token,
+          job.connection_generation,
+        );
       } else {
         await gateway.upsertEvent(accessToken, current);
         const email = patientFor(current)?.email?.trim() ?? "";
@@ -133,18 +144,32 @@ export async function processSyncJobs(
           syncError: invalidInvite
             ? "Patient email is invalid; invitation was skipped."
             : null,
+          connectionGeneration: job.connection_generation,
         });
-        await store.markConnectionSynced(nowIso);
       }
 
-      await store.deleteJob(job.id, job.worker_token);
+      await store.deleteJob(job.id, job.worker_token, job.connection_generation);
       processed++;
     } catch (error) {
+      // If token refresh fails, set backoff and stop processing remaining jobs
+      if (isTokenFailure(error)) {
+        const backoffUntil = new Date(nowMs() + retryDelaySeconds(Number(job.attempts ?? 1)) * 1000).toISOString();
+        await store.setBackoff(backoffUntil);
+        await handleJobFailure(store, job, error, true, nowMs);
+        break;
+      }
       await handleJobFailure(store, job, error, true, nowMs);
     }
   }
 
   return processed;
+}
+
+function isTokenFailure(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : "";
+  return message.includes("Google authorization expired or was revoked") ||
+    message.includes("Google Calendar is not connected") ||
+    message.includes("Google token refresh failed");
 }
 
 async function handleJobFailure(
@@ -162,10 +187,10 @@ async function handleJobFailure(
   );
   if (shouldRetry) {
     const availableAt = new Date(nowMs() + delaySeconds * 1000).toISOString();
-    await store.rescheduleJob(job.id, availableAt, message, job.worker_token);
+    await store.rescheduleJob(job.id, availableAt, message, job.worker_token, job.connection_generation);
     return;
   }
-  await store.markFailed(job.appointment_id, job.revision, message, job.id, job.worker_token);
+  await store.markFailed(job.appointment_id, job.revision, message, job.id, job.worker_token, job.connection_generation);
 }
 
 export function createSupabaseSyncStore(
@@ -193,15 +218,16 @@ export function createSupabaseSyncStore(
       return (data as AppointmentForGoogle | null) ?? null;
     },
 
-    async deleteJob(jobId, workerToken) {
+    async deleteJob(jobId, workerToken, connectionGeneration) {
       if (!workerToken) return;
       await admin.rpc("drop_stale_google_calendar_sync_job", {
         p_job_id: jobId,
         p_worker_token: workerToken,
+        p_connection_generation: connectionGeneration ?? null,
       });
     },
 
-    async markCancelled(appointmentId, revision, syncedAt, jobId, workerToken) {
+    async markCancelled(appointmentId, revision, syncedAt, jobId, workerToken, connectionGeneration) {
       if (!jobId || !workerToken) return;
       await admin.rpc("complete_google_calendar_sync_job", {
         p_job_id: jobId,
@@ -210,6 +236,7 @@ export function createSupabaseSyncStore(
         p_revision: revision,
         p_status: "cancelled",
         p_synced_at: syncedAt,
+        p_connection_generation: connectionGeneration ?? null,
       });
     },
 
@@ -222,6 +249,7 @@ export function createSupabaseSyncStore(
       calendarId,
       syncedAt,
       syncError,
+      connectionGeneration,
     }) {
       if (!jobId || !workerToken) return;
       const { error } = await admin.rpc("complete_google_calendar_sync_job", {
@@ -234,25 +262,23 @@ export function createSupabaseSyncStore(
         p_calendar_id: calendarId,
         p_synced_at: syncedAt,
         p_sync_error: syncError,
+        p_connection_generation: connectionGeneration ?? null,
       });
       if (error) throw error;
     },
 
-    async markConnectionSynced() {
-      // Updated atomically inside complete_google_calendar_sync_job
-    },
-
-    async rescheduleJob(jobId, availableAt, lastError, workerToken) {
+    async rescheduleJob(jobId, availableAt, lastError, workerToken, connectionGeneration) {
       if (!workerToken) return;
       await admin.rpc("reschedule_google_calendar_sync_job", {
         p_job_id: jobId,
         p_worker_token: workerToken,
         p_available_at: availableAt,
         p_last_error: lastError,
+        p_connection_generation: connectionGeneration ?? null,
       });
     },
 
-    async markFailed(appointmentId, revision, message, jobId, workerToken) {
+    async markFailed(appointmentId, revision, message, jobId, workerToken, connectionGeneration) {
       if (!workerToken) return;
       await admin.rpc("fail_google_calendar_sync_job", {
         p_job_id: jobId,
@@ -260,6 +286,13 @@ export function createSupabaseSyncStore(
         p_appointment_id: appointmentId,
         p_revision: revision,
         p_error: message,
+        p_connection_generation: connectionGeneration ?? null,
+      });
+    },
+
+    async setBackoff(until) {
+      await admin.rpc("set_google_calendar_backoff", {
+        p_until: until,
       });
     },
   };

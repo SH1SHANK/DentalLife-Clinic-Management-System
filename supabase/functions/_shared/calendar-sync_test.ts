@@ -31,13 +31,13 @@ function makeStore(
     async markSynced(params) {
       synced.push(`${params.appointmentId}:${params.syncError ?? "ok"}`);
     },
-    async markConnectionSynced() {},
     async rescheduleJob(id) {
       rescheduled.push(id);
     },
     async markFailed(appointmentId, _rev, _msg, jobId) {
       failed.push(`${appointmentId}:${jobId}`);
     },
+    async setBackoff() {},
   };
   return { store, deleted, synced, rescheduled, failed };
 }

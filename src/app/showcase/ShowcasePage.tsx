@@ -1,0 +1,210 @@
+import { useState } from "react"
+import { Calendar } from "@/shared/ui/primitives/calendar"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Button } from "@/shared/ui/primitives/button"
+import { Checkbox } from "@/shared/ui/primitives/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/shared/ui/primitives/dialog"
+import { Input } from "@/shared/ui/primitives/input"
+import { Label } from "@/shared/ui/primitives/label"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/ui/composites/popover"
+import { Progress } from "@/shared/ui/primitives/progress"
+import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/primitives/select"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
+import { Spinner } from "@/shared/ui/primitives/spinner"
+import { Textarea } from "@/shared/ui/primitives/textarea"
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@/shared/ui/primitives/toggle-group"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 border-b border-border py-6">
+      <h2 className="font-heading text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+/** Development-only primitive showcase (Phase 11.2). Route is DEV-guarded. */
+export function ShowcasePage() {
+  const [checked, setChecked] = useState(true)
+  const [radio, setRadio] = useState("male")
+  const [date, setDate] = useState<Date | undefined>(new Date(2026, 11, 10))
+  const [progress, setProgress] = useState(42)
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-5 py-8">
+      <h1 className="font-heading text-2xl font-bold">DentalLife primitive showcase</h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Development-only state matrix for Phase 11.2 review. Not part of the
+        clinical workspace.
+      </p>
+
+      <Section title="Buttons">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button>Default</Button>
+          <Button variant="primary">Primary</Button>
+          <Button variant="secondary">Secondary</Button>
+          <Button variant="muted">Muted</Button>
+          <Button variant="destructive">Destructive</Button>
+          <Button variant="danger">Danger</Button>
+          <Button variant="outline">Outline</Button>
+          <Button variant="ghost">Ghost</Button>
+          <Button variant="link">Link</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm">Small</Button>
+          <Button size="compact">Compact</Button>
+          <Button size="lg">Large</Button>
+          <Button size="icon" aria-label="Icon button example">+</Button>
+          <Button disabled>Disabled</Button>
+          <Button aria-busy="true">
+            <Spinner /> Saving…
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Inputs">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="sc-name">Name</Label>
+            <Input id="sc-name" placeholder="Full name" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="sc-invalid">Invalid</Label>
+            <Input id="sc-invalid" aria-invalid="true" defaultValue="bad@" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="sc-select">Select</Label>
+            <Select>
+              <SelectTrigger id="sc-select" className="w-full">
+                <SelectValue placeholder="Choose" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="a">Option A</SelectItem>
+                <SelectItem value="b">Option B</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="sc-notes">Notes</Label>
+            <Textarea id="sc-notes" placeholder="Notes" />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Selection">
+        <div className="flex flex-wrap items-center gap-6">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={checked} onCheckedChange={(v) => setChecked(v === true)} />
+            Checkbox {checked ? "on" : "off"}
+          </label>
+          <RadioGroup value={radio} onValueChange={setRadio} className="flex gap-4">
+            {["male", "female", "other"].map((v) => (
+              <label key={v} className="flex items-center gap-2 text-sm capitalize">
+                <RadioGroupItem value={v} /> {v}
+              </label>
+            ))}
+          </RadioGroup>
+          <ToggleGroup type="single" defaultValue="day">
+            <ToggleGroupItem value="day">Day</ToggleGroupItem>
+            <ToggleGroupItem value="week">Week</ToggleGroupItem>
+            <ToggleGroupItem value="month">Month</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+      </Section>
+
+      <Section title="Overlays">
+        <div className="flex flex-wrap gap-2">
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="secondary">Open dialog</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Confirm action</DialogTitle>
+                <DialogDescription>
+                  Dialog state, focus trap, and exit behavior for review.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="secondary">Cancel</Button>
+                <Button variant="primary">Confirm</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="secondary">Open popover</Button>
+            </PopoverTrigger>
+            <PopoverContent>Popover content with anchored origin.</PopoverContent>
+          </Popover>
+        </div>
+      </Section>
+
+      <Section title="Data and feedback">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge>Default</Badge>
+          <Badge variant="secondary">Secondary</Badge>
+          <Badge variant="destructive">Destructive</Badge>
+          <Badge variant="outline">Outline</Badge>
+        </div>
+        <div className="grid gap-3">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-24 w-full" />
+          <div className="flex items-center gap-3">
+            <span className="text-sm">Progress {progress}%</span>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setProgress((p) => Math.max(0, p - 20))}>−20</Button>
+              <Button size="sm" variant="secondary" onClick={() => setProgress((p) => Math.min(100, p + 20))}>+20</Button>
+            </div>
+          </div>
+          <Progress value={progress} label="Showcase progress" />
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => notifySuccess("Saved")}>Success toast</Button>
+            <Button variant="secondary" onClick={() => notifyError("Could not save. Please try again.")}>Error toast</Button>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Calendar (arrow keys move focus)">
+        <div className="w-fit">
+          <Calendar
+            mode="single"
+            selected={date}
+            month={date}
+            onSelect={setDate}
+            weekStartsOn={1}
+            className="p-1 [--cell-size:--spacing(8)]"
+            classNames={{
+              day: "relative h-8 w-8 p-0",
+              today: "bg-primary/10 text-primary rounded-full",
+              selected: "bg-primary text-primary-foreground rounded-full",
+            }}
+          />
+        </div>
+      </Section>
+    </main>
+  )
+}

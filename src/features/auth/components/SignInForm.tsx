@@ -72,11 +72,9 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
               }
               {...signInForm.register("email")}
             />
-            {signInForm.formState.errors.email && (
-              <FieldError id="login-email-error">
-                {signInForm.formState.errors.email.message}
+            <FieldError id="login-email-error">
+                {signInForm.formState.errors.email?.message}
               </FieldError>
-            )}
           </Field>
 
           <Field
@@ -132,11 +130,9 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                 )}
               </Button>
             </div>
-            {signInForm.formState.errors.password && (
-              <FieldError id="login-password-error">
-                {signInForm.formState.errors.password.message}
+            <FieldError id="login-password-error">
+                {signInForm.formState.errors.password?.message}
               </FieldError>
-            )}
           </Field>
 
           <Button

@@ -76,11 +76,9 @@ export function ForgotPasswordForm({ email, onBack }: { email: string; onBack: (
               }
               {...forgotForm.register("email")}
             />
-            {forgotForm.formState.errors.email && (
-              <FieldError id="reset-email-error">
-                {forgotForm.formState.errors.email.message}
+            <FieldError id="reset-email-error">
+                {forgotForm.formState.errors.email?.message}
               </FieldError>
-            )}
           </Field>
 
           <div className="flex flex-col gap-2">

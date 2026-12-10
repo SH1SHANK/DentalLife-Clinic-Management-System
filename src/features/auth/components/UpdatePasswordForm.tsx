@@ -96,11 +96,9 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 )}
               </Button>
             </div>
-            {updateForm.formState.errors.password && (
-              <FieldError id="new-password-error">
-                {updateForm.formState.errors.password.message}
+            <FieldError id="new-password-error">
+                {updateForm.formState.errors.password?.message}
               </FieldError>
-            )}
           </Field>
 
           <Field
@@ -149,11 +147,9 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 )}
               </Button>
             </div>
-            {updateForm.formState.errors.confirmPassword && (
-              <FieldError id="confirm-password-error">
-                {updateForm.formState.errors.confirmPassword.message}
+            <FieldError id="confirm-password-error">
+                {updateForm.formState.errors.confirmPassword?.message}
               </FieldError>
-            )}
           </Field>
 
           <Button

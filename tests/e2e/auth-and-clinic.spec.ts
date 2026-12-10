@@ -148,6 +148,23 @@ test.describe("Isolated local Supabase E2E flows", () => {
     )
     expect(mobileOverflow).toBe(false)
   })
+  test("request access switch survives a physical press (D9 layout-shift regression)", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible()
+    const toggle = page.locator("button", { hasText: "Request access" }).first()
+    const box = await toggle.boundingBox()
+    expect(box).not.toBeNull()
+    // Physical press held long enough for blur validation to render: before
+    // the reserved-error-space fix, the inserted error shifted layout and
+    // pointerup missed the button, so the click never fired.
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(200)
+    await page.mouse.up()
+    await expect(page.getByRole("heading", { name: /request access/i })).toBeVisible()
+    await expect(page.getByLabel(/full name/i)).toBeVisible()
+  })
+
   test("admin manages staff but cannot change roles, its own status, or the super-admin", async ({ page }) => {
     const admin = accounts.get("admin")!
     const staff = accounts.get("staff")!

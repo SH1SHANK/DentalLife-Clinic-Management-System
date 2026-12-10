@@ -86,11 +86,9 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   )}
                   {...requestForm.register("fullName")}
                 />
-                {requestForm.formState.errors.fullName && (
-                  <FieldError>
-                    {requestForm.formState.errors.fullName.message}
+                <FieldError>
+                    {requestForm.formState.errors.fullName?.message}
                   </FieldError>
-                )}
               </Field>
 
               <Field
@@ -110,11 +108,9 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   aria-invalid={Boolean(requestForm.formState.errors.email)}
                   {...requestForm.register("email")}
                 />
-                {requestForm.formState.errors.email && (
-                  <FieldError>
-                    {requestForm.formState.errors.email.message}
+                <FieldError>
+                    {requestForm.formState.errors.email?.message}
                   </FieldError>
-                )}
               </Field>
 
               <Field
@@ -137,11 +133,9 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   )}
                   {...requestForm.register("designation")}
                 />
-                {requestForm.formState.errors.designation && (
-                  <FieldError>
-                    {requestForm.formState.errors.designation.message}
+                <FieldError>
+                    {requestForm.formState.errors.designation?.message}
                   </FieldError>
-                )}
               </Field>
 
               <div className="flex flex-col gap-2 pt-1">

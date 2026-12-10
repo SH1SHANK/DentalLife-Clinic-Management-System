@@ -217,7 +217,19 @@ function FieldError({
   }, [children, errors])
 
   if (!content) {
-    return null
+    // Reserve one line of height so a validation error appearing on blur
+    // cannot shift layout during a pointer press (Phase 11.2, D9 root cause:
+    // error insertion moved the pressed button, pointerup missed it, and the
+    // click never fired). Callers that always render FieldError get a stable
+    // layout; conditional callers are unaffected.
+    return (
+      <div
+        data-slot="field-error"
+        aria-hidden="true"
+        className={cn("min-h-5", className)}
+        {...props}
+      />
+    )
   }
 
   return (

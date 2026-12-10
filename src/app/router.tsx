@@ -30,7 +30,24 @@ function guardedPage(path: string, capability: Capability, element: ReactNode): 
   }
 }
 
+const ShowcasePage = lazy(() =>
+  import("./showcase/ShowcasePage").then((m) => ({ default: m.ShowcasePage })),
+)
+
 const routes: RouteObject[] = [
+  // Development-only primitive showcase (Phase 11.2); never rendered in prod.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: "/_showcase",
+          element: (
+            <Suspense fallback={null}>
+              <ShowcasePage />
+            </Suspense>
+          ),
+        } as RouteObject,
+      ]
+    : []),
   {
     errorElement: <RouteErrorFallback />,
     children: [

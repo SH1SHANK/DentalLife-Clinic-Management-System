@@ -263,6 +263,7 @@
   }
 }
 
+:root,
 :root .app-shell,
 :root .app-shell-layer {
   --shell-background: var(--color-background);

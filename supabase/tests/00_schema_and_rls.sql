@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(46);
+select plan(47);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');

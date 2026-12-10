@@ -1,7 +1,7 @@
 # Phase 8 Report: Appointments, Calendar & Dashboard Refactoring
 
 **Branch**: `codex/phase-08-appointments-calendar-dashboard`  
-**Commit**: `bd5f8ab` (provisionally accepted)  
+**Commit**: `f33781a` (CI fix: pgTAP plan count)  
 **Date**: 2026-12-10  
 **Status**: Final Acceptance Audit Complete
 
@@ -174,14 +174,18 @@ Phase 8.2 resolved all independent review findings: scheduling concurrency, asyn
 | Dashboard integration (MSW) | 5 | 8 | `tests/integration/dashboard-and-patients.test.tsx` |
 | Date utilities (timezone) | 35 | 35 | `src/shared/lib/date.test.ts` |
 | Other features + shared | 157 | 157 | Various |
-| **Vitest subtotal** | **220** | **238** | **31 files** |
+| **Vitest subtotal** | **227** | **238** | **31 files** |
 | **Deno edge functions** | **34** | **34** | `_shared/*_test.ts` |
 | **Scheduling concurrency** | **9** | **19** | `scripts/test-scheduling-concurrency.sh` |
 | **Administrative concurrency** | **~30** | **76** | `scripts/test-administrative-concurrency.sh` |
 | **Auth ban compatibility** | **~10** | **20** | `scripts/test-auth-ban-compatibility.sh` |
-| **pgTAP (schema + RLS)** | **~30** | **52** | `supabase/tests/00_schema_and_rls.sql` |
+| **pgTAP (schema + RLS)** | **47** | **47** | `supabase/tests/00_schema_and_rls.sql` |
+| **pgTAP (administrative protocol)** | **~30** | **~30** | `supabase/tests/06_administrative_protocol.sql` |
+| **pgTAP (administrative grants)** | **~20** | **~20** | `supabase/tests/07_administrative_grants.sql` |
+| **pgTAP (patient lifecycle)** | **~63** | **~63** | `supabase/tests/08_patient_lifecycle.sql` |
+| **pgTAP subtotal** | **160** | **160** | 4 files |
 | **Playwright e2e** | **17** | **~80** | `tests/e2e/*.spec.ts` |
-| **GRAND TOTAL** | **~350** | **~520** | |
+| **GRAND TOTAL** | **~480** | **~620** | |
 
 ---
 
@@ -204,7 +208,7 @@ npm run test:coverage           # ✓ 227 tests, 31 files
 cd supabase/functions && deno task test        # ✓ 34/34 tests
 
 # Database
-supabase test db                               # ✓ 52 pgTAP assertions
+supabase test db                               # ✓ 160 pgTAP assertions (4 files)
 
 # E2E (requires local Supabase stack)
 npx playwright test                            # ✓ 17 test cases

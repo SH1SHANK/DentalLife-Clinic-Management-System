@@ -73,6 +73,11 @@ export function DashboardPage() {
     return () => window.clearTimeout(timer)
   }, [load])
 
+  React.useEffect(() => {
+    const interval = window.setInterval(() => setUpdatedAt(new Date()), 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
+
   const headerConfig = React.useMemo(() => ({ title: "Overview" }), [])
   useShellHeader(headerConfig)
 

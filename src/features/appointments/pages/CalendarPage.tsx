@@ -142,21 +142,22 @@ export function CalendarPage() {
     setMarkerRefresh((value) => value + 1)
   }, [fetchAppointments])
 
+  const miniMonthRequestId = React.useRef(0)
+
   React.useEffect(() => {
     if (!isSupabaseConfigured) return
-    let active = true
+    const activeRequest = ++miniMonthRequestId.current
     const start = format(startOfMonth(miniMonth), "yyyy-MM-dd")
     const end = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
     void listMonthAppointmentDates(start, end)
       .then((dates) => {
-        if (active) setMiniMonthDates(dates.map(localDate))
+        if (activeRequest !== miniMonthRequestId.current) return
+        setMiniMonthDates(dates.map(localDate))
       })
       .catch(() => {
-        if (active) setMiniMonthDates([])
+        if (activeRequest !== miniMonthRequestId.current) return
+        setMiniMonthDates([])
       })
-    return () => {
-      active = false
-    }
   }, [miniMonth, markerRefresh])
 
   const filteredAppointments = React.useMemo(() => {

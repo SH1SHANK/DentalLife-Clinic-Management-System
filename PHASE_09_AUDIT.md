@@ -43,6 +43,8 @@ _shared/
 └── *_test.ts               (1456 LOC) — 34 tests across 6 files
 ```
 
+**Correction**: 7 implementation modules (not 6 as initially stated).
+
 ### 1.3 Authentication Model
 
 **User-facing functions**: Supabase gateway verifies JWT (`verify_jwt: true`), then handler calls `supabase.auth.getUser(token)` for the user record. No custom JWT parsing.
@@ -138,15 +140,13 @@ appointments.google_sync_revision updated
 
 ### 2.2 Gaps and Risks
 
-#### G-01: No OAuth state expiration enforcement [MEDIUM]
+#### G-01: ~~No OAuth state expiration enforcement~~ [RESOLVED]
 
-`handlers.callback` consumes the OAuth state but does not check `expires_at`. The state row has an expiration column, but the consumption RPC does not enforce it.
+**Correction**: The effective RPC definition (`consume_google_calendar_oauth_state` in migration `20261209112826`) **does** enforce expiration with `WHERE expires_at > now()`. The audit incorrectly referenced an older migration.
 
-**Evidence**: `handlers.ts:60-66` calls `consume_google_calendar_oauth_state` without checking expiration. The migration `20261207180000_google_calendar_sync.sql` defines `expires_at` but the RPC does not filter on it.
+**Evidence**: `supabase/migrations/20261209112826_internal_google_calendar_sync_and_indexes.sql` line 17: `and s.expires_at > now()`
 
-**Risk**: An OAuth state could be replayed after expiration if the row is not deleted.
-
-**Recommendation**: Verify the RPC filters `WHERE expires_at > now()`. If not, add the check.
+**Status**: No action required. OAuth state expiration is correctly enforced.
 
 #### G-02: Worker secret fallback to service-role key [LOW]
 
@@ -240,16 +240,19 @@ There is no visibility into sync success rates, worker invocation frequency, or 
 
 ### 2.3 Test Coverage
 
-**Current**: 34 Deno tests across 6 files (1456 LOC).
+**Current**: 34 Deno tests across 6 test files (1456 LOC).
 
-| Module | Tests | Coverage |
+| Test File | Tests | Coverage |
 |---|---|---|
-| `auth-handlers_test.ts` | 8 | Staff provisioning, access request flow, error cases |
-| `handlers_test.ts` | 10 | OAuth flow, sync worker, retry, disconnect |
-| `calendar-sync_test.ts` | 5 | Sync job processing, retry logic, stale revision |
-| `google-calendar_test.ts` | 6 | Event building, token encryption, transient failures |
+| `auth-handlers_test.ts` | 5 | Staff provisioning, access request flow, error cases |
+| `handlers_test.ts` | 6 | OAuth flow, sync worker, retry, disconnect |
+| `calendar-sync_test.ts` | 3 | Sync job processing, retry logic, stale revision |
+| `google-calendar_test.ts` | 7 | Event building, token encryption, transient failures |
 | `patient-files_test.ts` | 8 | Deletion processing, reconciliation, concurrency |
 | `security_test.ts` | 5 | CORS, state hashing, token encryption, log redaction |
+| **Total** | **34** | |
+
+**Note**: The review correctly identified that module-level test counts in the original audit were inconsistent. The actual count is 34 tests across 6 test files, covering 7 implementation modules.
 
 **Gaps**:
 - No integration tests for the full OAuth flow (connect → callback → status)
@@ -259,87 +262,59 @@ There is no visibility into sync success rates, worker invocation frequency, or 
 
 ---
 
-## 3. Proposed Implementation Plan
+## 3. Revised Implementation Plan
 
-### Phase 9.1: Close Critical Gaps (1-2 days)
+**Correction**: The original plan proposed isolated fixes. The review correctly identifies that Phase 9 should establish durable backend architectural standards. The plan is replaced with the following five-subphase roadmap.
 
-**Objective**: Address G-01, G-04, G-06 without breaking changes.
+### Phase 9.1: Backend Foundation and Security (Current)
 
-1. **Verify OAuth state expiration** (G-01)
-   - Read `consume_google_calendar_oauth_state` RPC definition
-   - If it does not filter `expires_at`, add the check
-   - Add a test for expired state
+**Objective**: Establish cohesive, secure, enforceable Edge Functions architecture.
 
-2. **Delete dead code** (G-04)
-   - Remove `getGoogleEvent` from `google-calendar.ts`
-   - Remove its test from `google-calendar_test.ts`
-   - Verify all tests still pass
+**Scope**:
+- Backend domain boundaries (core/infrastructure/domains/workers)
+- Standardized request handling contracts
+- Worker authentication hardening (remove production service-role fallback)
+- OAuth security verification (already confirmed: expiration enforced)
+- Typed infrastructure contracts (RPC adapters)
+- Architecture enforcement (dependency checks)
 
-3. **Cancel sync jobs on disconnect** (G-06)
-   - Add a new RPC `cancel_pending_google_calendar_sync_jobs`
-   - Call it from `handlers.disconnect` after deleting the connection
-   - Add a pgTAP test for the RPC
-   - Add a Deno test for the disconnect flow
+**Testing**: Accompanies implementation, not deferred.
 
-### Phase 9.2: Scheduling and Observability (2-3 days)
+### Phase 9.2: Google Calendar Architecture
 
-**Objective**: Address G-08, G-09.
+**Scope**:
+- Transactional connection lifecycle (disconnect + cancel jobs atomically)
+- Connection-generation fencing (prevent stale worker updates)
+- Idempotency guarantees
+- Worker fencing improvements
+- Retry control (durable connection-level backoff, not invocation-local)
 
-4. **Schedule patient file reconciliation** (G-08)
-   - Add a Supabase cron job in `supabase/config.toml` or a migration
-   - Invoke `patient-file-reconciliation` daily with `apply=false` (dry run)
-   - Log findings; manual intervention for orphaned objects
+### Phase 9.3: Patient File Workers
 
-5. **Add structured metrics** (G-09)
-   - Define a metrics schema (sync success/failure, reconciliation findings)
-   - Emit metrics via `logEvent` with a `metrics` field
-   - Document how to aggregate (e.g., Datadog, Grafana Loki)
+**Scope**:
+- Secure scheduling (cron or external scheduler)
+- Deletion reliability improvements
+- Reconciliation with conservative remediation policy
+- Grace periods and active-upload protection
+- Terminal-failure recovery
 
-### Phase 9.3: Rate Limiting and Circuit Breakers (2-3 days)
+### Phase 9.4: Observability and Resilience
 
-**Objective**: Address G-03, G-07.
+**Scope**:
+- Structured operational telemetry
+- Persistent backoff coordination
+- Operational health monitoring
+- Metrics aggregation
 
-6. **Rate limit `google-calendar-retry`** (G-03)
-   - Add a per-user rate limit in the Edge Function (e.g., Redis or database counter)
-   - Return 429 when exceeded
-   - Add a test for the rate limit
+### Phase 9.5: Verification and Documentation
 
-7. **Add circuit breaker for Google API** (G-07)
-   - Track consecutive failures in `processSyncJobs`
-   - If N failures in a row, stop processing and return early
-   - Log a warning; next invocation will retry
-   - Add a test for the circuit breaker
+**Scope**:
+- Integration tests for full flows
+- Fault injection tests
+- Architecture enforcement automation
+- Final audit and documentation update
 
-### Phase 9.4: Test Hardening (2-3 days)
-
-**Objective**: Close test coverage gaps.
-
-8. **Add administrative protocol tests**
-   - Test `approve-access-request`, `reject-access-request`, `manage-staff`
-   - Cover error cases (invalid request ID, unauthorized actor, conflict)
-
-9. **Add worker authorization tests**
-   - Test `patient-file-cleanup` and `patient-file-reconciliation` with valid/invalid secrets
-   - Test service-role fallback
-
-10. **Add chaos tests**
-    - Simulate Storage failures in `processDeletionJobs`
-    - Simulate Google API failures in `processSyncJobs`
-    - Verify retry logic and lease fencing
-
-### Phase 9.5: Documentation (1 day)
-
-**Objective**: Document intentional design decisions.
-
-11. **Update `docs/EDGE_FUNCTIONS.md`**
-    - Document `SINGLE_CLINIC_ID` as intentional (G-10)
-    - Document service-role fallback for patient file workers (G-02)
-    - Document no backfill on connect (G-05)
-
-12. **Create `docs/WORKER_PROTOCOLS.md`**
-    - Document sync job lifecycle
-    - Document patient file deletion lifecycle
-    - Document worker authorization model
+**Note**: Testing accompanies every subphase, not just 9.5.
 
 ---
 

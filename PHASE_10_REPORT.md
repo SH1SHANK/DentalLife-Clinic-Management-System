@@ -20,7 +20,7 @@ The same inventory passed on an isolated macOS Supabase stack. The local run als
 
 For the forward-upgrade check, the disposable stack was reset through `20261210170000` and seeded with the canonical synthetic data. After `supabase migration up` applied `20261210180000`, row counts and order-independent row fingerprints matched for 12 tables in total, covering the public application tables and the internal audit relation. All 215 pgTAP assertions passed again on the upgraded database.
 
-On 10 December 2026, production reported every one of the 26 repository migration versions through `20261210180000` and all 16 expected Edge Function slugs as active. The five endpoints that authenticate outside gateway JWT verification had matching hosted and local settings. The migration ledger and function metadata establish inventory parity. Hosted worker delivery remains unverified.
+On 10 December 2026, production reported every one of the 26 baseline migration versions through `20261210180000` and all 16 baseline Edge Function slugs as active. The five endpoints that authenticate outside gateway JWT verification had matching hosted and local settings. The migration ledger and function metadata establish inventory parity.
 
 The scheduler checks Vault before calling `pg_net`. After operator approval, the worker credentials and scheduler URL were provisioned. The first scheduled Calendar worker and patient-file cleanup requests each returned HTTP 200. Daily reconciliation passed a scheduled authenticated dry run locally. Its next ordinary hosted run was outside the verification window.
 

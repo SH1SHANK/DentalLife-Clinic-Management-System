@@ -25,6 +25,7 @@ deploy approve-access-request
 deploy reject-access-request
 deploy manage-staff
 deploy complete-account-setup
+deploy operational-diagnostics
 
 # These authenticate themselves: OAuth callback, worker secret, public access request.
 deploy google-calendar-callback --no-verify-jwt

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert"
-import { corsHeaders, logEvent } from "./clinic-edge.ts"
+import { corsHeaders, logEvent, sanitizeErrorClass } from "./clinic-edge.ts"
 import {
   decryptRefreshToken,
   encryptRefreshToken,
@@ -113,4 +113,38 @@ Deno.test("structured logs redact sensitive fields", () => {
   assert(lines[0].includes('"authorization":"[redacted]"'))
   assert(!lines[0].includes("secret@example.com"))
   assert(lines[0].includes('"processed":3'))
+})
+
+Deno.test("structured logs redact clinical, cookie, and credential fields", () => {
+  const lines: string[] = []
+  const original = console.warn
+  console.warn = (line: string) => lines.push(String(line))
+  try {
+    logEvent("warn", "telemetry_redaction_test", {
+      cookie: "sid=xyz",
+      credential: "priv-key",
+      diagnosis: "acute pulpitis",
+      clinical_notes: "sensitive chart",
+      duration_ms: 12,
+    }, "req-94-log")
+  } finally {
+    console.warn = original
+  }
+  assertEquals(lines.length, 1)
+  assert(lines[0].includes('"request_id":"req-94-log"'))
+  assert(lines[0].includes('"cookie":"[redacted]"'))
+  assert(lines[0].includes('"credential":"[redacted]"'))
+  assert(lines[0].includes('"diagnosis":"[redacted]"'))
+  assert(lines[0].includes('"clinical_notes":"[redacted]"'))
+  assert(!lines[0].includes("acute pulpitis"))
+  assert(lines[0].includes('"duration_ms":12'))
+})
+
+Deno.test("sanitizeErrorClass categorizes failures without leaking raw messages", () => {
+  assertEquals(sanitizeErrorClass(new Error("Request timeout aborted")), "timeout")
+  assertEquals(sanitizeErrorClass(new Error("Google authorization expired or was revoked")), "permanent_auth")
+  assertEquals(sanitizeErrorClass(new Error("Storage bucket unavailable")), "storage_error")
+  assertEquals(sanitizeErrorClass(new Error("Queue unavailable")), "queue_unavailable")
+  assertEquals(sanitizeErrorClass(new Error("Google API 503")), "transient_external")
+  assertEquals(sanitizeErrorClass(new Error("Unexpected crash")), "internal_error")
 })

@@ -7,6 +7,7 @@ import {
   SINGLE_CLINIC_ID,
   authErrorResponse,
   configuredClinicGoogleEmail,
+  getRequestId,
   json,
   logEvent,
   preflight,
@@ -278,6 +279,7 @@ export async function worker(request: Request): Promise<Response> {
     return workerUnauthorizedResponse(request);
   }
 
+  const requestId = getRequestId(request);
   const admin = serviceClient();
   const { data: connectionRows, error: connectionError } = await admin.rpc(
     "get_google_calendar_connection",
@@ -287,7 +289,7 @@ export async function worker(request: Request): Promise<Response> {
     ? connectionRows[0]
     : connectionRows;
   if (connectionError) {
-    logEvent("error", "google_calendar_connection_unavailable");
+    logEvent("error", "google_calendar_connection_unavailable", {}, requestId);
     return json(request, { error: "Connection status unavailable" }, 500);
   }
   if (connection?.status !== "connected") {
@@ -298,6 +300,6 @@ export async function worker(request: Request): Promise<Response> {
     createSupabaseSyncStore(admin),
     createGoogleCalendarGateway(admin),
   );
-  logEvent("info", "google_calendar_worker_complete", { processed });
+  logEvent("info", "google_calendar_worker_complete", { processed }, requestId);
   return json(request, { processed });
 }

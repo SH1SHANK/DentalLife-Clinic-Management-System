@@ -1,4 +1,5 @@
 import {
+  getRequestId,
   json,
   logEvent,
   preflight,
@@ -26,18 +27,19 @@ export async function cleanup(request: Request): Promise<Response> {
     return workerUnauthorizedResponse(request);
   }
 
+  const requestId = getRequestId(request);
   try {
     const admin = serviceClient();
     const summary = await processDeletionJobs(
       createSupabaseCleanupStore(admin),
       createSupabasePatientFileObjects(admin),
     );
-    logEvent("info", "patient_file_cleanup_complete", { ...summary });
+    logEvent("info", "patient_file_cleanup_complete", { ...summary }, requestId);
     return json(request, summary);
   } catch (error) {
     logEvent("error", "patient_file_cleanup_failed", {
       reason: error instanceof Error ? error.message : "unknown",
-    });
+    }, requestId);
     return json(request, { error: "Cleanup failed." }, 500);
   }
 }
@@ -58,6 +60,7 @@ export async function reconciliation(request: Request): Promise<Response> {
     return workerUnauthorizedResponse(request);
   }
 
+  const requestId = getRequestId(request);
   const url = new URL(request.url);
   const apply = url.searchParams.get("apply") === "true";
   const graceMinutes = boundedInt(
@@ -80,12 +83,12 @@ export async function reconciliation(request: Request): Promise<Response> {
       expired_reservations: report.expired_reservations.found,
       orphaned_objects: report.orphaned_objects.found,
       missing_metadata_objects: report.missing_metadata_objects.found,
-    });
+    }, requestId);
     return json(request, report);
   } catch (error) {
     logEvent("error", "patient_file_reconciliation_failed", {
       reason: error instanceof Error ? error.message : "unknown",
-    });
+    }, requestId);
     return json(request, { error: "Reconciliation failed." }, 500);
   }
 }

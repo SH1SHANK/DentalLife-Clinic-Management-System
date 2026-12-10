@@ -30,6 +30,9 @@ deploy complete-account-setup
 deploy google-calendar-callback --no-verify-jwt
 deploy google-calendar-worker --no-verify-jwt
 deploy submit-access-request --no-verify-jwt
+deploy patient-file-cleanup --no-verify-jwt
+deploy patient-file-reconciliation --no-verify-jwt
+deploy patient-file-retry-deletion
 
 echo "Done. Verify CORS with:"
 echo "  curl -si -X OPTIONS https://${PROJECT_REF}.supabase.co/functions/v1/google-calendar-status \\"

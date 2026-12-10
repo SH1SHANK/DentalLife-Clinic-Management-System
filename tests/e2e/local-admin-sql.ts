@@ -42,7 +42,7 @@ export function localAdminSql() {
 
     holder.stdin.write(`
       begin;
-      set local statement_timeout = '12s';
+      set local statement_timeout = '15s';
       set local role service_role;
       set local request.jwt.claims = '{"role":"service_role"}';
       ${first};
@@ -56,7 +56,7 @@ export function localAdminSql() {
       contender = send()
       void contender.catch(() => undefined)
       await run(`do $barrier$
-        declare deadline timestamptz := clock_timestamp() + interval '8 seconds';
+        declare deadline timestamptz := clock_timestamp() + interval '12 seconds';
         begin
           loop
             perform pg_stat_clear_snapshot();

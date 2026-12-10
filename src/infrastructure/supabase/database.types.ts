@@ -377,7 +377,7 @@ isOneToOne: false
 { Args: { "p": Omit<Database["public"]['Tables']["patients"]['Row'], Database["public"]['Tables']["patients"]['ComputedFields']> }; Returns: number
                            },
 "enqueue_orphaned_patient_file_deletion":
-{ Args: { "p_file_id": string,"p_patient_id": string,"p_reason": string,"p_requested_by": string,"p_storage_path": string }; Returns: string
+{ Args: { "p_file_id": string,"p_grace_minutes"?: number,"p_patient_id": string,"p_reason": string,"p_requested_by": string,"p_storage_path": string }; Returns: string
                            },
 "fail_google_calendar_sync_job":
 { Args: { "p_appointment_id": string,"p_error": string,"p_job_id": string,"p_revision": number,"p_worker_token": string }; Returns: boolean
@@ -405,6 +405,11 @@ isOneToOne: false
               "account_email": string,"backoff_until": string,"encrypted_refresh_token": string,"last_error": string,"last_synced_at": string,"status": string,"token_iv": string
             }[]
                            },
+"get_patient_file_reconciliation_state":
+{ Args: { "p_scan_key": string }; Returns: {
+              "cursor_id": string,"cursor_offset": number,"cursor_reserved_at": string,"cursor_text": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
+            }[]
+                           },
 "has_clinic_member_email":
 { Args: { "p_email": string }; Returns: boolean
                            },
@@ -421,6 +426,11 @@ isOneToOne: false
 "list_expired_patient_file_reservations":
 { Args: { "p_grace_minutes"?: number,"p_limit"?: number }; Returns: {
               "file_id": string,"patient_id": string,"reserved_at": string,"storage_path": string
+            }[]
+                           },
+"list_expired_patient_file_reservations_paginated":
+{ Args: { "p_cursor_id"?: string,"p_cursor_reserved_at"?: string,"p_grace_minutes"?: number,"p_limit"?: number }; Returns: {
+              "file_id": string,"has_more": boolean,"patient_id": string,"reserved_at": string,"storage_path": string
             }[]
                            },
 "list_patient_files_for_integrity":
@@ -450,6 +460,12 @@ isOneToOne: false
                            },
 "retry_google_calendar_sync":
 { Args: { "p_appointment_id": string }; Returns: undefined
+                           },
+"retry_patient_file_deletion":
+{ Args: { "p_actor_id": string,"p_job_id": string }; Returns: boolean
+                           },
+"save_patient_file_reconciliation_state":
+{ Args: { "p_completed"?: boolean,"p_cursor_id"?: string,"p_cursor_offset"?: number,"p_cursor_reserved_at"?: string,"p_cursor_text"?: string,"p_scan_key": string }; Returns: undefined
                            },
 "save_patient_tx":
 { Args: { "p_expected_revision"?: number,"p_input": Json,"p_operation_id": string,"p_patient_id"?: string,"p_treatments"?: Json }; Returns: Json

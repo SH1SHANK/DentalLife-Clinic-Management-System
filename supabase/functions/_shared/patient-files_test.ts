@@ -1,11 +1,11 @@
 import { assertEquals, assert } from "jsr:@std/assert";
-import {
-  processDeletionJobs,
-  reconcilePatientFiles,
-  type CleanupStore,
-  type DeletionJob,
-  type PatientFileObjectStore,
-  type ReconciliationStore,
+import { processDeletionJobs, reconcilePatientFiles } from "./patient-files.ts";
+import type {
+  CleanupStore,
+  DeletionJob,
+  PatientFileObjectStore,
+  ReconciliationScanState,
+  ReconciliationStore,
 } from "./patient-files.ts";
 
 function job(overrides: Partial<DeletionJob> = {}): DeletionJob {
@@ -140,9 +140,42 @@ function fakeReconciliationStore(input: {
   known?: string[];
 }) {
   const enqueued: Array<{ fileId: string; storagePath: string; reason: string }> = [];
+  const scanStates = new Map<string, ReconciliationScanState>();
+  const rpcCalls: Array<{ cursorReservedAt: string | null; cursorId: string | null; limit: number }> = [];
   const store: ReconciliationStore = {
-    async listExpiredReservations() {
-      return input.reservations ?? [];
+    async listExpiredReservationsPaginated(_graceMinutes, limit, cursorReservedAt = null, cursorId = null) {
+      rpcCalls.push({ cursorReservedAt, cursorId, limit });
+      const sorted = [...(input.reservations ?? [])].sort((a, b) =>
+        a.reserved_at !== b.reserved_at
+          ? a.reserved_at.localeCompare(b.reserved_at)
+          : a.file_id.localeCompare(b.file_id)
+      );
+      const filtered = cursorReservedAt
+        ? sorted.filter((row) =>
+            row.reserved_at > cursorReservedAt ||
+            (row.reserved_at === cursorReservedAt && row.file_id > (cursorId ?? ""))
+          )
+        : sorted;
+      return {
+        items: filtered.slice(0, limit),
+        hasMore: filtered.length > limit,
+      };
+    },
+    async getScanState(scanKey) {
+      return scanStates.get(scanKey) ?? null;
+    },
+    async saveScanState(state) {
+      if (state.completed) {
+        scanStates.delete(state.scanKey);
+      } else {
+        scanStates.set(state.scanKey, {
+          scan_key: state.scanKey,
+          cursor_reserved_at: state.cursorReservedAt ?? null,
+          cursor_id: state.cursorId ?? null,
+          cursor_text: state.cursorText ?? null,
+          cursor_offset: state.cursorOffset ?? 0,
+        });
+      }
     },
     async listIntegrityCandidates() {
       return input.candidates ?? [];
@@ -159,7 +192,7 @@ function fakeReconciliationStore(input: {
       return "job-id";
     },
   };
-  return { store, enqueued };
+  return { store, enqueued, scanStates, rpcCalls };
 }
 
 const OLD = new Date(Date.now() - 3 * 86_400_000).toISOString();
@@ -286,4 +319,73 @@ Deno.test("reconciliation marks a bounded scan and reports privacy-safe samples"
   const serialized = JSON.stringify(report);
   assert(!serialized.includes(patient));
   assert(!serialized.includes(".pdf"));
+});
+
+Deno.test("reconciliation enforces a hard minimum grace period of 60 minutes", async () => {
+  const { store, enqueued } = fakeReconciliationStore({
+    reservations: [],
+    candidates: [],
+    known: [],
+  });
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
+
+  const report = await reconcilePatientFiles(
+    store,
+    fakeObjects({
+      async listFolders() {
+        return [patient];
+      },
+      async listFiles() {
+        return [{ name: pathA, created_at: fiveMinutesAgo }];
+      },
+    }),
+    { apply: true, graceMinutes: 1, limit: 10 },
+  );
+
+  assertEquals(report.orphaned_objects.found, 1);
+  assertEquals(report.orphaned_objects.eligible, 0);
+  assertEquals(enqueued.length, 0);
+});
+
+Deno.test("reconciliation consumes paginated RPC and covers >200 records across repeated dry-run invocations", async () => {
+  const total = 250;
+  const baseMs = Date.parse("2026-12-01T00:00:00.000Z");
+  const reservations = Array.from({ length: total }, (_, index) => {
+    const id = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+    return {
+      file_id: id,
+      patient_id: patient,
+      storage_path: `${patient}/${id}.pdf`,
+      reserved_at: new Date(baseMs + index * 1000).toISOString(),
+    };
+  });
+  const { store, enqueued, scanStates, rpcCalls } = fakeReconciliationStore({ reservations });
+  const objects = fakeObjects({ async exists() { return false; } });
+
+  const run1 = await reconcilePatientFiles(store, objects, { apply: false, graceMinutes: 60, limit: 100 });
+  assertEquals(run1.dry_run, true);
+  assertEquals(run1.bounded, true);
+  assertEquals(run1.expired_reservations.found, 100);
+  assertEquals(run1.expired_reservations.missing_objects, 100);
+  assert(scanStates.has("expired_reservations"));
+
+  const run2 = await reconcilePatientFiles(store, objects, { apply: false, graceMinutes: 60, limit: 100 });
+  assertEquals(run2.bounded, true);
+  assertEquals(run2.expired_reservations.found, 100);
+  assert(scanStates.has("expired_reservations"));
+
+  const run3 = await reconcilePatientFiles(store, objects, { apply: false, graceMinutes: 60, limit: 100 });
+  assertEquals(run3.bounded, false);
+  assertEquals(run3.expired_reservations.found, 50);
+  assertEquals(scanStates.has("expired_reservations"), false);
+
+  assertEquals(enqueued.length, 0);
+  assertEquals(rpcCalls.length, 3);
+  assertEquals(rpcCalls[0]?.cursorId, null);
+  assertEquals(rpcCalls[1]?.cursorId, reservations[99]?.file_id);
+  assertEquals(rpcCalls[2]?.cursorId, reservations[199]?.file_id);
+  assertEquals(
+    run1.expired_reservations.found + run2.expired_reservations.found + run3.expired_reservations.found,
+    total,
+  );
 });

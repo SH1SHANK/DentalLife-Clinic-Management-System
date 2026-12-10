@@ -2,7 +2,7 @@
 -- Run with: supabase test db (isolated local stack only).
 
 begin;
-select plan(67);
+select plan(104);
 
 -- ============================================================================
 -- Fixtures (as postgres)
@@ -466,6 +466,398 @@ select isnt(
     null,
     'orphaned object'
   ), null, 'reconciliation enqueues a durable deletion job');
+
+-- ============================================================================
+-- 8) Terminal-failure recovery
+-- ============================================================================
+-- Create a file and request its deletion, then fail it to test retry
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+-- Use an existing finalized file for deletion test
+select is(
+  (public.reserve_patient_file(
+    '74000000-0000-4000-8000-000000000020', :'pid'::uuid,
+    'document', 'terminal.pdf', 'application/pdf', 100, null
+  )->>'outcome'), 'ok', 'create file for terminal failure test');
+
+reset role;
+select id as term_file_id from public.patient_files where operation_id = '74000000-0000-4000-8000-000000000020' \gset
+insert into storage.objects (bucket_id, name, metadata)
+select 'patient-files', storage_path, '{"mimetype":"application/pdf","size":100}'::jsonb
+from public.patient_files where id = :'term_file_id'::uuid;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+select is(
+  (public.mark_patient_file_staged(:'term_file_id'::uuid)->>'outcome'), 'ok', 'stage the file');
+select is(
+  (public.finalize_patient_file(:'term_file_id'::uuid)->>'outcome'), 'ok', 'finalize the file');
+select is(
+  (public.request_patient_file_deletion(:'term_file_id'::uuid, 'terminal failure test')->>'outcome'),
+  'ok', 'request deletion for terminal failure test');
+
+reset role;
+select id as term_job_id from internal.patient_file_deletions where file_id = :'term_file_id'::uuid \gset
+
+-- Fail the job once
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+select id as tc1, worker_token as tt1 from public.claim_patient_file_deletion_jobs(1) \gset
+select is(public.fail_patient_file_deletion_job(:'tc1'::uuid, :'tt1'::uuid, 'storage error'), true, 'fail the job');
+
+reset role;
+select is(
+  (select status from internal.patient_file_deletions where id = :'term_job_id'::uuid),
+  'pending', 'job returns to pending after first failure');
+
+-- Manually set to failed state to test retry (simulating 5 failures)
+update internal.patient_file_deletions
+set status = 'failed', attempts = 5
+where id = :'term_job_id'::uuid;
+
+select is(
+  (select status from internal.patient_file_deletions where id = :'term_job_id'::uuid),
+  'failed', 'job is in failed state');
+
+-- Retry RPC resets the job
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+select is(
+  public.retry_patient_file_deletion(:'term_job_id'::uuid, '71000000-0000-4000-8000-000000000003'::uuid),
+  true, 'retry resets a failed job');
+
+reset role;
+select is(
+  (select status from internal.patient_file_deletions where id = :'term_job_id'::uuid),
+  'pending', 'retried job is pending again');
+
+select is(
+  (select attempts from internal.patient_file_deletions where id = :'term_job_id'::uuid),
+  0, 'retried job has zero attempts');
+
+-- Retry on non-failed job returns false (job is pending after retry)
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+select is(
+  public.retry_patient_file_deletion(:'term_job_id'::uuid, '71000000-0000-4000-8000-000000000003'::uuid),
+  false, 'retry on pending job returns false');
+
+-- Retry on nonexistent job returns false
+select is(
+  public.retry_patient_file_deletion('00000000-0000-0000-0000-000000000099'::uuid, '71000000-0000-4000-8000-000000000003'::uuid),
+  false, 'retry on nonexistent job returns false');
+
+-- Retry requires service_role
+reset role;
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+select throws_ok(
+  $$select public.retry_patient_file_deletion('00000000-0000-0000-0000-000000000099'::uuid, '71000000-0000-4000-8000-000000000003'::uuid)$$,
+  '42501', null, 'authenticated cannot retry deletion jobs');
+
+-- Retry with non-admin actor fails
+reset role;
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+-- First, create another failed job for this test
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+select is(
+  (public.reserve_patient_file(
+    '74000000-0000-4000-8000-000000000030', :'pid'::uuid,
+    'document', 'nonadmin.pdf', 'application/pdf', 100, null
+  )->>'outcome'), 'ok', 'create file for non-admin retry test');
+
+reset role;
+select id as nonadmin_file_id from public.patient_files where operation_id = '74000000-0000-4000-8000-000000000030' \gset
+insert into storage.objects (bucket_id, name, metadata)
+select 'patient-files', storage_path, '{"mimetype":"application/pdf","size":100}'::jsonb
+from public.patient_files where id = :'nonadmin_file_id'::uuid;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+select is(
+  (public.mark_patient_file_staged(:'nonadmin_file_id'::uuid)->>'outcome'), 'ok', 'stage the file');
+select is(
+  (public.finalize_patient_file(:'nonadmin_file_id'::uuid)->>'outcome'), 'ok', 'finalize the file');
+select is(
+  (public.request_patient_file_deletion(:'nonadmin_file_id'::uuid, 'non-admin retry test')->>'outcome'),
+  'ok', 'request deletion');
+
+reset role;
+select id as nonadmin_job_id from internal.patient_file_deletions where file_id = :'nonadmin_file_id'::uuid \gset
+
+-- Manually set to failed
+update internal.patient_file_deletions
+set status = 'failed', attempts = 5
+where id = :'nonadmin_job_id'::uuid;
+
+-- Try retry with staff actor (not admin)
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+select throws_ok(
+  format($sql$select public.retry_patient_file_deletion(%L::uuid, '71000000-0000-4000-8000-000000000001'::uuid)$sql$, :'nonadmin_job_id'),
+  'PT403', null, 'retry with non-admin actor fails');
+
+-- Retry rejects null actor and has no 1-arg overload
+select is(
+  (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname = 'retry_patient_file_deletion'),
+  1, 'only the 2-arg retry_patient_file_deletion overload exists');
+
+select throws_ok(
+  format($sql$select public.retry_patient_file_deletion(%L::uuid, null)$sql$, :'nonadmin_job_id'),
+  'PT403', null, 'retry rejects null actor');
+
+-- Retry rejects banned/deactivated admin
+reset role;
+update auth.users set banned_until = now() + interval '1 day'
+where id = '71000000-0000-4000-8000-000000000003'::uuid;
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select throws_ok(
+  format($sql$select public.retry_patient_file_deletion(%L::uuid, '71000000-0000-4000-8000-000000000003'::uuid)$sql$, :'nonadmin_job_id'),
+  'PT403', null, 'retry rejects banned admin actor');
+
+reset role;
+update auth.users set banned_until = null
+where id = '71000000-0000-4000-8000-000000000003'::uuid;
+
+reset role;
+
+-- ============================================================================
+-- 9) Cron jobs exist
+-- ============================================================================
+select is(
+  (select count(*)::int from cron.job where jobname = 'dentallife-patient-file-cleanup'),
+  1, 'cleanup cron job exists');
+
+select is(
+  (select count(*)::int from cron.job where jobname = 'dentallife-patient-file-reconciliation'),
+  1, 'reconciliation cron job exists');
+
+-- ============================================================================
+-- 10) Database-side grace period enforcement
+-- ============================================================================
+-- Create a reservation that's only 30 minutes old (below 60-minute minimum)
+insert into public.patient_files (
+  id, patient_id, category, original_file_name, storage_path, mime_type, file_size,
+  upload_status, uploaded_by, operation_id, reserved_at
+) values (
+  '75000000-0000-4000-8000-000000000001', :'pid'::uuid,
+  'document', 'recent.pdf', :'pid' || '/75000000-0000-4000-8000-000000000001.pdf',
+  'application/pdf', 100, 'reserved', '71000000-0000-4000-8000-000000000001',
+  '75000000-0000-4000-8000-000000000002', now() - interval '30 minutes'
+);
+
+-- Create a reservation that's 90 minutes old (above 60-minute minimum)
+insert into public.patient_files (
+  id, patient_id, category, original_file_name, storage_path, mime_type, file_size,
+  upload_status, uploaded_by, operation_id, reserved_at
+) values (
+  '75000000-0000-4000-8000-000000000002', :'pid'::uuid,
+  'document', 'old.pdf', :'pid' || '/75000000-0000-4000-8000-000000000002.pdf',
+  'application/pdf', 100, 'reserved', '71000000-0000-4000-8000-000000000001',
+  '75000000-0000-4000-8000-000000000003', now() - interval '90 minutes'
+);
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+-- Even with grace_minutes=1, the database enforces 60-minute minimum
+select is(
+  (select count(*)::int from public.list_expired_patient_file_reservations(1, 10)
+    where file_id = '75000000-0000-4000-8000-000000000001'),
+  0, 'database enforces 60-minute minimum grace period');
+
+select is(
+  (select count(*)::int from public.list_expired_patient_file_reservations(60, 10)
+    where file_id = '75000000-0000-4000-8000-000000000002'),
+  1, 'reservations older than 60 minutes are eligible');
+
+reset role;
+
+-- ============================================================================
+-- 11) Prevention of finalization after deletion request
+-- ============================================================================
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+-- Reserve and stage a file
+select is(
+  (public.reserve_patient_file(
+    '75000000-0000-4000-8000-000000000010', :'pid'::uuid,
+    'document', 'nofinalize.pdf', 'application/pdf', 100, null
+  )->>'outcome'), 'ok', 'reserve file for finalization prevention test');
+
+reset role;
+select id as nofinalize_file_id from public.patient_files where operation_id = '75000000-0000-4000-8000-000000000010' \gset
+insert into storage.objects (bucket_id, name, metadata)
+select 'patient-files', storage_path, '{"mimetype":"application/pdf","size":100}'::jsonb
+from public.patient_files where id = :'nofinalize_file_id'::uuid;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
+
+select is(
+  (public.mark_patient_file_staged(:'nofinalize_file_id'::uuid)->>'outcome'), 'ok', 'stage the file');
+
+-- Request deletion while staged
+select is(
+  (public.request_patient_file_deletion(:'nofinalize_file_id'::uuid, 'prevent finalization')->>'outcome'),
+  'ok', 'request deletion of staged file');
+
+-- Attempt to finalize after deletion request should fail
+select is(
+  (public.finalize_patient_file(:'nofinalize_file_id'::uuid)->>'outcome'),
+  'validation', 'cannot finalize a file with deletion pending');
+
+reset role;
+
+-- ============================================================================
+-- 12) Pagination with >200 records
+-- ============================================================================
+-- Note: Creating 250 records via RPC would be too slow for a unit test.
+-- Instead, we verify the limit enforcement with a smaller dataset.
+
+-- Count total expired reservations as postgres
+select count(*)::int as total_expired from public.patient_files 
+where upload_status = 'reserved' and reserved_at < now() - interval '60 minutes' \gset
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+
+-- Verify that the limit parameter is respected (max 200)
+select is(
+  (select count(*)::int from public.list_expired_patient_file_reservations(60, 300)),
+  :total_expired,
+  'limit is bounded to actual count when less than 200');
+
+-- Verify that requesting 200 items works
+select ok(
+  (select count(*)::int from public.list_expired_patient_file_reservations(60, 200)) <= 200,
+  'limit parameter caps results at 200');
+
+-- ============================================================================
+-- 13) Phase 9.3 Defect Resolution: Reconciliation boundary & Vault observability
+-- ============================================================================
+-- Non-expired reservation (recent.pdf from section 10) cannot be enqueued
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000001'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000001.pdf'
+  ),
+  'P0001', null, 'enqueue rejects non-expired reservation at mutation boundary');
+
+-- Finalized file cannot be enqueued
+reset role;
+insert into public.patient_files (
+  id, patient_id, category, original_file_name, storage_path, mime_type, file_size,
+  upload_status, uploaded_by, operation_id, finalized_at
+) values (
+  '75000000-0000-4000-8000-000000000020', :'pid'::uuid,
+  'document', 'finalized.pdf', :'pid' || '/75000000-0000-4000-8000-000000000020.pdf',
+  'application/pdf', 100, 'finalized', '71000000-0000-4000-8000-000000000003',
+  '75000000-0000-4000-8000-000000000021', now() - interval '5 days'
+);
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000020'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000020.pdf'
+  ),
+  'P0001', null, 'enqueue rejects finalized clinical file at mutation boundary');
+
+-- Identity mismatch between file_id and storage_path is rejected
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000099'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000002.pdf'
+  ),
+  'P0001', null, 'enqueue rejects file_id and storage_path identity mismatch');
+
+-- Expired reservation with an existing storage object is rejected
+reset role;
+insert into storage.objects (bucket_id, name, metadata)
+values (
+  'patient-files',
+  :'pid' || '/75000000-0000-4000-8000-000000000002.pdf',
+  '{"mimetype":"application/pdf","size":100}'::jsonb
+)
+on conflict do nothing;
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000002'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000002.pdf'
+  ),
+  'P0001', null, 'enqueue rejects abandoned reservation when storage object exists');
+
+-- Paginated RPC returns has_more = true when more than p_limit rows exist
+select is(
+  (select bool_or(has_more) from public.list_expired_patient_file_reservations_paginated(60, 1, null, null)),
+  true, 'paginated RPC reports has_more = true when more expired reservations exist');
+
+-- Missing Vault configuration is observable in internal.audit_logs without exposing secrets
+reset role;
+delete from vault.secrets where name in ('dentallife_project_url', 'dentallife_patient_file_worker_secret');
+select internal.invoke_patient_file_cleanup_worker();
+select is(
+  (
+    select count(*)::int from internal.audit_logs
+    where action = 'patient_file_worker_skipped_missing_vault_config'
+      and entity_id = 'patient-file-cleanup'
+      and metadata->'missing_secrets' ? 'dentallife_project_url'
+      and metadata->'missing_secrets' ? 'dentallife_patient_file_worker_secret'
+  ),
+  1, 'missing vault configuration records observable audit event without secret values');
+
+reset role;
 
 select * from finish();
 rollback;

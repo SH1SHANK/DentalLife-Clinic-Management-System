@@ -10,35 +10,11 @@ import {
   processDeletionJobs,
   reconcilePatientFiles,
 } from "./patient-files.ts";
-
-function constantTimeEqual(left: string, right: string): boolean {
-  const a = new TextEncoder().encode(left);
-  const b = new TextEncoder().encode(right);
-  let diff = a.length ^ b.length;
-  const max = Math.max(a.length, b.length);
-  for (let index = 0; index < max; index += 1) {
-    diff |= (a[index] ?? 0) ^ (b[index] ?? 0);
-  }
-  return diff === 0;
-}
-
-/**
- * The worker is invoked by a scheduler, never by the browser. It accepts a
- * dedicated worker secret, or the service-role bearer for local/CI runs. If
- * neither is configured the request is refused.
- */
-function isAuthorizedWorker(request: Request): boolean {
-  const secret = Deno.env.get("PATIENT_FILE_WORKER_SECRET")?.trim();
-  const header = request.headers.get("x-worker-secret")?.trim() ?? "";
-  if (secret && header && constantTimeEqual(header, secret)) return true;
-
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-  const authorization = request.headers.get("authorization")?.trim() ?? "";
-  if (serviceKey && authorization.toLowerCase().startsWith("bearer ")) {
-    return constantTimeEqual(authorization.slice(7).trim(), serviceKey);
-  }
-  return false;
-}
+import {
+  authenticateWorker,
+  PATIENT_FILE_WORKER_CREDENTIALS,
+  workerUnauthorizedResponse,
+} from "./workers/auth.ts";
 
 export async function cleanup(request: Request): Promise<Response> {
   const option = preflight(request);
@@ -46,8 +22,8 @@ export async function cleanup(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return json(request, { error: "Method not allowed." }, 405);
   }
-  if (!isAuthorizedWorker(request)) {
-    return json(request, { error: "Unauthorized." }, 401);
+  if (!authenticateWorker(request, PATIENT_FILE_WORKER_CREDENTIALS)) {
+    return workerUnauthorizedResponse(request);
   }
 
   try {
@@ -75,11 +51,11 @@ function boundedInt(value: string | null, fallback: number, max: number): number
 export async function reconciliation(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
-  if (request.method !== "GET" && request.method !== "POST") {
+  if (request.method !== "POST") {
     return json(request, { error: "Method not allowed." }, 405);
   }
-  if (!isAuthorizedWorker(request)) {
-    return json(request, { error: "Unauthorized." }, 401);
+  if (!authenticateWorker(request, PATIENT_FILE_WORKER_CREDENTIALS)) {
+    return workerUnauthorizedResponse(request);
   }
 
   const url = new URL(request.url);

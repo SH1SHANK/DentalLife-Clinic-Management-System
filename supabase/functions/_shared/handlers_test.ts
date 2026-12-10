@@ -2,7 +2,6 @@ import {
   callback,
   connect,
   retryAppointment,
-  status,
   worker,
 } from "./handlers.ts";
 import { encryptRefreshToken, getGoogleEvent } from "./google-calendar.ts";
@@ -256,7 +255,7 @@ Deno.test("callback handles invalid/expired state, denial, mismatch, missing ref
   }
 });
 
-Deno.test("status and retryAppointment validate auth and request payloads", async () => {
+Deno.test("retryAppointment validates and queues requests", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
@@ -271,14 +270,6 @@ Deno.test("status and retryAppointment validate auth and request payloads", asyn
         status: "active",
       });
     }
-    if (url.includes("/rest/v1/rpc/get_google_calendar_connection")) {
-      return jsonResponse([{
-        account_email: "cloud.dentallife@gmail.com",
-        status: "connected",
-        last_synced_at: null,
-        last_error: null,
-      }]);
-    }
     if (url.includes("/rest/v1/appointments")) {
       return jsonResponse({ id: "12345678-1234-1234-1234-123456789abc" });
     }
@@ -289,14 +280,6 @@ Deno.test("status and retryAppointment validate auth and request payloads", asyn
   };
 
   try {
-    const statusRes = await status(
-      new Request("https://example.supabase.co/functions/v1/google-calendar-status", {
-        headers: { Authorization: "Bearer dentist-jwt" },
-      }),
-    );
-    const statusBody = await statusRes.json() as { connected: boolean };
-    if (!statusBody.connected) throw new Error("Expected connected status");
-
     const badPayload = await retryAppointment(
       new Request("https://example.supabase.co/functions/v1/google-calendar-retry", {
         method: "POST",

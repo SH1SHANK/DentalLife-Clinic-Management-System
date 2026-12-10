@@ -27,7 +27,7 @@ Additional rules: no circular dependencies, no unresolved internal imports, and 
 | `dashboard` | Dashboard page and snapshot API | Lazy route page |
 | `team` | Directory, access requests, provisioning, membership transactions and the team UI workflow | `submitAccessRequest` and the lazy route page |
 | `profile` | Profile reads and writes, signed avatar URLs, avatar storage and rollback | Lazy route page |
-| `settings` | Google Calendar connection status, OAuth start and disconnection | Lazy route page |
+| `settings` | Google Calendar status via Data API RPC, OAuth start and disconnection via Edge Functions | Lazy route page |
 | `shared` | `ui/primitives`, `ui/composites`, `ui/shell` (+ header context/hooks), `lib` (incl. `email`), `styles`, `config` | entire shared surface (no feature imports) |
 | `infrastructure` | Typed Supabase client, generated database types and shared Edge Function invocation | Infrastructure and feature APIs |
 

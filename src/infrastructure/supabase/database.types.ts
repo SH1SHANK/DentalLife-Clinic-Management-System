@@ -405,6 +405,9 @@ isOneToOne: false
               "account_email": string,"backoff_until": string,"encrypted_refresh_token": string,"last_error": string,"last_synced_at": string,"status": string,"token_iv": string
             }[]
                            },
+"get_google_calendar_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_operational_diagnostics":
 { Args: { "p_actor_id": string }; Returns: Json
                            },

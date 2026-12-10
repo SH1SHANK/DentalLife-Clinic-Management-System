@@ -193,36 +193,6 @@ export async function callback(request: Request): Promise<Response> {
   }
 }
 
-export async function status(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    const { admin } = await requireClinicAdmin(request);
-    const { data: rows, error } = await admin.rpc(
-      "get_google_calendar_connection",
-      { p_include_secret: false },
-    );
-    if (error) throw error;
-    const data = Array.isArray(rows) ? rows[0] : rows;
-    logEvent("info", "google_calendar_status_checked", {
-      outcome: "ok",
-      status: data?.status ?? "not_connected",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, {
-      connected: data?.status === "connected",
-      status: data?.status ?? "not_connected",
-      account_email: data?.account_email ?? null,
-      last_synced_at: data?.last_synced_at ?? null,
-      error: data?.last_error ?? null,
-    }, 200, requestId);
-  } catch (error) {
-    return authenticatedError(request, error, requestId);
-  }
-}
-
 export async function disconnect(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;

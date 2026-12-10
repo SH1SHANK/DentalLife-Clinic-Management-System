@@ -23,6 +23,7 @@ Single-clinic PostgreSQL database managed via Supabase migrations in `supabase/m
 
 ## Client integration contracts
 
+- **Google Calendar status** uses `public.get_google_calendar_status()` with the authenticated JWT. It resolves the caller from `auth.uid()` and returns five display fields. Encrypted credentials stay in `internal.google_calendar_connections` and the privileged worker RPC.
 - **Patient save** is a client composition of three owners: the patient row (`public.patients`), treatment rows (`public.treatments`) and file uploads (`storage` + `public.patient_files`). The database enforces each write independently; there is no cross-domain transaction.
 - **File deletion** runs the lifecycle RPC first (`delete_own_unfinalized_patient_file` / `delete_patient_file_admin`), which authorizes, audits and deletes the metadata row and returns the authoritative `storage_path`. Storage cleanup follows. Storage rejects direct SQL deletes, so maintenance must use the Storage API.
 - **Visits** are completed and amended only through `public.complete_appointment_with_visit()` and `public.amend_visit()`; direct updates to finalized visits are refused by the trigger. Revision snapshots live in `public.visit_revisions`.

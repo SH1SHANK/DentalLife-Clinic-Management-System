@@ -92,3 +92,7 @@ Validation: `deno check _shared/*.ts` clean; `deno task test` → **26 passed, 0
 - **Read-only diagnostics**: `public.get_operational_diagnostics(p_actor_id)` requires `service_role` and an active `admin`/`super_admin` in `clinic_members` (with `auth.users` ban/deletion checks), returning only aggregate operational state, Vault readiness booleans/key names, and sanitized alerts.
 
 No public API contracts changed in this pass. The only behavioral change proposed is SEC-02/SEC-03.
+
+## Phase 10 Google Calendar status
+
+The authenticated `public.get_google_calendar_status()` RPC is a read-only `SECURITY DEFINER` entry point because it projects from a table in the non-exposed `internal` schema. The function pins `search_path`, resolves the actor from `auth.uid()`, and checks current clinic role, membership status, deletion and ban state. Its response excludes encrypted credentials, token IV, and worker backoff data. pgTAP covers role grants, authorization, and the status projection.

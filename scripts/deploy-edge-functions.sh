@@ -16,7 +16,6 @@ deploy() {
 }
 
 # JWT verification stays on for user-facing functions.
-deploy google-calendar-status
 deploy google-calendar-connect
 deploy google-calendar-disconnect
 deploy google-calendar-retry
@@ -36,5 +35,5 @@ deploy patient-file-reconciliation --no-verify-jwt
 deploy patient-file-retry-deletion
 
 echo "Done. Verify CORS with:"
-echo "  curl -si -X OPTIONS https://${PROJECT_REF}.supabase.co/functions/v1/google-calendar-status \\"
-echo "    -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: GET' | grep -i access-control"
+echo "  curl -si -X OPTIONS https://${PROJECT_REF}.supabase.co/functions/v1/google-calendar-connect \\"
+echo "    -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: POST' | grep -i access-control"

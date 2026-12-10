@@ -21,6 +21,10 @@ supabase link --project-ref ivuxbezewdyteqzeizvx
 
 The script keeps `verify_jwt` on for user-facing functions and off for the self-authenticating ones (`google-calendar-callback`, `google-calendar-worker`, `submit-access-request`, `patient-file-cleanup`, `patient-file-reconciliation`). The `patient-file-retry-deletion` function uses standard JWT verification (admin-only). It pins the CLI (`SUPABASE_CLI_VERSION`, default `3.5.0`) and targets with `--remote`, so deploys are reproducible.
 
+## Google Calendar status
+
+Settings reads connection status through the authenticated `get_google_calendar_status()` Data API RPC. For rollout, apply the forward migration before publishing the frontend. Keep the legacy `google-calendar-status` deployment available while older clients remain in use. Retire it separately once the frontend cutover is verified and production deletion is approved.
+
 ## Patient file workers
 
 Three edge functions manage patient file lifecycle:
@@ -35,7 +39,7 @@ Cron jobs invoke workers via `internal.invoke_google_calendar_worker()`, `intern
 
 ## Observability and diagnostics (Phase 9.4)
 
-- **Structured logging**: All 16 Edge Functions emit JSON logs via `logEvent()` with `request_id`, `duration_ms`, `outcome`, and sanitized `error_class` (`sanitizeErrorClass`). Sensitive keys (`authorization`, `apikey`, `token`, `secret`, `password`, `email`, `phone`, `cookie`, `credential`, `diagnosis`, `complaint`, `clinical`) are redacted to `[redacted]`.
+- **Structured logging**: Edge Functions emit JSON logs via `logEvent()` with `request_id`, `duration_ms`, `outcome`, and sanitized `error_class` (`sanitizeErrorClass`). Sensitive keys (`authorization`, `apikey`, `token`, `secret`, `password`, `email`, `phone`, `cookie`, `credential`, `diagnosis`, `complaint`, `clinical`) are redacted to `[redacted]`.
 - **Operational telemetry**: `internal.worker_telemetry` stores disposable worker/scheduler telemetry separately from clinical `internal.audit_logs`, with 30-day / 50,000-row bounded retention (`internal.prune_worker_telemetry`).
 - **Admin diagnostics**: `operational-diagnostics` (`GET /functions/v1/operational-diagnostics`, JWT + active clinic admin) calls `public.get_operational_diagnostics(p_actor_id)` to return Vault readiness, `pg_cron` scheduler status, `pg_net` 24h HTTP delivery counts, queue depths/oldest pending jobs/expired leases, terminal failures, reconciliation cursor state, recent telemetry, and active threshold alerts without exposing secrets or clinical/patient PII.
 
@@ -57,8 +61,8 @@ All functions share one CORS implementation in `supabase/functions/_shared/clini
 Verify after deploy:
 
 ```bash
-curl -si -X OPTIONS https://ivuxbezewdyteqzeizvx.supabase.co/functions/v1/google-calendar-status \
-  -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" | grep -i access-control
+curl -si -X OPTIONS https://ivuxbezewdyteqzeizvx.supabase.co/functions/v1/google-calendar-connect \
+  -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: POST" | grep -i access-control
 # expect: access-control-allow-origin: http://localhost:5173
 ```
 

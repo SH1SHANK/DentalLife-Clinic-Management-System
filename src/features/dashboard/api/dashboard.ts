@@ -1,6 +1,7 @@
 import {
   normalizeAppointmentRow,
   supabaseAppointmentAdapter,
+  type CalendarApptRow,
   type NormalizedAppointment,
 } from "../../appointments/index.ts"
 import {
@@ -27,6 +28,33 @@ export interface DashboardSnapshot {
   recentRegistrations: RecentPatientRegistration[]
   pendingAccess: PendingAccessRequest[] | null
   pendingAccessCount: number
+}
+
+export const UPCOMING_DISPLAY_LIMIT = 5
+
+export function assembleDashboardSnapshot(params: {
+  todayRows: CalendarApptRow[]
+  upcomingRows: CalendarApptRow[]
+  activePatients: number
+  registeredThisWeek: number
+  recentRegistrations: RecentPatientRegistration[]
+  pendingAccess: PendingAccessRequest[] | null
+  pendingAccessCount: number
+}): DashboardSnapshot {
+  const upcomingNormalized = params.upcomingRows
+    .filter((row) => row.status === "scheduled")
+    .map(normalizeAppointmentRow)
+
+  return {
+    today: params.todayRows.map(normalizeAppointmentRow),
+    upcoming: upcomingNormalized.slice(0, UPCOMING_DISPLAY_LIMIT),
+    upcomingCount: upcomingNormalized.length,
+    activePatients: params.activePatients,
+    registeredThisWeek: params.registeredThisWeek,
+    recentRegistrations: params.recentRegistrations,
+    pendingAccess: params.pendingAccess,
+    pendingAccessCount: params.pendingAccessCount,
+  }
 }
 
 function addDaysToKey(key: string, days: number): string {
@@ -60,18 +88,13 @@ export async function loadDashboardSnapshot(options: {
     pendingAccessCount = pending.count
   }
 
-  const upcomingNormalized = upcomingRows
-    .filter((row) => row.status === "scheduled")
-    .map(normalizeAppointmentRow)
-
-  return {
-    today: todayRows.map(normalizeAppointmentRow),
-    upcoming: upcomingNormalized.slice(0, 5),
-    upcomingCount: upcomingNormalized.length,
+  return assembleDashboardSnapshot({
+    todayRows,
+    upcomingRows,
     activePatients,
     registeredThisWeek,
     recentRegistrations: recent,
     pendingAccess,
     pendingAccessCount,
-  }
+  })
 }

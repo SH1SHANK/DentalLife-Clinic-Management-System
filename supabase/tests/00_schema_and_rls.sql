@@ -86,6 +86,16 @@ select is(
   'Cancelling an appointment queues Google event cancellation'
 );
 
+-- 6b. Reinstating a cancelled appointment re-syncs to Google Calendar
+update public.appointments set status = 'scheduled'
+where id = '22222222-2222-2222-2222-222222222222';
+
+select is(
+  (select operation from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222' order by revision desc limit 1),
+  'sync',
+  'Reinstating a cancelled appointment queues Google event re-sync'
+);
+
 select lives_ok(
   $$insert into public.appointments (patient_id, start_at, end_at, status)
     values ('11111111-1111-1111-1111-111111111111', '2099-01-15 11:00+05:30', '2099-01-15 11:30+05:30', 'scheduled')$$,

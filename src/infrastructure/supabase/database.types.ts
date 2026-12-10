@@ -405,6 +405,9 @@ isOneToOne: false
               "account_email": string,"backoff_until": string,"encrypted_refresh_token": string,"last_error": string,"last_synced_at": string,"status": string,"token_iv": string
             }[]
                            },
+"get_operational_diagnostics":
+{ Args: { "p_actor_id": string }; Returns: Json
+                           },
 "get_patient_file_reconciliation_state":
 { Args: { "p_scan_key": string }; Returns: {
               "cursor_id": string,"cursor_offset": number,"cursor_reserved_at": string,"cursor_text": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
@@ -446,6 +449,9 @@ isOneToOne: false
                            },
 "record_login_activity":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"record_worker_telemetry":
+{ Args: { "p_component": string,"p_duration_ms"?: number,"p_error_class"?: string,"p_event": string,"p_metrics"?: Json,"p_outcome"?: string,"p_request_id"?: string,"p_severity"?: string }; Returns: string
                            },
 "request_patient_file_deletion":
 { Args: { "p_file_id": string,"p_reason"?: string }; Returns: Json

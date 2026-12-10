@@ -84,13 +84,118 @@ Reproduce from a disposable, canonically seeded stack with `SUPABASE_STACK=<stac
 
 ## Edge Function changes
 
-| Path | Decision | Verification and cost |
+| Baseline function | Classification | Phase 10 decision |
 | --- | --- | --- |
-| Calendar status | Replace `google-calendar-status` with an authenticated Data API RPC | The browser still makes one request. The Edge invocation and its Auth, membership, and status calls become one authenticated database request. The replacement has eight pgTAP assertions covering status fields, roles, banned users, and deleted users. The original Deno retry assertions remain in place. |
-| Calendar OAuth and worker | Retain the runtime | OAuth exchange, token encryption, and Google API calls require the privileged runtime. |
-| Patient-file cleanup and reconciliation | Retain the runtime | Cleanup must remove objects through Storage. Database probes may eliminate idle HTTP dispatches where eligibility is authoritative. |
-| Access-request review, staff listing, diagnostics, and retry paths | Audit as candidates | Preserve transactional authorization, current Auth ban and deletion checks, conflict behavior, grant isolation, and any supported external callers. |
+| `google-calendar-status` | Database read | Replace with `get_google_calendar_status()`, which returns the five display fields after checking current administrator status. |
+| `google-calendar-retry` | Database mutation | Invoke the existing `retry_google_calendar_sync()` RPC as the authenticated member. Lock the actor and the appointment before selecting the queue operation. |
+| `complete-account-setup` | Database mutation | Use `complete_my_account_setup()`, which resolves the actor from the JWT and calls the same private transaction as the legacy service entry point. |
+| `list-access-requests` | Database read | Move to `get_team_directory()` and combine the request list with the staff list. Dashboard reads only its bounded pending-request projection. |
+| `reject-access-request` | Database mutation | Use `reject_clinic_access_request()`. Preserve reservation cancellation, reviewer attribution, audit records, idempotence and approval conflicts. |
+| `patient-file-retry-deletion` | Database mutation | Use `retry_failed_patient_file_deletion()`. Preserve lease reset, failed-only eligibility and administrator authorization under the existing locks. |
+| `operational-diagnostics` | Database read | Use the no-argument `get_operational_diagnostics()` RPC. Its actor comes from the JWT and diagnostics exclude expired telemetry. |
+| `google-calendar-connect` | OAuth setup | Retain server-owned redirect configuration, random state issuance and the existing callback handoff. |
+| `google-calendar-callback` | External OAuth integration | Retain Google token exchange, account restrictions and refresh-token encryption. |
+| `google-calendar-disconnect` | External OAuth integration | Retain best-effort Google token revocation and secret isolation. |
+| `google-calendar-worker` | External API worker | Retain Google HTTP I/O, generation fencing and backoff. Gate dispatch on ready work. |
+| `patient-file-cleanup` | Privileged Storage worker | Retain authoritative Storage API deletion and lease fencing. Gate dispatch on ready jobs. |
+| `patient-file-reconciliation` | Privileged Storage worker | Retain the bounded daily dry run and independent checks for objects missing SQL metadata. |
+| `approve-access-request` | Privileged Auth operation | Retain Auth Admin invitation and interrupted-invitation recovery. |
+| `manage-staff` | Privileged Auth operation | Retain direct staff provisioning and administrative mutation compatibility. The current Team UI reads through the directory RPC. |
+| `submit-access-request` | Public ingress | Retain validation, rate limits, duplicate-account privacy and the unauthenticated contract. |
 
-## Phase 10 acceptance status
+The phase removes seven of sixteen repository entrypoints, a **43.75%** reduction. The production rollout keeps the retired endpoints callable until frontend and operator cutover has been verified and hosted deletion has been approved.
 
-The initial Compatibility report is in [draft PR #8](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/8). The full architecture and workflow audits, telemetry retention changes, remaining optimizations, and final CI remain open. Calendar status has zero Edge invocations on the new path by construction. Production savings and full-suite performance multipliers remain unmeasured.
+## Results
+
+### Patient search
+
+| Added synthetic patients | Selective SQL before | Selective SQL after | Speedup | Common substring before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1.105 ms | 1.103 ms | 1.00× | 0.615 → 0.299 ms |
+| 10,000 | 9.300 ms | 0.177 ms | 52.5× | 4.386 → 0.177 ms |
+| 100,000 | 93.633 ms | 0.180 ms | 520× | 43.256 → 0.175 ms |
+
+The indexed RPC timing includes the authorization check and excludes network and UI work. The common substring is a single sample of a term present in almost all synthetic names. It tests whether the recent-order index can stop early. The selective path uses the median of three warm timings.
+
+At 100,000 added patients, the baseline `Seq Scan` discarded 100,011 rows and touched 2,416 shared buffers. The equivalent selective inner query uses `BitmapOr` across four scans of one partial GIN index, followed by a `Bitmap Heap Scan`. The authenticated RPC measured 96 shared buffer hits, about 96% fewer. The unfiltered recent list used `patients_active_recent_idx` and took 0.067 ms in the same fixture. The patient search RLS policy prevented the GIN index from being selected by the original API query, so the RPC checks membership, bans and deletion state explicitly before entering the fixed, bounded projection. [PostgreSQL trigram indexes](https://www.postgresql.org/docs/17/pgtrgm.html)
+
+At 10,000 added patients the two indexes occupied about 2.06 MB after rebuild. At 100,000 they occupied about 12.14 MB. The GIN index increases write work on indexed fields, and indexing `updated_at` requires index maintenance on ordinary patient edits. These costs buy bounded recent-list reads and allow PostgreSQL to choose between matching rare terms and stopping early on common ones.
+
+### Other database workloads
+
+Single `EXPLAIN (ANALYZE, BUFFERS)` samples on separate, disposable baseline and implementation stacks. The same script inserts 10,000 synthetic appointments and visits and rolls back all fixtures. Values below 1 ms are useful for plan comparison and are sensitive to process scheduling and cache state.
+
+| Workload | Before | After | Plan or behavior |
+| --- | ---: | ---: | --- |
+| Visit summaries for one patient | 0.117 ms | 0.130 ms | `visits_patient_date_idx` returns 10 rows in both runs. |
+| Appointment day range | 0.485 ms | 0.531 ms | Six matching appointment start times in the synthetic range. |
+| Current clinic membership | 0.221 ms | 0.240 ms | Existing authorization RPC. |
+| Dashboard snapshot | Separate reads | 1.508 ms | One security-invoker RPC and one consistent snapshot. |
+| File reconciliation reservation page | 1.068 ms | 0.543 ms | Empty-eligible-queue sample. |
+| Administrative diagnostics | 4.182 ms | 2.112 ms | Synthetic Calendar queue and bounded recent telemetry. |
+| Calendar queue candidates | 0.008 ms | 0.009 ms | Existing claim index returns 10 candidates. The probe takes no lease. |
+
+```bash
+SUPABASE_STACK=<stack> bash scripts/benchmark-clinic-reads.sh
+SUPABASE_STACK=<stack> bash scripts/benchmark-patient-search.sh 100000
+SUPABASE_STACK=<stack> bash scripts/inventory-clinic-schema.sh
+```
+
+### Browser and requests
+
+| Workflow or resource | Before | After |
+| --- | ---: | ---: |
+| Raw entry JavaScript | 1,303,280 B | 565,765 B, down 56.6% |
+| Gzipped entry JavaScript | 385,379 B | 172,970 B, down 55.1% |
+| JavaScript in entry HTML including modulepreloads | 17 files | 1 file |
+| Dashboard application requests, staff | 5 | 1, down 80% |
+| Dashboard application requests, administrator | 6 | 1, down 83.3% |
+| Team directory application requests | 2 | 1, down 50% |
+| Observed Admin transition from Patients to Overview, including one overlapping patients request | 7 | 2, down 71.4% |
+| Warm Overview transition to visible metrics | 291.9 ms | 189.3 ms, down 35.1% |
+| Warm Patients transition to visible seeded row | 32.9 ms | 33.8 ms |
+| Retained Chromium JavaScript heap on the Overview after GC | 8,559,536 B | 8,314,900 B, down 2.9% |
+
+The authenticated shell loads behind the authentication guard. Vite follows actual import boundaries for shared chunks. The initial build still warns about the entry chunk exceeding 500 kB before compression. The dashboard returns at most five upcoming rows, five new registrations and three pending requests, with exact totals computed in SQL.
+
+Browser timings are medians of seven warm transitions on macOS Chromium using separate local builds and canonical synthetic databases. The timer includes Playwright's click and visibility checks. Heap figures cover retained JavaScript objects, apart from browser process memory. Run `SUPABASE_STACK=<stack> node scripts/benchmark-workspace.mjs <checkout>` with the target revision's packages installed. React render counts and production transfer bytes have no comparable measurements in this pass.
+
+Calendar and dashboard code previously constructed two timezone formatters per appointment timestamp. Reusing the locale and timezone formatters reduced a warm 1,000-timestamp conversion from 49.223 ms to 2.029 ms in Node.js 26 on macOS, a **24.3×** speedup. All 1,000 formatted results matched the baseline. This measures date conversion, independent of React render or network time. The calendar lane allocator keeps the simple lowest-free-lane rule. Its scan is bounded by the number of simultaneous display events, and the database excludes overlap among scheduled appointments. [MDN formatter reuse guidance](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleDateString)
+
+### Background work and telemetry
+
+1. An empty Calendar or cleanup queue emitted one HTTP submission per scheduler tick in the baseline. The modified cron commands emitted zero HTTP submissions with the same empty fixtures, and they still submitted work for expired leases. Database probes keep the existing one-minute and hourly retry opportunities.
+2. At steady idle, the configured schedule goes from 1,465 potential HTTP dispatches per day to one daily reconciliation. This projects **99.93% fewer idle Edge dispatches**, or 43,920 avoided per 30-day month. Active clinic work will lower the reduction. This projection excludes interactive requests and counts the database scheduler ticks separately from Edge invocations.
+3. Successful runs produced scheduler telemetry and worker telemetry for paths that processed work. Tests confirm zero new application telemetry rows for successful dispatch and routine success RPC calls after the change. Failures remain visible through bounded warning/error rows and `pg_net` delivery results, with response request IDs correlated to the runtime in the Storage integration suite. Billing-cycle log ingestion savings remain unmeasured.
+4. The hourly cleanup removes application telemetry and DentalLife cron history after 48 hours. Diagnostics also omit older telemetry if scheduler cleanup falls behind. Platform-managed logs have their own limits. PostgreSQL can reuse pages freed by deletion, so the relation's byte size may lag the row reduction. Clinical and security audit rows have independent retention.
+
+### Schema, dependencies and retained complexity
+
+The full local catalogs include columns, constraints, indexes, routines, triggers, Storage and database policies, and cron jobs. [Baseline inventory](docs/phase-10/schema-before.csv) · [Phase 10 inventory](docs/phase-10/schema-after.csv)
+
+| Scope | Before | After |
+| --- | ---: | ---: |
+| Frontend and Edge production files, excluding generated types | 173 | 166 |
+| Physical lines in those files | 21,195 | 20,768, down 2.0% |
+| Public / internal routines | 57 / 29 | 65 / 34 |
+| Public / internal indexes | 42 / 20 | 44 / 18 |
+| Tables / columns / constraints | 20 / 214 / 107 | 20 / 214 / 107 |
+| User-created triggers / RLS policies including Storage | 19 / 29 | 19 / 29 |
+| DentalLife cron jobs | 4 | 4 |
+| Direct npm production / development dependencies | 35 / 16 | 35 / 16 |
+
+1. Idle dispatch and per-success telemetry were the largest avoidable sustained workload. The change removes HTTP execution and duplicate application writes from those paths while keeping failure evidence and retry timing.
+2. Database-only proxies were the next candidate. Existing hosted adapters remain available for cutover, while the authenticated RPCs are the primary application paths. This increases catalog routine count during compatibility. The public and internal wrappers share mutation bodies where older callers still exist.
+3. The dashboard request fan-out and eager workspace dependencies were the largest measured frontend costs. The overview uses one bounded response and the authenticated workspace chunk loads when needed.
+4. Two telemetry indexes had no workflow dependency after the switch to warning/error rows and native delivery correlation. The useful time index remains. The two patient-directory indexes are backed by measured query plans and increase data-write cost.
+5. Clinical revisions, authorization state, file queues, invitation reservations, constraints and concurrency safeguards remain required for the recorded workflows. Dependency imports remain in use. The schema object inventory grew because of compatibility and bounded RPCs, so the 50–70% architectural reduction was not achieved.
+
+## Verification and release
+
+The 662-check baseline grew to 715 checks. The 43 Deno, 227 Vitest, 270 pgTAP, 87 administrative concurrency, 20 Auth compatibility, 19 scheduling concurrency, 32 Storage integration and 17 browser checks cover the current contracts. Replaced Edge-specific assertions now run against the Data API or SQL. The signed-in mobile visual comparison waits for the populated patient directory, and the rejection race waits on the new RPC while retaining the same lock assertion.
+
+Forward replay from Phase 9.4 preserved row counts and fingerprints across the 11 public tables and the internal clinical audit relation. Fresh replay, generated type comparison, and the isolated Storage flow also passed. The routine authorization checks preserve current Auth bans, role changes, revision checks, lease fencing and administrative serialization.
+
+Implementation commit `4b6dc6c902403d687e2f7c1fa2a091f065dc6097` is in [draft PR #8](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/8). Initial CI exposed a Storage fixture teardown that attempted a direct SQL delete and rolled back, leaving three synthetic patients. The Storage suite now removes fixture objects through the Storage API and fails on teardown errors. With the same 12 patient rows, text rendering and the search field width still differ between macOS and the CI runner. Both use a loaded-directory snapshot with the original comparison tolerance. The final commit and its checks are on the [draft PR](https://github.com/SH1SHANK/DentalLife-Clinic-Management-System/pull/8/checks).
+
+Billing-cycle egress, Edge and platform log savings require production traffic after an approved rollout. No Phase 10 code or schema was deployed, and the pull request is unmerged.

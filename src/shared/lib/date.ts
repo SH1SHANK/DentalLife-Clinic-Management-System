@@ -3,16 +3,30 @@ export const OPD_START_HOUR = 9
 export const OPD_END_HOUR = 20
 export const SLOT_GRANULARITY_MINUTES = 15
 
+const datePartsFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: CLINIC_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+const timePartsFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: CLINIC_TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+})
+const shortDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: CLINIC_TIMEZONE,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+})
+
 /**
  * Returns today's date in YYYY-MM-DD format in Asia/Kolkata.
  */
 export function getTodayInKolkata(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: CLINIC_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now)
+  const parts = datePartsFormatter.formatToParts(now)
   const y = parts.find((p) => p.type === "year")?.value ?? "2026"
   const m = parts.find((p) => p.type === "month")?.value ?? "01"
   const d = parts.find((p) => p.type === "day")?.value ?? "01"
@@ -23,12 +37,7 @@ export function getTodayInKolkata(now: Date = new Date()): string {
  * Returns current time in HH:mm (24h) format in Asia/Kolkata.
  */
 export function getCurrentTimeInKolkata(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: CLINIC_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now)
+  const parts = timePartsFormatter.formatToParts(now)
   const h = parts.find((p) => p.type === "hour")?.value ?? "09"
   const m = parts.find((p) => p.type === "minute")?.value ?? "00"
   return `${h}:${m}`
@@ -42,21 +51,11 @@ export function formatDateIN(dateInput: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
     const [y, m, d] = dateInput.split("-").map(Number)
     const utcDate = new Date(Date.UTC(y, m - 1, d, 12, 0, 0))
-    return new Intl.DateTimeFormat("en-IN", {
-      timeZone: CLINIC_TIMEZONE,
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }).format(utcDate)
+    return shortDateFormatter.format(utcDate)
   }
   const parsed = new Date(dateInput)
   if (Number.isNaN(parsed.getTime())) return dateInput
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: CLINIC_TIMEZONE,
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(parsed)
+  return shortDateFormatter.format(parsed)
 }
 
 /**

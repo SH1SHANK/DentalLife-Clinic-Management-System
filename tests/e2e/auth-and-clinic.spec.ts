@@ -136,7 +136,9 @@ test.describe("Isolated local Supabase E2E flows", () => {
     const openNav = page.getByRole("button", { name: /open navigation/i })
     await expect(openNav).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
-    await expect(page).toHaveScreenshot("patients-mobile.png")
+    // Native font metrics differ between macOS and the CI runner.
+    const mobileSnapshot = process.platform === "darwin" ? "patients-mobile.png" : "patients-mobile-ci.png"
+    await expect(page).toHaveScreenshot(mobileSnapshot)
     await openNav.click()
     await expect(page.getByRole("button", { name: /close navigation/i })).toBeVisible()
     await page.keyboard.press("Escape")

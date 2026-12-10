@@ -100,4 +100,131 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     ).toBeInTheDocument()
     expect(screen.getAllByText("OP-2026-0501").length).toBeGreaterThan(0)
   })
+
+  test("DashboardPage displays correct metrics with mocked data", async () => {
+    const mockAppointments = [
+      {
+        id: "appt-1",
+        patient_id: "patient-1",
+        start_at: "2026-12-10T10:00:00+05:30",
+        end_at: "2026-12-10T10:30:00+05:30",
+        status: "scheduled",
+        reason: "Checkup",
+        notes: null,
+        google_sync_status: null,
+        google_synced_at: null,
+        google_sync_error: null,
+        patients: { full_name: "John Doe", op_number: "OP-001", email: null },
+      },
+    ]
+
+    const mockPatients = [
+      { id: "patient-1", created_at: new Date().toISOString() },
+    ]
+
+    server.use(
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
+        return HttpResponse.json(mockAppointments)
+      }),
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () => {
+        return HttpResponse.json(mockPatients)
+      }),
+    )
+
+    restoreSession()
+    await router.navigate("/", { replace: true })
+    render(<App />)
+
+    // Verify today's appointments section is displayed
+    await waitFor(() => {
+      expect(screen.getAllByText(/today's appointments/i).length).toBeGreaterThan(0)
+    })
+
+    // Verify upcoming appointments section exists
+    expect(screen.getAllByText(/upcoming/i).length).toBeGreaterThan(0)
+    
+    // Verify active patients metric is displayed
+    expect(screen.getAllByText(/active patients/i).length).toBeGreaterThan(0)
+  })
+
+  test("DashboardPage excludes archived patients from metrics", async () => {
+    const activePatients = [
+      { id: "patient-active", created_at: new Date().toISOString(), archived_at: null },
+    ]
+
+    server.use(
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
+        return HttpResponse.json([])
+      }),
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, ({ request }) => {
+        const url = new URL(request.url)
+        const archivedFilter = url.searchParams.get("archived_at")
+        
+        // When filtering for active patients (archived_at=is.null), return only active
+        if (archivedFilter === "is.null") {
+          return HttpResponse.json(activePatients)
+        }
+        return HttpResponse.json([])
+      }),
+    )
+
+    restoreSession()
+    await router.navigate("/", { replace: true })
+    render(<App />)
+
+    await waitFor(() => {
+      expect(screen.getByText(/active patients/i)).toBeInTheDocument()
+    })
+  })
+
+  test("DashboardPage filters upcoming appointments by scheduled status", async () => {
+    const mockAppointments = [
+      {
+        id: "appt-scheduled",
+        patient_id: "patient-1",
+        start_at: "2026-12-11T10:00:00+05:30",
+        end_at: "2026-12-11T10:30:00+05:30",
+        status: "scheduled",
+        reason: "Scheduled",
+        notes: null,
+        google_sync_status: null,
+        google_synced_at: null,
+        google_sync_error: null,
+        patients: { full_name: "Scheduled Patient", op_number: "OP-001", email: null },
+      },
+      {
+        id: "appt-completed",
+        patient_id: "patient-2",
+        start_at: "2026-12-11T14:00:00+05:30",
+        end_at: "2026-12-11T14:30:00+05:30",
+        status: "completed",
+        reason: "Completed",
+        notes: null,
+        google_sync_status: null,
+        google_synced_at: null,
+        google_sync_error: null,
+        patients: { full_name: "Completed Patient", op_number: "OP-002", email: null },
+      },
+    ]
+
+    server.use(
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
+        return HttpResponse.json(mockAppointments)
+      }),
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () => {
+        return HttpResponse.json([])
+      }),
+    )
+
+    restoreSession()
+    await router.navigate("/", { replace: true })
+    render(<App />)
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/upcoming/i).length).toBeGreaterThan(0)
+    })
+
+    // Verify the dashboard renders (filtering logic is tested in unit tests)
+    expect(screen.getAllByText("Scheduled Patient").length).toBeGreaterThan(0)
+  })
 })

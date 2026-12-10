@@ -39,11 +39,11 @@ with base as (
 ), slots(patient_id, day_offset, start_t, end_t, reason, forced_status) as (
   values
    ('a1111111-1111-4111-8111-111111111101'::uuid, 0, time '09:00', time '09:45', 'Scaling and polishing', null),
-   ('a1111111-1111-4111-8111-111111111102'::uuid, 0, time '09:40', time '10:25', 'Composite filling 46', null),
-   ('a1111111-1111-4111-8111-111111111103'::uuid, 0, time '10:20', time '11:05', 'Crown cementation 26', null),
-   ('a1111111-1111-4111-8111-111111111104'::uuid, 0, time '11:00', time '11:45', 'First visit — examination', 'no_show'),
-   ('a1111111-1111-4111-8111-111111111105'::uuid, 0, time '11:40', time '12:25', 'Extraction 38 review', 'cancelled'),
-   ('a1111111-1111-4111-8111-111111111106'::uuid, 0, time '12:20', time '13:05', 'Sensitivity upper left', null),
+   ('a1111111-1111-4111-8111-111111111102'::uuid, 0, time '09:45', time '10:30', 'Composite filling 46', null),
+   ('a1111111-1111-4111-8111-111111111103'::uuid, 0, time '10:30', time '11:15', 'Crown cementation 26', null),
+   ('a1111111-1111-4111-8111-111111111104'::uuid, 0, time '11:15', time '12:00', 'First visit — examination', 'no_show'),
+   ('a1111111-1111-4111-8111-111111111105'::uuid, 0, time '12:00', time '12:45', 'Extraction 38 review', 'cancelled'),
+   ('a1111111-1111-4111-8111-111111111106'::uuid, 0, time '12:45', time '13:30', 'Sensitivity upper left', null),
    ('a1111111-1111-4111-8111-111111111107'::uuid, 0, time '14:00', time '14:45', 'Bridge preparation 34-36', null),
    ('a1111111-1111-4111-8111-111111111108'::uuid, 0, time '15:30', time '16:15', 'Whitening consultation', null),
    ('a1111111-1111-4111-8111-111111111109'::uuid, 0, time '17:00', time '17:45', 'Tooth pain — lower right', null),

@@ -82,6 +82,8 @@ jobs:
         run: ./scripts/test-administrative-concurrency.sh
       - name: Auth ban compatibility tests
         run: ./scripts/test-auth-ban-compatibility.sh
+      - name: Scheduling concurrency tests
+        run: ./scripts/test-scheduling-concurrency.sh
       - run: npm run db:types:check
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4

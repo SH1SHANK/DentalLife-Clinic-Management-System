@@ -1,28 +1,23 @@
 import {
+  normalizeAppointmentRow,
   supabaseAppointmentAdapter,
   type CalendarApptRow,
   type NormalizedAppointment,
 } from "../../appointments/index.ts"
 import {
+  countActivePatients,
+  countPatientsRegisteredSince,
+  listRecentPatientRegistrations,
+  type RecentPatientRegistration,
+} from "../../patients/index.ts"
+import {
+  listPendingAccessRequests,
+  type PendingAccessRequest,
+} from "../../team/index.ts"
+import {
   getTodayInKolkata,
-  isoToKolkataParts,
   kolkataDateTimeToIso,
 } from "../../../shared/lib/date.ts"
-import { supabase } from "../../../infrastructure/supabase/client.ts"
-
-export interface PendingAccessRow {
-  id: string
-  full_name: string
-  designation: string | null
-  requested_at: string
-}
-
-export interface RecentRegistrationRow {
-  id: string
-  full_name: string
-  op_number: string
-  created_at: string
-}
 
 export interface DashboardSnapshot {
   today: NormalizedAppointment[]
@@ -30,9 +25,36 @@ export interface DashboardSnapshot {
   upcomingCount: number
   activePatients: number
   registeredThisWeek: number
-  recentRegistrations: RecentRegistrationRow[]
-  pendingAccess: PendingAccessRow[] | null
+  recentRegistrations: RecentPatientRegistration[]
+  pendingAccess: PendingAccessRequest[] | null
   pendingAccessCount: number
+}
+
+export const UPCOMING_DISPLAY_LIMIT = 5
+
+export function assembleDashboardSnapshot(params: {
+  todayRows: CalendarApptRow[]
+  upcomingRows: CalendarApptRow[]
+  activePatients: number
+  registeredThisWeek: number
+  recentRegistrations: RecentPatientRegistration[]
+  pendingAccess: PendingAccessRequest[] | null
+  pendingAccessCount: number
+}): DashboardSnapshot {
+  const upcomingNormalized = params.upcomingRows
+    .filter((row) => row.status === "scheduled")
+    .map(normalizeAppointmentRow)
+
+  return {
+    today: params.todayRows.map(normalizeAppointmentRow),
+    upcoming: upcomingNormalized.slice(0, UPCOMING_DISPLAY_LIMIT),
+    upcomingCount: upcomingNormalized.length,
+    activePatients: params.activePatients,
+    registeredThisWeek: params.registeredThisWeek,
+    recentRegistrations: params.recentRegistrations,
+    pendingAccess: params.pendingAccess,
+    pendingAccessCount: params.pendingAccessCount,
+  }
 }
 
 function addDaysToKey(key: string, days: number): string {
@@ -40,35 +62,9 @@ function addDaysToKey(key: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days, 12)).toISOString().slice(0, 10)
 }
 
-function normalizeAppointment(row: CalendarApptRow): NormalizedAppointment {
-  const patient = Array.isArray(row.patients) ? row.patients[0] : row.patients
-  const start = isoToKolkataParts(row.start_at)
-  const end = isoToKolkataParts(row.end_at)
-  return {
-    id: row.id,
-    patient_id: row.patient_id,
-    patient_name: patient?.full_name ?? "Unknown patient",
-    patient_op: patient?.op_number ?? "—",
-    patient_email: patient?.email ?? null,
-    start_at: row.start_at,
-    end_at: row.end_at,
-    reason: row.reason,
-    notes: row.notes,
-    status: row.status,
-    google_sync_status: row.google_sync_status,
-    google_synced_at: row.google_synced_at,
-    google_sync_error: row.google_sync_error,
-    date: start.date,
-    timeLabel: start.timeLabel,
-    endLabel: end.timeLabel,
-  }
-}
-
 export async function loadDashboardSnapshot(options: {
   includeAccessRequests: boolean
 }): Promise<DashboardSnapshot> {
-  if (!supabase) throw new Error("Database client is not configured.")
-
   const todayKey = getTodayInKolkata()
   const todayStart = kolkataDateTimeToIso(todayKey, "00:00")
   const tomorrowStart = kolkataDateTimeToIso(addDaysToKey(todayKey, 1), "00:00")
@@ -79,53 +75,26 @@ export async function loadDashboardSnapshot(options: {
     await Promise.all([
       supabaseAppointmentAdapter.listInRange(todayStart, tomorrowStart),
       supabaseAppointmentAdapter.listInRange(tomorrowStart, weekEnd),
-      supabase
-        .from("patients")
-        .select("id", { count: "exact", head: true })
-        .is("archived_at", null),
-      supabase
-        .from("patients")
-        .select("id", { count: "exact", head: true })
-        .is("archived_at", null)
-        .gte("created_at", weekStart),
-      supabase
-        .from("patients")
-        .select("id, full_name, op_number, created_at")
-        .is("archived_at", null)
-        .order("created_at", { ascending: false })
-        .limit(5),
+      countActivePatients(),
+      countPatientsRegisteredSince(weekStart),
+      listRecentPatientRegistrations(5),
     ])
 
-  for (const result of [activePatients, registeredThisWeek, recent]) {
-    if (result.error) throw new Error(result.error.message)
-  }
-
-  let pendingAccess: PendingAccessRow[] | null = null
+  let pendingAccess: PendingAccessRequest[] | null = null
   let pendingAccessCount = 0
   if (options.includeAccessRequests) {
-    const pending = await supabase
-      .from("access_requests")
-      .select("id, full_name, designation, requested_at", { count: "exact" })
-      .eq("status", "pending")
-      .order("requested_at", { ascending: true })
-      .limit(3)
-    if (pending.error) throw new Error(pending.error.message)
-    pendingAccess = (pending.data ?? []) as PendingAccessRow[]
-    pendingAccessCount = pending.count ?? pendingAccess.length
+    const pending = await listPendingAccessRequests(3)
+    pendingAccess = pending.requests
+    pendingAccessCount = pending.count
   }
 
-  const upcomingNormalized = upcomingRows
-    .filter((row) => row.status === "scheduled")
-    .map(normalizeAppointment)
-
-  return {
-    today: todayRows.map(normalizeAppointment),
-    upcoming: upcomingNormalized.slice(0, 5),
-    upcomingCount: upcomingNormalized.length,
-    activePatients: activePatients.count ?? 0,
-    registeredThisWeek: registeredThisWeek.count ?? 0,
-    recentRegistrations: (recent.data ?? []) as RecentRegistrationRow[],
+  return assembleDashboardSnapshot({
+    todayRows,
+    upcomingRows,
+    activePatients,
+    registeredThisWeek,
+    recentRegistrations: recent,
     pendingAccess,
     pendingAccessCount,
-  }
+  })
 }

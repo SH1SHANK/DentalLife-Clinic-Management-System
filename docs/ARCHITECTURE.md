@@ -81,7 +81,8 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 6.1 | Administrative transaction protocol and concurrency verification | Complete; reviewed in PR #1 |
 | 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
 | 7 | Patient, clinical-record, treatment and file ownership; patient form and file-section decomposition; palette ownership | Complete; [report](../PHASE_07_REPORT.md) |
-| 8 | Not started | Requires separate approval after Phase 7 review |
+| 7.1 | Transactional patient save, optimistic concurrency control and file lifecycle | Complete; [report](../PHASE_07_1_REPORT.md) |
+| 8 | Appointments, calendar and dashboard architecture | In progress |
 
 Production rollout of the Phase 6.1 migration and Edge Functions is a separate decision. It requires staging compatibility verification and explicit approval; no phase in this repository deploys to production.
 

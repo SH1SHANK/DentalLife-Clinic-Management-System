@@ -2,7 +2,7 @@
 -- Run with: supabase test db (requires local Docker + Supabase stack)
 
 begin;
-select plan(46);
+select plan(47);
 
 -- 1. Core tables exist
 select has_table('public', 'patients', 'patients table exists');
@@ -84,6 +84,16 @@ select is(
   (select operation from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222' order by revision desc limit 1),
   'cancel',
   'Cancelling an appointment queues Google event cancellation'
+);
+
+-- 6b. Reinstating a cancelled appointment re-syncs to Google Calendar
+update public.appointments set status = 'scheduled'
+where id = '22222222-2222-2222-2222-222222222222';
+
+select is(
+  (select operation from internal.google_calendar_sync_jobs where appointment_id = '22222222-2222-2222-2222-222222222222' order by revision desc limit 1),
+  'sync',
+  'Reinstating a cancelled appointment queues Google event re-sync'
 );
 
 select lives_ok(

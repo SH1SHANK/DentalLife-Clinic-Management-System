@@ -24,11 +24,11 @@ import { AppointmentDialog } from "@/features/appointments/components/Appointmen
 import {
   AppointmentDetailsDialog,
   MonthCalendar,
-  STATUS_META,
   TimeGrid,
   dateKey,
   localDate,
 } from "@/features/appointments/components/CalendarViews"
+import { APPOINTMENT_STATUS_ORDER, getStatusMeta } from "@/features/appointments/api/status"
 import { Calendar } from "@/shared/ui/primitives/calendar"
 import { Input } from "@/shared/ui/primitives/input"
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/primitives/toggle-group"
@@ -142,21 +142,22 @@ export function CalendarPage() {
     setMarkerRefresh((value) => value + 1)
   }, [fetchAppointments])
 
+  const miniMonthRequestId = React.useRef(0)
+
   React.useEffect(() => {
     if (!isSupabaseConfigured) return
-    let active = true
+    const activeRequest = ++miniMonthRequestId.current
     const start = format(startOfMonth(miniMonth), "yyyy-MM-dd")
     const end = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
     void listMonthAppointmentDates(start, end)
       .then((dates) => {
-        if (active) setMiniMonthDates(dates.map(localDate))
+        if (activeRequest !== miniMonthRequestId.current) return
+        setMiniMonthDates(dates.map(localDate))
       })
       .catch(() => {
-        if (active) setMiniMonthDates([])
+        if (activeRequest !== miniMonthRequestId.current) return
+        setMiniMonthDates([])
       })
-    return () => {
-      active = false
-    }
   }, [miniMonth, markerRefresh])
 
   const filteredAppointments = React.useMemo(() => {
@@ -236,7 +237,7 @@ export function CalendarPage() {
         return
       }
       toast.success(
-        `Appointment marked ${STATUS_META[status].label.toLowerCase()}.`,
+        `Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`,
       )
       setSelectedAppointment(null)
       refreshCalendar()
@@ -421,23 +422,21 @@ export function CalendarPage() {
             <section className="min-w-[170px] flex-1 border-t border-border pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-4">
               <h3 className="editorial-kicker mb-2">Appointment status</h3>
               <ul className="flex flex-wrap gap-x-4 gap-y-2 lg:flex-col lg:gap-2">
-                {(Object.keys(STATUS_META) as AppointmentStatus[]).map(
-                  (status) => (
-                    <li
-                      key={status}
-                      className="flex items-center gap-2 text-xs text-muted-foreground"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "size-2 rounded-full",
-                          STATUS_META[status].dot,
-                        )}
-                      />
-                      {STATUS_META[status].label}
-                    </li>
-                  ),
-                )}
+                {APPOINTMENT_STATUS_ORDER.map((status) => (
+                  <li
+                    key={status}
+                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "size-2 rounded-full",
+                        getStatusMeta(status).dot,
+                      )}
+                    />
+                    {getStatusMeta(status).label}
+                  </li>
+                ))}
               </ul>
             </section>
           </div>

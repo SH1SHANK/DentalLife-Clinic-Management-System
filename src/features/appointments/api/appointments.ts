@@ -297,6 +297,30 @@ export function positionAppointments<T extends { start_at: string; end_at: strin
   return positioned
 }
 
+export function normalizeAppointmentRow(row: CalendarApptRow): NormalizedAppointment {
+  const patient = Array.isArray(row.patients) ? row.patients[0] : row.patients
+  const start = isoToKolkataParts(row.start_at)
+  const end = isoToKolkataParts(row.end_at)
+  return {
+    id: row.id,
+    patient_id: row.patient_id,
+    patient_name: patient?.full_name ?? "Patient",
+    patient_op: patient?.op_number ?? "",
+    patient_email: patient?.email ?? null,
+    start_at: row.start_at,
+    end_at: row.end_at,
+    reason: row.reason,
+    notes: row.notes,
+    status: row.status,
+    google_sync_status: row.google_sync_status,
+    google_synced_at: row.google_synced_at,
+    google_sync_error: row.google_sync_error,
+    date: start.date,
+    timeLabel: start.timeLabel,
+    endLabel: end.timeLabel,
+  }
+}
+
 export async function listAppointmentsInRange(
   rangeStartDate: string,
   rangeEndDate: string,
@@ -306,29 +330,7 @@ export async function listAppointmentsInRange(
     kolkataDateTimeToIso(rangeStartDate, "00:00"),
     kolkataDateTimeToIso(rangeEndDate, "00:00")
   )
-  return rows.map((row) => {
-    const patient = Array.isArray(row.patients) ? row.patients[0] : row.patients
-    const start = isoToKolkataParts(row.start_at)
-    const end = isoToKolkataParts(row.end_at)
-    return {
-      id: row.id,
-      patient_id: row.patient_id,
-      patient_name: patient?.full_name ?? "Patient",
-      patient_op: patient?.op_number ?? "",
-      patient_email: patient?.email ?? null,
-      start_at: row.start_at,
-      end_at: row.end_at,
-      reason: row.reason,
-      notes: row.notes,
-      status: row.status,
-      google_sync_status: row.google_sync_status,
-      google_synced_at: row.google_synced_at,
-      google_sync_error: row.google_sync_error,
-      date: start.date,
-      timeLabel: start.timeLabel,
-      endLabel: end.timeLabel,
-    }
-  })
+  return rows.map(normalizeAppointmentRow)
 }
 
 export async function listMonthAppointmentDates(

@@ -2,21 +2,23 @@
 name: DentalLife
 description: Clinic records and scheduling for one dental practice, surfaced as an evidence journal.
 colors:
-  primary: "#2a77a3"
-  primary-hover: "#226287"
-  primary-soft: "#e8f3fa"
+  primary: "#256d99"
+  primary-hover: "#1d5a80"
+  primary-active: "#184a6b"
+  primary-soft: "#e7f1f8"
   secondary-pink: "#c94b86"
-  tertiary-plum: "#603b75"
+  tertiary-plum: "#58356d"
   success: "#2f855a"
   warning: "#c97a16"
   danger: "#c53030"
-  background: "#f6f8fa"
+  background: "#f3f5f7"
   surface: "#ffffff"
-  surface-low: "#eef2f6"
-  surface-high: "#e3e8ee"
-  divider: "#e7ecf2"
+  surface-low: "#eaeef2"
+  surface-high: "#dde4ec"
+  divider: "#e0e7ee"
+  border-strong: "#c3cedb"
   text: "#272d35"
-  text-muted: "#5c6572"
+  text-muted: "#535f6d"
   outline: "#7b8491"
   outline-light: "#dce2ea"
   form-accent: "#a50058"
@@ -51,8 +53,8 @@ typography:
     letterSpacing: "0.14em"
 rounded:
   sm: "3px"
-  md: "6px"
-  lg: "10px"
+  md: "8px"
+  lg: "12px"
   xl: "14px"
   pill: "9999px"
 spacing:
@@ -117,8 +119,8 @@ Rules:
 - The Flat-By-Default Rule. If a surface is part of the page, it has a border and no shadow.
 - The No-Halo Rule. No zero-offset colored glow, no inset bevel, no gradient fill on controls.
 Elevation:
-- Overlay: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28)
-- Focus: 0 0 0 0.22rem rgb(57 141 187 / 0.22)
+- Overlay: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28) (`--shadow-overlay` token)
+- Focus: 0 0 0 0.22rem rgb(57 141 187 / 0.22) (`--shadow-focus` token)
 Don't:
 - Don't put shadows on cards, sections, or tables; shadows belong to floating layers only.
 - Don't build equal stat-card rows for metrics.
@@ -140,3 +142,23 @@ Do:
 - `src/shared/ui/composites/`: Reusable interactive composites (`ConfirmDialog`, `FilterMenu`, `HoverHighlightList`, `Menu*`, `Popover*`).
 - `src/shared/ui/shell/`: Modular application shell (`AppShell`, `DesktopSidebar`, `MobileDrawer`, `ShellHeader`, `ShellTabs`, `shell-context`).
 - `src/app/layout/ShellLayout.tsx`: Application-specific navigation and route adapter.
+
+## Phase 11.1 revision (visual identity)
+
+- **Palette deepened, not replaced.** Primary blue `#256d99` (5.6:1 on white),
+  hover `#1d5a80`, new active `#184a6b`; plum `#58356d`; background `#f3f5f7`
+  with a clearer surface ladder (surface → surface-low → surface-high);
+  promoted `--color-border-strong` and `--color-hover-subtle` tokens.
+  Status inks unchanged (all ≥4.5:1 pairs already verified).
+- **Radii softened one step:** md 8px, lg 12px (sm/xl unchanged) — controls
+  and cards read as one family again.
+- **Elevation tokenized:** `--shadow-overlay` is the only floating shadow;
+  flat-by-default for in-page surfaces stands.
+- **Fonts single-sourced:** self-hosted `@fontsource-variable` only; the
+  Google Fonts `<link>` was removed (one transfer, no FOUT swap between
+  two systems).
+- **Iconography:** Lucide at strokeWidth 1.75–2, size-4 in controls,
+  size-5 in navigation; never mix filled icon fonts.
+- **Interaction states are tokens, not one-offs:** hover/active/disabled/
+  focus/selected/invalid must resolve through the semantic tokens above
+  (see primitives in 11.2).

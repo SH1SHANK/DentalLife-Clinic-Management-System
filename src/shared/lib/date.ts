@@ -165,8 +165,9 @@ export function formatKolkataDateTime(value: string | null): string {
  * Formats minutes since midnight (e.g. 570 -> "9:30 AM").
  */
 export function formatMinutes12h(totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / 60)
-  const minute = totalMinutes % 60
+  const wrapped = ((totalMinutes % 1440) + 1440) % 1440
+  const hours = Math.floor(wrapped / 60)
+  const minute = wrapped % 60
   const period = hours >= 12 ? "PM" : "AM"
   const hour12 = hours % 12 || 12
   return `${hour12}:${String(minute).padStart(2, "0")} ${period}`

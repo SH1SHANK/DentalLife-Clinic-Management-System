@@ -24,7 +24,7 @@ export function localAdminSql() {
     (await exec("docker", [...cli, "-c", sql], { timeout: 15_000 })).stdout.trim()
 
   async function race<T>(first: string, waitingRpc: string, send: () => Promise<T>): Promise<T> {
-    if (!/^(?:admin_[a-z_]+|reject_clinic_access_request)$/.test(waitingRpc)) {
+    if (!/^(?:admin_[a-z_]+|change_clinic_staff|reject_clinic_access_request)$/.test(waitingRpc)) {
       throw new Error("Expected an administrative RPC")
     }
     const holder = spawn("docker", cli, { stdio: ["pipe", "pipe", "pipe"] })

@@ -258,3 +258,138 @@ Measured over 20 warm iterations on the canonically seeded local PostgreSQL stac
 | Patient-file worker & Storage integration | 32 | Real local Storage + `pg_cron` -> `pg_net` correlation |
 | Playwright E2E | 17 | Full browser & visual regression |
 | **Total** | **726** | All local static, arch, build, and `db:types:check` checks passed |
+
+---
+
+## Phase 10.2 — Final Acceptance Gate and Phase 11 Transition
+
+Migration `20261210230000_phase_10_2_acceptance_hardening.sql`. No Phase 10.1
+optimization target was pursued further; this section closes the acceptance
+gate only. Nothing was deployed or merged; hosted functions were not touched.
+
+### 1. Security verification — `submit_clinic_access_request`
+
+| Guarantee | Verdict before 10.2 | After 10.2 |
+| --- | --- | --- |
+| Atomic rate limiting | **Fail.** Count-then-insert raced: concurrent anonymous calls could all observe `< 20` and insert past the cap. The retired Edge Function had the same race. | `pg_advisory_xact_lock` serializes count+insert per transaction. Proven by `scripts/test-access-request-rate-limit.sh`: at 19/20, 10 concurrent submissions admit exactly 1, rate-limit 9, total stays 20 (6/6 checks). |
+| Global-quota exhaustion | **Residual by design.** The cap is global (no per-caller identity exists for `anon` PostgREST calls), so a distinct-email flood can keep legitimate sign-ups rate-limited. No authz impact; sign-up availability only. | Unchanged, documented. PostgREST exposes no trustworthy client IP to SQL; the durable fix (Edge ingress with IP limiting / bot challenge) is recorded as a Phase 11 entry item. Same-email floods are suppressed by the pending + 15-minute rules. |
+| Duplicate-account privacy | Pass. Existing member, pending, recent, and unique-violation paths all return the identical generic `ok` confirmation; `rate_limited` is returned regardless of email, so saturation leaks nothing per-email. Residual: minor timing differences between probe paths. | Unchanged (verified by pgTAP 17/18). |
+| Input size / normalization | Partial. Length checks ran after `btrim`/`lower`/regex over unbounded text. | Raw-size guards (name ≤1000, email ≤254, designation ≤1000) run before normalization; control characters in names rejected; email normalized `lower(btrim(...))` and shape-checked; designation truncated to 100 as before. pgTAP 18 covers each guard. |
+| Anonymous privilege boundary | Pass. `EXECUTE` to `anon`/`authenticated` only; `security definer`, `search_path=''`, no dynamic SQL, writes only fixed `access_requests` columns, returns no other data. | Unchanged. |
+| Unbounded growth | Bounded rate, unbounded retention. Inserts now atomically capped at 20/5 min (≤5,760 rows/day, a few MB/day worst case); rejected/duplicate calls insert nothing. Rows are never pruned (team directory displays at most the newest 200). | Retention of terminal rows remains an operator decision; recommended as a Phase 11 follow-up, not applied silently here. |
+| Abuse-driven DB compute | Weak. The global count predicate had no usable index (`(status, requested_at)` cannot serve a status-free range), so every anonymous call risked a sequential scan of a growing table. | Added `access_requests_requested_recent_idx (requested_at desc)` and `access_requests_email_recent_idx (lower(email), requested_at desc)`. Per-call work is now bounded index probes after cheap validation; only valid-shaped calls contend on the advisory lock. |
+
+**Authenticated administrative RPCs.** Each derives the actor from
+`auth.uid()` (never a caller-supplied id), rejects a null actor, and shares
+the internal transaction that locks the clinic row plus actor/target rows
+`FOR UPDATE` in id order and rechecks active membership, role, Auth
+deletion, and current ban state under lock before writing, with audit
+attribution to the JWT actor in the same transaction:
+`change_clinic_staff`, `reject_clinic_access_request`,
+`retry_failed_patient_file_deletion`, `complete_my_account_setup`.
+`get_operational_diagnostics()` performs the same checks read-only.
+`retry_google_calendar_sync` retains its service-role bypass for the
+worker-era caller and lock-checks membership for authenticated callers.
+Read RPCs (`get_google_calendar_status`, `get_team_directory`,
+`get_dashboard_snapshot`, `search_active_patients`) each recheck membership
+plus deletion/ban. pgTAP 18 adds null-actor and banned-actor cases for
+`change_clinic_staff`, `reject_clinic_access_request`, and
+`complete_my_account_setup`.
+
+### 2. Production compatibility matrix
+
+Hosted baseline (Phase 9.4): 16 Edge Functions, migrations through
+`20261210180000`. Phase 10.1 dropped routines were audited against both the
+hosted (main-branch) and current callers:
+
+| Dropped in 10.1 | Hosted caller | Verdict |
+| --- | --- | --- |
+| `complete/reschedule/fail_google_calendar_sync_job` old overloads | `google-calendar-worker` (retained) | **Safe.** Main and current `calendar-sync.ts` call the retained overloads with identical named arguments. |
+| `list_clinic_directory()` | none (service variant used) | Safe. |
+| `get_audit_logs`, `effective_age_years`, `list_expired_patient_file_reservations` (non-paginated) | none in `src` or functions (paginated variant retained) | Safe. |
+| `has_clinic_member_email(text)` | `submit-access-request` | **Would degrade** (hosted handler ignores the RPC error and falls through to insert, creating spurious member requests). **Restored** in 10.2 as a `service_role` wrapper. Retire with the hosted entrypoint. |
+| `get_operational_diagnostics(uuid)` | `operational-diagnostics` | **Would break** (RPC 404). **Restored** in 10.2: asserts `service_role`, then delegates transaction-locally to the no-argument implementation. Retire with the hosted entrypoint. |
+| `save_patient_file_reconciliation_state` 6-arg; `get_...` 5-column shape; columns `cursor_text/cursor_offset` | `patient-file-reconciliation` | **Would break** (hosted worker throws on RPC error; daily run fails). **Restored** in 10.2 as one unified 6-arg signature (PostgREST cannot resolve a defaulted 6-arg overload beside its 4-arg prefix — PGRST203, caught by the Storage suite): current and hosted callers share it, text/offset parameters accepted and ignored (hosted caller never sets them); getter returns the superset shape with constant `null`/`0`. Retire the extra parameters when the worker is redeployed. |
+
+Retained compatibility wrappers and their production (not test) reasons:
+`admin_change_staff` (hosted `manage-staff` status path; the current edge
+still calls it), `admin_reject_access_request` (hosted
+`reject-access-request`), `complete_account_setup_tx` (hosted
+`complete-account-setup`), `retry_patient_file_deletion(uuid,uuid)` (hosted
+`patient-file-retry-deletion`). All assert `service_role` and delegate to the
+same internal transactions as the authenticated RPCs. Tests no longer depend
+on them as their primary contract (see §3).
+
+Retired Edge entrypoints (repo-removed in Phase 10): `google-calendar-status`,
+`google-calendar-retry`, `complete-account-setup`, `list-access-requests`,
+`reject-access-request`, `patient-file-retry-deletion`,
+`operational-diagnostics`, `submit-access-request`. The eight retained
+entrypoints keep their hosted deployments until redeployed from this branch.
+
+**Safe deployment sequence** (requires explicit approval; not performed):
+1. Apply migrations `20261210190000` … `20261210230000` in order. With the
+   10.2 wrappers, every Phase 9.4 hosted function keeps working unchanged
+   against the migrated schema, and all new RPCs exist.
+2. Deploy the new frontend. New tabs use the RPCs; old tabs keep working
+   through the hosted Edge Functions.
+3. Redeploy the eight retained Edge Functions (`scripts/deploy-edge-functions.sh`).
+4. Smoke-verify: worker `pg_net` deliveries, diagnostics RPC, sign-up
+   submission, calendar sync, team mutations.
+5. Separate approval: delete the eight retired hosted entrypoints, then drop
+   the restored/compatibility wrappers above; remove the `manage-staff`
+   status path and `admin_change_staff` in a later change.
+**Recovery:** redeploy the previous frontend/edge bundles; the schema
+changes are additive (wrappers/indexes) or shape-compatible, and both old
+and new writers share the same tables. Forward-fix rather than down-migrate.
+
+### 3. Final cleanup
+
+- **Tests migrated to current contracts** (equivalent coverage, verified
+  locally): pgTAP 06 (`change_clinic_staff`, `reject_clinic_access_request`,
+  `complete_my_account_setup`), pgTAP 08/09
+  (`retry_failed_patient_file_deletion`, incl. PT404/PT403 semantics),
+  `test-administrative-concurrency.sh` (87/87 on authenticated calls),
+  `test-auth-ban-compatibility.sh` (20/20), E2E race harness
+  (holder + contender on `change_clinic_staff`/`reject_clinic_access_request`).
+  Service wrappers retain only privilege-boundary assertions (pgTAP 07/08).
+- **date-fns / Motion:** Motion is absent from dependencies and imports.
+  `react-day-picker` (and with it the last transitive `date-fns`) is removed:
+  `src/shared/ui/primitives/calendar.tsx` is now a native single-month
+  calendar (native buttons, controlled `selected`/`month`, Monday-first option,
+  appointment-dot modifier), covered by `tests/component/calendar.test.tsx`.
+  `grep date-fns package.json package-lock.json` is empty. Existing Radix
+  primitives and native CSS animation (`tw-animate-css`) are preserved.
+- **Native date helpers:** `src/shared/lib/date.test.ts` gained leap-year
+  (2024-02-29 clamp both directions), month-boundary (Jan 31 → Feb 28/29,
+  year rollover), week-start, interval, and date-key cases. One real defect
+  was found and fixed: `formatMinutes12h` did not wrap past 24h (1500 min
+  rendered "1:00 PM"); it now wraps modulo 1440.
+- **Lazy Sonner:** sonner's store replays toasts emitted before the Toaster
+  subscribes, so startup/authentication errors raised while the lazy chunk
+  loads are not lost. Covered by `tests/integration/toaster-startup.test.tsx`
+  (notify before mount, assert after mount).
+
+### 4. Phase 11 entry benchmarks (recorded, not pursued here)
+
+Entry chunk remains 564,150 B raw / 174,310 B gzip — above the 500 kB
+uncompressed warning threshold. Deferred to Phase 11: React render counts
+(devtools/profiling on Calendar and Dashboard), cold-start timing on
+throttled mobile CPU/network, LCP/CLS/INP via Lighthouse field-style runs,
+animation frame costs (CSS/Radix transitions under motion-safe settings),
+initial-bundle composition (entry 564 kB: investigate `dialog`/`patients`
+chunks and further route-level splitting), and mobile memory (heap plus
+process RSS on a mid-range Android device). Also deferred: per-caller
+sign-up abuse controls (IP-based limiting / bot challenge) and terminal
+`access_requests` retention, per §1.
+
+### 5. Verification (Phase 10.2 local runs)
+
+Fresh local stack (`supabase db reset`): pgTAP **301/301** (14 files, incl.
+20 new checks in `18_phase_10_2_acceptance_hardening.sql`; pgTAP 08 plan
+104→103 where three wrapper-shape assertions became two contract assertions);
+administrative concurrency **87/87**, auth-ban **20/20**, scheduling
+**19/19**, access-request rate-limit **6/6** (new suite), patient-file
+workers/Storage **32/32**, Vitest **245/245**, Deno **42/42**, Playwright
+**17/17** — **769 checks** against the 726-check Phase 10.1 inventory, with
+equivalent coverage moved to current contracts. Generated types regenerated
+and `db:types:check` clean; lint shows only pre-existing warnings.

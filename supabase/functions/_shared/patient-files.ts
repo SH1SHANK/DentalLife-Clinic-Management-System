@@ -345,6 +345,10 @@ export function createSupabaseCleanupStore(
           p_scan_key: state.scanKey,
           p_cursor_reserved_at: state.cursorReservedAt ?? null,
           p_cursor_id: state.cursorId ?? null,
+          // Unified 6-arg signature shared with the hosted worker (Phase 10.2);
+          // the cursor text/offset parameters are accepted and ignored.
+          p_cursor_text: null,
+          p_cursor_offset: 0,
           p_completed: state.completed,
         },
       );

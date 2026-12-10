@@ -407,14 +407,19 @@ isOneToOne: false
                            },
 "get_operational_diagnostics":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           } |
+{ Args: { "p_actor_id": string }; Returns: Json
                            },
 "get_patient_file_reconciliation_state":
 { Args: { "p_scan_key": string }; Returns: {
-              "cursor_id": string,"cursor_reserved_at": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
+              "cursor_id": string,"cursor_offset": number,"cursor_reserved_at": string,"cursor_text": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
             }[]
                            },
 "get_team_directory":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"has_clinic_member_email":
+{ Args: { "p_email": string }; Returns: boolean
                            },
 "list_clinic_directory_service":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -465,7 +470,7 @@ isOneToOne: false
 { Args: { "p_actor_id": string,"p_job_id": string }; Returns: boolean
                            },
 "save_patient_file_reconciliation_state":
-{ Args: { "p_completed"?: boolean,"p_cursor_id"?: string,"p_cursor_reserved_at"?: string,"p_scan_key": string }; Returns: undefined
+{ Args: { "p_completed"?: boolean,"p_cursor_id"?: string,"p_cursor_offset"?: number,"p_cursor_reserved_at"?: string,"p_cursor_text"?: string,"p_scan_key": string }; Returns: undefined
                            },
 "save_patient_tx":
 { Args: { "p_expected_revision"?: number,"p_input": Json,"p_operation_id": string,"p_patient_id"?: string,"p_treatments"?: Json }; Returns: Json

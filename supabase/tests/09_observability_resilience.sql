@@ -148,11 +148,11 @@ select ok(
     like '%TERMINAL_DELETION_FAILURES%',
   'diagnostics surfaces TERMINAL_DELETION_FAILURES alert after 5th failure');
 
--- Recovery via retry_patient_file_deletion clears terminal failure alert
-set local role service_role;
-set local request.jwt.claims to '{"role":"service_role"}';
+-- Recovery via retry_failed_patient_file_deletion clears terminal failure alert
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select is(
-  public.retry_patient_file_deletion(:'claimed_id'::uuid, '94000000-0000-4000-8000-000000000002'::uuid),
+  public.retry_failed_patient_file_deletion(:'claimed_id'::uuid),
   true, 'admin can recover terminal deletion job');
 
 set local role authenticated;

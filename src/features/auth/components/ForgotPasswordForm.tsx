@@ -6,7 +6,6 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { Spinner } from "@/shared/ui/primitives/spinner"
 import { requestPasswordReset } from "../api/auth.ts"
 import { forgotPasswordSchema, type ForgotPasswordValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
@@ -85,17 +84,13 @@ export function ForgotPasswordForm({ email, onBack }: { email: string; onBack: (
             <Button
               type="submit"
               className="h-11 md:h-10 w-full"
-              disabled={isBusy}
-              aria-busy={isBusy}
+              loading={isBusy}
             >
               {isBusy ? (
-                <>
-                  <Spinner data-icon="inline-start" aria-hidden="true" />
-                  <span>Sending link...</span>
-                </>
-              ) : (
-                <span>Send reset link</span>
-              )}
+                    <span>Sending link...</span>
+                  ) : (
+                    <span>Send reset link</span>
+                  )}
             </Button>
             <Button
               type="button"

@@ -36,6 +36,12 @@ import {
   ToggleGroupItem,
 } from "@/shared/ui/primitives/toggle-group"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
+import {
+  haptic,
+  hapticsSupported,
+  isHapticsEnabled,
+  setHapticsEnabled,
+} from "@/shared/lib/haptics"
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -43,6 +49,40 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 className="font-heading text-base font-semibold">{title}</h2>
       {children}
     </section>
+  )
+}
+
+function HapticsDemo() {
+  const [enabled, setEnabled] = useState(isHapticsEnabled)
+  const supported = hapticsSupported()
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-muted-foreground">
+        Haptics {supported ? "(supported)" : "(unsupported here — visual only)"}:
+      </span>
+      {(["selection", "confirm", "warning", "error"] as const).map((kind) => (
+        <Button
+          key={kind}
+          size="sm"
+          variant="secondary"
+          className="capitalize"
+          onClick={() => haptic(kind)}
+        >
+          {kind}
+        </Button>
+      ))}
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          const next = !enabled
+          setEnabled(next)
+          setHapticsEnabled(next)
+        }}
+      >
+        {enabled ? "Disable" : "Enable"}
+      </Button>
+    </div>
   )
 }
 
@@ -181,10 +221,22 @@ export function ShowcasePage() {
             </div>
           </div>
           <Progress value={progress} label="Showcase progress" />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => notifySuccess("Saved")}>Success toast</Button>
             <Button variant="secondary" onClick={() => notifyError("Could not save. Please try again.")}>Error toast</Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                notifySuccess("Saved")
+                notifySuccess("Saved")
+                notifySuccess("Saved")
+              }}
+            >
+              Toast ×3 (deduped)
+            </Button>
+            <Button loading>Loading button</Button>
           </div>
+          <HapticsDemo />
         </div>
       </Section>
 

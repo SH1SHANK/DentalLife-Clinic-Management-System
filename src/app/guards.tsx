@@ -7,8 +7,13 @@ import {
 } from "@/features/auth"
 import { notifyError } from "@/shared/lib/toast"
 import { Spinner } from "@/shared/ui/primitives/spinner"
+import { useDelayedFlag } from "@/shared/lib/useDelayedFlag"
 
 export function FullPageLoading() {
+  const show = useDelayedFlag()
+  if (!show) {
+    return <div className="min-h-dvh bg-background" aria-hidden="true" />
+  }
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background">
       <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">

@@ -250,16 +250,36 @@
   }
 }
 
+/* Phase 11.3 motion tokens — semantic durations (exits ~50% of entrances)
+   and easings. Consumed via arbitrary-value utilities, e.g.
+   duration-[var(--motion-menu)] ease-[var(--ease-out)]. */
+:root {
+  --motion-instant: 60ms;
+  --motion-press: 100ms;
+  --motion-hover: 120ms;
+  --motion-menu: 160ms;
+  --motion-menu-exit: 80ms;
+  --motion-dialog: 220ms;
+  --motion-dialog-exit: 110ms;
+  --motion-route: 160ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  /* Spatial/keyframe motion is removed; brief color/opacity state
+     transitions are kept gentle (60 ms) so feedback stays legible
+     (ux-motion #12) instead of being flattened to nothing. */
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 60ms !important;
   }
 }
 

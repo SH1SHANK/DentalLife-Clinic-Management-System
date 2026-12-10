@@ -2,6 +2,7 @@ import * as React from "react"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { cn } from "@/shared/lib/utils"
+import { haptic } from "@/shared/lib/haptics"
 import { buttonVariants } from "@/shared/ui/primitives/button"
 import {
   addDays,
@@ -225,6 +226,7 @@ function Calendar({
                         aria-pressed={isSelected}
                         onClick={() => {
                           setFocusDate(day)
+                          haptic("selection")
                           onSelect?.(day)
                         }}
                         onFocus={() => setFocusDate(day)}
@@ -241,6 +243,7 @@ function Calendar({
                               classNames?.selected,
                             ),
                           hasAppointments && modifiersClassNames?.hasAppointments,
+                          "transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-95 motion-reduce:active:scale-100",
                           classNames?.day,
                         )}
                       >

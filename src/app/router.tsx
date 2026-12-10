@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 import type { Capability } from "@/features/auth"
 import { RouteErrorFallback } from "./ErrorBoundary"
 import { FullPageLoading, RequireAuthentication, RequireCapability } from "./guards"
+import { showcaseRoute } from "./showcase/showcase-route"
 import {
   AccountSetupRoute,
   CalendarPage,
@@ -30,24 +31,9 @@ function guardedPage(path: string, capability: Capability, element: ReactNode): 
   }
 }
 
-const ShowcasePage = lazy(() =>
-  import(/* @vite-ignore */ "./showcase/ShowcasePage").then((m) => ({ default: m.ShowcasePage })),
-)
-
 const routes: RouteObject[] = [
-  // Development-only primitive showcase (Phase 11.2); never rendered in prod.
-  ...(import.meta.env.DEV
-    ? [
-        {
-          path: "/_showcase",
-          element: (
-            <Suspense fallback={null}>
-              <ShowcasePage />
-            </Suspense>
-          ),
-        } as RouteObject,
-      ]
-    : []),
+  // Development-only primitive showcase (Phase 11.2); see showcase-route.ts.
+  ...(showcaseRoute ? [showcaseRoute] : []),
   {
     errorElement: <RouteErrorFallback />,
     children: [

@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/shared/ui/primitives/button"
+import { haptic } from "@/shared/lib/haptics"
 import { AppointmentDialog } from "@/features/appointments/components/AppointmentDialog"
 import {
   AppointmentDetailsDialog,
@@ -346,6 +347,7 @@ export function CalendarPage() {
             onValueChange={(value) => {
               if (value === "day" || value === "week" || value === "month") {
                 setView(value)
+                haptic("selection")
               }
             }}
             variant="outline"

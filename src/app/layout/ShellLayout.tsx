@@ -244,6 +244,7 @@ export function ShellLayout({
     <ShellHeaderProvider value={contextValue}>
       <div ref={shellWrapperRef} className="h-dvh">
         <AppShell
+          contentKey={location.pathname}
           brand={{
             name: "DentalLife",
             description: "Clinic workspace",

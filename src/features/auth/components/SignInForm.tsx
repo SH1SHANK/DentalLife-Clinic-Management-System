@@ -6,7 +6,6 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { Spinner } from "@/shared/ui/primitives/spinner"
 import { signInWithEmail } from "../api/auth.ts"
 import { signInSchema, type SignInValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
@@ -138,17 +137,13 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
           <Button
             type="submit"
             className="h-11 md:h-10 w-full"
-            disabled={isBusy}
-            aria-busy={isBusy}
+            loading={isBusy}
           >
             {isBusy ? (
-              <>
-                <Spinner data-icon="inline-start" aria-hidden="true" />
-                <span>Signing in...</span>
-              </>
-            ) : (
-              <span>Sign in</span>
-            )}
+                    <span>Signing in...</span>
+                  ) : (
+                    <span>Sign in</span>
+                  )}
           </Button>
 
           <div className="border-t border-border pt-4 text-center">

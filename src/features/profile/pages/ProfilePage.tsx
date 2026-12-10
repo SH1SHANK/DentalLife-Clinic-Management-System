@@ -17,6 +17,12 @@ import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { changeUserPassword, requestEmailChange } from "@/features/auth"
+import { Checkbox } from "@/shared/ui/primitives/checkbox"
+import {
+  hapticsSupported,
+  isHapticsEnabled,
+  setHapticsEnabled,
+} from "@/shared/lib/haptics"
 import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar } from "../api/profile.ts"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
@@ -459,6 +465,49 @@ export function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="editorial-heading">
+            Interaction Feedback
+          </CardTitle>
+          <CardDescription>
+            Short vibration pulses confirm selections and completed actions
+            on supported devices. Visual feedback always remains primary.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <HapticsPreference />
+        </CardContent>
+      </Card>
     </div>
+  )
+}
+
+function HapticsPreference() {
+  const [enabled, setEnabled] = React.useState(isHapticsEnabled)
+  const supported = hapticsSupported()
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+      <Checkbox
+        checked={enabled}
+        disabled={!supported}
+        onCheckedChange={(value) => {
+          const next = value === true
+          setEnabled(next)
+          setHapticsEnabled(next)
+        }}
+      />
+      <span>
+        Vibration feedback{" "}
+        <span className="text-muted-foreground">
+          {supported
+            ? enabled
+              ? "on"
+              : "off"
+            : "(not supported on this device)"}
+        </span>
+      </span>
+    </label>
   )
 }

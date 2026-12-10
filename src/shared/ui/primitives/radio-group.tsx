@@ -36,7 +36,7 @@ function RadioGroupItem({
         data-slot="radio-group-indicator"
         className="flex size-full items-center justify-center"
       >
-        <span className="size-1.5 rounded-full bg-primary-foreground" />
+        <span className="size-1.5 rounded-full bg-primary-foreground animate-in zoom-in-50 duration-[var(--motion-press)] ease-[var(--ease-out)]" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   )

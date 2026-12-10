@@ -22,6 +22,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="light"
+      visibleToasts={3}
+      gap={8}
+      closeButton
       position={isMobile ? "bottom-center" : "top-right"}
       mobileOffset={{ bottom: "96px" }}
       duration={6000}

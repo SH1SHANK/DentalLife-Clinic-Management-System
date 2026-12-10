@@ -6,7 +6,6 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { Spinner } from "@/shared/ui/primitives/spinner"
 import { updateUserPassword } from "../api/auth.ts"
 import { updatePasswordSchema, type UpdatePasswordValues } from "../model/forms.ts"
 import { AuthFeedback } from "./AuthFeedback"
@@ -155,17 +154,13 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
           <Button
             type="submit"
             className="h-11 md:h-10 w-full"
-            disabled={isBusy}
-            aria-busy={isBusy}
+            loading={isBusy}
           >
             {isBusy ? (
-              <>
-                <Spinner data-icon="inline-start" aria-hidden="true" />
-                <span>Updating...</span>
-              </>
-            ) : (
-              <span>Update password</span>
-            )}
+                    <span>Updating...</span>
+                  ) : (
+                    <span>Update password</span>
+                  )}
           </Button>
         </FieldGroup>
       </form>

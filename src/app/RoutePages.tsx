@@ -4,12 +4,18 @@ import { useAuth } from "@/features/auth"
 import { notifyError } from "@/shared/lib/toast"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { FullPageLoading } from "./guards"
+import { useDelayedFlag } from "@/shared/lib/useDelayedFlag"
 
 export function PageLoading() {
+  const show = useDelayedFlag()
   return (
     <div className="flex min-h-48 items-center justify-center gap-3 text-base text-muted-foreground">
-      <Spinner aria-hidden="true" />
-      <span>Loading page…</span>
+      {show && (
+        <>
+          <Spinner aria-hidden="true" />
+          <span>Loading page…</span>
+        </>
+      )}
     </div>
   )
 }

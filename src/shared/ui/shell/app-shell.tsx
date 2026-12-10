@@ -47,6 +47,7 @@ export function AppShell({
   filters,
   toolbarActions,
   children,
+  contentKey,
   sidebarWidth,
   defaultSidebarWidth = 200,
   sidebarCollapsed,
@@ -240,8 +241,9 @@ export function AppShell({
         </div>
       )}
       <div
+        key={contentKey}
         ref={contentRef}
-        className="app-shell-scroll min-h-0 flex-1 overflow-auto"
+        className="app-shell-scroll min-h-0 flex-1 overflow-auto motion-safe:animate-in motion-safe:fade-in duration-[var(--motion-route)] ease-[var(--ease-out)]"
       >
         {children}
       </div>

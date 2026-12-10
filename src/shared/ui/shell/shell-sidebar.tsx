@@ -369,7 +369,7 @@ export function DesktopSidebar({
         }
       }}
       className={cn(
-        "relative hidden w-(--shell-sidebar-width) shrink-0 flex-col border-r border-(--shell-border) bg-(--shell-sidebar) transition-[width] duration-200 @2xl/app-shell:flex",
+        "relative hidden w-(--shell-sidebar-width) shrink-0 flex-col border-r border-(--shell-border) bg-(--shell-sidebar) transition-[width] duration-[var(--motion-dialog)] ease-[var(--ease-out)] motion-reduce:transition-none @2xl/app-shell:flex",
         isSidebarCollapsed &&
           isHoverExpanded &&
           "z-20 shadow-(--shell-menu-shadow)",

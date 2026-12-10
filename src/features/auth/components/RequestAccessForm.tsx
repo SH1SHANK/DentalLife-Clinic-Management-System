@@ -6,7 +6,6 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { Spinner } from "@/shared/ui/primitives/spinner"
 import { submitAccessRequest } from "@/features/team"
 import { requestAccessSchema, type RequestAccessValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
@@ -142,14 +141,10 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                 <Button
                   type="submit"
                   className="h-11 md:h-10 w-full"
-                  disabled={isBusy}
-                  aria-busy={isBusy}
+                  loading={isBusy}
                 >
                   {isBusy ? (
-                    <>
-                      <Spinner data-icon="inline-start" aria-hidden="true" />
-                      <span>Submitting...</span>
-                    </>
+                    <span>Submitting...</span>
                   ) : (
                     <span>Submit request</span>
                   )}

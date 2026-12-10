@@ -23,7 +23,7 @@ function Checkbox({
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="grid place-content-center text-current"
+        className="grid place-content-center text-current animate-in zoom-in-50 duration-[var(--motion-press)] ease-[var(--ease-out)]"
       >
         <Check className="size-3.5" strokeWidth={3} />
       </CheckboxPrimitive.Indicator>

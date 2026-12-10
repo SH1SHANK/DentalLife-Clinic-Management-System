@@ -76,8 +76,15 @@ function Button({
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && <Spinner data-icon="inline-start" aria-hidden="true" />}
-      {children}
+      {/* Slot (asChild) requires a single child — spinner only when not slotting. */}
+      {loading && !asChild ? (
+        <>
+          <Spinner data-icon="inline-start" aria-hidden="true" />
+          {children}
+        </>
+      ) : (
+        children
+      )}
     </Comp>
   )
 }

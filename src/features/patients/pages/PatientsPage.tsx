@@ -130,6 +130,25 @@ export function PatientsPage() {
     [],
   )
 
+  // Arrow-key movement between patient rows (desktop productivity, 11.4).
+  const onListKeyDown = React.useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
+      const links = Array.from(
+        e.currentTarget.querySelectorAll<HTMLAnchorElement>("[data-patient-link]"),
+      )
+      const index = links.indexOf(document.activeElement as HTMLAnchorElement)
+      if (index < 0) return
+      e.preventDefault()
+      const next =
+        e.key === "ArrowDown"
+          ? Math.min(index + 1, links.length - 1)
+          : Math.max(index - 1, 0)
+      links[next]?.focus()
+    },
+    [],
+  )
+
   // Memoized so keystrokes re-render only this page, not the whole shell.
   const headerConfig = React.useMemo(
     () => ({
@@ -157,11 +176,11 @@ export function PatientsPage() {
             onChange={handleQueryChange}
             placeholder="Search name, phone, or OP No..."
             aria-label="Search patients by name, phone, or OP No"
-            className="h-9 pl-9 pr-10 text-sm"
+            className="pl-9 pr-10"
           />
           <Kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 pointer-coarse:hidden"
           >
             /
           </Kbd>
@@ -254,9 +273,9 @@ export function PatientsPage() {
         <>
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3 px-1">
-              <p className="editorial-kicker">
+              <h2 className="font-heading text-[15px] font-semibold tracking-[-0.01em]">
                 {debouncedQuery ? "Search results" : "Patient records"}
-              </p>
+              </h2>
               <span className="text-xs tabular-nums text-muted-foreground">
                 {patients.length}
                 {hasMore ? "+" : ""} shown
@@ -265,38 +284,38 @@ export function PatientsPage() {
             {/* Desktop / Tablet Table */}
             <Card className="hidden overflow-visible py-0 md:block">
               <CardContent className="p-0">
-                <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip">
+                <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip" onKeyDown={onListKeyDown}>
                   <Table className="lg:table-fixed">
                     <caption className="sr-only">Patients list</caption>
                     <TableHeader className="lg:sticky lg:top-0 lg:z-10 lg:bg-(--shell-panel)">
                       <TableRow className="border-b border-border hover:bg-transparent">
                         <TableHead
                           scope="col"
-                          className="w-[110px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="w-[110px] text-xs font-medium text-muted-foreground"
                         >
                           OP No
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="text-xs font-medium text-muted-foreground"
                         >
                           Name
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="w-[100px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="w-[100px] text-xs font-medium text-muted-foreground"
                         >
                           Age / Sex
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="w-[150px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="w-[150px] text-xs font-medium text-muted-foreground"
                         >
                           Phone
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="hidden w-[130px] text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:table-cell"
+                          className="hidden w-[130px] text-right text-xs font-medium text-muted-foreground lg:table-cell"
                         >
                           Registered
                         </TableHead>
@@ -315,31 +334,32 @@ export function PatientsPage() {
                             }}
                             className="cursor-pointer"
                           >
-                            <TableCell className="font-medium tabular-nums text-foreground">
+                            <TableCell className="py-3 tabular-nums text-muted-foreground">
                               <span className="block truncate">
                                 {p.op_number}
                               </span>
                             </TableCell>
-                            <TableCell className="font-medium text-foreground">
+                            <TableCell className="py-3 font-semibold text-foreground">
                               <Link
                                 to={`/patients/${p.id}`}
+                                data-patient-link=""
                                 title={p.full_name}
-                                className="block truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="block truncate text-[15px] rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                               >
                                 {p.full_name}
                               </Link>
                             </TableCell>
-                            <TableCell className="text-muted-foreground">
+                            <TableCell className="py-3 text-muted-foreground">
                               <span className="block truncate">
                                 {ageSex || "—"}
                               </span>
                             </TableCell>
-                            <TableCell className="tabular-nums text-foreground">
+                            <TableCell className="py-3 tabular-nums text-foreground">
                               <span className="block truncate">
                                 {p.phone ?? p.phone_secondary ?? "—"}
                               </span>
                             </TableCell>
-                            <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">
+                            <TableCell className="hidden py-3 text-right tabular-nums text-muted-foreground lg:table-cell">
                               {formatDateIN(p.created_at)}
                             </TableCell>
                           </TableRow>

@@ -39,8 +39,9 @@ export function PatientIdentitySection({
 
   return (
     <section
+      id="pf-details"
       aria-labelledby="patient-section-title"
-      className="flex min-w-0 flex-col gap-3 lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-4"
+      className="flex min-w-0 flex-col gap-3 lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-4 scroll-mt-24" scroll-mt-24
     >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-primary/25 pb-2">
         <h2 id="patient-section-title" className="pf-section-label">

@@ -153,8 +153,9 @@ function PhotosDocumentsSectionContent({
 
   return (
     <section
+      id="pf-files"
       aria-labelledby="clinical-files-title"
-      className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
+      className="flex min-w-0 scroll-mt-24 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id="clinical-files-title" className="pf-section-label">

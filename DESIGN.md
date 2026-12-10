@@ -21,8 +21,8 @@ colors:
   text-muted: "#535f6d"
   outline: "#7b8491"
   outline-light: "#dce2ea"
-  form-accent: "#a50058"
-  form-accent-hover: "#790041"
+  form-accent: "#256d99"  # 11.4: unified with workspace primary
+  form-accent-hover: "#1d5a80"
   scheduled-ink: "#1d5779"
   completed-ink: "#216142"
   cancelled-ink: "#9b2222"
@@ -106,14 +106,14 @@ components:
 
 <!-- impeccable:design-map -->
 Name: DentalLife
-Colors: primary: primary #2a77a3; secondary: secondary-pink #c94b86; tertiary: tertiary-plum #603b75; neutral: success #2f855a; primary: primary-hover #226287; primary: primary-soft #e8f3fa (+8 more in the sidecar)
+Colors: primary: primary #256d99; secondary: secondary-pink #c94b86; tertiary: tertiary-plum #58356d; neutral: success #2f855a; primary: primary-hover #1d5a80; primary: primary-soft #e7f1f8 (+8 more in the sidecar)
 Fonts: Outfit Variable (display, headline); Manrope Variable (body, label)
 Spacing: xs 4px, sm 12px, md 24px, lg 40px, xl 64px
 Radius: sm 3px, md 6px, lg 10px, xl 14px, pill 9999px
 North Star: "The Evidence Journal"
 Rules:
 - The One Accent Rule. Blue marks action and currency, and may tint one functional band per screen (masthead or day track); data graphics may use the status inks.
-- The Form Register Rule. Inside the patient form, pink (#a50058) replaces blue as the action ink; no other surface borrows it.
+- The One Action Colour Rule (11.4). Clinical blue is the action ink on every surface, including patient forms. The patient form keeps only its larger text (16px+) and 44px controls from the old accessibility register — no separate colour system.
 - The Ranked Figures Rule. Numbers that lead a region are set in one shared field and differ by size and weight, never by equal cards.
 - The Kicker Rule. Section labels are small-caps tracked labels; a kicker never sits above the page title.
 - The Flat-By-Default Rule. If a surface is part of the page, it has a border and no shadow.
@@ -133,11 +133,11 @@ Do:
 - Do set every leading number in the figure field, ranked by size on a shared baseline.
 - Do use tracked uppercase kickers for section labels and table heads.
 - Do keep all colors on the existing tokens; status inks only for real states.
-- Do keep the patient form's pink register (44px controls, 16px+ text) intact inside this world.
+- Do keep the patient form's accessibility sizing (44px controls, 16px+ text) — with the shared blue action ink (11.4).
 - Do use tabular numerals for times, counts, OP numbers, and phone numbers.
 ## Shared UI Architecture
 
-- `src/shared/styles/index.css` + `src/shared/styles/shell.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` pink register).
+- `src/shared/styles/index.css` + `src/shared/styles/shell.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` carries the larger text/44px sizing register in the same blue).
 - `src/shared/ui/primitives/`: 24 Radix/Tailwind UI primitives, including the canonical `Button` (`default`, `primary`, `secondary`, `muted`, `destructive`, `danger`, `outline`, `ghost`, `link`).
 - `src/shared/ui/composites/`: Reusable interactive composites (`ConfirmDialog`, `FilterMenu`, `HoverHighlightList`, `Menu*`, `Popover*`).
 - `src/shared/ui/shell/`: Modular application shell (`AppShell`, `DesktopSidebar`, `MobileDrawer`, `ShellHeader`, `ShellTabs`, `shell-context`).

@@ -114,7 +114,7 @@ export function AppShell({
   const width = isSidebarCollapsed
     ? isHoverExpanded
       ? clampWidth(dragWidth ?? committedWidth)
-      : 68
+      : 60
     : clampWidth(dragWidth ?? committedWidth)
 
   const commitWidth = (next: number) => {

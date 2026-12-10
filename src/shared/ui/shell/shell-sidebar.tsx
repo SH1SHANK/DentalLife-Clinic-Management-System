@@ -250,7 +250,7 @@ function NavItem({
     title: collapsed ? item.label : undefined,
     className: cn(
       "group relative flex h-11 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-3 text-[15px] font-medium leading-none outline-none",
-      "transition-[color,scale,background-color] duration-150 hover:text-(--shell-accent) active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-(--shell-ring) data-[active=true]:text-(--shell-accent)",
+      "transition-[color,scale,background-color] duration-150 hover:text-(--shell-accent) active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-(--shell-ring) data-[active=true]:bg-(--shell-accent-soft) data-[active=true]:font-semibold data-[active=true]:text-(--shell-accent) before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-transparent data-[active=true]:before:bg-(--shell-accent)",
       collapsed && "mx-auto w-11 justify-center px-0",
       isQuiet ? "text-(--shell-text-subtle)" : "text-(--shell-text-muted)",
     ),

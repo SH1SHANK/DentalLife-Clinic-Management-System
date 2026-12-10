@@ -63,7 +63,7 @@ export function ShellHeader({
           </Button>
           <Heading
             id={titleId}
-            className="truncate text-base font-medium leading-none tracking-normal"
+            className="truncate text-[17px] font-semibold leading-none tracking-[-0.01em]"
           >
             {title}
           </Heading>

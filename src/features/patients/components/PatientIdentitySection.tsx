@@ -217,7 +217,7 @@ export function PatientIdentitySection({
                   className={cn(
                     "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-sm font-medium",
                     selected
-                      ? "border-[#E5007D] bg-[#fff0f7] text-[#4B176B]"
+                      ? "border-primary bg-primary-soft text-primary-hover"
                       : "border-[var(--pf-border)] bg-surface text-foreground hover:bg-muted",
                   )}
                 >

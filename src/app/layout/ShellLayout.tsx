@@ -37,7 +37,7 @@ import { PatientCommandPalette } from "@/features/patients"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
 const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"
-const DEFAULT_SIDEBAR_WIDTH = 240
+const DEFAULT_SIDEBAR_WIDTH = 216
 
 function readStoredSidebarWidth(): number {
   try {
@@ -86,12 +86,14 @@ const ShellRouterLink = React.forwardRef<
 
 interface ShellLayoutProps {
   userEmail?: string
+  userName?: string
   userRole?: "super_admin" | "admin" | "staff"
   onSignOut: () => void
 }
 
 export function ShellLayout({
   userEmail,
+  userName,
   userRole = "staff",
   onSignOut,
 }: ShellLayoutProps) {
@@ -284,18 +286,21 @@ export function ShellLayout({
                     collapsed && "justify-center px-0 py-1",
                   )}
                   aria-label="Account menu"
-                  title={collapsed ? (userEmail ?? "Account") : undefined}
+                  title={collapsed ? (userName ?? userEmail ?? "Account") : undefined}
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--shell-border) bg-(--shell-accent-soft) text-[12px] font-semibold uppercase tracking-[0.06em] text-(--shell-accent)">
                     {accountInitials}
                   </span>
                   {!collapsed && (
                     <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-(--shell-text-subtle)">
-                        Signed in
+                      <span className="max-w-full truncate text-[13px] font-semibold">
+                        {userName ?? "Doctor"}
                       </span>
-                      <span className="max-w-full truncate text-[13px] font-medium">
-                        {userEmail ?? "Doctor"}
+                      <span
+                        className="max-w-full truncate text-[11px] text-(--shell-text-subtle)"
+                        title={userEmail ?? undefined}
+                      >
+                        {userEmail ?? ""}
                       </span>
                     </span>
                   )}

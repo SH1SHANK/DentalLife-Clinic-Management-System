@@ -481,10 +481,11 @@ test.describe("Phase 7 patient, clinical and file workflows", () => {
     expect(rows[0]?.upload_status).toBe("finalized")
 
     const staffDelete = await request.post(
-      `${apiUrl}/rest/v1/rpc/delete_patient_file_admin`,
-      { headers: staff, data: { p_file_id: rows[0]!.id } },
+      `${apiUrl}/rest/v1/rpc/request_patient_file_deletion`,
+      { headers: staff, data: { p_file_id: rows[0]!.id, p_reason: "Unauthorized staff delete" } },
     )
-    expect(staffDelete.ok()).toBe(false)
+    expect(staffDelete.ok()).toBeTruthy()
+    expect(await staffDelete.json()).toMatchObject({ outcome: "forbidden" })
 
     const admin = await adminHeaders(request)
     const archived = await request.post(
@@ -531,5 +532,64 @@ test.describe("Phase 7 patient, clinical and file workflows", () => {
     await result.click()
 
     await page.waitForURL(new RegExp(`/patients/${targetId}$`))
+  })
+
+  test("patient-file-retry-deletion enforces admin authorization and retries failed jobs", async ({
+    page,
+    request,
+  }) => {
+    const patientId = await createPatient(request, "RetryDeletion")
+    await signIn(page, accounts.get("staff")!, `/patients/${patientId}`)
+
+    const pdf = Buffer.from("%PDF-1.4\n% Synthetic Retry E2E\n")
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({ name: "retry-e2e.pdf", mimeType: "application/pdf", buffer: pdf })
+    await expect(page.getByText("retry-e2e.pdf")).toBeVisible()
+    await page.getByRole("button", { name: /save changes/i }).click()
+    await expect(page.getByText(/^Saved$/).first()).toBeVisible({ timeout: 15_000 })
+
+    const staff = await staffHeaders(request)
+    const admin = await adminHeaders(request)
+    const files = await request.get(
+      `${apiUrl}/rest/v1/patient_files?patient_id=eq.${patientId}&select=id`,
+      { headers: staff },
+    )
+    const [file] = (await files.json()) as Array<{ id: string }>
+    expect(file?.id).toBeTruthy()
+
+    const delReq = await request.post(
+      `${apiUrl}/rest/v1/rpc/request_patient_file_deletion`,
+      { headers: admin, data: { p_file_id: file!.id, p_reason: "E2E retry test" } },
+    )
+    expect(delReq.ok()).toBeTruthy()
+    const delResult = (await delReq.json()) as { outcome: string; deletion_job_id?: string }
+    expect(delResult.outcome).toBe("ok")
+    const jobId = delResult.deletion_job_id!
+
+    const { run } = localAdminSql()
+    await run(
+      `update internal.patient_file_deletions set status = 'failed', attempts = 5 where id = '${jobId}'::uuid`,
+    )
+
+    const staffRetry = await request.post(`${apiUrl}/functions/v1/patient-file-retry-deletion`, {
+      headers: staff,
+      data: { job_id: jobId },
+    })
+    expect(staffRetry.status()).toBe(403)
+
+    const adminRetry = await request.post(`${apiUrl}/functions/v1/patient-file-retry-deletion`, {
+      headers: admin,
+      data: { job_id: jobId },
+    })
+    expect(adminRetry.status()).toBe(200)
+    expect(await adminRetry.json()).toEqual({ retried: true })
+
+    const duplicateRetry = await request.post(`${apiUrl}/functions/v1/patient-file-retry-deletion`, {
+      headers: admin,
+      data: { job_id: jobId },
+    })
+    expect(duplicateRetry.status()).toBe(404)
   })
 })

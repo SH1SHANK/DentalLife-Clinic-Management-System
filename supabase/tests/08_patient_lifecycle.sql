@@ -2,7 +2,7 @@
 -- Run with: supabase test db (isolated local stack only).
 
 begin;
-select plan(95);
+select plan(104);
 
 -- ============================================================================
 -- Fixtures (as postgres)
@@ -607,7 +607,31 @@ set local request.jwt.claims to '{"role":"service_role"}';
 
 select throws_ok(
   format($sql$select public.retry_patient_file_deletion(%L::uuid, '71000000-0000-4000-8000-000000000001'::uuid)$sql$, :'nonadmin_job_id'),
-  '42501', null, 'retry with non-admin actor fails');
+  'PT403', null, 'retry with non-admin actor fails');
+
+-- Retry rejects null actor and has no 1-arg overload
+select is(
+  (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname = 'retry_patient_file_deletion'),
+  1, 'only the 2-arg retry_patient_file_deletion overload exists');
+
+select throws_ok(
+  format($sql$select public.retry_patient_file_deletion(%L::uuid, null)$sql$, :'nonadmin_job_id'),
+  'PT403', null, 'retry rejects null actor');
+
+-- Retry rejects banned/deactivated admin
+reset role;
+update auth.users set banned_until = now() + interval '1 day'
+where id = '71000000-0000-4000-8000-000000000003'::uuid;
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select throws_ok(
+  format($sql$select public.retry_patient_file_deletion(%L::uuid, '71000000-0000-4000-8000-000000000003'::uuid)$sql$, :'nonadmin_job_id'),
+  'PT403', null, 'retry rejects banned admin actor');
+
+reset role;
+update auth.users set banned_until = null
+where id = '71000000-0000-4000-8000-000000000003'::uuid;
 
 reset role;
 
@@ -723,6 +747,115 @@ select is(
 select ok(
   (select count(*)::int from public.list_expired_patient_file_reservations(60, 200)) <= 200,
   'limit parameter caps results at 200');
+
+-- ============================================================================
+-- 13) Phase 9.3 Defect Resolution: Reconciliation boundary & Vault observability
+-- ============================================================================
+-- Non-expired reservation (recent.pdf from section 10) cannot be enqueued
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000001'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000001.pdf'
+  ),
+  'P0001', null, 'enqueue rejects non-expired reservation at mutation boundary');
+
+-- Finalized file cannot be enqueued
+reset role;
+insert into public.patient_files (
+  id, patient_id, category, original_file_name, storage_path, mime_type, file_size,
+  upload_status, uploaded_by, operation_id, finalized_at
+) values (
+  '75000000-0000-4000-8000-000000000020', :'pid'::uuid,
+  'document', 'finalized.pdf', :'pid' || '/75000000-0000-4000-8000-000000000020.pdf',
+  'application/pdf', 100, 'finalized', '71000000-0000-4000-8000-000000000003',
+  '75000000-0000-4000-8000-000000000021', now() - interval '5 days'
+);
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000020'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000020.pdf'
+  ),
+  'P0001', null, 'enqueue rejects finalized clinical file at mutation boundary');
+
+-- Identity mismatch between file_id and storage_path is rejected
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000099'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000002.pdf'
+  ),
+  'P0001', null, 'enqueue rejects file_id and storage_path identity mismatch');
+
+-- Expired reservation with an existing storage object is rejected
+reset role;
+insert into storage.objects (bucket_id, name, metadata)
+values (
+  'patient-files',
+  :'pid' || '/75000000-0000-4000-8000-000000000002.pdf',
+  '{"mimetype":"application/pdf","size":100}'::jsonb
+)
+on conflict do nothing;
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select throws_ok(
+  format(
+    $sql$select public.enqueue_orphaned_patient_file_deletion(
+      '75000000-0000-4000-8000-000000000002'::uuid,
+      %L::uuid,
+      %L,
+      null,
+      'abandoned_reservation',
+      60
+    )$sql$,
+    :'pid',
+    :'pid' || '/75000000-0000-4000-8000-000000000002.pdf'
+  ),
+  'P0001', null, 'enqueue rejects abandoned reservation when storage object exists');
+
+-- Paginated RPC returns has_more = true when more than p_limit rows exist
+select is(
+  (select bool_or(has_more) from public.list_expired_patient_file_reservations_paginated(60, 1, null, null)),
+  true, 'paginated RPC reports has_more = true when more expired reservations exist');
+
+-- Missing Vault configuration is observable in internal.audit_logs without exposing secrets
+reset role;
+delete from vault.secrets where name in ('dentallife_project_url', 'dentallife_patient_file_worker_secret');
+select internal.invoke_patient_file_cleanup_worker();
+select is(
+  (
+    select count(*)::int from internal.audit_logs
+    where action = 'patient_file_worker_skipped_missing_vault_config'
+      and entity_id = 'patient-file-cleanup'
+      and metadata->'missing_secrets' ? 'dentallife_project_url'
+      and metadata->'missing_secrets' ? 'dentallife_patient_file_worker_secret'
+  ),
+  1, 'missing vault configuration records observable audit event without secret values');
 
 reset role;
 

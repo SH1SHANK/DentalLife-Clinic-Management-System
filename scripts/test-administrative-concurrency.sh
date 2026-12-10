@@ -645,6 +645,109 @@ assert_eq "No deactivation audit entry for the Super Admin" 0 \
 echo ""
 
 # ---------------------------------------------------------------------------
+# Phase 9.3 Patient File Deletion Retry Concurrency Fixtures
+# ---------------------------------------------------------------------------
+RETRY_PAT="c0000000-0000-0000-0000-000000000101"
+RETRY_FILE="c0000000-0000-0000-0000-000000000102"
+RETRY_JOB="c0000000-0000-0000-0000-000000000103"
+
+psql_run > /dev/null 2>&1 <<RETRY_SETUP_SQL
+begin;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+delete from internal.patient_file_deletions where id = '$RETRY_JOB';
+delete from public.patient_files where id = '$RETRY_FILE';
+delete from public.patients where id = '$RETRY_PAT';
+
+insert into public.patients (id, op_number, full_name, phone, created_at)
+values ('$RETRY_PAT', 'CONC-93-001', 'Retry Concurrency Patient', '+1 555-9301', now());
+
+insert into public.patient_files (
+  id, patient_id, category, original_file_name, storage_path, mime_type, file_size,
+  upload_status, uploaded_by, operation_id, finalized_at
+) values (
+  '$RETRY_FILE', '$RETRY_PAT', 'document', 'retry-conc.pdf',
+  '$RETRY_PAT/$RETRY_FILE.pdf', 'application/pdf', 100,
+  'finalized', '$ADMIN1', gen_random_uuid(), now() - interval '1 day'
+);
+
+insert into internal.patient_file_deletions (
+  id, file_id, patient_id, storage_path, requested_by, reason, status, attempts
+) values (
+  '$RETRY_JOB', '$RETRY_FILE', '$RETRY_PAT',
+  '$RETRY_PAT/$RETRY_FILE.pdf', '$ADMIN1', 'concurrency test', 'failed', 5
+);
+update public.patient_files set upload_status = 'deletion_pending' where id = '$RETRY_FILE';
+commit;
+RETRY_SETUP_SQL
+
+# ---------------------------------------------------------------------------
+# Test 14: Demoting an admin while they concurrently retry a deletion job
+# ---------------------------------------------------------------------------
+echo "Test 14: Demoted admin loses retry_patient_file_deletion at the lock boundary"
+MARK=$(sql "select now()")
+run_pair 9114 \
+  "select public.admin_change_staff('$SUPER', '$ADMIN1', 'demote_to_staff');" \
+  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN1');"
+dump_pair_on_failure "PT403"
+
+assert_contains "Demoted admin retry is refused" "PT403" "$B_OUT"
+assert_eq "Job remains failed after demoted retry" "failed" \
+  "$(sql "select status from internal.patient_file_deletions where id = '$RETRY_JOB'")"
+assert_eq "No retry audit event recorded for demoted admin" 0 \
+  "$(audit_count "$RETRY_FILE" patient_file_deletion_retried "$MARK")"
+
+psql_run > /dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select public.admin_change_staff('$SUPER', '$ADMIN1', 'promote_to_admin');
+commit;
+SQL
+echo ""
+
+# ---------------------------------------------------------------------------
+# Test 15: Deactivating an admin while they concurrently retry a deletion job
+# ---------------------------------------------------------------------------
+echo "Test 15: Deactivated admin loses retry_patient_file_deletion at the lock boundary"
+MARK=$(sql "select now()")
+run_pair 9115 \
+  "select public.admin_change_staff('$SUPER', '$ADMIN1', 'deactivate');" \
+  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN1');"
+dump_pair_on_failure "PT403"
+
+assert_contains "Deactivated admin retry is refused" "PT403" "$B_OUT"
+assert_eq "Job remains failed after deactivated retry" "failed" \
+  "$(sql "select status from internal.patient_file_deletions where id = '$RETRY_JOB'")"
+assert_eq "No retry audit event recorded for deactivated admin" 0 \
+  "$(audit_count "$RETRY_FILE" patient_file_deletion_retried "$MARK")"
+
+psql_run > /dev/null <<SQL
+begin;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select public.admin_change_staff('$SUPER', '$ADMIN1', 'reactivate');
+commit;
+SQL
+echo ""
+
+# ---------------------------------------------------------------------------
+# Test 16: Concurrent retry_patient_file_deletion calls on the same failed job
+# ---------------------------------------------------------------------------
+echo "Test 16: Concurrent retry_patient_file_deletion produces exactly one retry and one audit event"
+MARK=$(sql "select now()")
+run_pair 9116 \
+  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN1');" \
+  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN2');"
+
+assert_contains "First concurrent retry succeeds" "t" "$A_OUT"
+assert_contains "Second concurrent retry returns false" "f" "$B_OUT"
+assert_eq "Job transitions to pending" "pending" \
+  "$(sql "select status from internal.patient_file_deletions where id = '$RETRY_JOB'")"
+assert_eq "Job attempts reset to 0" 0 \
+  "$(sql "select attempts from internal.patient_file_deletions where id = '$RETRY_JOB'")"
+assert_eq "Exactly one retry audit event recorded" 1 \
+  "$(audit_count "$RETRY_FILE" patient_file_deletion_retried "$MARK")"
+echo ""
+
+# ---------------------------------------------------------------------------
 # Cleanup
 # ---------------------------------------------------------------------------
 echo "Cleaning up fixtures..."
@@ -652,6 +755,10 @@ echo "Cleaning up fixtures..."
 psql_run > "$WORK_DIR/cleanup.log" 2>&1 <<CLEANUP_SQL || { cat "$WORK_DIR/cleanup.log"; echo "FIXTURE CLEANUP FAILED"; exit 1; }
 begin;
 select set_config('dentallife.allow_super_admin_transfer', 'on', true);
+
+delete from internal.patient_file_deletions where id = '$RETRY_JOB';
+delete from public.patient_files where id = '$RETRY_FILE';
+delete from public.patients where id = '$RETRY_PAT';
 
 update public.clinic_members set role = 'admin'
   where role = 'super_admin' and user_id in ($ALL_IDS);

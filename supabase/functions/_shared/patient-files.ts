@@ -29,6 +29,19 @@ export interface ExpiredReservation {
   reserved_at: string;
 }
 
+export interface PaginatedExpiredReservations {
+  items: ExpiredReservation[];
+  hasMore: boolean;
+}
+
+export interface ReconciliationScanState {
+  scan_key: string;
+  cursor_reserved_at: string | null;
+  cursor_id: string | null;
+  cursor_text: string | null;
+  cursor_offset: number;
+}
+
 export interface IntegrityCandidate {
   file_id: string;
   patient_id: string | null;
@@ -37,7 +50,21 @@ export interface IntegrityCandidate {
 }
 
 export interface ReconciliationStore {
-  listExpiredReservations(graceMinutes: number, limit: number): Promise<ExpiredReservation[]>;
+  listExpiredReservationsPaginated(
+    graceMinutes: number,
+    limit: number,
+    cursorReservedAt?: string | null,
+    cursorId?: string | null,
+  ): Promise<PaginatedExpiredReservations>;
+  getScanState?(scanKey: string): Promise<ReconciliationScanState | null>;
+  saveScanState?(state: {
+    scanKey: string;
+    cursorReservedAt?: string | null;
+    cursorId?: string | null;
+    cursorText?: string | null;
+    cursorOffset?: number;
+    completed: boolean;
+  }): Promise<void>;
   listIntegrityCandidates(limit: number): Promise<IntegrityCandidate[]>;
   findKnownPaths(paths: string[]): Promise<string[]>;
   enqueueOrphan(params: {
@@ -45,6 +72,7 @@ export interface ReconciliationStore {
     patientId: string | null;
     storagePath: string;
     reason: string;
+    graceMinutes?: number;
   }): Promise<string>;
 }
 
@@ -156,9 +184,16 @@ export async function reconcilePatientFiles(
     missing_metadata_objects: { found: 0, sample_file_ids: [] },
   };
 
-  const reservations = await store.listExpiredReservations(graceMinutes, limit);
+  const savedState = await store.getScanState?.("expired_reservations") ?? null;
+  const reservationPage = await store.listExpiredReservationsPaginated(
+    graceMinutes,
+    limit,
+    savedState?.cursor_reserved_at ?? null,
+    savedState?.cursor_id ?? null,
+  );
+  const reservations = reservationPage.items;
   report.expired_reservations.found = reservations.length;
-  report.bounded ||= reservations.length >= limit;
+  report.bounded ||= reservationPage.hasMore || reservations.length >= limit;
   for (const reservation of reservations) {
     // A reservation without its object cannot become a clinical file.
     if (await objects.exists(reservation.storage_path)) continue;
@@ -169,8 +204,25 @@ export async function reconcilePatientFiles(
         patientId: reservation.patient_id,
         storagePath: reservation.storage_path,
         reason: "abandoned_reservation",
+        graceMinutes,
       });
       report.expired_reservations.enqueued += 1;
+    }
+  }
+  if (store.saveScanState) {
+    if (reservationPage.hasMore && reservations.length > 0) {
+      const last = reservations[reservations.length - 1]!;
+      await store.saveScanState({
+        scanKey: "expired_reservations",
+        cursorReservedAt: last.reserved_at,
+        cursorId: last.file_id,
+        completed: false,
+      });
+    } else {
+      await store.saveScanState({
+        scanKey: "expired_reservations",
+        completed: true,
+      });
     }
   }
 
@@ -210,6 +262,7 @@ export async function reconcilePatientFiles(
           patientId: patientIdFromPath(orphan.path),
           storagePath: orphan.path,
           reason: "orphaned_object",
+          graceMinutes,
         });
         report.orphaned_objects.enqueued += 1;
       }
@@ -251,13 +304,57 @@ export function createSupabaseCleanupStore(
       return data === true;
     },
 
-    async listExpiredReservations(graceMinutes, limit) {
+    async listExpiredReservationsPaginated(
+      graceMinutes,
+      limit,
+      cursorReservedAt = null,
+      cursorId = null,
+    ) {
       const { data, error } = await admin.rpc(
-        "list_expired_patient_file_reservations",
-        { p_grace_minutes: graceMinutes, p_limit: limit },
+        "list_expired_patient_file_reservations_paginated",
+        {
+          p_grace_minutes: graceMinutes,
+          p_limit: limit,
+          p_cursor_reserved_at: cursorReservedAt,
+          p_cursor_id: cursorId,
+        },
       );
       if (error) throw new Error(error.message);
-      return (data ?? []) as ExpiredReservation[];
+      const rows = (data ?? []) as Array<ExpiredReservation & { has_more?: boolean }>;
+      return {
+        items: rows.map(({ file_id, patient_id, storage_path, reserved_at }) => ({
+          file_id,
+          patient_id,
+          storage_path,
+          reserved_at,
+        })),
+        hasMore: rows.some((row) => row.has_more === true),
+      };
+    },
+
+    async getScanState(scanKey) {
+      const { data, error } = await admin.rpc(
+        "get_patient_file_reconciliation_state",
+        { p_scan_key: scanKey },
+      );
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as ReconciliationScanState[];
+      return rows[0] ?? null;
+    },
+
+    async saveScanState(state) {
+      const { error } = await admin.rpc(
+        "save_patient_file_reconciliation_state",
+        {
+          p_scan_key: state.scanKey,
+          p_cursor_reserved_at: state.cursorReservedAt ?? null,
+          p_cursor_id: state.cursorId ?? null,
+          p_cursor_text: state.cursorText ?? null,
+          p_cursor_offset: state.cursorOffset ?? 0,
+          p_completed: state.completed,
+        },
+      );
+      if (error) throw new Error(error.message);
     },
 
     async listIntegrityCandidates(limit) {
@@ -279,7 +376,7 @@ export function createSupabaseCleanupStore(
       );
     },
 
-    async enqueueOrphan({ fileId, patientId, storagePath, reason }) {
+    async enqueueOrphan({ fileId, patientId, storagePath, reason, graceMinutes }) {
       const { data, error } = await admin.rpc(
         "enqueue_orphaned_patient_file_deletion",
         {
@@ -288,6 +385,7 @@ export function createSupabaseCleanupStore(
           p_storage_path: storagePath,
           p_requested_by: null,
           p_reason: reason,
+          p_grace_minutes: graceMinutes ?? 4320,
         },
       );
       if (error) throw new Error(error.message);

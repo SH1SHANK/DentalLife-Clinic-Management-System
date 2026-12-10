@@ -1,4 +1,6 @@
 import {
+  authErrorResponse,
+  ClinicAuthError,
   getRequestId,
   json,
   logEvent,
@@ -118,7 +120,16 @@ export async function retryDeletion(request: Request): Promise<Response> {
       p_job_id: body.job_id,
       p_actor_id: user.id,
     });
-    if (error) throw error;
+    if (error) {
+      if (error.code === "PT403" || error.code === "42501") {
+        return json(
+          request,
+          { error: error.message || "Administrator access required." },
+          403,
+        );
+      }
+      throw error;
+    }
 
     if (!data) {
       return json(request, { error: "Job not found or not in failed state." }, 404);
@@ -131,6 +142,9 @@ export async function retryDeletion(request: Request): Promise<Response> {
     return json(request, { retried: true });
   } catch (error) {
     if (error instanceof Response) return error;
+    if (error instanceof ClinicAuthError) {
+      return authErrorResponse(request, error);
+    }
     logEvent("error", "patient_file_deletion_retry_failed", {
       reason: error instanceof Error ? error.message : "unknown",
     }, requestId);

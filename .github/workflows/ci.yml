@@ -51,10 +51,15 @@ jobs:
           key: ${{ runner.os }}-deno-${{ hashFiles('supabase/functions/deno.lock') }}
           restore-keys: |
             ${{ runner.os }}-deno-
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "npm"
       - working-directory: supabase/functions
         run: |
-          deno check _shared/*.ts
+          deno check _shared/*.ts _shared/*/*.ts */index.ts
           deno task test
+      - run: node scripts/check-backend-arch.mjs
 
   database-and-e2e:
     name: Supabase Migrations, pgTAP, Concurrency, Type Drift & Playwright E2E
@@ -84,6 +89,8 @@ jobs:
         run: ./scripts/test-auth-ban-compatibility.sh
       - name: Scheduling concurrency tests
         run: ./scripts/test-scheduling-concurrency.sh
+      - name: Patient file workers integration tests
+        run: ./scripts/test-patient-file-workers-integration.sh
       - run: npm run db:types:check
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4

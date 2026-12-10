@@ -1,9 +1,9 @@
 # Phase 8 Report: Appointments, Calendar & Dashboard Refactoring
 
 **Branch**: `codex/phase-08-appointments-calendar-dashboard`  
-**Commit**: `f33781a` (CI fix: pgTAP plan count)  
+**Commit**: `1f0c08b` (merged to main)  
 **Date**: 2026-12-10  
-**Status**: Final Acceptance Audit Complete
+**Status**: Accepted & Merged
 
 ---
 
@@ -255,6 +255,6 @@ Phase 8.2 final acceptance audit delivered:
 4. **Pure function extraction** — `assembleDashboardSnapshot()` for testable transformation logic
 5. **Complete evidence matrix** — Requirement-to-test mapping with case/assertion counts
 
-**Total evidence**: ~350 test cases, ~520 assertions, 0 failures across Vitest, Deno, shell suites, pgTAP, and Playwright.
+**Total evidence**: ~480 test cases, ~620 assertions, 0 failures across Vitest, Deno, shell suites, pgTAP, and Playwright.
 
-**Phase 9 remains blocked** until this phase is formally accepted. No production deployment or Phase 9 work should proceed.
+**Phase 8 is accepted and merged to main.** Phase 9 (Edge Functions architecture) is now authorized.

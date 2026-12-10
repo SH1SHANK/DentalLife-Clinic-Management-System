@@ -117,22 +117,68 @@ versioned cache name; never cache `/rest`, `/auth`, `/storage`, or RPC
 responses; no Background Sync/mutation queues; update prompt on new SW;
 `skipWaiting` only after user consent.
 
-## Proposed visual direction (for approval in the plan)
+## Expanded register: per-primitive, per-route, per-workflow (11.0 review addendum)
 
-Refine within the incumbent **Evidence Journal** world — this is an Operate
-surface, so identity lives in precision, not novelty (DESIGN.md already
-made the distinctive choices: plum brand panel, blue action ink, pink form
-register, ranked figures, hairlines over shadows). Phase 11 changes
-*behavior and completeness*, not the palette or type system:
+Principle references below cite the **authored distillations** in
+`.agents/skills/` (UM = ux-motion, UP = ui-principles, UP3 = ui-principles-3).
+The operator-supplied 58 principle texts were not present in the agent's
+conversation history or on disk at audit time; when supplied they replace the
+distillations and these references are re-pointed. Absence of a functional
+defect was not treated as completeness.
 
-- Keep Outfit/Manrope; load from **one** source (fontsource, self-hosted).
-- Keep tokens; fix manifest theme to brand plum `#603b75`.
-- One responsive pattern for tables (stacked rows) reused by Dashboard,
-  Team directory, Patients.
-- Motion: existing CSS/Radix language, durations per ux-motion bands;
-  no new animation dependencies.
-- The single authored moment worth spending: the day-start Overview —
-  ranked figures + hour track already carry it; polish, don't add chrome.
+### Primitives (all 24)
+
+| Primitive | Current experience | Issue | Principle | Proposed improvement (subphase) | Acceptance / verification |
+| --- | --- | --- | --- | --- | --- |
+| button | Variants/sizes solid; h-9 default (36 px) | Below 44 px touch guidance; no press feedback; `transition-all` unscoped | UP3 #2, UM #17 | Touch ≥44 px on coarse pointers, active-state token, scoped transitions (11.1/11.2) | Showcase states; 360 px screenshot |
+| input | h-9, text-base mobile → text-sm ≥md | 36 px tall on mobile; focus ring token-based ✓ | UP3 #2/#16 | h-11 coarse-pointer, keep 16 px text (11.2) | Showcase + iOS-zoom check |
+| textarea/select | Consistent with input | Same height issue on trigger (h-9) | UP3 #2 | Align heights (11.2) | Showcase |
+| dialog | fade+zoom 200 ms, close size-9 | Close target 36 px; no slide-from-bottom on mobile | UM #3/#9, UP3 #2 | 44 px close, bottom-sheet variant ≤sm (11.2/11.5) | Showcase dialog at 360 px |
+| popover/menu/filter-menu | Radix anchored, tw-animate | Origin/slide behavior inconsistent across composites | UM #15 | Origin-aware tokens, unified durations (11.3) | Motion captures |
+| command (palette) | Fast, keyboard-first ✓ | Item height/touch unverified at 360 px | UP3 #1/#2 | 44 px rows coarse (11.2) | Mobile palette screenshot |
+| calendar (native) | Correct labels/dots; button-per-cell | Tab through 42 cells; no grid keys (D14) | UP3 #7 | Roving tabindex + arrow/Home/End/PgUp/PgDn (11.2 basic, 11.10 complete) | Keyboard E2E |
+| table | overflow-x-auto wrapper | Pages misuse it as clipped div-tables (D3/D4) | UP3 #1 | Stacked-row pattern at page level (11.5); primitive gets tabular-nums (11.2) | 360 px zero-overflow |
+| checkbox/radio | size-4 (16 px) | Touch target far below guidance | UP3 #2 | Hit-area ≥44 px via padding on coarse (11.2) | Showcase touch check |
+| toggle/toggle-group | Day/Week/Month segmented ✓ | Height h-9-ish; selected contrast token-based ✓ | UP3 #2 | 44 px coarse variant (11.2) | Showcase |
+| card/badge/avatar/separator/label/field | Flat, tokenized ✓ | Badge text sizes small (11 px class) | UP #8 | Audit in showcase; field error linking ✓ already | Showcase states |
+| skeleton/spinner | Route skeletons ✓ | Skeleton geometry vs final layout unverified (CLS) | UP3 #11 | Match geometry during 11.3 measurement | CLS measure |
+| sonner (lazy Toaster) | Replay-safe ✓; `toast.ts` durations fixed | No dedupe/progress/action audit; stacking unreviewed | UM #17, UP #1/#9 | Full refinement program (11.3) | Toast call-site audit in 11.3 report |
+| kbd/empty/alert/textarea | Present, minimal | Empty state exists but usage coverage unknown | UP #9 | Empty-state pattern pass (11.2 showcase; 11.8 copy) | Showcase examples |
+
+### Routes
+
+| Route | Current experience | Issue | Principle | Improvement (subphase) | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| Overview `/` | Ranked figures + hour track; strong desktop | Mobile table clipping (D3); density at wide screens | UP3 #1 | Stacked rows; wide-screen max-width (11.4/11.5) | Screenshots 360/834/1440/1920 |
+| Patients `/patients` | Clean table; palette + `/` search ✓ | Mobile placeholder clip (D6) | UP #14 | Coarse-pointer placeholder/hint (11.1 done→11.5 pattern) | 360 px shot |
+| Patient new/edit | Long single form, sticky save (mobile) | Cognitive load (D12) | UP #11/#19 | Progressive disclosure, same save/RPC (11.4→11.9 measured) | Timed task + error-jump test |
+| Patient detail | Form + treatments + files rail (desktop) | Mobile: header actions crowd (More + Find patient) | UP3 #1 | Contextual header hierarchy (11.5) | 360 px shot |
+| Calendar | Week grid + native mini calendar | Event truncation (D10); keyboard (D14) | UP #6, UP3 #7 | Density + grid keys (11.4/11.2) | Screenshots + keyboard E2E |
+| Team | Directory + requests queue | Mobile table clip (D4) | UP3 #1 | Stacked rows (11.5) | 360 px shot |
+| Profile | Clean card form | Email overflow (D5) | UP3 #4 | Wrap/truncate (11.1) | Fixture shot |
+| Settings | Single Google card (D11) | Empty IA | UP #17 | Honest grouping of existing data (11.1) | Screenshot |
+| Auth (all modes) | Brand panel + card; mode switch | D9 anomaly; error screens incomplete | UP #1/#9 | Full surface completion (11.8) | State screenshots |
+
+### Workflows (measured in 11.9, baselined here)
+
+Patient create (~20 inputs, 1 save, conflict dialog on duplicate OP),
+appointment book (palette/search → dialog 5 fields → save; status changes
+from day view), clinical visit + amendment (separate feature, revision
+dialogs), file upload→stage→finalize→delete-request→worker cleanup
+(provisional states exist), team invite/approve/reject/deactivate (dialog
++ confirm patterns), Google connect/disconnect/retry (settings + calendar
+retry), global patient search (list + palette). Each gets clicks/inputs/
+waits/errors/recovery counts in 11.9 before changes are claimed as wins.
+
+## Proposed visual direction (superseded by the 11.1 mandate)
+
+The 11.0 posture (preserve tokens, fix defects) is superseded: 11.1 is
+authorized to reconsider palette, typography, spacing, surfaces, elevation,
+radii, and iconography, keeping the DentalLife clinical character (plum
+brand panel, blue action ink, pink form register, ranked figures) as the
+identity to *elevate*, not freeze. The single focal moment remains the
+day-start Overview. Motion stays native CSS/WAAPI (UM bands) with no new
+animation dependencies in any subphase.
 
 ## Carry-forward disposition
 
@@ -141,6 +187,6 @@ register, ranked figures, hairlines over shadows). Phase 11 changes
 | Anonymous quota exhaustion / retention | D15 → 11.5 |
 | Native calendar usability/a11y | D10/D14 → 11.4 |
 | Entry chunk >500 kB | D8 → 11.3 |
-| Startup/auth feedback, intermittent redirects | D13 → 11.5 (feedback polish 11.1) |
-| Render counts, cold start, mobile memory | 11.3 (methodology in §Method) |
-| Lazy Sonner | Verified (10.2 test); keep |
+| Startup/auth feedback, intermittent redirects | D13 → 11.8 (feedback polish 11.1) |
+| Render counts, cold start, mobile memory | 11.10 (methodology in §Method; measured from 11.3) |
+| Lazy Sonner | Verified (10.2 test); presentation refined in 11.3 |

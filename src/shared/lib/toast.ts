@@ -15,6 +15,7 @@ import { haptic } from "./haptics"
 
 type NotifyOptions = {
   id?: string | number
+  description?: string
   action?: { label: string; onClick: () => void }
 }
 
@@ -42,6 +43,7 @@ export function notifySuccess(message: string, options?: NotifyOptions) {
   return toast.success(message, {
     id: resolveId("success", message, options?.id),
     duration: 4000,
+    description: options?.description,
     action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},
@@ -54,6 +56,7 @@ export function notifyError(message: string, options?: NotifyOptions) {
   return toast.error(message, {
     id: resolveId("error", message, options?.id),
     duration: Infinity,
+    description: options?.description,
     action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},
@@ -67,6 +70,7 @@ export function notifyWarning(message: string, options?: NotifyOptions) {
   return toast.warning(message, {
     id: resolveId("warning", message, options?.id),
     duration: 6000,
+    description: options?.description,
     action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},
@@ -78,6 +82,7 @@ export function notifyInfo(message: string, options?: NotifyOptions) {
   return toast.info(message, {
     id: resolveId("info", message, options?.id),
     duration: 5000,
+    description: options?.description,
     action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},

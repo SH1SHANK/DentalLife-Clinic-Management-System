@@ -49,7 +49,6 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="editorial-kicker mb-2">Directory</p>
             <h2 className="editorial-heading">User directory</h2>
             <CardDescription className="mt-1">
               View clinic users, roles, and account statuses.

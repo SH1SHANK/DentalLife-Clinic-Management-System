@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Camera, KeyRound, Mail, ShieldCheck, Trash2 } from "lucide-react"
-import { toast } from "sonner"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
@@ -100,7 +100,7 @@ export function ProfilePage() {
     if (!isSupabaseConfigured || !profile || savingProfile) return
     const trimmedName = fullName.trim()
     if (trimmedName.length < 2) {
-      toast.error("Full name must be at least 2 characters.")
+      notifyError("Full name must be at least 2 characters.")
       return
     }
     setSavingProfile(true)
@@ -110,10 +110,10 @@ export function ProfilePage() {
         phone,
         designation,
       })
-      toast.success("Profile updated.")
+      notifySuccess("Profile updated.")
       await loadProfile()
     } catch {
-      toast.error("Could not update profile.")
+      notifyError("Could not update profile.")
     } finally {
       setSavingProfile(false)
     }
@@ -130,13 +130,13 @@ export function ProfilePage() {
     try {
       const res = await uploadUserAvatar(profile.id, profile.avatar_url, file)
       if (!res.ok) {
-        toast.error(res.message)
+        notifyError(res.message)
         return
       }
-      toast.success("Profile photo updated.")
+      notifySuccess("Profile photo updated.")
       await loadProfile()
     } catch {
-      toast.error("Could not upload profile photo.")
+      notifyError("Could not upload profile photo.")
     } finally {
       setUploadingAvatar(false)
     }
@@ -147,10 +147,10 @@ export function ProfilePage() {
     setUploadingAvatar(true)
     try {
       await removeUserAvatar(profile.id, profile.avatar_url)
-      toast.success("Profile photo removed.")
+      notifySuccess("Profile photo removed.")
       await loadProfile()
     } catch {
-      toast.error("Could not remove profile photo.")
+      notifyError("Could not remove profile photo.")
     } finally {
       setUploadingAvatar(false)
     }
@@ -161,17 +161,17 @@ export function ProfilePage() {
     if (!isSupabaseConfigured || !profile || savingEmail) return
     const trimmed = newEmail.trim().toLowerCase()
     if (!trimmed || trimmed === profile.email.toLowerCase()) {
-      toast.error("Enter a different email address.")
+      notifyError("Enter a different email address.")
       return
     }
     setSavingEmail(true)
     try {
       await requestEmailChange(trimmed)
-      toast.success(
+      notifySuccess(
         "Verification link sent to your new email address. Confirm it to complete the change.",
       )
     } catch {
-      toast.error("Could not initiate email change.")
+      notifyError("Could not initiate email change.")
     } finally {
       setSavingEmail(false)
     }
@@ -181,15 +181,15 @@ export function ProfilePage() {
     e.preventDefault()
     if (!isSupabaseConfigured || !profile || savingPassword) return
     if (!currentPassword) {
-      toast.error("Enter your current password.")
+      notifyError("Enter your current password.")
       return
     }
     if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters.")
+      notifyError("New password must be at least 8 characters.")
       return
     }
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match.")
+      notifyError("New passwords do not match.")
       return
     }
 
@@ -201,15 +201,15 @@ export function ProfilePage() {
         newPassword,
       )
       if (!res.ok) {
-        toast.error(res.message)
+        notifyError(res.message)
         return
       }
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
-      toast.success("Password updated.")
+      notifySuccess("Password updated.")
     } catch {
-      toast.error("Could not update password.")
+      notifyError("Could not update password.")
     } finally {
       setSavingPassword(false)
     }
@@ -254,7 +254,7 @@ export function ProfilePage() {
                 <CardTitle className="font-heading text-xl font-semibold tracking-[-0.02em]">
                   {profile.full_name}
                 </CardTitle>
-                <CardDescription>{profile.email}</CardDescription>
+                <CardDescription className="break-all">{profile.email}</CardDescription>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <Badge variant="secondary">
                     <ShieldCheck aria-hidden="true" />
@@ -301,13 +301,13 @@ export function ProfilePage() {
         <CardContent>
           <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="editorial-kicker">Account created</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Account created</dt>
               <dd className="mt-1 font-medium">
                 {formatKolkataDate(profile.created_at)}
               </dd>
             </div>
             <div>
-              <dt className="editorial-kicker">Last login</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Last login</dt>
               <dd className="mt-1 font-medium">
                 {formatKolkataDate(profile.last_login_at)}
               </dd>

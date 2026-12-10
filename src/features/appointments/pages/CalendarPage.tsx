@@ -19,7 +19,7 @@ import {
   ListFilter,
   Plus,
 } from "lucide-react"
-import { toast } from "sonner"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
 import { haptic } from "@/shared/lib/haptics"
 import { AppointmentDialog } from "@/features/appointments/components/AppointmentDialog"
@@ -225,25 +225,25 @@ export function CalendarPage() {
       )
       if (!result.ok) {
         if (result.stale) {
-          toast.error("Appointment status has changed.", {
+          notifyError("Appointment status has changed.", {
             description: "Reload the calendar to see the latest status.",
           })
           setSelectedAppointment(null)
           refreshCalendar()
         } else {
-          toast.error("Could not update appointment status.", {
+          notifyError("Could not update appointment status.", {
             description: result.message,
           })
         }
         return
       }
-      toast.success(
+      notifySuccess(
         `Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`,
       )
       setSelectedAppointment(null)
       refreshCalendar()
     } catch {
-      toast.error("Could not update appointment status.", {
+      notifyError("Could not update appointment status.", {
         description: "Check your connection and try again.",
       })
     } finally {
@@ -258,14 +258,14 @@ export function CalendarPage() {
     setRetryingGoogleSync(true)
     try {
       await retryCalendarSync(selectedAppointment.id)
-      toast.success("Google Calendar synchronization queued.")
+      notifySuccess("Google Calendar synchronization queued.")
       setSelectedAppointment({
         ...selectedAppointment,
         google_sync_status: "pending",
       })
       refreshCalendar()
     } catch {
-      toast.error("Could not queue synchronization retry.")
+      notifyError("Could not queue synchronization retry.")
     } finally {
       setRetryingGoogleSync(false)
     }

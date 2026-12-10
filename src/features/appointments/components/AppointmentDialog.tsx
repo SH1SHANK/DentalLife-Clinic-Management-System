@@ -1,6 +1,6 @@
 import * as React from "react"
 import { AlertCircle, Check, ChevronsUpDown } from "lucide-react"
-import { toast } from "sonner"
+import { notifySuccess } from "@/shared/lib/toast"
 import {
   ConfirmDialog,
   Popover,
@@ -204,7 +204,7 @@ export function AppointmentDialog({
         return
       }
 
-      toast.success(
+      notifySuccess(
         editingAppointment ? "Appointment updated." : "Appointment added.",
       )
       onSaved()
@@ -233,7 +233,7 @@ export function AppointmentDialog({
         setFormError(result.message)
         return
       }
-      toast.success("Appointment cancelled.")
+      notifySuccess("Appointment cancelled.")
       onSaved()
       onOpenChange(false)
     } catch {

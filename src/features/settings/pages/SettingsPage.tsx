@@ -1,7 +1,7 @@
 import * as React from "react"
 import { CheckCircle2, ExternalLink, Link2Off } from "lucide-react"
 import { useLocation, useNavigate } from "react-router"
-import { toast } from "sonner"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
@@ -13,6 +13,7 @@ import {
   CardHeader,
 } from "@/shared/ui/primitives/card"
 import { Spinner } from "@/shared/ui/primitives/spinner"
+import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
 import {
   disconnectGoogleCalendar,
   getGoogleCalendarStatus,
@@ -88,8 +89,8 @@ export function SettingsPage() {
       const message = Object.hasOwn(OAUTH_MESSAGES, callbackResult)
         ? OAUTH_MESSAGES[callbackResult]
         : "Google Calendar connection failed."
-      if (callbackResult === "connected") toast.success(message)
-      else toast.error(message)
+      if (callbackResult === "connected") notifySuccess(message)
+      else notifyError(message)
       void navigate("/settings", { replace: true })
       return
     }
@@ -111,20 +112,17 @@ export function SettingsPage() {
     }
   }
 
+  const [disconnectOpen, setDisconnectOpen] = React.useState(false)
+
   const disconnect = async () => {
     const signal = lifetime.current?.signal
     if (!signal || signal.aborted || !isSupabaseConfigured || disconnecting) return
-    if (
-      !window.confirm(
-        "Disconnect Google Calendar? Existing Google events will remain in Google Calendar.",
-      )
-    )
-      return
+    setDisconnectOpen(false)
     setDisconnecting(true)
     try {
       await disconnectGoogleCalendar()
       if (signal.aborted) return
-      toast.success("Google Calendar disconnected.")
+      notifySuccess("Google Calendar disconnected.")
       await loadStatus()
     } catch {
       if (!signal.aborted) setPageError("Could not disconnect Google Calendar. Try again.")
@@ -135,15 +133,30 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-      <p className="editorial-kicker mb-3">Settings · Integrations</p>
+      <h1 className="mb-4 font-heading text-xl font-semibold tracking-[-0.01em]">
+        Integrations
+      </h1>
       <Card>
         <CardHeader>
-          <div>
-            <h2 className="editorial-heading">Google Calendar</h2>
-            <CardDescription className="mt-1">
-              Sync clinic appointments and send calendar invitations to
-              patients.
-            </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="editorial-heading">Google Calendar</h2>
+              <CardDescription className="mt-1">
+                Sync clinic appointments and send calendar invitations to
+                patients.
+              </CardDescription>
+            </div>
+            {!loading &&
+              (connection?.connected ? (
+                <Badge variant="success">
+                  <CheckCircle2 aria-hidden="true" />
+                  Connected
+                </Badge>
+              ) : connection?.status === "expired" ? (
+                <Badge variant="destructive">Authorization expired</Badge>
+              ) : (
+                <Badge variant="secondary">Not connected</Badge>
+              ))}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -170,7 +183,7 @@ export function SettingsPage() {
               </div>
               <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="editorial-kicker">Last successful sync</dt>
+                  <dt className="text-xs font-medium text-muted-foreground">Last successful sync</dt>
                   <dd className="mt-1 font-medium">
                     {connection.last_synced_at
                       ? formatSyncTime(connection.last_synced_at)
@@ -178,7 +191,7 @@ export function SettingsPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="editorial-kicker">Google account</dt>
+                  <dt className="text-xs font-medium text-muted-foreground">Google account</dt>
                   <dd className="mt-1 font-medium">
                     {connection.account_email}
                   </dd>
@@ -191,14 +204,10 @@ export function SettingsPage() {
               )}
               <Button
                 variant="outline"
-                disabled={disconnecting}
-                onClick={() => void disconnect()}
+                loading={disconnecting}
+                onClick={() => setDisconnectOpen(true)}
               >
-                {disconnecting ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <Link2Off aria-hidden="true" />
-                )}
+                {!disconnecting && <Link2Off aria-hidden="true" />}
                 Disconnect
               </Button>
             </div>
@@ -216,24 +225,44 @@ export function SettingsPage() {
                 Connect the clinic calendar owned by cloud.dentallife@gmail.com.
                 DentalLife remains the source of truth for appointments.
               </p>
-              <Button disabled={connecting} onClick={() => void connect()}>
-                {connecting ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <ExternalLink aria-hidden="true" />
-                )}
-                Connect Google Calendar
+              <Button loading={connecting} onClick={() => void connect()}>
+                {!connecting && <ExternalLink aria-hidden="true" />}
+                {connection?.status === "expired"
+                  ? "Reconnect Google Calendar"
+                  : "Connect Google Calendar"}
               </Button>
             </div>
           )}
-          <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-            Appointment changes are synchronized in the background. Google sends
-            event invitations when patient email addresses are available.
-            Calendar reminder settings do not guarantee that every guest
-            receives reminder emails at those exact times.
-          </p>
+          <div className="border-t border-border pt-3">
+            <h3 className="text-sm font-semibold">How sync works</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
+              <li>
+                Appointment changes are synchronized in the background, usually
+                within a minute.
+              </li>
+              <li>
+                Google sends event invitations when patient email addresses
+                are available.
+              </li>
+              <li>
+                Calendar reminder settings do not guarantee that every guest
+                receives reminder emails at those exact times.
+              </li>
+            </ul>
+          </div>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={disconnectOpen}
+        onOpenChange={setDisconnectOpen}
+        title="Disconnect Google Calendar?"
+        description="Existing Google events will remain in Google Calendar. DentalLife appointments are unaffected."
+        cancelLabel="Keep connected"
+        confirmLabel="Disconnect"
+        tone="danger"
+        onConfirm={() => void disconnect()}
+      />
     </div>
   )
 }

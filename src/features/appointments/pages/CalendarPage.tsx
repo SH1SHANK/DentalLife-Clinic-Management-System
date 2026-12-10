@@ -6,11 +6,12 @@ import {
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
-  format,
+  formatCalendarDate as format,
+  getTodayInKolkata,
   isSameMonth,
   startOfMonth,
   startOfWeek,
-} from "date-fns"
+} from "@/shared/lib/date"
 import {
   CalendarDays,
   ChevronLeft,
@@ -41,7 +42,6 @@ import {
   type AppointmentStatus,
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
-import { getTodayInKolkata } from "@/shared/lib/date"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 

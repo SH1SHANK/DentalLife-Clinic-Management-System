@@ -1,48 +1,20 @@
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { Check } from "lucide-react"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useContext, type ComponentProps, type FocusEvent } from "react"
 import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
-  LayerOpenContext,
   ScopedDarkContext,
   layerClassName,
-  layerMotion,
-  useControllableState,
 } from "@/shared/ui/lib/layer-surface"
 import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 
 export type MenuProps = ComponentProps<typeof DropdownMenuPrimitive.Root>
 
-export function Menu({
-  open,
-  defaultOpen = false,
-  onOpenChange,
-  ...props
-}: MenuProps) {
-  const [isOpen, setIsOpen] = useControllableState(
-    open,
-    defaultOpen,
-    onOpenChange,
-  )
-  return (
-    <LayerOpenContext.Provider value={isOpen}>
-      <DropdownMenuPrimitive.Root
-        open={isOpen}
-        onOpenChange={setIsOpen}
-        {...props}
-      />
-    </LayerOpenContext.Provider>
-  )
-}
-
+export const Menu = DropdownMenuPrimitive.Root
 export const MenuTrigger = DropdownMenuPrimitive.Trigger
 
-export type MenuContentProps = Omit<
-  ComponentProps<typeof DropdownMenuPrimitive.Content>,
-  "asChild" | "forceMount"
->
+export type MenuContentProps = ComponentProps<typeof DropdownMenuPrimitive.Content>
 
 export function MenuContent({
   className,
@@ -50,37 +22,25 @@ export function MenuContent({
   sideOffset = 6,
   ...props
 }: MenuContentProps) {
-  const isOpen = useContext(LayerOpenContext)
   const isDark = useContext(ScopedDarkContext)
-  const reduceMotion = Boolean(useReducedMotion())
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <DropdownMenuPrimitive.Portal forceMount>
-          <DropdownMenuPrimitive.Content
-            forceMount
-            asChild
-            sideOffset={sideOffset}
-            {...props}
-          >
-            <motion.div
-              {...layerMotion(reduceMotion)}
-              className={cn(
-                layerClassName,
-                isDark && "dark",
-                "app-shell-scroll max-h-(--radix-dropdown-menu-content-available-height) min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overscroll-contain",
-                className,
-              )}
-            >
-              <HoverHighlightList highlightClassName="rounded-md bg-(--shell-menu-highlight)">
-                {children}
-              </HoverHighlightList>
-            </motion.div>
-          </DropdownMenuPrimitive.Content>
-        </DropdownMenuPrimitive.Portal>
-      )}
-    </AnimatePresence>
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.Content
+        sideOffset={sideOffset}
+        className={cn(
+          layerClassName,
+          isDark && "dark",
+          "app-shell-scroll max-h-(--radix-dropdown-menu-content-available-height) min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overscroll-contain",
+          className,
+        )}
+        {...props}
+      >
+        <HoverHighlightList highlightClassName="rounded-md bg-(--shell-menu-highlight)">
+          {children}
+        </HoverHighlightList>
+      </DropdownMenuPrimitive.Content>
+    </DropdownMenuPrimitive.Portal>
   )
 }
 

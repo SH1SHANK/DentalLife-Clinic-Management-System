@@ -1,14 +1,26 @@
 import { describe, expect, it } from "vitest"
 import {
+  addDays,
+  addMonths,
+  addWeeks,
   CLINIC_TIMEZONE,
+  eachDayOfInterval,
+  endOfMonth,
+  endOfWeek,
+  formatCalendarDate,
   formatDateIN,
   formatTime12h,
+  formatMinutes12h,
   getCurrentTimeInKolkata,
   getTodayInKolkata,
   isoToKolkataParts,
   isValidDateKey,
   kolkataDateTimeToIso,
+  parseDateDDMMYYYY,
   parseTimeToMinutes,
+  startOfMonth,
+  startOfWeek,
+  isSameMonth,
 } from "./date"
 
 describe("date utilities", () => {
@@ -222,6 +234,109 @@ describe("date utilities", () => {
       // UTC noon should be 17:30 in Kolkata (5:30 PM)
       const utcNoon = new Date("2026-06-15T12:00:00Z")
       expect(getCurrentTimeInKolkata(utcNoon)).toBe("17:30")
+    })
+  })
+
+  // Phase 10.2 regression cases for the native date helpers that replaced
+  // date-fns: timezone, leap-year, and month-boundary behavior.
+  describe("addMonths month-boundary and leap-year cases", () => {
+    const ymd = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
+    it("clamps Jan 31 to Feb 29 in a leap year", () => {
+      expect(ymd(addMonths(new Date(2024, 0, 31), 1))).toBe("2024-02-29")
+    })
+
+    it("clamps Jan 31 to Feb 28 in a common year", () => {
+      expect(ymd(addMonths(new Date(2025, 0, 31), 1))).toBe("2025-02-28")
+    })
+
+    it("clamps Mar 31 back to Feb 28/29 when subtracting a month", () => {
+      expect(ymd(addMonths(new Date(2025, 2, 31), -1))).toBe("2025-02-28")
+      expect(ymd(addMonths(new Date(2024, 2, 31), -1))).toBe("2024-02-29")
+    })
+
+    it("crosses the year boundary in both directions", () => {
+      expect(ymd(addMonths(new Date(2026, 11, 31), 1))).toBe("2027-01-31")
+      expect(ymd(addMonths(new Date(2026, 0, 31), -1))).toBe("2025-12-31")
+    })
+
+    it("preserves the day when the target month is longer", () => {
+      expect(ymd(addMonths(new Date(2026, 9, 31), 1))).toBe("2026-11-30")
+      expect(ymd(addMonths(new Date(2026, 5, 15), 13))).toBe("2027-07-15")
+    })
+  })
+
+  describe("calendar arithmetic regressions", () => {
+    const ymd = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
+    it("addDays/addWeeks cross month and leap-day boundaries", () => {
+      expect(ymd(addDays(new Date(2024, 1, 28), 1))).toBe("2024-02-29")
+      expect(ymd(addDays(new Date(2025, 1, 28), 1))).toBe("2025-03-01")
+      expect(ymd(addWeeks(new Date(2026, 11, 28), 1))).toBe("2027-01-04")
+      expect(ymd(addDays(new Date(2026, 0, 1), -1))).toBe("2025-12-31")
+    })
+
+    it("startOfWeek/endOfWeek honor Monday-first weeks", () => {
+      const wed = new Date(2026, 11, 9) // Wednesday
+      expect(ymd(startOfWeek(wed, { weekStartsOn: 1 }))).toBe("2026-12-07")
+      expect(ymd(endOfWeek(wed, { weekStartsOn: 1 }))).toBe("2026-12-13")
+      expect(ymd(startOfWeek(wed))).toBe(wed.getDay() === 0 ? "2026-12-06" : ymd(addDays(wed, -wed.getDay())))
+    })
+
+    it("startOfMonth/endOfMonth handle leap February", () => {
+      expect(ymd(startOfMonth(new Date(2024, 1, 15)))).toBe("2024-02-01")
+      expect(ymd(endOfMonth(new Date(2024, 1, 15)))).toBe("2024-02-29")
+      expect(ymd(endOfMonth(new Date(2025, 1, 15)))).toBe("2025-02-28")
+      expect(ymd(endOfMonth(new Date(2026, 11, 15)))).toBe("2026-12-31")
+    })
+
+    it("eachDayOfInterval spans a leap month boundary inclusively", () => {
+      const days = eachDayOfInterval({
+        start: new Date(2024, 1, 27),
+        end: new Date(2024, 2, 1),
+      }).map(ymd)
+      expect(days).toEqual(["2024-02-27", "2024-02-28", "2024-02-29", "2024-03-01"])
+    })
+
+    it("isSameMonth ignores day and time", () => {
+      expect(isSameMonth(new Date(2026, 11, 1), new Date(2026, 11, 31))).toBe(true)
+      expect(isSameMonth(new Date(2026, 11, 31), new Date(2027, 0, 1))).toBe(false)
+    })
+  })
+
+  describe("formatCalendarDate and minutes formatting", () => {
+    it("formats the supported patterns", () => {
+      const d = new Date(2026, 11, 10)
+      expect(formatCalendarDate(d, "yyyy-MM-dd")).toBe("2026-12-10")
+      expect(formatCalendarDate(d, "MMMM yyyy")).toBe("December 2026")
+      expect(formatCalendarDate(d, "MMMM d")).toBe("December 10")
+      expect(formatCalendarDate(d, "EEEE, d MMMM yyyy")).toBe(
+        "Thursday, 10 December 2026",
+      )
+    })
+
+    it("formatMinutes12h handles midnight reset and day end", () => {
+      expect(formatMinutes12h(0)).toBe("12:00 AM")
+      expect(formatMinutes12h(720)).toBe("12:00 PM")
+      expect(formatMinutes12h(1439)).toBe("11:59 PM")
+      expect(formatMinutes12h(1500)).toBe("1:00 AM")
+    })
+  })
+
+  describe("parseDateDDMMYYYY and date-key edge cases", () => {
+    it("accepts leap day only in leap years", () => {
+      expect(parseDateDDMMYYYY("29/02/2024")).toBe("2024-02-29")
+      expect(parseDateDDMMYYYY("29/02/2025")).toBeNull()
+      expect(parseDateDDMMYYYY("31/04/2026")).toBeNull()
+      expect(parseDateDDMMYYYY("1-1-2026")).toBe("2026-01-01")
+    })
+
+    it("rejects zero month/day date keys", () => {
+      expect(isValidDateKey("2026-00-10")).toBe(false)
+      expect(isValidDateKey("2026-12-00")).toBe(false)
+      expect(isValidDateKey("2026-04-31")).toBe(false)
     })
   })
 })

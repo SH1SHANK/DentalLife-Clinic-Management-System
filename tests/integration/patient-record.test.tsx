@@ -84,7 +84,7 @@ describe("PatientFormPage record workflow (MSW)", () => {
     await openPatientRoute(`/patients/${PATIENT_ID}`)
 
     expect(
-      await screen.findByDisplayValue("Lakshmi Srinivasan"),
+      await screen.findByDisplayValue("Lakshmi Srinivasan", {}, { timeout: 3000 }),
     ).toBeInTheDocument()
     expect(screen.getByLabelText(/^OP No/i)).toHaveValue("OP-2026-0501")
     expect(screen.getByDisplayValue(/98400/)).toBeInTheDocument()

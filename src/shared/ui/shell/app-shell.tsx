@@ -9,10 +9,8 @@ import {
   type PointerEvent,
 } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { animate, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
 import {
-  EASE_OUT,
   ScopedDarkContext,
   useControllableState,
   useScopedDark,
@@ -62,7 +60,6 @@ export function AppShell({
   style,
   ...props
 }: AppShellProps) {
-  const reduceMotion = useReducedMotion()
   const uid = useId()
   const titleId = `${uid}-title`
   const sidebarId = `${uid}-sidebar`
@@ -108,19 +105,7 @@ export function AppShell({
   useEffect(() => {
     if (shownTab.current === activeTab) return
     shownTab.current = activeTab
-    const content = contentRef.current
-    if (!content || reduceMotion) return
-    const controls = animate(
-      content,
-      { opacity: [0, 1], y: [6, 0], filter: ["blur(4px)", "blur(0px)"] },
-      { duration: 0.32, ease: EASE_OUT },
-    )
-    controls.then(() => {
-      content.style.removeProperty("transform")
-      content.style.removeProperty("filter")
-    })
-    return () => controls.stop()
-  }, [activeTab, reduceMotion])
+  }, [activeTab])
 
   const clampWidth = (nextWidth: number) =>
     Math.round(Math.min(maxSidebarWidth, Math.max(minSidebarWidth, nextWidth)))

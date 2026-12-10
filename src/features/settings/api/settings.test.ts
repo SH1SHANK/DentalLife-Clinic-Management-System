@@ -9,7 +9,7 @@ test("Google Calendar API preserves connection status and POST contracts", async
   const status = { connected: false, status: "not_connected", account_email: null, last_synced_at: null, error: null }
   let disconnected = false
   server.use(
-    http.post(`${TEST_SUPABASE_URL}/functions/v1/google-calendar-status`, () => HttpResponse.json(status)),
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_google_calendar_status`, () => HttpResponse.json(status)),
     http.post(`${TEST_SUPABASE_URL}/functions/v1/google-calendar-connect`, async ({ request }) => {
       expect(await request.json()).toEqual({})
       return HttpResponse.json({ authorization_url })

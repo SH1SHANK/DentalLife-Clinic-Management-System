@@ -19,25 +19,32 @@ supabase link --project-ref ivuxbezewdyteqzeizvx
 ./scripts/deploy-edge-functions.sh
 ```
 
-The script keeps `verify_jwt` on for user-facing functions and off for the self-authenticating ones (`google-calendar-callback`, `google-calendar-worker`, `submit-access-request`, `patient-file-cleanup`, `patient-file-reconciliation`). The `patient-file-retry-deletion` function uses standard JWT verification (admin-only). It pins the CLI (`SUPABASE_CLI_VERSION`, default `3.5.0`) and targets with `--remote`, so deploys are reproducible.
+The script keeps `verify_jwt` on for user-facing functions and off for the self-authenticating ones (`google-calendar-callback`, `google-calendar-worker`, `submit-access-request`, `patient-file-cleanup`, `patient-file-reconciliation`). It pins the CLI (`SUPABASE_CLI_VERSION`, default `3.5.0`) and targets with `--remote`, so deploys are reproducible.
+
+## Direct database operations
+
+Connection status and appointment retry use `get_google_calendar_status()` and `retry_google_calendar_sync()`. Team uses `get_team_directory()` and `reject_clinic_access_request()`. Account setup calls `complete_my_account_setup()`. Operators use `retry_failed_patient_file_deletion()` and `get_operational_diagnostics()`.
+
+Apply forward migrations before publishing the frontend. Keep the seven legacy Edge deployments available while older clients or operators still use them. Retire their hosted routes after validating the frontend and operator cutover and obtaining production deletion approval. The deploy script updates the remaining functions without pruning hosted routes.
 
 ## Patient file workers
 
-Three edge functions manage patient file lifecycle:
+Two Edge Functions manage patient file Storage work:
 
 - `patient-file-cleanup`: Processes deletion jobs (removes Storage objects). Authenticates via `x-worker-secret` header. Scheduled hourly via pg_cron.
 - `patient-file-reconciliation`: Scans for orphaned objects and expired reservations. Authenticates via `x-worker-secret` header. Scheduled daily at 3 AM via pg_cron. Default grace period: 3 days (4320 minutes), hard minimum: 60 minutes.
-- `patient-file-retry-deletion`: Admin-only endpoint to retry failed deletion jobs. Requires clinic admin authentication via JWT.
 
-All worker functions use the `PATIENT_FILE_WORKER_SECRET` environment variable (or vault secret `dentallife_patient_file_worker_secret` in production). The retry endpoint is user-facing and requires admin privileges.
+Both worker functions use the `PATIENT_FILE_WORKER_SECRET` environment variable. The scheduler reads the matching `dentallife_patient_file_worker_secret` Vault entry. Administrators retry failed jobs through the authenticated database RPC with `p_job_id`.
 
-Cron jobs invoke workers via `internal.invoke_google_calendar_worker()`, `internal.invoke_patient_file_cleanup_worker()`, and `internal.invoke_patient_file_reconciliation_worker()`. These functions read credentials from Supabase Vault, propagate an `x-request-id` correlation header, and record `scheduler_dispatched` or `scheduler_skipped_missing_vault_config` events in `internal.worker_telemetry` (naming only missing Vault keys, never secret values).
+Calendar and cleanup cron jobs check queue eligibility before dispatch. Calendar also checks connection and backoff state. The worker claim transaction remains authoritative for active leases, concurrent claims, and retry timing. Reconciliation keeps its daily dry-run schedule to find objects outside the deletion queue.
+
+The three scheduler functions use `internal.dispatch_worker()` to read credentials from Vault and propagate `x-request-id`. Successful delivery and its correlation header are available in `net._http_response` for the platform's response TTL. Missing configuration produces a bounded operational warning with the affected key names.
 
 ## Observability and diagnostics (Phase 9.4)
 
-- **Structured logging**: All 16 Edge Functions emit JSON logs via `logEvent()` with `request_id`, `duration_ms`, `outcome`, and sanitized `error_class` (`sanitizeErrorClass`). Sensitive keys (`authorization`, `apikey`, `token`, `secret`, `password`, `email`, `phone`, `cookie`, `credential`, `diagnosis`, `complaint`, `clinical`) are redacted to `[redacted]`.
-- **Operational telemetry**: `internal.worker_telemetry` stores disposable worker/scheduler telemetry separately from clinical `internal.audit_logs`, with 30-day / 50,000-row bounded retention (`internal.prune_worker_telemetry`).
-- **Admin diagnostics**: `operational-diagnostics` (`GET /functions/v1/operational-diagnostics`, JWT + active clinic admin) calls `public.get_operational_diagnostics(p_actor_id)` to return Vault readiness, `pg_cron` scheduler status, `pg_net` 24h HTTP delivery counts, queue depths/oldest pending jobs/expired leases, terminal failures, reconciliation cursor state, recent telemetry, and active threshold alerts without exposing secrets or clinical/patient PII.
+- **Structured logging**: Edge Functions emit JSON logs via `logEvent()` with `request_id`, `duration_ms`, `outcome`, and sanitized `error_class` (`sanitizeErrorClass`). Sensitive keys (`authorization`, `apikey`, `token`, `secret`, `password`, `email`, `phone`, `cookie`, `credential`, `diagnosis`, `complaint`, `clinical`) are redacted to `[redacted]`.
+- **Operational telemetry**: `internal.worker_telemetry` stores warnings and errors. Each hourly prune removes telemetry and the four application cron jobs' run history older than 48 hours. During normal scheduling the deletion lag is under one hour. After an outage, confirm the prune succeeds before reporting the 72-hour operational ceiling as met. Clinical audit records and revisions have their own retention rules.
+- **Admin diagnostics**: `POST /rest/v1/rpc/get_operational_diagnostics` accepts `{}` with an active clinic administrator's JWT. It returns Vault readiness, scheduler and delivery status, queue depth, oldest pending jobs, expired leases, terminal failures, reconciliation state, recent operational warnings, and active alerts. The response excludes secret values and clinical records.
 
 The CLI is linked to `ivuxbezewdyteqzeizvx` and deploys succeed from this workspace. If a different machine fails with 403, re-run `supabase login` with an account that owns the project.
 
@@ -57,8 +64,8 @@ All functions share one CORS implementation in `supabase/functions/_shared/clini
 Verify after deploy:
 
 ```bash
-curl -si -X OPTIONS https://ivuxbezewdyteqzeizvx.supabase.co/functions/v1/google-calendar-status \
-  -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" | grep -i access-control
+curl -si -X OPTIONS https://ivuxbezewdyteqzeizvx.supabase.co/functions/v1/google-calendar-connect \
+  -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: POST" | grep -i access-control
 # expect: access-control-allow-origin: http://localhost:5173
 ```
 

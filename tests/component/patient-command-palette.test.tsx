@@ -63,6 +63,10 @@ describe("PatientCommandPalette", () => {
   test("hides the previous result set as soon as the query changes", async () => {
     const user = userEvent.setup()
     installSearch(RECENT)
+    server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/search_active_patients`, async ({ request }) => {
+      expect(await request.json()).toEqual({ p_name_pattern: "%z%", p_code_pattern: "%z%", p_limit: 12 })
+      return HttpResponse.json([{ ...RECENT[0], full_name: "Zoya Rao" }])
+    }))
     renderPalette()
 
     expect(await screen.findByText("Aarav Sharma")).toBeInTheDocument()
@@ -75,6 +79,7 @@ describe("PatientCommandPalette", () => {
     // The old rows are keyed to the previous query and must disappear at once,
     // before the debounced request resolves.
     expect(screen.queryByText("Aarav Sharma")).not.toBeInTheDocument()
+    expect(await screen.findByText("Zoya Rao")).toBeInTheDocument()
   })
 
   test("surfaces search failures instead of silently emptying", async () => {

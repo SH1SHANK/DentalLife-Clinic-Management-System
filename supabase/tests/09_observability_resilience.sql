@@ -2,7 +2,7 @@
 -- Run with: supabase test db (isolated local stack only).
 
 begin;
-select plan(18);
+select plan(21);
 
 -- Fixtures
 insert into auth.users (id, email, email_confirmed_at) values
@@ -28,10 +28,6 @@ select throws_ok(
 select throws_ok(
   $$select public.record_worker_telemetry('test', 'evt')$$,
   '42501', null, 'authenticated cannot call record_worker_telemetry');
-
-select throws_ok(
-  $$select public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)$$,
-  '42501', null, 'authenticated cannot call get_operational_diagnostics directly');
 
 -- 2) Telemetry sanitization / redaction & separation from clinical audit_logs
 reset role;
@@ -68,11 +64,14 @@ select is(
 
 -- 3) Bounded retention pruning
 insert into internal.worker_telemetry (component, event, severity, occurred_at)
-values ('test', 'old_telemetry', 'info', now() - interval '45 days');
+values ('test', 'old_telemetry', 'info', now() - interval '49 hours'),
+       ('test', 'recent_telemetry', 'info', now() - interval '47 hours');
 
-select ok(
-  internal.prune_worker_telemetry(30, 50000) >= 1,
-  'prune_worker_telemetry removes rows older than retention window');
+select internal.prune_worker_telemetry();
+select is((select count(*)::int from internal.worker_telemetry where event = 'old_telemetry'),
+  0, 'worker telemetry older than 48 hours is removed');
+select is((select count(*)::int from internal.worker_telemetry where event = 'recent_telemetry'),
+  1, 'worker telemetry inside the 48-hour window is available');
 
 -- 4) Missing Vault configuration observable for Google Calendar scheduler
 delete from vault.secrets where name in ('dentallife_project_url', 'dentallife_google_worker_secret');
@@ -123,13 +122,17 @@ insert into internal.patient_file_deletions (
 set local role service_role;
 set local request.jwt.claims to '{"role":"service_role"}';
 
--- Diagnostics detects expired lease before reclaim
+-- Diagnostics detects expired lease before reclaim (as authenticated admin)
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'active_alerts')::text
+  (public.get_operational_diagnostics()->'active_alerts')::text
     like '%EXPIRED_LEASES_DETECTED%',
   'diagnostics surfaces EXPIRED_LEASES_DETECTED alert');
 
 -- Reclaim expired lease and fail on attempt 5 -> terminal failed
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
 select id as claimed_id, worker_token as claimed_tok
 from public.claim_patient_file_deletion_jobs(1)
 where id = '94000000-0000-4000-8000-000000000013'::uuid \gset
@@ -138,33 +141,55 @@ select is(
   public.fail_patient_file_deletion_job(:'claimed_id'::uuid, :'claimed_tok'::uuid, 'injected storage 503'),
   true, 'fail_patient_file_deletion_job accepts reclaimed worker token');
 
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'active_alerts')::text
+  (public.get_operational_diagnostics()->'active_alerts')::text
     like '%TERMINAL_DELETION_FAILURES%',
   'diagnostics surfaces TERMINAL_DELETION_FAILURES alert after 5th failure');
 
--- Recovery via retry_patient_file_deletion clears terminal failure alert
+-- Recovery via retry_failed_patient_file_deletion clears terminal failure alert
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select is(
-  public.retry_patient_file_deletion(:'claimed_id'::uuid, '94000000-0000-4000-8000-000000000002'::uuid),
+  public.retry_failed_patient_file_deletion(:'claimed_id'::uuid),
   true, 'admin can recover terminal deletion job');
 
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'active_alerts')::text
+  (public.get_operational_diagnostics()->'active_alerts')::text
     not like '%TERMINAL_DELETION_FAILURES%',
   'TERMINAL_DELETION_FAILURES alert clears after recovery');
 
 -- 6) Diagnostics authorization & secret non-exposure
+set local request.jwt.claims to '{"role":"authenticated"}';
 select throws_ok(
-  $$select public.get_operational_diagnostics(null)$$,
+  $$select public.get_operational_diagnostics()$$,
   'PT403', null, 'get_operational_diagnostics rejects null actor');
 
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000001","role":"authenticated"}';
 select throws_ok(
-  $$select public.get_operational_diagnostics('94000000-0000-4000-8000-000000000001'::uuid)$$,
+  $$select public.get_operational_diagnostics()$$,
   'PT403', null, 'get_operational_diagnostics rejects non-admin staff');
 
+set local request.jwt.claims to '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select ok(
-  (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'vault_config'->>'google_calendar_ready')::boolean = false,
+  (public.get_operational_diagnostics()->'vault_config'->>'google_calendar_ready')::boolean = false,
   'diagnostics reports missing vault readiness without exposing secrets');
+
+reset role;
+select ok(not has_function_privilege('anon', 'public.get_operational_diagnostics()', 'execute'),
+  'anonymous callers have no diagnostics RPC grant');
+insert into internal.worker_telemetry (component, event, severity, occurred_at)
+values ('test', 'stale_diagnostics_event', 'warn', now() - interval '73 hours');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"94000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select throws_ok('select public.get_operational_diagnostics()', 'PT403', null,
+  'direct diagnostics denies authenticated staff');
+set local request.jwt.claims = '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select ok((public.get_operational_diagnostics()->'recent_telemetry')::text not like '%stale_diagnostics_event%',
+  'direct diagnostics excludes stale telemetry even if physical pruning has not run');
 
 reset role;
 select * from finish();

@@ -1,6 +1,4 @@
 import type { KeyboardEvent, Ref } from "react"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { EASE_OUT } from "@/shared/ui/lib/layer-surface"
 import { SidebarContent, type SidebarContentProps } from "@/shared/ui/shell/shell-sidebar"
 
 /** Wraps Tab and Shift+Tab inside the drawer while main content is inert. */
@@ -44,60 +42,39 @@ export function MobileDrawer({
   onClose,
   closeButtonRef,
 }: MobileDrawerProps) {
-  const reduceMotion = Boolean(useReducedMotion())
+  if (!open) return null
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="drawer"
-          className="absolute inset-0 z-30 @2xl/app-shell:hidden"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{
-            duration: reduceMotion ? 0 : 0.2,
-            ease: EASE_OUT,
-          }}
-        >
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-black/40"
-            onClick={onClose}
-          />
-          <motion.div
-            id={drawerId}
-            role="dialog"
-            aria-modal="true"
-            aria-label={navigationLabel}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation()
-                onClose()
-              } else if (event.key === "Tab") {
-                keepFocusInside(event)
-              }
-            }}
-            className="absolute inset-y-0 left-0 flex w-[254px] max-w-[85%] flex-col border-r border-(--shell-border) bg-(--shell-sidebar) shadow-[0_16px_40px_rgb(0_0_0/0.35)]"
-            initial={{ x: reduceMotion ? 0 : "-100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: reduceMotion ? 0 : "-100%" }}
-            transition={{
-              duration: reduceMotion ? 0 : 0.28,
-              ease: EASE_OUT,
-            }}
-          >
-            <SidebarContent
-              {...sidebarProps}
-              collapsed={false}
-              onToggleCollapse={undefined}
-              onSelect={onSelect}
-              onClose={onClose}
-              closeButtonRef={closeButtonRef}
-            />
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="animate-in fade-in duration-150 absolute inset-0 z-30 @2xl/app-shell:hidden">
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-black/40"
+        onClick={onClose}
+      />
+      <div
+        id={drawerId}
+        role="dialog"
+        aria-modal="true"
+        aria-label={navigationLabel}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation()
+            onClose()
+          } else if (event.key === "Tab") {
+            keepFocusInside(event)
+          }
+        }}
+        className="animate-in slide-in-from-left duration-200 absolute inset-y-0 left-0 flex w-[254px] max-w-[85%] flex-col border-r border-(--shell-border) bg-(--shell-sidebar) shadow-[0_16px_40px_rgb(0_0_0/0.35)]"
+      >
+        <SidebarContent
+          {...sidebarProps}
+          collapsed={false}
+          onToggleCollapse={undefined}
+          onSelect={onSelect}
+          onClose={onClose}
+          closeButtonRef={closeButtonRef}
+        />
+      </div>
+    </div>
   )
 }

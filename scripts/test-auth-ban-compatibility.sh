@@ -147,8 +147,8 @@ get_user() {
 change_status() {
   psql_run > /dev/null 2>&1 <<SQL || true
 begin;
-$SERVICE_CLAIMS
-select public.admin_change_staff('$ADMIN_ID', '$TARGET_ID', '$1');
+select set_config('request.jwt.claims', '{"sub":"$ADMIN_ID","role":"authenticated"}', true);
+select public.change_clinic_staff('$TARGET_ID', '$1');
 commit;
 SQL
 }

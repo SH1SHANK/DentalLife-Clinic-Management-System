@@ -26,7 +26,7 @@ The Google OAuth client must allow the callback URL above as an authorized redir
 1. Verify the Supabase project reference before deployment. This repository's local project link and the connected Supabase project inventory did not identify the same DentalLife project; do not deploy to an unverified project.
 2. Apply the migration with `supabase db push` only after the correct project is linked, or use `supabase db reset` against the local stack for development.
 3. Set the secrets above with `supabase secrets set --project-ref <verified-project-ref> GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REDIRECT_URI=... GOOGLE_TOKEN_ENCRYPTION_KEY=... GOOGLE_SYNC_WORKER_SECRET=... DENTALLIFE_APP_URL=...`.
-4. Deploy the functions: `google-calendar-connect`, `google-calendar-callback`, `google-calendar-status`, `google-calendar-disconnect`, `google-calendar-retry`, and `google-calendar-worker`.
+4. Deploy `google-calendar-connect`, `google-calendar-callback`, `google-calendar-disconnect`, and `google-calendar-worker`. Apply the status and retry RPC migrations before rolling out the frontend.
 5. Add the project URL and the same worker secret to Vault using the SQL Editor:
 
    ```sql

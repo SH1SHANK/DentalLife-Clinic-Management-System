@@ -45,20 +45,22 @@ select is(
 );
 
 -- ============================================================================
--- Test Group 1: admin_change_staff authorization
+-- Test Group 1: change_clinic_staff authorization (authenticated RPC)
 -- ============================================================================
 
--- Test 2: Staff cannot call admin_change_staff
+-- Test 2: Staff cannot call change_clinic_staff
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000002'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
   'PT403',
   'Active clinic authorization required.',
-  'Staff cannot call admin_change_staff'
+  'Staff cannot call change_clinic_staff'
 );
 
 -- Test 3: Admin cannot modify themselves
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000001'::uuid, 'deactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000001'::uuid, 'deactivate')$$,
   'PT400',
   'You cannot modify your own role or account status.',
   'Admin cannot modify themselves'
@@ -66,15 +68,16 @@ select throws_ok(
 
 -- Test 4: Cannot deactivate super_admin
 select throws_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000099'::uuid, 'deactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000099'::uuid, 'deactivate')$$,
   'PT400',
   'The Super Admin account cannot be modified or deactivated.',
   'Cannot deactivate super_admin'
 );
 
 -- Test 5: Admin can deactivate staff
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
   'Admin can deactivate staff'
 );
 
@@ -94,7 +97,7 @@ select results_eq(
 
 -- Test 8: Admin can reactivate staff
 select lives_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'reactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'reactivate')$$,
   'Admin can reactivate staff'
 );
 
@@ -113,16 +116,18 @@ select results_eq(
 );
 
 -- Test 11: Admin cannot promote staff to admin (requires super_admin)
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'promote_to_admin')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'promote_to_admin')$$,
   'PT403',
   'Super Admin access required',
   'Admin cannot promote staff to admin'
 );
 
 -- Test 12: Super admin can promote staff
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000099","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000099'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'promote_to_admin')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'promote_to_admin')$$,
   'Super admin can promote staff'
 );
 
@@ -138,6 +143,7 @@ select results_eq(
 -- ============================================================================
 
 -- Test 14: admin_prepare_staff creates reservation
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select lives_ok(
   $$select public.admin_prepare_staff('90000000-0000-0000-0000-000000000001'::uuid, null, 'new61@test.com', 'New Staff', null)$$,
   'Admin can prepare staff provisioning'
@@ -156,9 +162,10 @@ select results_eq(
   'Duplicate prepare created exactly one reservation'
 );
 
--- Test 17: admin_reject_access_request rejects and cleans reservation
+-- Test 17: reject_clinic_access_request rejects and cleans reservation
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.admin_reject_access_request('90000000-0000-0000-0000-000000000001'::uuid, (select id from public.access_requests where email = 'requester61@test.com'), 'Test rejection')$$,
+  $$select public.reject_clinic_access_request((select id from public.access_requests where email = 'requester61@test.com'), 'Test rejection')$$,
   'Admin can reject access request'
 );
 
@@ -171,7 +178,7 @@ select results_eq(
 
 -- Test 19: Rejection is idempotent
 select lives_ok(
-  $$select public.admin_reject_access_request('90000000-0000-0000-0000-000000000001'::uuid, (select id from public.access_requests where email = 'requester61@test.com'), 'Duplicate rejection')$$,
+  $$select public.reject_clinic_access_request((select id from public.access_requests where email = 'requester61@test.com'), 'Duplicate rejection')$$,
   'Rejection is idempotent'
 );
 
@@ -184,6 +191,7 @@ insert into public.access_requests (clinic_id, email, full_name, status)
 values ('00000000-0000-0000-0000-000000000001', 'request2_61@test.com', 'Request 2', 'pending');
 
 -- Test 20: admin_prepare_staff for access request
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select lives_ok(
   $$select public.admin_prepare_staff('90000000-0000-0000-0000-000000000001'::uuid, (select id from public.access_requests where email = 'request2_61@test.com'))$$,
   'Admin can prepare staff for access request'
@@ -275,8 +283,9 @@ select throws_ok(
 );
 
 -- Test 30: Super admin can deactivate admin
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000099","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000099'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
   'Super admin can deactivate admin'
 );
 
@@ -288,15 +297,16 @@ select results_eq(
 );
 
 -- Test 32: Invalid action rejected
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 select throws_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000001'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'invalid_action')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'invalid_action')$$,
   'PT400',
   'Valid action and user ID are required.',
   'Invalid action rejected'
 );
 
 -- ============================================================================
--- Test Group 5: complete_account_setup_tx
+-- Test Group 5: complete_my_account_setup (authenticated RPC)
 -- ============================================================================
 
 -- Setup user for account setup
@@ -306,17 +316,18 @@ insert into public.users (id, full_name) values ('90000000-0000-0000-0000-000000
 insert into public.clinic_members (clinic_id, user_id, role, status)
 values ('00000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000030', 'staff', 'active');
 
--- Test 33: complete_account_setup_tx works
+-- Test 33: complete_my_account_setup works
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000030","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.complete_account_setup_tx('90000000-0000-0000-0000-000000000030'::uuid, 'Setup User', '1234567890', 'Dentist')$$,
-  'complete_account_setup_tx works'
+  $$select public.complete_my_account_setup('Setup User', '1234567890', 'Dentist')$$,
+  'complete_my_account_setup works'
 );
 
--- Test 34: Profile updated by complete_account_setup_tx
+-- Test 34: Profile updated by complete_my_account_setup
 select results_eq(
   $$select full_name, phone, designation from public.users where id = '90000000-0000-0000-0000-000000000030'$$,
   $$select 'Setup User'::text, '1234567890'::text, 'Dentist'::text$$,
-  'Profile updated by complete_account_setup_tx'
+  'Profile updated by complete_my_account_setup'
 );
 
 -- ============================================================================
@@ -324,8 +335,9 @@ select results_eq(
 -- ============================================================================
 
 -- Test 35: Repeating an already-applied deactivation is idempotent
+select set_config('request.jwt.claims', '{"sub":"90000000-0000-0000-0000-000000000099","role":"authenticated"}', true);
 select lives_ok(
-  $$select public.admin_change_staff('90000000-0000-0000-0000-000000000099'::uuid, '90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
+  $$select public.change_clinic_staff('90000000-0000-0000-0000-000000000003'::uuid, 'deactivate')$$,
   'Repeated deactivation is idempotent'
 );
 

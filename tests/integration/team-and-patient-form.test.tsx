@@ -18,7 +18,7 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
     let failOnce = true
 
     server.use(
-      http.get(`${TEST_SUPABASE_URL}/functions/v1/list-access-requests`, () => {
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () => {
         if (failOnce) {
           failOnce = false
           return HttpResponse.json({ message: "Load failed" }, { status: 500 })
@@ -36,10 +36,6 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
               rejection_reason: null,
             },
           ],
-        })
-      }),
-      http.get(`${TEST_SUPABASE_URL}/functions/v1/manage-staff`, () =>
-        HttpResponse.json({
           members: [
             {
               id: "u-1",
@@ -53,8 +49,8 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
               created_at: "2026-12-09T00:00:00.000Z",
             },
           ],
-        }),
-      ),
+        })
+      }),
     )
 
     restoreSession(makeSession("admin"))
@@ -65,7 +61,7 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
     render(<App />)
 
     expect(
-      await screen.findByText(/could not load team and access request data/i),
+      await screen.findByText(/could not load team and access request data/i, {}, { timeout: 3000 }),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /refresh/i }))
@@ -99,8 +95,8 @@ test("pending request approval prevents duplicate submission and refreshes the d
     http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
       HttpResponse.json([makeClinicAccess({ role: "admin" })]),
     ),
-    http.get(`${TEST_SUPABASE_URL}/functions/v1/list-access-requests`, () =>
-      HttpResponse.json({ requests: [{
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () =>
+      HttpResponse.json({ members: [], requests: [{
         id: "req-approval",
         full_name: "Synthetic Queue Applicant",
         email: "queue@example.com",

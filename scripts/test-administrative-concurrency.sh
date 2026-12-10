@@ -140,6 +140,14 @@ select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select set_config('lock_timeout', '60s', true);
 SQL
 
+# Authenticated-contract SQL builders (Phase 10.2): each session sets its own
+# JWT actor claims, then calls the authenticated RPC. The shared
+# internal transaction (locks, authorization, audit) is unchanged.
+auth_claims_sql() { printf "select set_config('request.jwt.claims', '{\"sub\":\"%s\",\"role\":\"authenticated\"}', true);" "$1"; }
+change_staff_sql() { printf "%s select public.change_clinic_staff('%s', '%s');" "$(auth_claims_sql "$1")" "$2" "$3"; }
+reject_request_sql() { printf "%s select public.reject_clinic_access_request('%s', '%s');" "$(auth_claims_sql "$1")" "$2" "$3"; }
+retry_deletion_sql() { printf "%s select public.retry_failed_patient_file_deletion('%s');" "$(auth_claims_sql "$1")" "$2"; }
+
 # Leader waits until a follower is provably queued on the advisory gate, which
 # guarantees the leader enters its transaction first.
 read -r -d '' AWAIT_GATE_WAITER_SQL <<'SQL' || true
@@ -307,8 +315,8 @@ reset_target() {
 echo "Test 1: Concurrent identical deactivations"
 MARK=$(sql "select now()")
 run_pair 9101 \
-  "select public.admin_change_staff('$ADMIN1', '$TARGET', 'deactivate');" \
-  "select public.admin_change_staff('$ADMIN2', '$TARGET', 'deactivate');"
+  "$(change_staff_sql $ADMIN1 $TARGET deactivate)" \
+  "$(change_staff_sql $ADMIN2 $TARGET deactivate)"
 dump_pair_on_failure ""
 
 assert_eq "Leader committed" 0 "$A_STATUS"
@@ -326,8 +334,8 @@ echo ""
 echo "Test 2: Opposing mutations (deactivate then reactivate)"
 MARK=$(sql "select now()")
 run_pair 9102 \
-  "select public.admin_change_staff('$ADMIN1', '$TARGET', 'deactivate');" \
-  "select public.admin_change_staff('$ADMIN2', '$TARGET', 'reactivate');"
+  "$(change_staff_sql $ADMIN1 $TARGET deactivate)" \
+  "$(change_staff_sql $ADMIN2 $TARGET reactivate)"
 dump_pair_on_failure ""
 
 assert_eq "Both sessions committed" "0 0" "$A_STATUS $B_STATUS"
@@ -346,8 +354,8 @@ sql "update public.clinic_members set status = 'deactivated', deactivated_at = n
 sql "update auth.users set banned_until = now() + interval '876000 hours' where id = '$TARGET'" > /dev/null
 MARK=$(sql "select now()")
 run_pair 9103 \
-  "select public.admin_change_staff('$ADMIN1', '$TARGET', 'reactivate');" \
-  "select public.admin_change_staff('$ADMIN2', '$TARGET', 'deactivate');"
+  "$(change_staff_sql $ADMIN1 $TARGET reactivate)" \
+  "$(change_staff_sql $ADMIN2 $TARGET deactivate)"
 dump_pair_on_failure ""
 
 assert_eq "Both sessions committed" "0 0" "$A_STATUS $B_STATUS"
@@ -365,8 +373,8 @@ echo ""
 echo "Test 4: Revoked reviewer (actor demoted mid-flight)"
 MARK=$(sql "select now()")
 run_pair 9104 \
-  "select public.admin_change_staff('$SUPER', '$ADMIN2', 'demote_to_staff');" \
-  "select public.admin_change_staff('$ADMIN2', '$TARGET', 'deactivate');"
+  "$(change_staff_sql $SUPER $ADMIN2 demote_to_staff)" \
+  "$(change_staff_sql $ADMIN2 $TARGET deactivate)"
 dump_pair_on_failure "PT403"
 
 assert_eq "Demotion session committed" 0 "$A_STATUS"
@@ -385,8 +393,8 @@ echo ""
 echo "Test 5: Target promoted mid-flight"
 MARK=$(sql "select now()")
 run_pair 9105 \
-  "select public.admin_change_staff('$SUPER', '$TARGET', 'promote_to_admin');" \
-  "select public.admin_change_staff('$ADMIN1', '$TARGET', 'deactivate');"
+  "$(change_staff_sql $SUPER $TARGET promote_to_admin)" \
+  "$(change_staff_sql $ADMIN1 $TARGET deactivate)"
 dump_pair_on_failure "PT403"
 
 assert_eq "Promotion session committed" 0 "$A_STATUS"
@@ -411,7 +419,7 @@ run_pair 9106 \
      (public.admin_prepare_staff('$ADMIN1', '$REQ_APPROVE') ->> 'claim_id')::uuid,
      '$INVITEE'
    );" \
-  "select public.admin_reject_access_request('$ADMIN2', '$REQ_APPROVE', 'concurrent rejection');"
+  "$(reject_request_sql $ADMIN2 $REQ_APPROVE 'concurrent rejection')"
 dump_pair_on_failure "PT409"
 
 assert_eq "Approval session committed" 0 "$A_STATUS"
@@ -444,7 +452,7 @@ assert_eq "Reservation exists before the race" 1 \
 
 MARK=$(sql "select now()")
 run_pair 9107 \
-  "select public.admin_reject_access_request('$ADMIN2', '$REQ_REJECT', 'rejection wins');" \
+  "$(reject_request_sql $ADMIN2 $REQ_REJECT 'rejection wins')" \
   "select public.admin_finish_staff('$ADMIN1', '$CLAIM_REJECT_ID', '$REJECTEE');"
 dump_pair_on_failure "PT409"
 
@@ -631,8 +639,8 @@ echo ""
 echo "Test 13: Concurrent Super Admin deactivation attempts"
 MARK=$(sql "select now()")
 run_pair 9113 \
-  "select public.admin_change_staff('$ADMIN1', '$SUPER', 'deactivate');" \
-  "select public.admin_change_staff('$ADMIN2', '$SUPER', 'deactivate');"
+  "$(change_staff_sql $ADMIN1 $SUPER deactivate)" \
+  "$(change_staff_sql $ADMIN2 $SUPER deactivate)"
 dump_pair_on_failure "PT400"
 
 assert_contains "First Super Admin attempt is refused" "PT400" "$A_OUT"
@@ -683,11 +691,11 @@ RETRY_SETUP_SQL
 # ---------------------------------------------------------------------------
 # Test 14: Demoting an admin while they concurrently retry a deletion job
 # ---------------------------------------------------------------------------
-echo "Test 14: Demoted admin loses retry_patient_file_deletion at the lock boundary"
+echo "Test 14: Demoted admin loses retry_failed_patient_file_deletion at the lock boundary"
 MARK=$(sql "select now()")
 run_pair 9114 \
-  "select public.admin_change_staff('$SUPER', '$ADMIN1', 'demote_to_staff');" \
-  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN1');"
+  "$(change_staff_sql $SUPER $ADMIN1 demote_to_staff)" \
+  "$(retry_deletion_sql $ADMIN1 $RETRY_JOB)"
 dump_pair_on_failure "PT403"
 
 assert_contains "Demoted admin retry is refused" "PT403" "$B_OUT"
@@ -698,8 +706,8 @@ assert_eq "No retry audit event recorded for demoted admin" 0 \
 
 psql_run > /dev/null <<SQL
 begin;
-select set_config('request.jwt.claims', '{"role":"service_role"}', true);
-select public.admin_change_staff('$SUPER', '$ADMIN1', 'promote_to_admin');
+select set_config('request.jwt.claims', '{"sub":"$SUPER","role":"authenticated"}', true);
+select public.change_clinic_staff('$ADMIN1', 'promote_to_admin');
 commit;
 SQL
 echo ""
@@ -707,11 +715,11 @@ echo ""
 # ---------------------------------------------------------------------------
 # Test 15: Deactivating an admin while they concurrently retry a deletion job
 # ---------------------------------------------------------------------------
-echo "Test 15: Deactivated admin loses retry_patient_file_deletion at the lock boundary"
+echo "Test 15: Deactivated admin loses retry_failed_patient_file_deletion at the lock boundary"
 MARK=$(sql "select now()")
 run_pair 9115 \
-  "select public.admin_change_staff('$SUPER', '$ADMIN1', 'deactivate');" \
-  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN1');"
+  "$(change_staff_sql $SUPER $ADMIN1 deactivate)" \
+  "$(retry_deletion_sql $ADMIN1 $RETRY_JOB)"
 dump_pair_on_failure "PT403"
 
 assert_contains "Deactivated admin retry is refused" "PT403" "$B_OUT"
@@ -722,23 +730,23 @@ assert_eq "No retry audit event recorded for deactivated admin" 0 \
 
 psql_run > /dev/null <<SQL
 begin;
-select set_config('request.jwt.claims', '{"role":"service_role"}', true);
-select public.admin_change_staff('$SUPER', '$ADMIN1', 'reactivate');
+select set_config('request.jwt.claims', '{"sub":"$SUPER","role":"authenticated"}', true);
+select public.change_clinic_staff('$ADMIN1', 'reactivate');
 commit;
 SQL
 echo ""
 
 # ---------------------------------------------------------------------------
-# Test 16: Concurrent retry_patient_file_deletion calls on the same failed job
+# Test 16: Concurrent retry_failed_patient_file_deletion calls on the same failed job
 # ---------------------------------------------------------------------------
-echo "Test 16: Concurrent retry_patient_file_deletion produces exactly one retry and one audit event"
+echo "Test 16: Concurrent retry_failed_patient_file_deletion produces exactly one retry and one audit event"
 MARK=$(sql "select now()")
 run_pair 9116 \
-  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN1');" \
-  "select public.retry_patient_file_deletion('$RETRY_JOB', '$ADMIN2');"
+  "$(retry_deletion_sql $ADMIN1 $RETRY_JOB)" \
+  "$(retry_deletion_sql $ADMIN2 $RETRY_JOB)"
 
 assert_contains "First concurrent retry succeeds" "t" "$A_OUT"
-assert_contains "Second concurrent retry returns false" "f" "$B_OUT"
+assert_contains "Second concurrent retry is rejected" "PT404" "$B_OUT"
 assert_eq "Job transitions to pending" "pending" \
   "$(sql "select status from internal.patient_file_deletions where id = '$RETRY_JOB'")"
 assert_eq "Job attempts reset to 0" 0 \

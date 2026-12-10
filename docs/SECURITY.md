@@ -68,7 +68,7 @@ Automated tests fail closed against production Supabase endpoints.
 
 ## Google Calendar Credentials & Sync
 
-- `internal.google_calendar_connections`, `internal.google_calendar_oauth_states`, and `internal.google_calendar_sync_jobs` have RLS enabled, zero client grants, and are accessed only via `service_role`-only RPCs.
+- `internal.google_calendar_connections`, `internal.google_calendar_oauth_states`, and `internal.google_calendar_sync_jobs` have RLS enabled and zero direct client grants. The authenticated Calendar status and retry RPCs bind the actor from `auth.uid()` and enforce the required clinic role. Worker-only RPCs retain their privileged grants.
 - OAuth state tokens are SHA-256 hashed, bound to user and operation, expire in 10 minutes, and are consumed atomically. Refresh tokens are AES-256-GCM encrypted.
 - Sync jobs use `FOR UPDATE SKIP LOCKED`, `worker_token` lease fencing, revision guards, and bounded exponential backoff with jitter.
 - Calendar events contain only generic titles (`Dental appointment`), clinic text, appointment times, and patient email (no clinical notes or diagnoses).

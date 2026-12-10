@@ -95,9 +95,9 @@ test("password reset sends a loopback-origin callback and preserves enumeration-
 
 test("access request submits validated fields and shows confirmation", async () => {
   const user = userEvent.setup()
-  server.use(http.post(`${TEST_SUPABASE_URL}/functions/v1/submit-access-request`, async ({ request }) => {
-    expect(await request.json()).toMatchObject({ full_name: "Synthetic Applicant", email: "apply@example.com" })
-    return HttpResponse.json({ message: "The request was accepted." })
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_clinic_access_request`, async ({ request }) => {
+    expect(await request.json()).toMatchObject({ p_full_name: "Synthetic Applicant", p_email: "apply@example.com" })
+    return HttpResponse.json({ outcome: "ok", submitted: true, message: "The request was accepted." })
   }))
   render(<LoginCard initialMode="request_access" />)
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")

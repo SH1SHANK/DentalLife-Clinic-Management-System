@@ -1,0 +1,542 @@
+kind,schema,object,detail
+column,internal,audit_logs.action,text
+column,internal,audit_logs.actor_id,uuid
+column,internal,audit_logs.actor_role,text
+column,internal,audit_logs.entity_id,text
+column,internal,audit_logs.entity_type,text
+column,internal,audit_logs.id,uuid
+column,internal,audit_logs.metadata,jsonb
+column,internal,audit_logs.occurred_at,timestamp with time zone
+column,internal,google_calendar_connections.account_email,text
+column,internal,google_calendar_connections.backoff_until,timestamp with time zone
+column,internal,google_calendar_connections.created_at,timestamp with time zone
+column,internal,google_calendar_connections.encrypted_refresh_token,text
+column,internal,google_calendar_connections.generation,bigint
+column,internal,google_calendar_connections.id,smallint
+column,internal,google_calendar_connections.last_error,text
+column,internal,google_calendar_connections.last_synced_at,timestamp with time zone
+column,internal,google_calendar_connections.status,text
+column,internal,google_calendar_connections.token_iv,text
+column,internal,google_calendar_connections.updated_at,timestamp with time zone
+column,internal,google_calendar_oauth_states.created_at,timestamp with time zone
+column,internal,google_calendar_oauth_states.expires_at,timestamp with time zone
+column,internal,google_calendar_oauth_states.operation,text
+column,internal,google_calendar_oauth_states.state_hash,text
+column,internal,google_calendar_oauth_states.user_id,uuid
+column,internal,google_calendar_sync_jobs.appointment_id,uuid
+column,internal,google_calendar_sync_jobs.attempts,integer
+column,internal,google_calendar_sync_jobs.available_at,timestamp with time zone
+column,internal,google_calendar_sync_jobs.connection_generation,bigint
+column,internal,google_calendar_sync_jobs.created_at,timestamp with time zone
+column,internal,google_calendar_sync_jobs.id,uuid
+column,internal,google_calendar_sync_jobs.last_error,text
+column,internal,google_calendar_sync_jobs.locked_until,timestamp with time zone
+column,internal,google_calendar_sync_jobs.operation,text
+column,internal,google_calendar_sync_jobs.revision,bigint
+column,internal,google_calendar_sync_jobs.worker_token,uuid
+column,internal,patient_file_deletions.attempts,integer
+column,internal,patient_file_deletions.available_at,timestamp with time zone
+column,internal,patient_file_deletions.completed_at,timestamp with time zone
+column,internal,patient_file_deletions.created_at,timestamp with time zone
+column,internal,patient_file_deletions.file_id,uuid
+column,internal,patient_file_deletions.id,uuid
+column,internal,patient_file_deletions.last_error,text
+column,internal,patient_file_deletions.locked_until,timestamp with time zone
+column,internal,patient_file_deletions.patient_id,uuid
+column,internal,patient_file_deletions.reason,text
+column,internal,patient_file_deletions.requested_by,uuid
+column,internal,patient_file_deletions.status,text
+column,internal,patient_file_deletions.storage_path,text
+column,internal,patient_file_deletions.worker_token,uuid
+column,internal,patient_file_reconciliation_state.cursor_id,uuid
+column,internal,patient_file_reconciliation_state.cursor_offset,integer
+column,internal,patient_file_reconciliation_state.cursor_reserved_at,timestamp with time zone
+column,internal,patient_file_reconciliation_state.cursor_text,text
+column,internal,patient_file_reconciliation_state.last_completed_at,timestamp with time zone
+column,internal,patient_file_reconciliation_state.last_run_at,timestamp with time zone
+column,internal,patient_file_reconciliation_state.scan_key,text
+column,internal,patient_file_reconciliation_state.updated_at,timestamp with time zone
+column,internal,patient_save_operations.completed,boolean
+column,internal,patient_save_operations.created_at,timestamp with time zone
+column,internal,patient_save_operations.operation_id,uuid
+column,internal,patient_save_operations.patient_id,uuid
+column,internal,patient_save_operations.payload_hash,text
+column,internal,patient_save_operations.response,jsonb
+column,internal,staff_provisioning.completed_user_id,uuid
+column,internal,staff_provisioning.created_at,timestamp with time zone
+column,internal,staff_provisioning.designation,text
+column,internal,staff_provisioning.direct,boolean
+column,internal,staff_provisioning.email,text
+column,internal,staff_provisioning.full_name,text
+column,internal,staff_provisioning.id,uuid
+column,internal,staff_provisioning.invite_lease_until,timestamp with time zone
+column,internal,staff_provisioning.invited,boolean
+column,internal,staff_provisioning.request_id,uuid
+column,internal,worker_telemetry.component,text
+column,internal,worker_telemetry.duration_ms,integer
+column,internal,worker_telemetry.error_class,text
+column,internal,worker_telemetry.event,text
+column,internal,worker_telemetry.id,uuid
+column,internal,worker_telemetry.metrics,jsonb
+column,internal,worker_telemetry.occurred_at,timestamp with time zone
+column,internal,worker_telemetry.outcome,text
+column,internal,worker_telemetry.request_id,text
+column,internal,worker_telemetry.severity,text
+column,public,access_requests.approved_user_id,uuid
+column,public,access_requests.clinic_id,uuid
+column,public,access_requests.designation,text
+column,public,access_requests.email,text
+column,public,access_requests.full_name,text
+column,public,access_requests.id,uuid
+column,public,access_requests.rejection_reason,text
+column,public,access_requests.requested_at,timestamp with time zone
+column,public,access_requests.reviewed_at,timestamp with time zone
+column,public,access_requests.reviewed_by,uuid
+column,public,access_requests.status,text
+column,public,appointments.created_at,timestamp with time zone
+column,public,appointments.end_at,timestamp with time zone
+column,public,appointments.google_calendar_id,text
+column,public,appointments.google_event_id,text
+column,public,appointments.google_sync_error,text
+column,public,appointments.google_sync_revision,bigint
+column,public,appointments.google_sync_status,text
+column,public,appointments.google_synced_at,timestamp with time zone
+column,public,appointments.id,uuid
+column,public,appointments.notes,text
+column,public,appointments.patient_id,uuid
+column,public,appointments.reason,text
+column,public,appointments.start_at,timestamp with time zone
+column,public,appointments.status,text
+column,public,appointments.updated_at,timestamp with time zone
+column,public,clinic_members.clinic_id,uuid
+column,public,clinic_members.created_at,timestamp with time zone
+column,public,clinic_members.deactivated_at,timestamp with time zone
+column,public,clinic_members.deactivated_by,uuid
+column,public,clinic_members.id,uuid
+column,public,clinic_members.joined_at,timestamp with time zone
+column,public,clinic_members.role,text
+column,public,clinic_members.status,text
+column,public,clinic_members.updated_at,timestamp with time zone
+column,public,clinic_members.user_id,uuid
+column,public,clinics.created_at,timestamp with time zone
+column,public,clinics.id,uuid
+column,public,clinics.name,text
+column,public,clinics.updated_at,timestamp with time zone
+column,public,patient_files.archived_at,timestamp with time zone
+column,public,patient_files.archived_by,uuid
+column,public,patient_files.category,text
+column,public,patient_files.created_at,timestamp with time zone
+column,public,patient_files.description,text
+column,public,patient_files.file_size,bigint
+column,public,patient_files.finalized_at,timestamp with time zone
+column,public,patient_files.id,uuid
+column,public,patient_files.mime_type,text
+column,public,patient_files.operation_id,uuid
+column,public,patient_files.original_file_name,text
+column,public,patient_files.patient_id,uuid
+column,public,patient_files.reserved_at,timestamp with time zone
+column,public,patient_files.staged_at,timestamp with time zone
+column,public,patient_files.storage_path,text
+column,public,patient_files.upload_status,text
+column,public,patient_files.uploaded_by,uuid
+column,public,patient_files.visit_id,uuid
+column,public,patients.address,text
+column,public,patients.age_recorded_at,date
+column,public,patients.age_years,smallint
+column,public,patients.archived_at,timestamp with time zone
+column,public,patients.archived_by,uuid
+column,public,patients.blood_group,text
+column,public,patients.created_at,timestamp with time zone
+column,public,patients.date_of_birth,date
+column,public,patients.email,text
+column,public,patients.full_name,text
+column,public,patients.general_notes,text
+column,public,patients.id,uuid
+column,public,patients.medical_alerts,text
+column,public,patients.op_number,text
+column,public,patients.phone,text
+column,public,patients.phone_secondary,text
+column,public,patients.revision,bigint
+column,public,patients.sex,text
+column,public,patients.updated_at,timestamp with time zone
+column,public,treatment_sessions.created_at,timestamp with time zone
+column,public,treatment_sessions.created_by,uuid
+column,public,treatment_sessions.id,uuid
+column,public,treatment_sessions.patient_id,uuid
+column,public,treatment_sessions.performed_at,timestamp with time zone
+column,public,treatment_sessions.session_notes,text
+column,public,treatment_sessions.treatment_id,uuid
+column,public,treatment_sessions.visit_id,uuid
+column,public,treatments.completed_at,timestamp with time zone
+column,public,treatments.created_at,timestamp with time zone
+column,public,treatments.description,text
+column,public,treatments.estimated_date,date
+column,public,treatments.id,uuid
+column,public,treatments.notes,text
+column,public,treatments.patient_id,uuid
+column,public,treatments.status,text
+column,public,treatments.tooth_numbers,text[]
+column,public,treatments.treatment_date,date
+column,public,treatments.treatment_type,text
+column,public,treatments.updated_at,timestamp with time zone
+column,public,treatments.visit_id,uuid
+column,public,users.avatar_url,text
+column,public,users.created_at,timestamp with time zone
+column,public,users.designation,text
+column,public,users.full_name,text
+column,public,users.id,uuid
+column,public,users.last_login_at,timestamp with time zone
+column,public,users.phone,text
+column,public,users.updated_at,timestamp with time zone
+column,public,visit_revisions.amended_at,timestamp with time zone
+column,public,visit_revisions.amended_by,uuid
+column,public,visit_revisions.amendment_reason,text
+column,public,visit_revisions.id,uuid
+column,public,visit_revisions.patient_id,uuid
+column,public,visit_revisions.previous_data,jsonb
+column,public,visit_revisions.revision_number,integer
+column,public,visit_revisions.visit_id,uuid
+column,public,visits.amended_at,timestamp with time zone
+column,public,visits.amended_by,uuid
+column,public,visits.amendment_reason,text
+column,public,visits.appointment_id,uuid
+column,public,visits.chief_complaint,text
+column,public,visits.clinical_findings,text
+column,public,visits.clinical_notes,text
+column,public,visits.consent_details,text
+column,public,visits.created_at,timestamp with time zone
+column,public,visits.created_by,uuid
+column,public,visits.diagnosis,text
+column,public,visits.finalized_at,timestamp with time zone
+column,public,visits.id,uuid
+column,public,visits.patient_id,uuid
+column,public,visits.procedures_performed,text
+column,public,visits.updated_at,timestamp with time zone
+column,public,visits.visited_at,timestamp with time zone
+constraint,internal,audit_logs.audit_logs_action_check,CHECK ((btrim(action) <> ''::text))
+constraint,internal,audit_logs.audit_logs_actor_id_fkey,FOREIGN KEY (actor_id) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,internal,audit_logs.audit_logs_entity_type_check,CHECK ((btrim(entity_type) <> ''::text))
+constraint,internal,audit_logs.audit_logs_pkey,PRIMARY KEY (id)
+constraint,internal,google_calendar_connections.google_calendar_connections_account,CHECK ((((char_length(btrim(account_email)) >= 5) AND (char_length(btrim(account_email)) <= 254)) AND (account_email ~* '^[^\s@]+@[^\s@]+\.[^\s@]+$'::text)))
+constraint,internal,google_calendar_connections.google_calendar_connections_id_chec,CHECK ((id = 1))
+constraint,internal,google_calendar_connections.google_calendar_connections_pkey,PRIMARY KEY (id)
+constraint,internal,google_calendar_connections.google_calendar_connections_status_,"CHECK ((status = ANY (ARRAY['connected'::text, 'expired'::text])))"
+constraint,internal,google_calendar_oauth_states.google_calendar_oauth_states_opera,"CHECK ((operation = ANY (ARRAY['connect'::text, 'reconnect'::text])))"
+constraint,internal,google_calendar_oauth_states.google_calendar_oauth_states_pkey,PRIMARY KEY (state_hash)
+constraint,internal,google_calendar_oauth_states.google_calendar_oauth_states_user_,FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+constraint,internal,google_calendar_sync_jobs.google_calendar_sync_jobs_appointment,"UNIQUE (appointment_id, revision)"
+constraint,internal,google_calendar_sync_jobs.google_calendar_sync_jobs_appointment,FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE
+constraint,internal,google_calendar_sync_jobs.google_calendar_sync_jobs_attempts_ch,CHECK ((attempts >= 0))
+constraint,internal,google_calendar_sync_jobs.google_calendar_sync_jobs_operation_c,"CHECK ((operation = ANY (ARRAY['sync'::text, 'cancel'::text])))"
+constraint,internal,google_calendar_sync_jobs.google_calendar_sync_jobs_pkey,PRIMARY KEY (id)
+constraint,internal,patient_file_deletions.patient_file_deletions_attempts_check,CHECK ((attempts >= 0))
+constraint,internal,patient_file_deletions.patient_file_deletions_file_id_key,UNIQUE (file_id)
+constraint,internal,patient_file_deletions.patient_file_deletions_pkey,PRIMARY KEY (id)
+constraint,internal,patient_file_deletions.patient_file_deletions_requested_by_fkey,FOREIGN KEY (requested_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,internal,patient_file_deletions.patient_file_deletions_status_check,"CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text, 'failed'::text])))"
+constraint,internal,patient_file_reconciliation_state.patient_file_reconciliation_s,PRIMARY KEY (scan_key)
+constraint,internal,patient_save_operations.patient_save_operations_patient_id_fkey,FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+constraint,internal,patient_save_operations.patient_save_operations_pkey,PRIMARY KEY (operation_id)
+constraint,internal,staff_provisioning.staff_provisioning_completed_user_id_fkey,FOREIGN KEY (completed_user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+constraint,internal,staff_provisioning.staff_provisioning_id_key,UNIQUE (id)
+constraint,internal,staff_provisioning.staff_provisioning_pkey,PRIMARY KEY (email)
+constraint,internal,staff_provisioning.staff_provisioning_request_id_fkey,FOREIGN KEY (request_id) REFERENCES access_requests(id) ON DELETE CASCADE
+constraint,internal,worker_telemetry.worker_telemetry_pkey,PRIMARY KEY (id)
+constraint,internal,worker_telemetry.worker_telemetry_severity_check,"CHECK ((severity = ANY (ARRAY['info'::text, 'warn'::text, 'error'::text])))"
+constraint,public,access_requests.access_requests_approved_user_id_fkey,FOREIGN KEY (approved_user_id) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,access_requests.access_requests_clinic_id_fkey,FOREIGN KEY (clinic_id) REFERENCES clinics(id) ON DELETE CASCADE
+constraint,public,access_requests.access_requests_email_check,CHECK (((char_length(TRIM(BOTH FROM email)) >= 5) AND (char_length(TRIM(BOTH FROM email)) <= 254)))
+constraint,public,access_requests.access_requests_full_name_check,CHECK (((char_length(TRIM(BOTH FROM full_name)) >= 2) AND (char_length(TRIM(BOTH FROM full_name)) <= 120)))
+constraint,public,access_requests.access_requests_pkey,PRIMARY KEY (id)
+constraint,public,access_requests.access_requests_reviewed_by_fkey,FOREIGN KEY (reviewed_by) REFERENCES auth.users(id)
+constraint,public,access_requests.access_requests_status_check,"CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))"
+constraint,public,appointments.appointments_google_sync_status_check,"CHECK (((google_sync_status IS NULL) OR (google_sync_status = ANY (ARRAY['pending'::text, 'synced'::text, 'failed'::text, 'cancelled'::text]))))"
+constraint,public,appointments.appointments_id_patient_unique,"UNIQUE (id, patient_id)"
+constraint,public,appointments.appointments_no_scheduled_overlap,"EXCLUDE USING gist (tstzrange(start_at, end_at, '[)'::text) WITH &&) WHERE ((status = 'scheduled'::text))"
+constraint,public,appointments.appointments_patient_id_fkey,FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+constraint,public,appointments.appointments_pkey,PRIMARY KEY (id)
+constraint,public,appointments.appointments_valid_interval,CHECK ((end_at > start_at))
+constraint,public,appointments.appointments_valid_status,"CHECK ((status = ANY (ARRAY['scheduled'::text, 'completed'::text, 'cancelled'::text, 'no_show'::text])))"
+constraint,public,clinic_members.clinic_members_clinic_id_fkey,FOREIGN KEY (clinic_id) REFERENCES clinics(id) ON DELETE CASCADE
+constraint,public,clinic_members.clinic_members_clinic_id_user_id_key,"UNIQUE (clinic_id, user_id)"
+constraint,public,clinic_members.clinic_members_deactivated_by_fkey,FOREIGN KEY (deactivated_by) REFERENCES auth.users(id)
+constraint,public,clinic_members.clinic_members_pkey,PRIMARY KEY (id)
+constraint,public,clinic_members.clinic_members_role_check,"CHECK ((role = ANY (ARRAY['super_admin'::text, 'admin'::text, 'staff'::text])))"
+constraint,public,clinic_members.clinic_members_single_clinic_id_check,CHECK ((clinic_id = '00000000-0000-0000-0000-000000000001'::uuid))
+constraint,public,clinic_members.clinic_members_status_check,"CHECK ((status = ANY (ARRAY['active'::text, 'deactivated'::text])))"
+constraint,public,clinic_members.clinic_members_user_id_fkey,FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+constraint,public,clinic_members.clinic_members_user_id_key,UNIQUE (user_id)
+constraint,public,clinics.clinics_name_check,CHECK ((char_length(TRIM(BOTH FROM name)) > 0))
+constraint,public,clinics.clinics_pkey,PRIMARY KEY (id)
+constraint,public,clinics.clinics_single_clinic_id_check,CHECK ((id = '00000000-0000-0000-0000-000000000001'::uuid))
+constraint,public,patient_files.patient_files_archived_by_fkey,FOREIGN KEY (archived_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,patient_files.patient_files_patient_id_fkey,FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+constraint,public,patient_files.patient_files_pkey,PRIMARY KEY (id)
+constraint,public,patient_files.patient_files_positive_size,CHECK ((file_size > 0))
+constraint,public,patient_files.patient_files_storage_path_key,UNIQUE (storage_path)
+constraint,public,patient_files.patient_files_upload_status_check,"CHECK ((upload_status = ANY (ARRAY['reserved'::text, 'staged'::text, 'finalized'::text, 'archived'::text, 'deletion_pending'::text])))"
+constraint,public,patient_files.patient_files_uploaded_by_fkey,FOREIGN KEY (uploaded_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,patient_files.patient_files_valid_category,"CHECK ((category = ANY (ARRAY['profile_photo'::text, 'clinical_photo'::text, 'xray'::text, 'document'::text, 'other'::text])))"
+constraint,public,patient_files.patient_files_visit_patient_fk,"FOREIGN KEY (visit_id, patient_id) REFERENCES visits(id, patient_id) ON DELETE RESTRICT"
+constraint,public,patients.patients_age_reasonable,CHECK (((age_years IS NULL) OR ((age_years >= 0) AND (age_years <= 125))))
+constraint,public,patients.patients_archived_by_fkey,FOREIGN KEY (archived_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,patients.patients_blood_group_valid,"CHECK (((blood_group IS NULL) OR (blood_group = ANY (ARRAY['A+'::text, 'A-'::text, 'B+'::text, 'B-'::text, 'AB+'::text, 'AB-'::text, 'O+'::text, 'O-'::text, 'Unknown'::text]))))"
+constraint,public,patients.patients_dob_reasonable,CHECK (((date_of_birth IS NULL) OR ((date_of_birth >= '1900-01-01'::date) AND (date_of_birth <= CURRENT_DATE))))
+constraint,public,patients.patients_email_valid,CHECK (((email IS NULL) OR (((char_length(email) >= 5) AND (char_length(email) <= 254)) AND (email ~* '^[^\s@]+@[^\s@]+\.[^\s@]+$'::text))))
+constraint,public,patients.patients_full_name_length,CHECK (((char_length(btrim(full_name)) >= 1) AND (char_length(btrim(full_name)) <= 120)))
+constraint,public,patients.patients_full_name_not_blank,CHECK ((btrim(full_name) <> ''::text))
+constraint,public,patients.patients_op_number_key,UNIQUE (op_number)
+constraint,public,patients.patients_op_number_length,CHECK (((char_length(btrim(op_number)) >= 1) AND (char_length(btrim(op_number)) <= 40)))
+constraint,public,patients.patients_op_number_not_blank,CHECK ((btrim(op_number) <> ''::text))
+constraint,public,patients.patients_pkey,PRIMARY KEY (id)
+constraint,public,patients.patients_revision_positive,CHECK ((revision > 0))
+constraint,public,patients.patients_sex_valid,"CHECK (((sex IS NULL) OR (sex = ANY (ARRAY['Male'::text, 'Female'::text, 'Other'::text]))))"
+constraint,public,treatment_sessions.treatment_sessions_created_by_fkey,FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,treatment_sessions.treatment_sessions_pkey,PRIMARY KEY (id)
+constraint,public,treatment_sessions.treatment_sessions_treatment_id_visit_id_key,"UNIQUE (treatment_id, visit_id)"
+constraint,public,treatment_sessions.treatment_sessions_treatment_patient_fk,"FOREIGN KEY (treatment_id, patient_id) REFERENCES treatments(id, patient_id) ON DELETE RESTRICT"
+constraint,public,treatment_sessions.treatment_sessions_visit_patient_fk,"FOREIGN KEY (visit_id, patient_id) REFERENCES visits(id, patient_id) ON DELETE RESTRICT"
+constraint,public,treatments.treatments_completed_at_consistency,CHECK ((((status = 'completed'::text) AND (completed_at IS NOT NULL)) OR ((status <> 'completed'::text) AND (completed_at IS NULL))))
+constraint,public,treatments.treatments_id_patient_unique,"UNIQUE (id, patient_id)"
+constraint,public,treatments.treatments_patient_id_fkey,FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+constraint,public,treatments.treatments_pkey,PRIMARY KEY (id)
+constraint,public,treatments.treatments_valid_status,"CHECK ((status = ANY (ARRAY['planned'::text, 'in_progress'::text, 'completed'::text, 'on_hold'::text, 'cancelled'::text])))"
+constraint,public,treatments.treatments_valid_type,"CHECK ((treatment_type = ANY (ARRAY['RCT'::text, 'Crown'::text, 'Implants'::text, 'Fillings'::text, 'Scaling'::text, 'Extraction'::text, 'RPD'::text, 'FPD'::text, 'Braces / Aligners'::text, 'Other'::text])))"
+constraint,public,treatments.treatments_visit_patient_fk,"FOREIGN KEY (visit_id, patient_id) REFERENCES visits(id, patient_id) ON DELETE RESTRICT"
+constraint,public,users.users_full_name_check,CHECK (((char_length(TRIM(BOTH FROM full_name)) >= 1) AND (char_length(TRIM(BOTH FROM full_name)) <= 120)))
+constraint,public,users.users_id_fkey,FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE
+constraint,public,users.users_pkey,PRIMARY KEY (id)
+constraint,public,visit_revisions.visit_revisions_amended_by_fkey,FOREIGN KEY (amended_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,visit_revisions.visit_revisions_amendment_reason_check,CHECK (((char_length(btrim(amendment_reason)) >= 3) AND (char_length(btrim(amendment_reason)) <= 500)))
+constraint,public,visit_revisions.visit_revisions_patient_id_fkey,FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+constraint,public,visit_revisions.visit_revisions_pkey,PRIMARY KEY (id)
+constraint,public,visit_revisions.visit_revisions_revision_number_check,CHECK ((revision_number > 0))
+constraint,public,visit_revisions.visit_revisions_visit_id_fkey,FOREIGN KEY (visit_id) REFERENCES visits(id) ON DELETE RESTRICT
+constraint,public,visit_revisions.visit_revisions_visit_id_revision_number_key,"UNIQUE (visit_id, revision_number)"
+constraint,public,visits.visits_amended_by_fkey,FOREIGN KEY (amended_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,visits.visits_appointment_id_key,UNIQUE (appointment_id)
+constraint,public,visits.visits_appointment_patient_fk,"FOREIGN KEY (appointment_id, patient_id) REFERENCES appointments(id, patient_id) ON DELETE RESTRICT"
+constraint,public,visits.visits_created_by_fkey,FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL
+constraint,public,visits.visits_id_patient_unique,"UNIQUE (id, patient_id)"
+constraint,public,visits.visits_patient_id_fkey,FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE RESTRICT
+constraint,public,visits.visits_pkey,PRIMARY KEY (id)
+cron,cron,dentallife-google-calendar-sync,* * * * *
+cron,cron,dentallife-patient-file-cleanup,0 * * * *
+cron,cron,dentallife-patient-file-reconciliation,0 3 * * *
+cron,cron,dentallife-prune-worker-telemetry,15 4 * * *
+index,internal,audit_logs_entity_idx,"CREATE INDEX audit_logs_entity_idx ON internal.audit_logs USING btree (entity_type, entity_id, occurred_at DESC)"
+index,internal,audit_logs_occurred_idx,CREATE INDEX audit_logs_occurred_idx ON internal.audit_logs USING btree (occurred_at DESC)
+index,internal,audit_logs_pkey,CREATE UNIQUE INDEX audit_logs_pkey ON internal.audit_logs USING btree (id)
+index,internal,google_calendar_connections_pkey,CREATE UNIQUE INDEX google_calendar_connections_pkey ON internal.google_calendar_connections USING btree (id)
+index,internal,google_calendar_oauth_states_pkey,CREATE UNIQUE INDEX google_calendar_oauth_states_pkey ON internal.google_calendar_oauth_states USING btree (state_hash)
+index,internal,google_calendar_sync_jobs_appointment_id_revision_key,"CREATE UNIQUE INDEX google_calendar_sync_jobs_appointment_id_revision_key ON internal.google_calendar_sync_jobs USING btree (appointment_id, revision)"
+index,internal,google_calendar_sync_jobs_claim_idx,"CREATE INDEX google_calendar_sync_jobs_claim_idx ON internal.google_calendar_sync_jobs USING btree (available_at, created_at, id)"
+index,internal,google_calendar_sync_jobs_pkey,CREATE UNIQUE INDEX google_calendar_sync_jobs_pkey ON internal.google_calendar_sync_jobs USING btree (id)
+index,internal,patient_file_deletions_file_id_key,CREATE UNIQUE INDEX patient_file_deletions_file_id_key ON internal.patient_file_deletions USING btree (file_id)
+index,internal,patient_file_deletions_pkey,CREATE UNIQUE INDEX patient_file_deletions_pkey ON internal.patient_file_deletions USING btree (id)
+index,internal,patient_file_deletions_ready_idx,"CREATE INDEX patient_file_deletions_ready_idx ON internal.patient_file_deletions USING btree (status, available_at, created_at)"
+index,internal,patient_file_reconciliation_state_pkey,CREATE UNIQUE INDEX patient_file_reconciliation_state_pkey ON internal.patient_file_reconciliation_state USING btree (scan_key)
+index,internal,patient_save_operations_patient_idx,"CREATE INDEX patient_save_operations_patient_idx ON internal.patient_save_operations USING btree (patient_id, created_at DESC)"
+index,internal,patient_save_operations_pkey,CREATE UNIQUE INDEX patient_save_operations_pkey ON internal.patient_save_operations USING btree (operation_id)
+index,internal,staff_provisioning_id_key,CREATE UNIQUE INDEX staff_provisioning_id_key ON internal.staff_provisioning USING btree (id)
+index,internal,staff_provisioning_pkey,CREATE UNIQUE INDEX staff_provisioning_pkey ON internal.staff_provisioning USING btree (email)
+index,internal,worker_telemetry_component_idx,"CREATE INDEX worker_telemetry_component_idx ON internal.worker_telemetry USING btree (component, occurred_at DESC)"
+index,internal,worker_telemetry_occurred_idx,CREATE INDEX worker_telemetry_occurred_idx ON internal.worker_telemetry USING btree (occurred_at DESC)
+index,internal,worker_telemetry_pkey,CREATE UNIQUE INDEX worker_telemetry_pkey ON internal.worker_telemetry USING btree (id)
+index,internal,worker_telemetry_request_idx,CREATE INDEX worker_telemetry_request_idx ON internal.worker_telemetry USING btree (request_id) WHERE (request_id IS NOT NULL)
+index,public,access_requests_pending_email_idx,CREATE UNIQUE INDEX access_requests_pending_email_idx ON public.access_requests USING btree (lower(email)) WHERE (status = 'pending'::text)
+index,public,access_requests_pkey,CREATE UNIQUE INDEX access_requests_pkey ON public.access_requests USING btree (id)
+index,public,access_requests_reviewed_by_idx,CREATE INDEX access_requests_reviewed_by_idx ON public.access_requests USING btree (reviewed_by) WHERE (reviewed_by IS NOT NULL)
+index,public,access_requests_status_requested_idx,"CREATE INDEX access_requests_status_requested_idx ON public.access_requests USING btree (status, requested_at DESC)"
+index,public,appointments_id_patient_unique,"CREATE UNIQUE INDEX appointments_id_patient_unique ON public.appointments USING btree (id, patient_id)"
+index,public,appointments_no_scheduled_overlap,"CREATE INDEX appointments_no_scheduled_overlap ON public.appointments USING gist (tstzrange(start_at, end_at, '[)'::text)) WHERE (status = 'scheduled'::text)"
+index,public,appointments_patient_start_idx,"CREATE INDEX appointments_patient_start_idx ON public.appointments USING btree (patient_id, start_at DESC)"
+index,public,appointments_pkey,CREATE UNIQUE INDEX appointments_pkey ON public.appointments USING btree (id)
+index,public,appointments_start_idx,CREATE INDEX appointments_start_idx ON public.appointments USING btree (start_at) WHERE (status = 'scheduled'::text)
+index,public,clinic_members_clinic_id_user_id_key,"CREATE UNIQUE INDEX clinic_members_clinic_id_user_id_key ON public.clinic_members USING btree (clinic_id, user_id)"
+index,public,clinic_members_deactivated_by_idx,CREATE INDEX clinic_members_deactivated_by_idx ON public.clinic_members USING btree (deactivated_by) WHERE (deactivated_by IS NOT NULL)
+index,public,clinic_members_pkey,CREATE UNIQUE INDEX clinic_members_pkey ON public.clinic_members USING btree (id)
+index,public,clinic_members_role_status_idx,"CREATE INDEX clinic_members_role_status_idx ON public.clinic_members USING btree (role, status)"
+index,public,clinic_members_single_super_admin_idx,CREATE UNIQUE INDEX clinic_members_single_super_admin_idx ON public.clinic_members USING btree (clinic_id) WHERE ((role = 'super_admin'::text) AND (status = 'active'::text))
+index,public,clinic_members_user_id_key,CREATE UNIQUE INDEX clinic_members_user_id_key ON public.clinic_members USING btree (user_id)
+index,public,clinics_pkey,CREATE UNIQUE INDEX clinics_pkey ON public.clinics USING btree (id)
+index,public,patient_files_operation_unique,"CREATE UNIQUE INDEX patient_files_operation_unique ON public.patient_files USING btree (uploaded_by, operation_id) WHERE (operation_id IS NOT NULL)"
+index,public,patient_files_patient_created_idx,"CREATE INDEX patient_files_patient_created_idx ON public.patient_files USING btree (patient_id, created_at DESC)"
+index,public,patient_files_pkey,CREATE UNIQUE INDEX patient_files_pkey ON public.patient_files USING btree (id)
+index,public,patient_files_storage_path_key,CREATE UNIQUE INDEX patient_files_storage_path_key ON public.patient_files USING btree (storage_path)
+index,public,patient_files_visit_idx,CREATE INDEX patient_files_visit_idx ON public.patient_files USING btree (visit_id) WHERE (visit_id IS NOT NULL)
+index,public,patient_files_visit_patient_idx,"CREATE INDEX patient_files_visit_patient_idx ON public.patient_files USING btree (visit_id, patient_id) WHERE (visit_id IS NOT NULL)"
+index,public,patients_active_name_idx,CREATE INDEX patients_active_name_idx ON public.patients USING btree (full_name) WHERE (archived_at IS NULL)
+index,public,patients_lower_op_number_idx,CREATE UNIQUE INDEX patients_lower_op_number_idx ON public.patients USING btree (lower(btrim(op_number)))
+index,public,patients_op_number_key,CREATE UNIQUE INDEX patients_op_number_key ON public.patients USING btree (op_number)
+index,public,patients_phone_idx,CREATE INDEX patients_phone_idx ON public.patients USING btree (phone) WHERE (phone IS NOT NULL)
+index,public,patients_pkey,CREATE UNIQUE INDEX patients_pkey ON public.patients USING btree (id)
+index,public,treatment_sessions_pkey,CREATE UNIQUE INDEX treatment_sessions_pkey ON public.treatment_sessions USING btree (id)
+index,public,treatment_sessions_treatment_id_visit_id_key,"CREATE UNIQUE INDEX treatment_sessions_treatment_id_visit_id_key ON public.treatment_sessions USING btree (treatment_id, visit_id)"
+index,public,treatment_sessions_visit_patient_idx,"CREATE INDEX treatment_sessions_visit_patient_idx ON public.treatment_sessions USING btree (visit_id, patient_id)"
+index,public,treatments_id_patient_unique,"CREATE UNIQUE INDEX treatments_id_patient_unique ON public.treatments USING btree (id, patient_id)"
+index,public,treatments_patient_status_idx,"CREATE INDEX treatments_patient_status_idx ON public.treatments USING btree (patient_id, status)"
+index,public,treatments_pkey,CREATE UNIQUE INDEX treatments_pkey ON public.treatments USING btree (id)
+index,public,treatments_worklist_idx,"CREATE INDEX treatments_worklist_idx ON public.treatments USING btree (estimated_date) WHERE (status = ANY (ARRAY['planned'::text, 'in_progress'::text]))"
+index,public,users_pkey,CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
+index,public,visit_revisions_pkey,CREATE UNIQUE INDEX visit_revisions_pkey ON public.visit_revisions USING btree (id)
+index,public,visit_revisions_visit_id_revision_number_key,"CREATE UNIQUE INDEX visit_revisions_visit_id_revision_number_key ON public.visit_revisions USING btree (visit_id, revision_number)"
+index,public,visits_appointment_id_key,CREATE UNIQUE INDEX visits_appointment_id_key ON public.visits USING btree (appointment_id)
+index,public,visits_appointment_patient_idx,"CREATE INDEX visits_appointment_patient_idx ON public.visits USING btree (appointment_id, patient_id) WHERE (appointment_id IS NOT NULL)"
+index,public,visits_id_patient_unique,"CREATE UNIQUE INDEX visits_id_patient_unique ON public.visits USING btree (id, patient_id)"
+index,public,visits_patient_date_idx,"CREATE INDEX visits_patient_date_idx ON public.visits USING btree (patient_id, visited_at DESC)"
+index,public,visits_pkey,CREATE UNIQUE INDEX visits_pkey ON public.visits USING btree (id)
+policy,public,access_requests.Admin can view access requests,SELECT {authenticated}
+policy,public,appointments.Clinic members insert appointments,INSERT {authenticated}
+policy,public,appointments.Clinic members read appointments,SELECT {authenticated}
+policy,public,appointments.Clinic members update appointments,UPDATE {authenticated}
+policy,public,clinic_members.Users can view own membership or admin views all,SELECT {authenticated}
+policy,public,clinics.Active clinic members can view clinic,SELECT {authenticated}
+policy,public,patient_files.Clinic members insert patient_files,INSERT {authenticated}
+policy,public,patient_files.Clinic members read patient_files,SELECT {authenticated}
+policy,public,patients.Clinic members insert patients,INSERT {authenticated}
+policy,public,patients.Clinic members read patients,SELECT {authenticated}
+policy,public,patients.Clinic members update patients,UPDATE {authenticated}
+policy,public,treatment_sessions.Clinic members insert treatment_sessions,INSERT {authenticated}
+policy,public,treatment_sessions.Clinic members read treatment_sessions,SELECT {authenticated}
+policy,public,treatment_sessions.Clinic members update treatment_sessions,UPDATE {authenticated}
+policy,public,treatments.Clinic members insert treatments,INSERT {authenticated}
+policy,public,treatments.Clinic members read treatments,SELECT {authenticated}
+policy,public,treatments.Clinic members update treatments,UPDATE {authenticated}
+policy,public,users.Active users can update own profile,UPDATE {authenticated}
+policy,public,users.Users can view own profile or admin views all,SELECT {authenticated}
+policy,public,visit_revisions.Clinic members read visit_revisions,SELECT {authenticated}
+policy,public,visits.Clinic members insert visits,INSERT {authenticated}
+policy,public,visits.Clinic members read visits,SELECT {authenticated}
+policy,public,visits.Clinic members update visits,UPDATE {authenticated}
+policy,storage,objects.Clinic members can read patient files,SELECT {authenticated}
+policy,storage,objects.Clinic members can read user avatars,SELECT {authenticated}
+policy,storage,objects.Clinic members can upload patient files,INSERT {authenticated}
+policy,storage,objects.Users can delete own avatar,DELETE {authenticated}
+policy,storage,objects.Users can update own avatar,UPDATE {authenticated}
+policy,storage,objects.Users can upload own avatar,INSERT {authenticated}
+routine,internal,assert_service_role(),security invoker
+routine,internal,"bootstrap_super_admin(p_user_id uuid, p_full_name text)",security definer
+routine,internal,bump_patient_revision(),security definer
+routine,internal,"can_read_patient_file(p_status text, p_uploaded_by uuid)",security definer
+routine,internal,"effective_patient_age(p_dob date, p_approx_age smallint, p_reco",security invoker
+routine,internal,enforce_appointment_invariants(),security definer
+routine,internal,enforce_patient_file_invariants(),security definer
+routine,internal,enforce_treatment_invariants(),security definer
+routine,internal,enforce_user_profile_invariants(),security invoker
+routine,internal,enforce_visit_invariants(),security definer
+routine,internal,"enqueue_google_calendar_sync(p_appointment_id uuid, p_operation",security definer
+routine,internal,invoke_google_calendar_worker(),security definer
+routine,internal,invoke_patient_file_cleanup_worker(),security definer
+routine,internal,invoke_patient_file_reconciliation_worker(),security definer
+routine,internal,is_active_clinic_member(),security definer
+routine,internal,is_clinic_admin(),security definer
+routine,internal,is_super_admin(),security definer
+routine,internal,lock_administrative_clinic(),security invoker
+routine,internal,"lock_clinic_actor(p_actor uuid, p_target uuid, p_admin boolean)",security invoker
+routine,internal,"log_audit_event(p_actor_id uuid, p_actor_role text, p_action te",security definer
+routine,internal,normalize_and_audit_patient(),security definer
+routine,internal,patient_file_extension(p_mime text),security invoker
+routine,internal,"prune_worker_telemetry(p_retention_days integer, p_max_rows int",security definer
+routine,internal,queue_appointment_google_sync(),security definer
+routine,internal,queue_patient_email_google_sync(),security definer
+routine,internal,recover_super_admin(p_target_user_id uuid),security definer
+routine,internal,sanitize_telemetry_metrics(p_metrics jsonb),security invoker
+routine,internal,staff_auth_id(p_email text),security invoker
+routine,internal,"verify_patient_file_object(p_storage_path text, OUT o_mime text",security definer
+routine,public,"admin_change_staff(p_actor_id uuid, p_target_id uuid, p_action ",security definer
+routine,public,"admin_finish_staff(p_actor_id uuid, p_claim_id uuid, p_user_id ",security definer
+routine,public,"admin_prepare_staff(p_actor_id uuid, p_request_id uuid, p_email",security definer
+routine,public,"admin_reject_access_request(p_actor_id uuid, p_request_id uuid,",security definer
+routine,public,"amend_visit(p_visit_id uuid, p_chief_complaint text, p_clinical",security definer
+routine,public,"archive_patient_file(p_file_id uuid, p_reason text)",security definer
+routine,public,claim_google_calendar_sync_jobs(p_limit integer),security definer
+routine,public,claim_patient_file_deletion_jobs(p_limit integer),security definer
+routine,public,"complete_account_setup_tx(p_actor_id uuid, p_full_name text, p_",security definer
+routine,public,"complete_appointment_with_visit(p_appointment_id uuid, p_visite",security definer
+routine,public,"complete_google_calendar_sync_job(p_job_id uuid, p_worker_token",security definer
+routine,public,"complete_google_calendar_sync_job(p_job_id uuid, p_worker_token",security definer
+routine,public,"complete_patient_file_deletion(p_job_id uuid, p_worker_token uu",security definer
+routine,public,"consume_google_calendar_oauth_state(p_state_hash text, p_operat",security definer
+routine,public,"create_google_calendar_oauth_state(p_state_hash text, p_user_id",security definer
+routine,public,current_clinic_access(),security definer
+routine,public,delete_google_calendar_connection(p_actor_id uuid),security definer
+routine,public,disconnect_google_calendar(p_actor_id uuid),security definer
+routine,public,"drop_stale_google_calendar_sync_job(p_job_id uuid, p_worker_tok",security definer
+routine,public,"drop_stale_google_calendar_sync_job(p_job_id uuid, p_worker_tok",security definer
+routine,public,effective_age_years(p patients),security invoker
+routine,public,enforce_clinic_member_invariants(),security definer
+routine,public,"enqueue_orphaned_patient_file_deletion(p_file_id uuid, p_patien",security definer
+routine,public,"fail_google_calendar_sync_job(p_job_id uuid, p_worker_token uui",security definer
+routine,public,"fail_google_calendar_sync_job(p_job_id uuid, p_worker_token uui",security definer
+routine,public,"fail_patient_file_deletion_job(p_job_id uuid, p_worker_token uu",security definer
+routine,public,finalize_patient_file(p_file_id uuid),security definer
+routine,public,find_patient_file_paths(p_paths text[]),security definer
+routine,public,get_audit_logs(p_limit integer),security definer
+routine,public,get_google_calendar_connection(p_include_secret boolean),security definer
+routine,public,get_operational_diagnostics(p_actor_id uuid),security definer
+routine,public,get_patient_file_reconciliation_state(p_scan_key text),security definer
+routine,public,has_clinic_member_email(p_email text),security definer
+routine,public,list_clinic_directory(),security definer
+routine,public,list_clinic_directory_service(),security definer
+routine,public,"list_expired_patient_file_reservations(p_grace_minutes integer,",security definer
+routine,public,list_expired_patient_file_reservations_paginated(p_grace_minute,security definer
+routine,public,list_patient_files_for_integrity(p_limit integer),security definer
+routine,public,mark_google_calendar_connection_expired(p_error text),security definer
+routine,public,mark_patient_file_staged(p_file_id uuid),security definer
+routine,public,normalize_access_request(),security invoker
+routine,public,prevent_admin_delete(),security definer
+routine,public,record_login_activity(),security definer
+routine,public,"record_worker_telemetry(p_component text, p_event text, p_sever",security definer
+routine,public,"request_patient_file_deletion(p_file_id uuid, p_reason text)",security definer
+routine,public,"reschedule_google_calendar_sync_job(p_job_id uuid, p_worker_tok",security definer
+routine,public,"reschedule_google_calendar_sync_job(p_job_id uuid, p_worker_tok",security definer
+routine,public,"reserve_patient_file(p_operation_id uuid, p_patient_id uuid, p_",security definer
+routine,public,retry_google_calendar_sync(p_appointment_id uuid),security definer
+routine,public,"retry_patient_file_deletion(p_job_id uuid, p_actor_id uuid)",security definer
+routine,public,"save_patient_file_reconciliation_state(p_scan_key text, p_curso",security definer
+routine,public,"save_patient_tx(p_operation_id uuid, p_input jsonb, p_patient_i",security definer
+routine,public,set_google_calendar_backoff(p_until timestamp with time zone),security definer
+routine,public,"set_patient_archived_tx(p_patient_id uuid, p_expected_revision ",security definer
+routine,public,set_updated_at(),security invoker
+routine,public,transfer_super_admin_ownership(p_target_user_id uuid),security definer
+routine,public,"upsert_google_calendar_connection(p_account_email text, p_encry",security definer
+table,internal,audit_logs,
+table,internal,google_calendar_connections,
+table,internal,google_calendar_oauth_states,
+table,internal,google_calendar_sync_jobs,
+table,internal,patient_file_deletions,
+table,internal,patient_file_reconciliation_state,
+table,internal,patient_save_operations,
+table,internal,staff_provisioning,
+table,internal,worker_telemetry,
+table,public,access_requests,
+table,public,appointments,
+table,public,clinic_members,
+table,public,clinics,
+table,public,patient_files,
+table,public,patients,
+table,public,treatment_sessions,
+table,public,treatments,
+table,public,users,
+table,public,visit_revisions,
+table,public,visits,
+trigger,public,access_requests.access_requests_normalize,CREATE TRIGGER access_requests_normalize BEFORE INSERT OR UPDATE ON public.access_requests FOR EACH ROW EXECUTE FUNCTION normalize_access_request()
+trigger,public,appointments.appointments_enforce_invariants,CREATE TRIGGER appointments_enforce_invariants BEFORE INSERT OR UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION internal.enforce_appointment_invariants()
+trigger,public,appointments.appointments_google_sync_queue,CREATE TRIGGER appointments_google_sync_queue AFTER INSERT OR UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION internal.queue_appointment_google_sync()
+trigger,public,appointments.set_appointments_updated_at,CREATE TRIGGER set_appointments_updated_at BEFORE UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,clinic_members.clinic_members_enforce_invariants,CREATE TRIGGER clinic_members_enforce_invariants BEFORE INSERT OR UPDATE ON public.clinic_members FOR EACH ROW EXECUTE FUNCTION enforce_clinic_member_invariants()
+trigger,public,clinic_members.clinic_members_prevent_admin_delete,CREATE TRIGGER clinic_members_prevent_admin_delete BEFORE DELETE ON public.clinic_members FOR EACH ROW EXECUTE FUNCTION prevent_admin_delete()
+trigger,public,clinic_members.set_clinic_members_updated_at,CREATE TRIGGER set_clinic_members_updated_at BEFORE UPDATE ON public.clinic_members FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,clinics.set_clinics_updated_at,CREATE TRIGGER set_clinics_updated_at BEFORE UPDATE ON public.clinics FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,patient_files.patient_files_enforce_invariants,CREATE TRIGGER patient_files_enforce_invariants BEFORE INSERT OR UPDATE ON public.patient_files FOR EACH ROW EXECUTE FUNCTION internal.enforce_patient_file_invariants()
+trigger,public,patients.patients_bump_revision,CREATE TRIGGER patients_bump_revision BEFORE UPDATE ON public.patients FOR EACH ROW EXECUTE FUNCTION internal.bump_patient_revision()
+trigger,public,patients.patients_email_google_sync_queue,CREATE TRIGGER patients_email_google_sync_queue AFTER UPDATE ON public.patients FOR EACH ROW EXECUTE FUNCTION internal.queue_patient_email_google_sync()
+trigger,public,patients.patients_normalize_and_audit,CREATE TRIGGER patients_normalize_and_audit BEFORE INSERT OR UPDATE ON public.patients FOR EACH ROW EXECUTE FUNCTION internal.normalize_and_audit_patient()
+trigger,public,patients.set_patients_updated_at,CREATE TRIGGER set_patients_updated_at BEFORE UPDATE ON public.patients FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,treatments.set_treatments_updated_at,CREATE TRIGGER set_treatments_updated_at BEFORE UPDATE ON public.treatments FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,treatments.treatments_enforce_invariants,CREATE TRIGGER treatments_enforce_invariants BEFORE INSERT OR UPDATE ON public.treatments FOR EACH ROW EXECUTE FUNCTION internal.enforce_treatment_invariants()
+trigger,public,users.set_users_updated_at,CREATE TRIGGER set_users_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,users.users_enforce_profile_invariants,CREATE TRIGGER users_enforce_profile_invariants BEFORE INSERT OR UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION internal.enforce_user_profile_invariants()
+trigger,public,visits.set_visits_updated_at,CREATE TRIGGER set_visits_updated_at BEFORE UPDATE ON public.visits FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+trigger,public,visits.visits_enforce_invariants,CREATE TRIGGER visits_enforce_invariants BEFORE INSERT OR UPDATE ON public.visits FOR EACH ROW EXECUTE FUNCTION internal.enforce_visit_invariants()

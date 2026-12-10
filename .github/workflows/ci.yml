@@ -85,6 +85,8 @@ jobs:
       - run: supabase test db
       - name: Administrative concurrency tests
         run: ./scripts/test-administrative-concurrency.sh
+      - name: Access-request rate limit concurrency tests
+        run: ./scripts/test-access-request-rate-limit.sh
       - name: Auth ban compatibility tests
         run: ./scripts/test-auth-ban-compatibility.sh
       - name: Scheduling concurrency tests

@@ -76,12 +76,23 @@ TEST_USER_ID=""
 CRON_JOB_NAME="test-p93-accelerated-reconciliation"
 
 cleanup() {
+  local test_status=$? cleanup_status=0 fixture_paths
   set +e
   if [ -n "$FN_SERVE_PID" ]; then
     kill "$FN_SERVE_PID" 2>/dev/null || true
     wait "$FN_SERVE_PID" 2>/dev/null || true
   fi
-  psql_run > /dev/null 2>&1 <<CLEANUP_SQL
+  if ! fixture_paths=$(sql "select coalesce(json_agg(name), '[]'::json) from storage.objects
+    where bucket_id = 'patient-files' and split_part(name, '/', 1) in ('$PAT_ID', '$PAG_PAT_ID', '$RACE_PAT_ID')"); then
+    echo "Failed to enumerate the synthetic Storage objects: $fixture_paths" >&2
+    cleanup_status=1
+  elif [ "$fixture_paths" != '[]' ]; then
+    curl --fail --silent --show-error -X DELETE "$API_URL/storage/v1/object/patient-files" \
+      -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" \
+      -H 'Content-Type: application/json' -d "{\"prefixes\":$fixture_paths}" >/dev/null || cleanup_status=1
+  fi
+
+  if ! psql_run > "$WORK_DIR/cleanup.log" 2>&1 <<CLEANUP_SQL
 begin;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 do \$\$
@@ -94,20 +105,35 @@ delete from internal.patient_file_reconciliation_state where scan_key = 'expired
 delete from internal.patient_file_deletions where patient_id in ('$PAT_ID', '$PAG_PAT_ID', '$RACE_PAT_ID');
 delete from public.patient_files where patient_id in ('$PAT_ID', '$PAG_PAT_ID', '$RACE_PAT_ID');
 delete from public.patients where id in ('$PAT_ID', '$PAG_PAT_ID', '$RACE_PAT_ID');
-delete from storage.objects where bucket_id = 'patient-files' and name like '$PAT_ID/%';
-delete from storage.objects where bucket_id = 'patient-files' and name like '$RACE_PAT_ID/%';
+do \$\$
+begin
+  if exists (select 1 from storage.objects where bucket_id = 'patient-files'
+    and split_part(name, '/', 1) in ('$PAT_ID', '$PAG_PAT_ID', '$RACE_PAT_ID')) then
+    raise exception 'Synthetic Storage fixture remains after API teardown';
+  end if;
+end \$\$;
 commit;
 CLEANUP_SQL
+  then
+    cat "$WORK_DIR/cleanup.log" >&2
+    cleanup_status=1
+  fi
   if [ -n "$TEST_USER_ID" ]; then
-    psql_run > /dev/null 2>&1 <<USER_CLEANUP_SQL
+    if ! psql_run > "$WORK_DIR/cleanup.log" 2>&1 <<USER_CLEANUP_SQL
 begin;
 delete from public.clinic_members where user_id = '$TEST_USER_ID';
 delete from public.users where id = '$TEST_USER_ID';
 delete from auth.users where id = '$TEST_USER_ID';
 commit;
 USER_CLEANUP_SQL
+    then
+      cat "$WORK_DIR/cleanup.log" >&2
+      cleanup_status=1
+    fi
   fi
   rm -rf "$WORK_DIR"
+  if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
+  exit "$cleanup_status"
 }
 trap cleanup EXIT
 
@@ -401,23 +427,27 @@ CRON_RUNS=$(sql "select count(*) from cron.job_run_details jrd join cron.job j o
 assert_ge "Accelerated pg_cron job executed successfully" 1 "$CRON_RUNS"
 assert_eq "pg_cron delivered authenticated HTTP 200 dry-run to reconciliation worker" "1" "$DELIVERED"
 
-DISPATCH_REQ_ID=$(sql "select request_id from internal.worker_telemetry where component = 'cron-scheduler' and event = 'scheduler_dispatched' and metrics->>'worker' = 'patient-file-reconciliation' order by occurred_at desc limit 1")
+DISPATCH_REQ_ID=$(sql "select header.value from net._http_response r cross join lateral jsonb_each_text(r.headers) header where r.id > $BEFORE_NET_ID and r.status_code = 200 and r.content like '%\"dry_run\":true%' and lower(header.key) = 'x-request-id' order by r.id limit 1")
 if [ -n "$DISPATCH_REQ_ID" ]; then
-  pass "Scheduler recorded correlation request_id ($DISPATCH_REQ_ID)"
+  pass "Scheduled pg_net delivery returned correlation request_id ($DISPATCH_REQ_ID)"
 else
-  fail "Expected scheduler correlation request_id in internal.worker_telemetry"
+  fail "Expected a correlation request_id in the scheduled pg_net response"
 fi
-assert_eq "Worker telemetry recorded matching correlation request_id" "1" \
-  "$(sql "select count(*) from internal.worker_telemetry where component = 'patient-file-reconciliation' and event = 'patient_file_reconciliation_complete' and request_id = '$DISPATCH_REQ_ID'")"
+if [ -n "$DISPATCH_REQ_ID" ] && grep -F 'patient_file_reconciliation_complete' "$WORK_DIR/functions.log" | grep -Fq "$DISPATCH_REQ_ID"; then
+  pass "Worker runtime log recorded the matching correlation request_id"
+else
+  fail "Expected a matching correlation request_id in the worker runtime log"
+fi
 
 echo ""
 echo "5) Operational diagnostics endpoint authorization and read-only snapshot"
-UNAUTH_DIAG=$(curl -s -o /dev/null -w '%{http_code}' -X GET "$API_URL/functions/v1/operational-diagnostics")
+UNAUTH_DIAG=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API_URL/rest/v1/rpc/get_operational_diagnostics" \
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' -d '{}')
 assert_eq "Operational diagnostics rejects unauthenticated caller" "401" "$UNAUTH_DIAG"
 
-DIAG_RES=$(curl -s -X GET "$API_URL/functions/v1/operational-diagnostics" \
+DIAG_RES=$(curl -s -X POST "$API_URL/rest/v1/rpc/get_operational_diagnostics" \
   -H "apikey: $ANON_KEY" \
-  -H "Authorization: Bearer $USER_JWT")
+  -H "Authorization: Bearer $USER_JWT" -H 'Content-Type: application/json' -d '{}')
 if printf '%s' "$DIAG_RES" | grep -q '"patient_file_deletions"' && printf '%s' "$DIAG_RES" | grep -q '"vault_config"'; then
   pass "Operational diagnostics returns structured health snapshot to admin"
 else

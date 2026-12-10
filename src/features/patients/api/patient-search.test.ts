@@ -1,36 +1,33 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
 import {
-  buildPatientSearchFilter,
+  buildPatientSearchPatterns,
   classifyNewPatientPrefill,
   searchPatients,
   type PatientSearchAdapter,
 } from "./patient-search.ts"
 
-test("buildPatientSearchFilter normalizes spaces and dashes for OP/phone and escapes PostgREST delimiters", () => {
-  assert.equal(buildPatientSearchFilter("   "), null)
-  assert.equal(
-    buildPatientSearchFilter("98765-43210"),
-    "full_name.ilike.%98765-43210%,op_number.ilike.%9876543210%,phone.ilike.%9876543210%,phone_secondary.ilike.%9876543210%"
+test("search patterns normalize OP/phone separators and escape SQL wildcards", () => {
+  assert.equal(buildPatientSearchPatterns("   "), null)
+  assert.deepEqual(
+    buildPatientSearchPatterns("98765-43210"),
+    { name: "%98765-43210%", code: "%9876543210%" },
   )
-  assert.equal(
-    buildPatientSearchFilter("Asha, (test)"),
-    "full_name.ilike.%Asha   test%,op_number.ilike.%Asha  test%,phone.ilike.%Asha  test%,phone_secondary.ilike.%Asha  test%"
+  assert.deepEqual(
+    buildPatientSearchPatterns("Asha, (test)"),
+    { name: "%Asha   test%", code: "%Asha  test%" },
   )
-  assert.equal(
-    buildPatientSearchFilter("50%_off\\"),
-    "full_name.ilike.%50\\%\\_off\\\\%,op_number.ilike.%50\\%\\_off\\\\%,phone.ilike.%50\\%\\_off\\\\%,phone_secondary.ilike.%50\\%\\_off\\\\%"
+  assert.deepEqual(
+    buildPatientSearchPatterns("50%_off\\"),
+    { name: "%50\\%\\_off\\\\%", code: "%50\\%\\_off\\\\%" },
   )
 })
 
 test("searchPatients handles limit+1 pagination only when paginate=true and query is empty", async () => {
-  const calls: Array<{ select: string; limit: number; orFilter: string | null }> = []
+  type SearchArgs = Parameters<PatientSearchAdapter["queryActivePatients"]>[0]
+  const calls: SearchArgs[] = []
   const fakeAdapter: PatientSearchAdapter = {
-    async queryActivePatients<T>(params: {
-      select: string
-      limit: number
-      orFilter: string | null
-    }): Promise<T[]> {
+    async queryActivePatients<T>(params: SearchArgs): Promise<T[]> {
       calls.push(params)
       return Array.from({ length: params.limit }, (_, i) => ({ id: String(i) })) as T[]
     },
@@ -41,7 +38,7 @@ test("searchPatients handles limit+1 pagination only when paginate=true and quer
     fakeAdapter
   )
   assert.equal(calls[0].limit, 21)
-  assert.equal(calls[0].orFilter, null)
+  assert.equal(calls[0].patterns, null)
   assert.equal(paged.hasMore, true)
   assert.equal(paged.rows.length, 20)
 
@@ -50,7 +47,7 @@ test("searchPatients handles limit+1 pagination only when paginate=true and quer
     fakeAdapter
   )
   assert.equal(calls[1].limit, 50)
-  assert.match(calls[1].orFilter ?? "", /op_number\.ilike\.%OP001%/)
+  assert.equal(calls[1].patterns?.code, "%OP001%")
   assert.equal(filtered.hasMore, false)
   assert.equal(filtered.rows.length, 50)
 })

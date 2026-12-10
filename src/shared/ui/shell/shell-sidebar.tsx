@@ -9,11 +9,10 @@ import {
   type Ref,
 } from "react"
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
 import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 import { Button } from "@/shared/ui/primitives/button"
-import { HoverHighlightContext, PILL_SPRING } from "@/shared/ui/lib/layer-surface"
+import { HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
 import {
   ShellLinkContext,
   type AppShellProps,
@@ -116,8 +115,7 @@ export const SidebarContent = memo(function SidebarContent({
         )}
       </div>
 
-      <motion.nav
-        layoutScroll
+      <nav
         id={navigationId}
         aria-label={navigationLabel}
         className="app-shell-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
@@ -140,7 +138,7 @@ export const SidebarContent = memo(function SidebarContent({
             />
           ))}
         </HoverHighlightList>
-      </motion.nav>
+      </nav>
 
       {secondaryNavigation && secondaryNavigation.length > 0 && (
         <HoverHighlightList className="shrink-0 border-t border-(--shell-border)">
@@ -236,12 +234,10 @@ function NavItem({
   isActive,
   isQuiet,
   collapsed,
-  pillId,
   onSelect,
 }: NavItemProps) {
   const highlight = useContext(HoverHighlightContext)
   const linkComponent = useContext(ShellLinkContext)
-  const reduceMotion = useReducedMotion()
   const Icon = item.icon
 
   const shared = {
@@ -263,11 +259,9 @@ function NavItem({
   const content = (
     <>
       {isActive && (
-        <motion.span
-          layoutId={pillId}
+        <span
           aria-hidden
           className="absolute inset-0 rounded-md bg-(--shell-accent-soft)"
-          transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
         />
       )}
       {Icon ? (

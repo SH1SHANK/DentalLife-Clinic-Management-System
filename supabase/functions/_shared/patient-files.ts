@@ -38,8 +38,6 @@ export interface ReconciliationScanState {
   scan_key: string;
   cursor_reserved_at: string | null;
   cursor_id: string | null;
-  cursor_text: string | null;
-  cursor_offset: number;
 }
 
 export interface IntegrityCandidate {
@@ -61,8 +59,6 @@ export interface ReconciliationStore {
     scanKey: string;
     cursorReservedAt?: string | null;
     cursorId?: string | null;
-    cursorText?: string | null;
-    cursorOffset?: number;
     completed: boolean;
   }): Promise<void>;
   listIntegrityCandidates(limit: number): Promise<IntegrityCandidate[]>;
@@ -349,8 +345,10 @@ export function createSupabaseCleanupStore(
           p_scan_key: state.scanKey,
           p_cursor_reserved_at: state.cursorReservedAt ?? null,
           p_cursor_id: state.cursorId ?? null,
-          p_cursor_text: state.cursorText ?? null,
-          p_cursor_offset: state.cursorOffset ?? 0,
+          // Unified 6-arg signature shared with the hosted worker (Phase 10.2);
+          // the cursor text/offset parameters are accepted and ignored.
+          p_cursor_text: null,
+          p_cursor_offset: 0,
           p_completed: state.completed,
         },
       );

@@ -1,11 +1,10 @@
 import { useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
 import { Menu } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
 import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
 import { Button } from "@/shared/ui/primitives/button"
-import { HoverHighlightContext, PILL_SPRING } from "@/shared/ui/lib/layer-surface"
+import { HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
 import {
   type ShellStatusTone,
   type ShellTab,
@@ -133,14 +132,12 @@ export function ShellTabs({
 function ShellTabItem({
   item,
   isActive,
-  pillId,
 }: {
   item: ShellTab
   isActive: boolean
   pillId: string
 }) {
   const highlight = useContext(HoverHighlightContext)
-  const reduceMotion = useReducedMotion()
 
   return (
     <TabsPrimitive.Trigger
@@ -151,11 +148,9 @@ function ShellTabItem({
       className="group relative grid h-7 cursor-pointer select-none place-items-center rounded-md px-2.5 text-xs leading-none text-(--shell-text-subtle) outline-none transition-[color,scale] duration-200 ease-[cubic-bezier(0.25,1,0.5,1)] hover:text-(--shell-foreground) focus-visible:ring-2 focus-visible:ring-(--shell-ring) active:scale-[0.97] active:duration-75 data-[state=active]:text-(--shell-foreground)"
     >
       {isActive && (
-        <motion.span
-          layoutId={pillId}
+        <span
           aria-hidden
           className="absolute inset-0 rounded-md bg-(--shell-muted) shadow-(--shell-control-shadow)"
-          transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
         />
       )}
       <span

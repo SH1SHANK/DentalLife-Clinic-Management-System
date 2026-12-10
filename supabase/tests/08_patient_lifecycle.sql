@@ -2,7 +2,7 @@
 -- Run with: supabase test db (isolated local stack only).
 
 begin;
-select plan(104);
+select plan(103);
 
 -- ============================================================================
 -- Fixtures (as postgres)
@@ -443,7 +443,7 @@ set local role service_role;
 set local request.jwt.claims to '{"role":"service_role"}';
 
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 10)
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 10, null, null)
     where file_id = '74000000-0000-4000-8000-000000000001'),
   1, 'expired reservations are reported to the reconciler');
 
@@ -523,11 +523,11 @@ select is(
   'failed', 'job is in failed state');
 
 -- Retry RPC resets the job
-set local role service_role;
-set local request.jwt.claims to '{"role":"service_role"}';
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
 
 select is(
-  public.retry_patient_file_deletion(:'term_job_id'::uuid, '71000000-0000-4000-8000-000000000003'::uuid),
+  public.retry_failed_patient_file_deletion(:'term_job_id'::uuid),
   true, 'retry resets a failed job');
 
 reset role;
@@ -539,27 +539,22 @@ select is(
   (select attempts from internal.patient_file_deletions where id = :'term_job_id'::uuid),
   0, 'retried job has zero attempts');
 
--- Retry on non-failed job returns false (job is pending after retry)
-set local role service_role;
-set local request.jwt.claims to '{"role":"service_role"}';
-
-select is(
-  public.retry_patient_file_deletion(:'term_job_id'::uuid, '71000000-0000-4000-8000-000000000003'::uuid),
-  false, 'retry on pending job returns false');
-
--- Retry on nonexistent job returns false
-select is(
-  public.retry_patient_file_deletion('00000000-0000-0000-0000-000000000099'::uuid, '71000000-0000-4000-8000-000000000003'::uuid),
-  false, 'retry on nonexistent job returns false');
-
--- Retry requires service_role
-reset role;
-set local role authenticated;
-set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
-
+-- Retry on non-failed job is rejected (job is pending after retry)
 select throws_ok(
-  $$select public.retry_patient_file_deletion('00000000-0000-0000-0000-000000000099'::uuid, '71000000-0000-4000-8000-000000000003'::uuid)$$,
-  '42501', null, 'authenticated cannot retry deletion jobs');
+  format($sql$select public.retry_failed_patient_file_deletion(%L::uuid)$sql$, :'term_job_id'),
+  'PT404', null, 'retry on pending job is rejected');
+
+-- Retry on nonexistent job is rejected
+select throws_ok(
+  $$select public.retry_failed_patient_file_deletion('00000000-0000-0000-0000-000000000099'::uuid)$$,
+  'PT404', null, 'retry on nonexistent job is rejected');
+
+-- The service-role wrapper stays revoked from authenticated callers
+reset role;
+select ok(
+  not has_function_privilege('authenticated', 'public.retry_patient_file_deletion(uuid, uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.retry_failed_patient_file_deletion(uuid)', 'execute'),
+  'authenticated callers use retry_failed_patient_file_deletion, not the service wrapper');
 
 -- Retry with non-admin actor fails
 reset role;
@@ -602,20 +597,17 @@ set status = 'failed', attempts = 5
 where id = :'nonadmin_job_id'::uuid;
 
 -- Try retry with staff actor (not admin)
-set local role service_role;
-set local request.jwt.claims to '{"role":"service_role"}';
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000001","role":"authenticated"}';
 
 select throws_ok(
-  format($sql$select public.retry_patient_file_deletion(%L::uuid, '71000000-0000-4000-8000-000000000001'::uuid)$sql$, :'nonadmin_job_id'),
+  format($sql$select public.retry_failed_patient_file_deletion(%L::uuid)$sql$, :'nonadmin_job_id'),
   'PT403', null, 'retry with non-admin actor fails');
 
--- Retry rejects null actor and has no 1-arg overload
-select is(
-  (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname = 'retry_patient_file_deletion'),
-  1, 'only the 2-arg retry_patient_file_deletion overload exists');
-
+-- Retry rejects a null actor
+set local request.jwt.claims to '{"role":"authenticated"}';
 select throws_ok(
-  format($sql$select public.retry_patient_file_deletion(%L::uuid, null)$sql$, :'nonadmin_job_id'),
+  format($sql$select public.retry_failed_patient_file_deletion(%L::uuid)$sql$, :'nonadmin_job_id'),
   'PT403', null, 'retry rejects null actor');
 
 -- Retry rejects banned/deactivated admin
@@ -623,10 +615,10 @@ reset role;
 update auth.users set banned_until = now() + interval '1 day'
 where id = '71000000-0000-4000-8000-000000000003'::uuid;
 
-set local role service_role;
-set local request.jwt.claims to '{"role":"service_role"}';
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"71000000-0000-4000-8000-000000000003","role":"authenticated"}';
 select throws_ok(
-  format($sql$select public.retry_patient_file_deletion(%L::uuid, '71000000-0000-4000-8000-000000000003'::uuid)$sql$, :'nonadmin_job_id'),
+  format($sql$select public.retry_failed_patient_file_deletion(%L::uuid)$sql$, :'nonadmin_job_id'),
   'PT403', null, 'retry rejects banned admin actor');
 
 reset role;
@@ -676,12 +668,12 @@ set local request.jwt.claims to '{"role":"service_role"}';
 
 -- Even with grace_minutes=1, the database enforces 60-minute minimum
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(1, 10)
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(1, 10, null, null)
     where file_id = '75000000-0000-4000-8000-000000000001'),
   0, 'database enforces 60-minute minimum grace period');
 
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 10)
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 10, null, null)
     where file_id = '75000000-0000-4000-8000-000000000002'),
   1, 'reservations older than 60 minutes are eligible');
 
@@ -739,13 +731,13 @@ set local request.jwt.claims to '{"role":"service_role"}';
 
 -- Verify that the limit parameter is respected (max 200)
 select is(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 300)),
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 300, null, null)),
   :total_expired,
   'limit is bounded to actual count when less than 200');
 
 -- Verify that requesting 200 items works
 select ok(
-  (select count(*)::int from public.list_expired_patient_file_reservations(60, 200)) <= 200,
+  (select count(*)::int from public.list_expired_patient_file_reservations_paginated(60, 200, null, null)) <= 200,
   'limit parameter caps results at 200');
 
 -- ============================================================================
@@ -843,19 +835,20 @@ select is(
   (select bool_or(has_more) from public.list_expired_patient_file_reservations_paginated(60, 1, null, null)),
   true, 'paginated RPC reports has_more = true when more expired reservations exist');
 
--- Missing Vault configuration is observable in internal.audit_logs without exposing secrets
+-- Missing Vault configuration is observable in bounded telemetry without exposing secrets.
 reset role;
 delete from vault.secrets where name in ('dentallife_project_url', 'dentallife_patient_file_worker_secret');
 select internal.invoke_patient_file_cleanup_worker();
 select is(
   (
-    select count(*)::int from internal.audit_logs
-    where action = 'patient_file_worker_skipped_missing_vault_config'
-      and entity_id = 'patient-file-cleanup'
-      and metadata->'missing_secrets' ? 'dentallife_project_url'
-      and metadata->'missing_secrets' ? 'dentallife_patient_file_worker_secret'
+    select count(*)::int from internal.worker_telemetry
+    where event = 'scheduler_skipped_missing_vault_config'
+      and metrics->>'worker' = 'patient-file-cleanup'
+      and metrics->'missing_secrets' ? 'dentallife_project_url'
+      and metrics->'missing_secrets' ? 'dentallife_patient_file_worker_secret'
+      and occurred_at = transaction_timestamp()
   ),
-  1, 'missing vault configuration records observable audit event without secret values');
+  1, 'missing Vault configuration records bounded telemetry containing only missing key names');
 
 reset role;
 

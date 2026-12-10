@@ -8,15 +8,11 @@ import {
   logEvent,
   preflight,
   requireClinicAdmin,
-  requireClinicMember,
-  sanitizeErrorClass,
   serviceClient,
 } from "./clinic-edge.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const REQUEST_CONFIRMATION =
-  "Your access request has been submitted. The clinic administrator will review your request.";
 
 class AdministrativeError extends Error {
   constructor(message: string, readonly status: number) {
@@ -107,143 +103,6 @@ async function provisionStaffUser(
   });
 }
 
-export async function submitAccessRequest(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-
-    const body = await request.json().catch(() => null) as {
-      full_name?: unknown;
-      email?: unknown;
-      designation?: unknown;
-    } | null;
-
-    const fullName = typeof body?.full_name === "string"
-      ? body.full_name.trim()
-      : "";
-    const email = typeof body?.email === "string"
-      ? body.email.trim().toLowerCase()
-      : "";
-    const designation = typeof body?.designation === "string"
-      ? body.designation.trim().slice(0, 100) || null
-      : null;
-
-    if (fullName.length < 2 || fullName.length > 120) {
-      return json(
-        request,
-        { error: "Enter your full name (2 to 120 characters)." },
-        400,
-      );
-    }
-    if (!EMAIL_RE.test(email) || email.length > 254) {
-      return json(request, { error: "Enter a valid email address." }, 400);
-    }
-
-    const admin = serviceClient();
-
-    const fiveMinAgo = new Date(Date.now() - 5 * 60_000).toISOString();
-    const { count: recentCount } = await admin
-      .from("access_requests")
-      .select("id", { count: "exact", head: true })
-      .gte("requested_at", fiveMinAgo);
-
-    if ((recentCount ?? 0) >= 20) {
-      return json(
-        request,
-        { error: "Too many access requests right now. Please try again later." },
-        429,
-      );
-    }
-
-    const { data: existingMember } = await admin.rpc(
-      "has_clinic_member_email",
-      { p_email: email },
-    );
-    if (existingMember) {
-      return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
-    }
-
-    const { data: existingPending } = await admin
-      .from("access_requests")
-      .select("id")
-      .eq("email", email)
-      .eq("status", "pending")
-      .maybeSingle();
-    if (existingPending) {
-      return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
-    }
-
-    const fifteenMinAgo = new Date(Date.now() - 15 * 60_000).toISOString();
-    const { data: recentForEmail } = await admin
-      .from("access_requests")
-      .select("id")
-      .eq("email", email)
-      .gte("requested_at", fifteenMinAgo)
-      .maybeSingle();
-    if (recentForEmail) {
-      return json(request, { submitted: true, message: REQUEST_CONFIRMATION });
-    }
-
-    const { error: insertError } = await admin.from("access_requests").insert({
-      full_name: fullName,
-      email,
-      designation,
-      status: "pending",
-    });
-    if (insertError) {
-      if (insertError.code === "23505") {
-        return json(request, {
-          submitted: true,
-          message: REQUEST_CONFIRMATION,
-        });
-      }
-      throw insertError;
-    }
-
-    logEvent("info", "access_request_submitted", {
-      outcome: "ok",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { submitted: true, message: REQUEST_CONFIRMATION }, 200, requestId);
-  } catch (error) {
-    return authErrorResponse(request, error, "Request failed.", requestId);
-  }
-}
-
-export async function listAccessRequests(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "GET" && request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { admin } = await requireClinicAdmin(request);
-    const { data, error } = await admin
-      .from("access_requests")
-      .select(
-        "id, full_name, email, designation, status, requested_at, reviewed_at, reviewed_by, rejection_reason",
-      )
-      .order("requested_at", { ascending: false })
-      .limit(200);
-    if (error) throw error;
-    logEvent("info", "access_requests_listed", {
-      outcome: "ok",
-      count: (data ?? []).length,
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { requests: data ?? [] }, 200, requestId);
-  } catch (error) {
-    return authErrorResponse(request, error, "Request failed.", requestId);
-  }
-}
-
 export async function approveAccessRequest(
   request: Request,
 ): Promise<Response> {
@@ -273,45 +132,6 @@ export async function approveAccessRequest(
       duration_ms: elapsedMs(startedAt),
     }, requestId);
     return json(request, { approved: true, ...result }, 200, requestId);
-  } catch (error) {
-    return administrativeResponse(request, error, requestId);
-  }
-}
-
-export async function rejectAccessRequest(
-  request: Request,
-): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { user: adminUser, admin } = await requireClinicAdmin(request);
-    const body = await request.json().catch(() => null) as {
-      request_id?: string;
-      rejection_reason?: string;
-    } | null;
-
-    if (!body?.request_id || !UUID_RE.test(body.request_id)) {
-      return json(request, { error: "A valid request ID is required." }, 400, requestId);
-    }
-
-    const reason = typeof body.rejection_reason === "string"
-      ? body.rejection_reason.trim().slice(0, 300) || null
-      : null;
-    const result = await administrativeRpc(admin, "admin_reject_access_request", {
-      p_actor_id: adminUser.id,
-      p_request_id: body.request_id,
-      p_reason: reason,
-    });
-    logEvent("info", "access_request_rejected", {
-      outcome: "ok",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, result, 200, requestId);
   } catch (error) {
     return administrativeResponse(request, error, requestId);
   }
@@ -414,59 +234,6 @@ export async function manageStaff(request: Request): Promise<Response> {
     logEvent("info", "staff_status_changed", {
       outcome: "ok",
       action,
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, result, 200, requestId);
-  } catch (error) {
-    return administrativeResponse(request, error, requestId);
-  }
-}
-
-export async function completeAccountSetup(
-  request: Request,
-): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { user, admin } = await requireClinicMember(request);
-    const body = await request.json().catch(() => null) as {
-      full_name?: unknown;
-      phone?: unknown;
-      designation?: unknown;
-    } | null;
-
-    const fullName = typeof body?.full_name === "string"
-      ? body.full_name.trim()
-      : "";
-    const phone = typeof body?.phone === "string"
-      ? body.phone.trim().slice(0, 30) || null
-      : null;
-    const designation = typeof body?.designation === "string"
-      ? body.designation.trim().slice(0, 100) || null
-      : null;
-
-    if (fullName.length < 2 || fullName.length > 120) {
-      return json(
-        request,
-        { error: "Enter your full name (2 to 120 characters)." },
-        400,
-        requestId,
-      );
-    }
-
-    const result = await administrativeRpc(admin, "complete_account_setup_tx", {
-      p_actor_id: user.id,
-      p_full_name: fullName,
-      p_phone: phone,
-      p_designation: designation,
-    });
-    logEvent("info", "account_setup_completed", {
-      outcome: "ok",
       duration_ms: elapsedMs(startedAt),
     }, requestId);
     return json(request, result, 200, requestId);

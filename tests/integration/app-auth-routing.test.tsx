@@ -43,11 +43,8 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
       http.get(`${TEST_SUPABASE_URL}/rest/v1/clinic_members`, () =>
         HttpResponse.json([]),
       ),
-      http.get(`${TEST_SUPABASE_URL}/functions/v1/list-access-requests`, () =>
-        HttpResponse.json({ requests: [] }),
-      ),
-      http.get(`${TEST_SUPABASE_URL}/functions/v1/manage-staff`, () =>
-        HttpResponse.json({ members: [] }),
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () =>
+        HttpResponse.json({ requests: [], members: [] }),
       ),
     )
 

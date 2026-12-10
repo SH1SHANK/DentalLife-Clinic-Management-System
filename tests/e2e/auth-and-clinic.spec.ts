@@ -116,6 +116,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
     // Staff cannot access admin-only /team route
     await page.goto("/team")
     await expect(page).toHaveURL(/\/patients/)
+    await expect(page.getByRole("link", { name: "Lakshmi Srinivasan" })).toBeVisible()
 
     // Desktop viewport: sidebar visible, no horizontal overflow, visual baseline
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -135,7 +136,9 @@ test.describe("Isolated local Supabase E2E flows", () => {
     const openNav = page.getByRole("button", { name: /open navigation/i })
     await expect(openNav).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
-    await expect(page).toHaveScreenshot("patients-mobile.png")
+    // Native font metrics differ between macOS and the CI runner.
+    const mobileSnapshot = process.platform === "darwin" ? "patients-mobile.png" : "patients-mobile-ci.png"
+    await expect(page).toHaveScreenshot(mobileSnapshot)
     await openNav.click()
     await expect(page.getByRole("button", { name: /close navigation/i })).toBeVisible()
     await page.keyboard.press("Escape")
@@ -251,8 +254,8 @@ test.describe("Isolated local Supabase E2E flows", () => {
     })
     expect(approve.ok()).toBeTruthy()
     expect(await approve.json()).toMatchObject({ approved: true, user_id: forApproval.id })
-    const reject = await page.request.post(`${apiUrl}/functions/v1/reject-access-request`, {
-      headers, data: { request_id: rejectedId },
+    const reject = await page.request.post(`${apiUrl}/rest/v1/rpc/reject_clinic_access_request`, {
+      headers, data: { p_request_id: rejectedId },
     })
     expect(reject.ok()).toBeTruthy()
     const provision = await page.request.post(`${apiUrl}/functions/v1/manage-staff`, {
@@ -266,15 +269,16 @@ test.describe("Isolated local Supabase E2E flows", () => {
     })
     expect(repeatProvision.ok()).toBeTruthy()
     expect(await repeatProvision.json()).toMatchObject({ created: true, user_id: forProvision.id })
-    const directory = await page.request.get(`${apiUrl}/functions/v1/manage-staff`, { headers })
-    expect(await directory.json()).toMatchObject({
+    const directory = await page.request.post(`${apiUrl}/rest/v1/rpc/get_team_directory`, { headers, data: {} })
+    expect(directory.ok()).toBeTruthy()
+    const team = await directory.json()
+    expect(team).toMatchObject({
       members: expect.arrayContaining([
         expect.objectContaining({ id: forApproval.id, role: "staff", status: "active" }),
         expect.objectContaining({ id: forProvision.id, role: "staff", status: "active" }),
       ]),
     })
-    const requests = await page.request.get(`${apiUrl}/functions/v1/list-access-requests`, { headers })
-    expect(await requests.json()).toMatchObject({
+    expect(team).toMatchObject({
       requests: expect.arrayContaining([
         expect.objectContaining({ id: approvalId, status: "approved" }),
         expect.objectContaining({ id: rejectedId, status: "rejected" }),
@@ -291,24 +295,24 @@ test.describe("Isolated local Supabase E2E flows", () => {
     const adminHeaders = await passwordHeaders(request, admin.email)
     const ownerHeaders = await passwordHeaders(request, owner.email)
     const change = (headers: ReturnType<typeof headersFor>, action: string, member_id: string) =>
-      request.post(`${apiUrl}/functions/v1/manage-staff`, { headers, data: { action, member_id } })
+      request.post(`${apiUrl}/rest/v1/rpc/change_clinic_staff`, { headers, data: { p_target_id: member_id, p_action: action } })
     const hold = (target: TestUser, action: string) =>
-      `select public.admin_change_staff(${uuid(owner.id)}, ${uuid(target.id)}, '${action}')`
+      `select set_config('request.jwt.claims', '{"sub":"${owner.id}","role":"authenticated"}', true); select public.change_clinic_staff(${uuid(target.id)}, '${action}')`
     const staffStatus = () => run(`select status from public.clinic_members where user_id = ${uuid(staff.id)}`)
 
-    const demotedCaller = await race(hold(admin, "demote_to_staff"), "admin_change_staff",
+    const demotedCaller = await race(hold(admin, "demote_to_staff"), "change_clinic_staff",
       () => change(adminHeaders, "deactivate", staff.id))
     expect(demotedCaller.status()).toBe(403)
     expect(await staffStatus()).toBe("active")
     expect((await change(ownerHeaders, "promote_to_admin", admin.id)).ok()).toBeTruthy()
 
-    const deactivatedCaller = await race(hold(admin, "deactivate"), "admin_change_staff",
+    const deactivatedCaller = await race(hold(admin, "deactivate"), "change_clinic_staff",
       () => change(adminHeaders, "deactivate", staff.id))
     expect(deactivatedCaller.status()).toBe(403)
     expect(await staffStatus()).toBe("active")
     expect((await change(ownerHeaders, "reactivate", admin.id)).ok()).toBeTruthy()
 
-    const promotedTarget = await race(hold(staff, "promote_to_admin"), "admin_change_staff",
+    const promotedTarget = await race(hold(staff, "promote_to_admin"), "change_clinic_staff",
       () => change(adminHeaders, "deactivate", staff.id))
     expect(promotedTarget.status()).toBe(403)
     expect(await staffStatus()).toBe("active")
@@ -316,14 +320,14 @@ test.describe("Isolated local Supabase E2E flows", () => {
     expect((await change(ownerHeaders, "deactivate", owner.id)).status()).toBe(400)
     expect((await change(adminHeaders, "deactivate", admin.id)).status()).toBe(400)
 
-    const reactivated = await race(hold(staff, "deactivate"), "admin_change_staff",
+    const reactivated = await race(hold(staff, "deactivate"), "change_clinic_staff",
       () => change(ownerHeaders, "reactivate", staff.id))
     expect(await reactivated.json()).toEqual({ updated: true, status: "active" })
     expect(await staffStatus()).toBe("active")
     expect(await run(`select banned_until is null from auth.users where id = ${uuid(staff.id)}`)).toBe("t")
 
     expect((await change(ownerHeaders, "deactivate", staff.id)).ok()).toBeTruthy()
-    const deactivated = await race(hold(staff, "reactivate"), "admin_change_staff",
+    const deactivated = await race(hold(staff, "reactivate"), "change_clinic_staff",
       () => change(ownerHeaders, "deactivate", staff.id))
     expect(await deactivated.json()).toEqual({ updated: true, status: "deactivated" })
     expect(await staffStatus()).toBe("deactivated")
@@ -339,11 +343,10 @@ test.describe("Isolated local Supabase E2E flows", () => {
 
   test("membership and Auth bans roll back together when either write fails", async () => {
     const { run } = localAdminSql()
-    const owner = uuid(accounts.get("super_admin")!.id)
     const staff = uuid(accounts.get("staff")!.id)
     const output = await run(`
       begin;
-      set local request.jwt.claims = '{"role":"service_role"}';
+      set local request.jwt.claims = '{"sub":"${accounts.get("super_admin")!.id}","role":"authenticated"}';
       create function pg_temp.fail_mutation() returns trigger
       language plpgsql as $body$ begin
         raise sqlstate 'P0610' using message = 'Injected local transaction failure';
@@ -352,7 +355,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
         for each row when (new.id = ${staff}) execute function pg_temp.fail_mutation();
       do $checks$ begin
         begin
-          perform public.admin_change_staff(${owner}, ${staff}, 'deactivate');
+          perform public.change_clinic_staff(${staff}, 'deactivate');
           raise exception 'Expected the Auth ban write to fail';
         exception when sqlstate 'P0610' then null;
         end;
@@ -366,7 +369,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
         for each row when (new.entity_id = ${staff}::text) execute function pg_temp.fail_mutation();
       do $checks$ begin
         begin
-          perform public.admin_change_staff(${owner}, ${staff}, 'deactivate');
+          perform public.change_clinic_staff(${staff}, 'deactivate');
           raise exception 'Expected the final audit write to fail';
         exception when sqlstate 'P0610' then null;
         end;
@@ -377,13 +380,13 @@ test.describe("Isolated local Supabase E2E flows", () => {
       end $checks$;
       drop trigger phase061_audit_failure on internal.audit_logs;
       do $deactivate$ begin
-        perform public.admin_change_staff(${owner}, ${staff}, 'deactivate');
+        perform public.change_clinic_staff(${staff}, 'deactivate');
       end $deactivate$;
       create trigger phase061_membership_failure before update of status on public.clinic_members
         for each row when (new.user_id = ${staff}) execute function pg_temp.fail_mutation();
       do $checks$ begin
         begin
-          perform public.admin_change_staff(${owner}, ${staff}, 'reactivate');
+          perform public.change_clinic_staff(${staff}, 'reactivate');
           raise exception 'Expected membership write to fail';
         exception when sqlstate 'P0610' then null;
         end;
@@ -432,9 +435,13 @@ test.describe("Isolated local Supabase E2E flows", () => {
       return id
     }
     const decide = (decision: "approve" | "reject", id: string) =>
-      request.post(`${apiUrl}/functions/v1/${decision}-access-request`, {
-        headers, data: { request_id: id },
-      })
+      decision === "approve"
+        ? request.post(`${apiUrl}/functions/v1/approve-access-request`, {
+            headers, data: { request_id: id },
+          })
+        : request.post(`${apiUrl}/rest/v1/rpc/reject_clinic_access_request`, {
+            headers, data: { p_request_id: id },
+          })
     const membership = async (id: string) => {
       const response = await request.get(`${apiUrl}/rest/v1/clinic_members?user_id=eq.${id}&select=role,status`, {
         headers: service,
@@ -460,7 +467,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
     expect(await membership(invited)).toEqual([])
     const rejectedAfterApproval = await race(
       `select public.admin_finish_staff(${uuid(admin.id)}, ${uuid(claim)}, ${uuid(invited)})`,
-      "admin_reject_access_request",
+      "reject_clinic_access_request",
       () => decide("reject", approval.id),
     )
     expect(rejectedAfterApproval.status()).toBe(409)
@@ -478,7 +485,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
     const cancelledClaim = await reserve(rejection.id)
     const orphanedInvite = await invite(rejection.email)
     const approvedAfterRejection = await race(
-      `select public.admin_reject_access_request(${uuid(admin.id)}, ${uuid(rejection.id)})`,
+      `select set_config('request.jwt.claims', '{"sub":"${admin.id}","role":"authenticated"}', true); select public.reject_clinic_access_request(${uuid(rejection.id)})`,
       "admin_prepare_staff",
       () => decide("approve", rejection.id),
     )
@@ -507,7 +514,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
     const owner = accounts.get("super_admin")!
     const ownerHeaders = await passwordHeaders(request, owner.email)
     const staleFinalize = await race(
-      `select public.admin_change_staff(${uuid(owner.id)}, ${uuid(admin.id)}, 'demote_to_staff')`,
+      `select set_config('request.jwt.claims', '{"sub":"${owner.id}","role":"authenticated"}', true); select public.change_clinic_staff(${uuid(admin.id)}, 'demote_to_staff')`,
       "admin_finish_staff",
       () => request.post(`${apiUrl}/rest/v1/rpc/admin_finish_staff`, {
         headers: service, data: { p_actor_id: admin.id, p_claim_id: staleClaim, p_user_id: staleInvite },
@@ -520,8 +527,8 @@ test.describe("Isolated local Supabase E2E flows", () => {
       headers: ownerHeaders, data: { action: "promote_to_admin", member_id: admin.id },
     })).ok()).toBeTruthy()
 
-    const directRpc = await request.post(`${apiUrl}/rest/v1/rpc/admin_change_staff`, {
-      headers, data: { p_actor_id: admin.id, p_target_id: interruptedUser, p_action: "deactivate" },
+    const directRpc = await request.post(`${apiUrl}/rest/v1/rpc/change_clinic_staff`, {
+      headers, data: { p_target_id: interruptedUser, p_action: "promote_to_admin" },
     })
     expect(directRpc.ok()).toBe(false)
   })

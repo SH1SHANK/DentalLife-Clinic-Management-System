@@ -1,10 +1,6 @@
 import {
   approveAccessRequest,
-  completeAccountSetup,
-  listAccessRequests,
   manageStaff,
-  rejectAccessRequest,
-  submitAccessRequest,
 } from "./auth-handlers.ts";
 
 const TEST_ENV: Record<string, string> = {
@@ -28,76 +24,6 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
   });
 }
 
-Deno.test("submitAccessRequest validates input and avoids leaking existing accounts", async () => {
-  setupEnv();
-  const prevFetch = globalThis.fetch;
-  let existingUser = false;
-  let inserted = false;
-
-  globalThis.fetch = async (input, init = {}) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = input instanceof Request ? input.method : (init.method ?? "GET");
-    if (url.includes("/rest/v1/access_requests")) {
-      if (method === "HEAD") {
-        return new Response(null, { status: 200, headers: { "content-range": "0-0/0" } });
-      }
-      if (method === "GET") return jsonResponse(null);
-      if (method === "POST") {
-        inserted = true;
-        return new Response(null, { status: 201 });
-      }
-    }
-    if (url.includes("/rest/v1/rpc/has_clinic_member_email")) {
-      return jsonResponse(existingUser);
-    }
-    return new Response("Not found", { status: 404 });
-  };
-
-  try {
-    const bad = await submitAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ full_name: "A", email: "bad-email" }),
-      }),
-    );
-    if (bad.status !== 400) throw new Error(`Expected 400, got ${bad.status}`);
-
-    existingUser = true;
-    const dupRes = await submitAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: "Existing Staff",
-          email: "staff@example.test",
-        }),
-      }),
-    );
-    if (dupRes.status !== 200 || inserted) {
-      throw new Error("Existing user should return generic 200 without inserting");
-    }
-
-    existingUser = false;
-    const okRes = await submitAccessRequest(
-      new Request("https://example.supabase.co/functions/v1/submit-access-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: "Priya Sharma",
-          email: "priya@example.test",
-          designation: "Receptionist",
-        }),
-      }),
-    );
-    if (okRes.status !== 200 || !inserted) {
-      throw new Error("Valid request should return 200 and insert row");
-    }
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
-});
-
 Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated callers", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
@@ -118,13 +44,13 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
   };
 
   try {
-    const unauth = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests"),
+    const unauth = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff"),
     );
     if (unauth.status !== 401) throw new Error(`Expected 401, got ${unauth.status}`);
 
-    const staffRes = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+    const staffRes = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
         headers: { Authorization: "Bearer staff-jwt" },
       }),
     );
@@ -132,8 +58,8 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
 
     memberRole = "admin";
     memberStatus = "deactivated";
-    const deactivatedRes = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+    const deactivatedRes = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
         headers: { Authorization: "Bearer deactivated-jwt" },
       }),
     );
@@ -142,8 +68,8 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
     }
 
     memberStatus = "active";
-    const adminRes = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+    const adminRes = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
         headers: { Authorization: "Bearer admin-jwt" },
       }),
     );
@@ -214,7 +140,7 @@ Deno.test("approval reserves before inviting and finalizes with the verified act
   }
 });
 
-Deno.test("staff actions and rejection pass the verified actor and map transactional denials", async () => {
+Deno.test("staff actions pass the verified actor and map transactional denials", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
   try {
@@ -229,39 +155,11 @@ Deno.test("staff actions and rejection pass the verified actor and map transacti
           { code: "PT403", message: "Super Admin access required" }, { status: 403 },
         );
       }
-      if (path === "/rest/v1/rpc/admin_reject_access_request" && body.p_request_id === REQUEST_ID) {
-        return jsonResponse({ rejected: true });
-      }
       return new Response("Unexpected request", { status: 500 });
     };
     const denied = await manageStaff(post({ member_id: TARGET_ID, action: "promote_to_admin" }));
-    const rejected = await rejectAccessRequest(post({ request_id: REQUEST_ID }));
-    if (denied.status !== 403 || rejected.status !== 200 || !(await rejected.json()).rejected) {
+    if (denied.status !== 403) {
       throw new Error("Transactional decisions did not reach the frontend");
-    }
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
-});
-
-Deno.test("account setup delegates profile fields without accepting a client-selected role", async () => {
-  setupEnv();
-  const prevFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async (input, init = {}) => {
-      const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
-      const actor = actorResponse(path);
-      if (actor) return actor;
-      const body = JSON.parse(String(init.body));
-      if (path !== "/rest/v1/rpc/complete_account_setup_tx" ||
-          body.p_actor_id !== ACTOR_ID || "role" in body || "status" in body) {
-        return new Response("Unexpected request", { status: 500 });
-      }
-      return jsonResponse({ completed: true, role: "staff" });
-    };
-    const result = await completeAccountSetup(post({ full_name: "Priya Sharma", role: "super_admin" }));
-    if (result.status !== 200 || (await result.json()).role !== "staff") {
-      throw new Error("Account setup did not retain the authoritative role");
     }
   } finally {
     globalThis.fetch = prevFetch;

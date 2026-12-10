@@ -393,7 +393,7 @@ export function CalendarPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start lg:flex-col">
             <section
               aria-label="Mini calendar"
-              className="mx-auto w-fit sm:mx-0"
+              className="mx-auto w-fit rounded-lg border border-border bg-surface p-1 sm:mx-0"
             >
               <Calendar
                 mode="single"

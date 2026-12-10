@@ -185,9 +185,13 @@ function AppointmentPill({
       onClick={onClick}
       aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${status.label}`}
       className={cn(
-        "flex min-w-0 items-center gap-1 rounded-sm px-1 py-1 text-left text-[11px] font-medium ring-1 ring-inset hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 sm:text-[11px]",
+        "flex min-w-0 items-center gap-1 rounded-sm border-l-[3px] px-1 py-1 text-left text-[11px] font-medium hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 sm:text-[11px]",
         status.tone,
       )}
+      style={{
+        borderLeftColor: status.fg,
+        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
+      }}
     >
       <span className="shrink-0 tabular-nums">{appointment.timeLabel}</span>
       <span className="truncate">{appointment.patient_name}</span>
@@ -215,16 +219,16 @@ export function TimeGrid({
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
 
   return (
-    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-lg border-border bg-background py-0 shadow-none">
+    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-lg border-border bg-surface py-0 shadow-none">
       <div className="calendar-time-scroll min-h-0 flex-1 overflow-auto">
         <div className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}>
           <div
             className={cn(
-              "sticky top-0 z-20 grid grid-cols-[64px_repeat(7,minmax(96px,1fr))] border-b border-border bg-background",
+              "sticky top-0 z-20 grid grid-cols-[64px_repeat(7,minmax(96px,1fr))] border-b border-border bg-surface",
               view === "day" && "grid-cols-[64px_minmax(0,1fr)]",
             )}
           >
-            <div className="sticky left-0 z-30 border-r border-border bg-background" />
+            <div className="sticky left-0 z-30 border-r border-border bg-surface" />
             {(view === "day" ? [days[0]] : days).map((day, index) => {
               const weekday =
                 view === "day" ? format(day, "EEEE") : WEEKDAYS[index]
@@ -245,7 +249,7 @@ export function TimeGrid({
                   </span>
                   <span
                     className={cn(
-                      "mt-0.5 flex size-7 items-center justify-center rounded-full text-sm font-semibold tabular-nums",
+                      "mt-0.5 flex size-8 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums",
                       key === todayStr && "bg-primary text-primary-foreground",
                     )}
                   >
@@ -262,11 +266,11 @@ export function TimeGrid({
             )}
             style={{ height: GRID_MINUTES * PIXELS_PER_MINUTE }}
           >
-            <div className="sticky left-0 z-10 border-r border-border bg-background">
+            <div className="sticky left-0 z-10 border-r border-border bg-surface">
               {HOUR_MARKS.slice(0, -1).map((hour) => (
                 <div
                   key={hour}
-                  className="relative h-[96px] border-b border-border/70"
+                  className="relative h-[96px] border-b border-border/45"
                 >
                   <span
                     className={cn(
@@ -290,7 +294,7 @@ export function TimeGrid({
                 <div
                   key={key}
                   className={cn(
-                    "relative border-r border-border",
+                    "relative border-r border-border/60",
                     key === selectedDateStr &&
                       key !== todayStr &&
                       "bg-primary/[0.025]",
@@ -314,7 +318,7 @@ export function TimeGrid({
                           }
                           onClick={() => onCreate(key, time)}
                           aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(OPD_START_HOUR * 60 + offset)}`}
-                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/70 hover:bg-primary/[0.045] focus-visible:bg-primary/[0.06] focus-visible:outline-none disabled:pointer-events-none"
+                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 hover:bg-primary/[0.045] focus-visible:bg-primary/[0.06] focus-visible:outline-none disabled:pointer-events-none"
                           style={{
                             top: offset * PIXELS_PER_MINUTE,
                             height: SLOT_MINUTES * PIXELS_PER_MINUTE,
@@ -327,7 +331,7 @@ export function TimeGrid({
                     <div
                       key={hour}
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 border-t border-border/70"
+                      className="pointer-events-none absolute inset-x-0 border-t border-border/55"
                       style={{
                         top: (hour - OPD_START_HOUR) * 60 * PIXELS_PER_MINUTE,
                       }}
@@ -357,7 +361,7 @@ export function TimeGrid({
                           onClick={() => onSelect(appointment)}
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
-                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md px-1.5 py-1 text-left text-[11px] leading-tight ring-1 ring-inset hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2 sm:text-xs",
+                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2",
                             status.tone,
                           )}
                           style={{
@@ -365,13 +369,15 @@ export function TimeGrid({
                             height,
                             left: `calc(${lane * laneWidth}% + 3px)`,
                             width: `calc(${laneWidth}% - 6px)`,
+                            borderLeftColor: status.fg,
+                            boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
                           }}
                         >
-                          <span className="w-full truncate font-semibold">
+                          <span className="w-full font-semibold leading-snug line-clamp-2">
                             {appointment.patient_name}
                           </span>
-                          {height >= 39 && (
-                            <span className="w-full truncate tabular-nums">
+                          {height >= 30 && (
+                            <span className="w-full tabular-nums opacity-80 line-clamp-2">
                               {appointment.timeLabel} ·{" "}
                               {appointment.reason || status.label}
                             </span>

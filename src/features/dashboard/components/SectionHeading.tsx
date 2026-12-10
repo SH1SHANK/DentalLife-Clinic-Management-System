@@ -24,7 +24,7 @@ export function SectionHeading({
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex items-baseline gap-3">
-          <h2 id={id} className="editorial-kicker">
+          <h2 id={id} className="font-heading text-[15px] font-semibold tracking-[-0.01em] text-foreground">
             {title}
           </h2>
           {meta && (

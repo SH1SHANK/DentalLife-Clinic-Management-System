@@ -54,7 +54,7 @@ export function DayTrack({
     <div>
       <div
         className="relative mt-3"
-        style={{ height: 10 + laneCount * 13 }}
+        style={{ height: 12 + laneCount * 15 }}
         role="img"
         aria-label={`Day timeline, ${appointments.length} appointments from ${OPD_START_HOUR}:00 to ${OPD_END_HOUR}:00`}
       >
@@ -66,7 +66,7 @@ export function DayTrack({
           <span
             key={hour}
             aria-hidden="true"
-            className="absolute inset-y-0 w-px bg-[var(--color-outline-light)]"
+            className="absolute inset-y-0 w-px bg-[var(--color-outline-light)] opacity-60"
             style={{
               left: `${((hour * 60 - DAY_START_MIN) / DAY_SPAN_MIN) * 100}%`,
             }}
@@ -84,10 +84,10 @@ export function DayTrack({
               style={{
                 left: `${left}%`,
                 width: `${width}%`,
-                top: 5 + lane * 13,
-                height: 10,
-                backgroundColor: style.bg,
-                boxShadow: `inset 0 0 0 1px ${style.fg}40`,
+                top: 5 + lane * 15,
+                height: 12,
+                backgroundColor: `color-mix(in srgb, ${style.fg} 30%, transparent)`,
+                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${style.fg} 55%, transparent)`,
               }}
             />
           )

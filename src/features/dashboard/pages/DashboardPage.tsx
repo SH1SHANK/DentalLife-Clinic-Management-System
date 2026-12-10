@@ -187,6 +187,40 @@ export function DashboardPage() {
             <p className="mt-1.5 max-w-[60ch] text-sm text-foreground/80">
               {snapshot ? daySummary : "Reading today's clinic record…"}
             </p>
+            {snapshot && snapshot.today.length > 0 && nextAppointment && (
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary-foreground">
+                  Next
+                </span>
+                <span className="min-w-0">
+                  <span className="font-semibold text-[var(--color-primary-hover)]">
+                    {nextAppointment.patient_name}
+                  </span>{" "}
+                  <span className="tabular-nums text-foreground/80">
+                    {nextAppointment.timeLabel}
+                  </span>
+                  {nextAppointment.reason && (
+                    <span className="text-foreground/70">
+                      {" "}
+                      · {nextAppointment.reason}
+                    </span>
+                  )}
+                </span>
+                <Button asChild size="sm" variant="primary">
+                  <Link to="/calendar">Open in calendar</Link>
+                </Button>
+              </p>
+            )}
+            {snapshot && snapshot.today.length === 0 && (
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                <span className="text-foreground/80">
+                  Nothing booked today yet.
+                </span>
+                <Button asChild size="sm" variant="primary">
+                  <Link to="/calendar">Book an appointment</Link>
+                </Button>
+              </p>
+            )}
           </div>
           <p className="text-xs tabular-nums text-[var(--color-primary-hover)]">
             Updated {nowTime}
@@ -329,12 +363,14 @@ export function DashboardPage() {
                         appt.status === "scheduled" &&
                         parseTimeToMinutes(start.time24) <= nowMinutes &&
                         nowMinutes < parseTimeToMinutes(end.time24)
+                      const isNext = appt.id === nextAppointment?.id
                       return (
                         <TableRow
                           key={appt.id}
                           className={cn(
-                            "hover:bg-muted/40",
+                            "hover:bg-(--color-hover-subtle)",
                             isNow && "bg-[var(--color-primary-soft)]",
+                            isNext && !isNow && "bg-[var(--color-primary-soft)]/60",
                           )}
                         >
                           <TableCell className="relative py-2 pl-4 tabular-nums lg:pl-6">
@@ -358,13 +394,18 @@ export function DashboardPage() {
                               {end.timeLabel}
                             </span>
                           </TableCell>
-                          <TableCell className="py-2">
+                          <TableCell className="py-2.5">
                             <Link
                               to={`/patients/${appt.patient_id}`}
-                              className="font-medium text-foreground underline-offset-4 hover:underline"
+                              className="text-[15px] font-semibold text-foreground underline-offset-4 hover:underline"
                             >
                               {appt.patient_name}
                             </Link>
+                            {isNext && (
+                              <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                                Next
+                              </span>
+                            )}
                             <span className="ml-2 text-xs tabular-nums text-muted-foreground">
                               {appt.patient_op}
                             </span>
@@ -405,7 +446,16 @@ export function DashboardPage() {
                         dot="bg-[var(--status-scheduled-fg)]"
                         title={appt.patient_name}
                         sub={appt.patient_op}
-                        right={`${formatDateIN(appt.date)} · ${appt.timeLabel}`}
+                        right={
+                          <span className="flex flex-col items-end">
+                            <span className="font-semibold text-foreground">
+                              {appt.timeLabel}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {formatDateIN(appt.date)}
+                            </span>
+                          </span>
+                        }
                       />
                     ))}
                   </ul>

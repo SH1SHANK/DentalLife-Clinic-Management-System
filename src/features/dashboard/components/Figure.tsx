@@ -33,7 +33,7 @@ export function Figure({
         to={href}
         className="group block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
-        <span className="editorial-kicker block">{label}</span>
+        <span className="block text-xs font-medium text-muted-foreground">{label}</span>
         <span
           className={cn(
             "editorial-figure mt-2 block",

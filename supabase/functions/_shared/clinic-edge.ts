@@ -85,16 +85,25 @@ export function corsHeaders(request: Request): HeadersInit {
         ? origin
         : (allowed[0] ?? ""),
     "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage, x-worker-secret",
+      "authorization, x-client-info, apikey, content-type, x-request-id, x-retry-count, traceparent, tracestate, baggage, x-worker-secret",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     Vary: "Origin",
   }
 }
 
+export function getRequestId(request: Request): string {
+  return request.headers.get("x-request-id") ?? crypto.randomUUID()
+}
+
 export function json(request: Request, body: unknown, status = 200): Response {
+  const requestId = getRequestId(request)
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders(request), "Content-Type": "application/json" },
+    headers: {
+      ...corsHeaders(request),
+      "Content-Type": "application/json",
+      "X-Request-ID": requestId,
+    },
   })
 }
 
@@ -123,12 +132,18 @@ export function logEvent(
   level: "info" | "warn" | "error",
   event: string,
   fields: Record<string, unknown> = {},
+  requestId?: string,
 ): void {
   const redacted: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(fields)) {
     redacted[key] = SENSITIVE_FIELD.test(key) ? "[redacted]" : value
   }
-  const line = JSON.stringify({ level, event, ...redacted })
+  const line = JSON.stringify({
+    level,
+    event,
+    ...(requestId && { request_id: requestId }),
+    ...redacted,
+  })
   if (level === "error") console.error(line)
   else if (level === "warn") console.warn(line)
   else console.info(line)

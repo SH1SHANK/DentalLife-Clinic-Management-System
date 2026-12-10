@@ -82,7 +82,9 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
 | 7 | Patient, clinical-record, treatment and file ownership; patient form and file-section decomposition; palette ownership | Complete; [report](../PHASE_07_REPORT.md) |
 | 7.1 | Transactional patient save, optimistic concurrency control and file lifecycle | Complete; [report](../PHASE_07_1_REPORT.md) |
-| 8 | Appointments, calendar and dashboard architecture | In progress |
+| 8 | Appointments, calendar and dashboard architecture | Complete; [report](../PHASE_08_REPORT.md) |
+| 8.1 | Scheduling concurrency, async state and timezone correctness | Complete; reviewed in PR #3 |
+| 8.2 | Status model consolidation, dashboard metrics and Google Calendar sync verification | Complete; reviewed in PR #3 |
 
 Production rollout of the Phase 6.1 migration and Edge Functions is a separate decision. It requires staging compatibility verification and explicit approval; no phase in this repository deploys to production.
 

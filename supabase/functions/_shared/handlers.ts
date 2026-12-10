@@ -7,6 +7,7 @@ import {
   SINGLE_CLINIC_ID,
   authErrorResponse,
   configuredClinicGoogleEmail,
+  getRequestId,
   json,
   logEvent,
   preflight,
@@ -23,6 +24,11 @@ import {
   googleAuthorizationUrl,
   hashState,
 } from "./google-calendar.ts";
+import {
+  authenticateWorker,
+  GOOGLE_CALENDAR_WORKER_CREDENTIALS,
+  workerUnauthorizedResponse,
+} from "./workers/auth.ts";
 
 function authenticatedError(request: Request, error: unknown) {
   return authErrorResponse(request, error, "Google Calendar request failed.");
@@ -263,26 +269,17 @@ export async function retryAppointment(request: Request): Promise<Response> {
   }
 }
 
-function constantTimeEqual(left: string, right: string): boolean {
-  const encoder = new TextEncoder();
-  const a = encoder.encode(left);
-  const b = encoder.encode(right);
-  let diff = a.length ^ b.length;
-  for (let index = 0; index < Math.max(a.length, b.length); index++) {
-    diff |= (a[index] ?? 0) ^ (b[index] ?? 0);
-  }
-  return diff === 0;
-}
-
 export async function worker(request: Request): Promise<Response> {
+  const option = preflight(request);
+  if (option) return option;
   if (request.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return json(request, { error: "Method not allowed." }, 405);
   }
-  const secret = request.headers.get("x-worker-secret") ?? "";
-  if (!constantTimeEqual(secret, requiredEnv("GOOGLE_SYNC_WORKER_SECRET"))) {
-    return new Response("Unauthorized", { status: 401 });
+  if (!authenticateWorker(request, GOOGLE_CALENDAR_WORKER_CREDENTIALS)) {
+    return workerUnauthorizedResponse(request);
   }
 
+  const requestId = getRequestId(request);
   const admin = serviceClient();
   const { data: connectionRows, error: connectionError } = await admin.rpc(
     "get_google_calendar_connection",
@@ -292,17 +289,17 @@ export async function worker(request: Request): Promise<Response> {
     ? connectionRows[0]
     : connectionRows;
   if (connectionError) {
-    logEvent("error", "google_calendar_connection_unavailable");
-    return new Response("Connection status unavailable", { status: 500 });
+    logEvent("error", "google_calendar_connection_unavailable", {}, requestId);
+    return json(request, { error: "Connection status unavailable" }, 500);
   }
   if (connection?.status !== "connected") {
-    return Response.json({ processed: 0, reason: "not_connected" });
+    return json(request, { processed: 0, reason: "not_connected" });
   }
 
   const processed = await processSyncJobs(
     createSupabaseSyncStore(admin),
     createGoogleCalendarGateway(admin),
   );
-  logEvent("info", "google_calendar_worker_complete", { processed });
-  return Response.json({ processed });
+  logEvent("info", "google_calendar_worker_complete", { processed }, requestId);
+  return json(request, { processed });
 }

@@ -145,7 +145,7 @@ export async function reconcilePatientFiles(
   options: { apply: boolean; graceMinutes: number; limit: number },
 ): Promise<ReconciliationReport> {
   const apply = options.apply;
-  const graceMinutes = Math.max(1, Math.min(options.graceMinutes, 60 * 24 * 30));
+  const graceMinutes = Math.max(60, Math.min(options.graceMinutes, 60 * 24 * 30));
   const limit = Math.max(1, Math.min(options.limit, 200));
   const cutoff = Date.now() - graceMinutes * 60_000;
   const report: ReconciliationReport = {

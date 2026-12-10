@@ -4,7 +4,7 @@
 
 - Supabase client: `@supabase/supabase-js` pinned in `supabase/functions/deno.json` to JSR `2.120.0` (service client for server work, anon client only to call `auth.getUser(token)`).
 - Base64: `@std/encoding@1.0.11/base64` — no hand-rolled encoders.
-- Tests: `deno task test` from `supabase/functions/` (26 tests, includes CORS/redaction/crypto regressions).
+- Tests: `deno task test` from `supabase/functions/` (42 tests, includes CORS/redaction/crypto regressions and patient file worker logic).
 - Authentication is Supabase's: the gateway verifies JWTs on user-facing functions (`verify_jwt: true`), then the handler calls `supabase.auth.getUser(token)` for the user record. There is no custom JWT parsing or session handling in the edge layer.
 - CORS: one shared implementation in `supabase/functions/_shared/clinic-edge.ts`. The allow-header list mirrors the official SDK list (including trace headers) plus `x-worker-secret`; origins are dynamic and restricted to HTTPS or loopback. Never add a second copy.
 - `@supabase/server` (`withSupabase`) was evaluated and deferred; see `docs/SECURITY_AUDIT.md` for the rationale.
@@ -19,7 +19,19 @@ supabase link --project-ref ivuxbezewdyteqzeizvx
 ./scripts/deploy-edge-functions.sh
 ```
 
-The script keeps `verify_jwt` on for user-facing functions and off for the three self-authenticating ones (`google-calendar-callback`, `google-calendar-worker`, `submit-access-request`). It pins the CLI (`SUPABASE_CLI_VERSION`, default `3.5.0`) and targets with `--remote`, so deploys are reproducible.
+The script keeps `verify_jwt` on for user-facing functions and off for the self-authenticating ones (`google-calendar-callback`, `google-calendar-worker`, `submit-access-request`, `patient-file-cleanup`, `patient-file-reconciliation`). The `patient-file-retry-deletion` function uses standard JWT verification (admin-only). It pins the CLI (`SUPABASE_CLI_VERSION`, default `3.5.0`) and targets with `--remote`, so deploys are reproducible.
+
+## Patient file workers
+
+Three edge functions manage patient file lifecycle:
+
+- `patient-file-cleanup`: Processes deletion jobs (removes Storage objects). Authenticates via `x-worker-secret` header. Scheduled hourly via pg_cron.
+- `patient-file-reconciliation`: Scans for orphaned objects and expired reservations. Authenticates via `x-worker-secret` header. Scheduled daily at 3 AM via pg_cron. Default grace period: 3 days (4320 minutes), hard minimum: 60 minutes.
+- `patient-file-retry-deletion`: Admin-only endpoint to retry failed deletion jobs. Requires clinic admin authentication via JWT.
+
+All worker functions use the `PATIENT_FILE_WORKER_SECRET` environment variable (or vault secret `dentallife_patient_file_worker_secret` in production). The retry endpoint is user-facing and requires admin privileges.
+
+Cron jobs invoke workers via `internal.invoke_patient_file_cleanup_worker()` and `internal.invoke_patient_file_reconciliation_worker()`. These functions read credentials from Supabase Vault and return early if secrets are not configured, allowing safe deployment before vault setup.
 
 The CLI is linked to `ivuxbezewdyteqzeizvx` and deploys succeed from this workspace. If a different machine fails with 403, re-run `supabase login` with an account that owns the project.
 

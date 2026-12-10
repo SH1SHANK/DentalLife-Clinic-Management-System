@@ -287,3 +287,29 @@ Deno.test("reconciliation marks a bounded scan and reports privacy-safe samples"
   assert(!serialized.includes(patient));
   assert(!serialized.includes(".pdf"));
 });
+
+Deno.test("reconciliation enforces a hard minimum grace period of 60 minutes", async () => {
+  const { store, enqueued } = fakeReconciliationStore({
+    reservations: [],
+    candidates: [],
+    known: [],
+  });
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
+
+  const report = await reconcilePatientFiles(
+    store,
+    fakeObjects({
+      async listFolders() {
+        return [patient];
+      },
+      async listFiles() {
+        return [{ name: pathA, created_at: fiveMinutesAgo }];
+      },
+    }),
+    { apply: true, graceMinutes: 1, limit: 10 },
+  );
+
+  assertEquals(report.orphaned_objects.found, 1);
+  assertEquals(report.orphaned_objects.eligible, 0);
+  assertEquals(enqueued.length, 0);
+});

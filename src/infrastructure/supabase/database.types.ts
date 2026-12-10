@@ -304,7 +304,7 @@ isOneToOne: false
                            },
 "claim_google_calendar_sync_jobs":
 { Args: { "p_limit"?: number }; Returns: {
-              "appointment_id": string,"attempts": number,"id": string,"operation": string,"revision": number,"worker_token": string
+              "appointment_id": string,"attempts": number,"connection_generation": number,"id": string,"operation": string,"revision": number,"worker_token": string
             }[]
                            },
 "claim_patient_file_deletion_jobs":
@@ -343,6 +343,8 @@ isOneToOne: false
       } },
 "complete_google_calendar_sync_job":
 { Args: { "p_appointment_id": string,"p_calendar_id"?: string,"p_event_id"?: string,"p_job_id": string,"p_revision": number,"p_status": string,"p_sync_error"?: string,"p_synced_at"?: string,"p_worker_token": string }; Returns: boolean
+                           } |
+{ Args: { "p_appointment_id": string,"p_calendar_id"?: string,"p_connection_generation"?: number,"p_event_id"?: string,"p_job_id": string,"p_revision": number,"p_status": string,"p_sync_error"?: string,"p_synced_at"?: string,"p_worker_token": string }; Returns: boolean
                            },
 "complete_patient_file_deletion":
 { Args: { "p_job_id": string,"p_object_missing"?: boolean,"p_worker_token": string }; Returns: boolean
@@ -363,8 +365,13 @@ isOneToOne: false
 "delete_google_calendar_connection":
 { Args: { "p_actor_id"?: string }; Returns: undefined
                            },
+"disconnect_google_calendar":
+{ Args: { "p_actor_id"?: string }; Returns: undefined
+                           },
 "drop_stale_google_calendar_sync_job":
 { Args: { "p_job_id": string,"p_worker_token": string }; Returns: boolean
+                           } |
+{ Args: { "p_connection_generation"?: number,"p_job_id": string,"p_worker_token": string }; Returns: boolean
                            },
 "effective_age_years":
 { Args: { "p": Omit<Database["public"]['Tables']["patients"]['Row'], Database["public"]['Tables']["patients"]['ComputedFields']> }; Returns: number
@@ -374,6 +381,8 @@ isOneToOne: false
                            },
 "fail_google_calendar_sync_job":
 { Args: { "p_appointment_id": string,"p_error": string,"p_job_id": string,"p_revision": number,"p_worker_token": string }; Returns: boolean
+                           } |
+{ Args: { "p_appointment_id": string,"p_connection_generation"?: number,"p_error": string,"p_job_id": string,"p_revision": number,"p_worker_token": string }; Returns: boolean
                            },
 "fail_patient_file_deletion_job":
 { Args: { "p_error": string,"p_job_id": string,"p_worker_token": string }; Returns: boolean
@@ -393,7 +402,7 @@ isOneToOne: false
                            },
 "get_google_calendar_connection":
 { Args: { "p_include_secret"?: boolean }; Returns: {
-              "account_email": string,"encrypted_refresh_token": string,"last_error": string,"last_synced_at": string,"status": string,"token_iv": string
+              "account_email": string,"backoff_until": string,"encrypted_refresh_token": string,"last_error": string,"last_synced_at": string,"status": string,"token_iv": string
             }[]
                            },
 "has_clinic_member_email":
@@ -433,6 +442,8 @@ isOneToOne: false
                            },
 "reschedule_google_calendar_sync_job":
 { Args: { "p_available_at": string,"p_job_id": string,"p_last_error": string,"p_worker_token": string }; Returns: boolean
+                           } |
+{ Args: { "p_available_at": string,"p_connection_generation"?: number,"p_job_id": string,"p_last_error": string,"p_worker_token": string }; Returns: boolean
                            },
 "reserve_patient_file":
 { Args: { "p_category": string,"p_declared_size": number,"p_description"?: string,"p_mime_type": string,"p_operation_id": string,"p_original_file_name": string,"p_patient_id": string,"p_visit_id"?: string }; Returns: Json
@@ -442,6 +453,9 @@ isOneToOne: false
                            },
 "save_patient_tx":
 { Args: { "p_expected_revision"?: number,"p_input": Json,"p_operation_id": string,"p_patient_id"?: string,"p_treatments"?: Json }; Returns: Json
+                           },
+"set_google_calendar_backoff":
+{ Args: { "p_until": string }; Returns: undefined
                            },
 "set_patient_archived_tx":
 { Args: { "p_archived": boolean,"p_expected_revision": number,"p_patient_id": string }; Returns: Json

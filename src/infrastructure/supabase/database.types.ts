@@ -423,6 +423,11 @@ isOneToOne: false
               "file_id": string,"patient_id": string,"reserved_at": string,"storage_path": string
             }[]
                            },
+"list_expired_patient_file_reservations_paginated":
+{ Args: { "p_cursor_id"?: string,"p_cursor_reserved_at"?: string,"p_grace_minutes"?: number,"p_limit"?: number }; Returns: {
+              "file_id": string,"has_more": boolean,"patient_id": string,"reserved_at": string,"storage_path": string
+            }[]
+                           },
 "list_patient_files_for_integrity":
 { Args: { "p_limit"?: number }; Returns: {
               "file_id": string,"finalized_at": string,"patient_id": string,"staged_at": string,"storage_path": string,"upload_status": string
@@ -450,6 +455,9 @@ isOneToOne: false
                            },
 "retry_google_calendar_sync":
 { Args: { "p_appointment_id": string }; Returns: undefined
+                           },
+"retry_patient_file_deletion":
+{ Args: { "p_actor_id"?: string,"p_job_id": string }; Returns: boolean
                            },
 "save_patient_tx":
 { Args: { "p_expected_revision"?: number,"p_input": Json,"p_operation_id": string,"p_patient_id"?: string,"p_treatments"?: Json }; Returns: Json

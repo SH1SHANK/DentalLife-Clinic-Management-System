@@ -401,23 +401,27 @@ CRON_RUNS=$(sql "select count(*) from cron.job_run_details jrd join cron.job j o
 assert_ge "Accelerated pg_cron job executed successfully" 1 "$CRON_RUNS"
 assert_eq "pg_cron delivered authenticated HTTP 200 dry-run to reconciliation worker" "1" "$DELIVERED"
 
-DISPATCH_REQ_ID=$(sql "select request_id from internal.worker_telemetry where component = 'cron-scheduler' and event = 'scheduler_dispatched' and metrics->>'worker' = 'patient-file-reconciliation' order by occurred_at desc limit 1")
+DISPATCH_REQ_ID=$(sql "select header.value from net._http_response r cross join lateral jsonb_each_text(r.headers) header where r.id > $BEFORE_NET_ID and r.status_code = 200 and r.content like '%\"dry_run\":true%' and lower(header.key) = 'x-request-id' order by r.id limit 1")
 if [ -n "$DISPATCH_REQ_ID" ]; then
-  pass "Scheduler recorded correlation request_id ($DISPATCH_REQ_ID)"
+  pass "Scheduled pg_net delivery returned correlation request_id ($DISPATCH_REQ_ID)"
 else
-  fail "Expected scheduler correlation request_id in internal.worker_telemetry"
+  fail "Expected a correlation request_id in the scheduled pg_net response"
 fi
-assert_eq "Worker telemetry recorded matching correlation request_id" "1" \
-  "$(sql "select count(*) from internal.worker_telemetry where component = 'patient-file-reconciliation' and event = 'patient_file_reconciliation_complete' and request_id = '$DISPATCH_REQ_ID'")"
+if [ -n "$DISPATCH_REQ_ID" ] && grep -F 'patient_file_reconciliation_complete' "$WORK_DIR/functions.log" | grep -Fq "$DISPATCH_REQ_ID"; then
+  pass "Worker runtime log recorded the matching correlation request_id"
+else
+  fail "Expected a matching correlation request_id in the worker runtime log"
+fi
 
 echo ""
 echo "5) Operational diagnostics endpoint authorization and read-only snapshot"
-UNAUTH_DIAG=$(curl -s -o /dev/null -w '%{http_code}' -X GET "$API_URL/functions/v1/operational-diagnostics")
+UNAUTH_DIAG=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API_URL/rest/v1/rpc/get_operational_diagnostics" \
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' -d '{}')
 assert_eq "Operational diagnostics rejects unauthenticated caller" "401" "$UNAUTH_DIAG"
 
-DIAG_RES=$(curl -s -X GET "$API_URL/functions/v1/operational-diagnostics" \
+DIAG_RES=$(curl -s -X POST "$API_URL/rest/v1/rpc/get_operational_diagnostics" \
   -H "apikey: $ANON_KEY" \
-  -H "Authorization: Bearer $USER_JWT")
+  -H "Authorization: Bearer $USER_JWT" -H 'Content-Type: application/json' -d '{}')
 if printf '%s' "$DIAG_RES" | grep -q '"patient_file_deletions"' && printf '%s' "$DIAG_RES" | grep -q '"vault_config"'; then
   pass "Operational diagnostics returns structured health snapshot to admin"
 else

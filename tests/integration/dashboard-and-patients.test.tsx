@@ -9,7 +9,7 @@ import { restoreSession } from "../helpers/auth"
 import { PatientsPage } from "@/features/patients/pages/PatientsPage"
 import { SYNTHETIC_PATIENT } from "../helpers/fixtures.ts"
 import { renderWithMemoryRouter } from "../helpers/render.tsx"
-import { TEST_SUPABASE_URL } from "../mocks/handlers.ts"
+import { EMPTY_DASHBOARD, TEST_SUPABASE_URL } from "../mocks/handlers.ts"
 import { server } from "../mocks/server.ts"
 
 function renderInShell(path: string, element: React.ReactElement) {
@@ -38,7 +38,7 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     let failOnce = true
 
     server.use(
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () => {
         if (failOnce) {
           failOnce = false
           return HttpResponse.json(
@@ -46,14 +46,8 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
             { status: 500 },
           )
         }
-        return HttpResponse.json([])
+        return HttpResponse.json(EMPTY_DASHBOARD)
       }),
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
-        HttpResponse.json([]),
-      ),
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/treatments`, () =>
-        HttpResponse.json([]),
-      ),
     )
 
     restoreSession()
@@ -118,16 +112,10 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
       },
     ]
 
-    const mockPatients = [
-      { id: "patient-1", created_at: new Date().toISOString() },
-    ]
-
     server.use(
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
-        return HttpResponse.json(mockAppointments)
-      }),
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () => {
-        return HttpResponse.json(mockPatients)
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, async ({ request }) => {
+        expect(await request.json()).toMatchObject({ p_include_access_requests: false })
+        return HttpResponse.json({ ...EMPTY_DASHBOARD, todayRows: mockAppointments, activePatients: 14 })
       }),
     )
 
@@ -145,27 +133,14 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     
     // Verify active patients metric is displayed
     expect(screen.getAllByText(/active patients/i).length).toBeGreaterThan(0)
+    expect(screen.getByText("14")).toBeInTheDocument()
   })
 
-  test("DashboardPage excludes archived patients from metrics", async () => {
-    const activePatients = [
-      { id: "patient-active", created_at: new Date().toISOString(), archived_at: null },
-    ]
-
+  test("DashboardPage uses server totals and recent active registrations", async () => {
     server.use(
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
-        return HttpResponse.json([])
-      }),
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, ({ request }) => {
-        const url = new URL(request.url)
-        const archivedFilter = url.searchParams.get("archived_at")
-        
-        // When filtering for active patients (archived_at=is.null), return only active
-        if (archivedFilter === "is.null") {
-          return HttpResponse.json(activePatients)
-        }
-        return HttpResponse.json([])
-      }),
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () =>
+        HttpResponse.json({ ...EMPTY_DASHBOARD, activePatients: 20, recentRegistrations: [SYNTHETIC_PATIENT] }),
+      ),
     )
 
     restoreSession()
@@ -175,6 +150,8 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     await waitFor(() => {
       expect(screen.getByText(/active patients/i)).toBeInTheDocument()
     })
+    expect(screen.getByText("20")).toBeInTheDocument()
+    expect(screen.getByText(SYNTHETIC_PATIENT.full_name)).toBeInTheDocument()
   })
 
   test("DashboardPage filters upcoming appointments by scheduled status", async () => {
@@ -208,12 +185,9 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     ]
 
     server.use(
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => {
-        return HttpResponse.json(mockAppointments)
-      }),
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () => {
-        return HttpResponse.json([])
-      }),
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () =>
+        HttpResponse.json({ ...EMPTY_DASHBOARD, upcomingRows: mockAppointments, upcomingCount: 1 }),
+      ),
     )
 
     restoreSession()
@@ -224,7 +198,7 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
       expect(screen.getAllByText(/upcoming/i).length).toBeGreaterThan(0)
     })
 
-    // Verify the dashboard renders (filtering logic is tested in unit tests)
     expect(screen.getAllByText("Scheduled Patient").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Completed Patient")).not.toBeInTheDocument()
   })
 })

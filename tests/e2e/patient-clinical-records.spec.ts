@@ -534,7 +534,7 @@ test.describe("Phase 7 patient, clinical and file workflows", () => {
     await page.waitForURL(new RegExp(`/patients/${targetId}$`))
   })
 
-  test("patient-file-retry-deletion enforces admin authorization and retries failed jobs", async ({
+  test("the file deletion retry RPC enforces admin authorization and retries failed jobs", async ({
     page,
     request,
   }) => {
@@ -573,22 +573,22 @@ test.describe("Phase 7 patient, clinical and file workflows", () => {
       `update internal.patient_file_deletions set status = 'failed', attempts = 5 where id = '${jobId}'::uuid`,
     )
 
-    const staffRetry = await request.post(`${apiUrl}/functions/v1/patient-file-retry-deletion`, {
+    const staffRetry = await request.post(`${apiUrl}/rest/v1/rpc/retry_failed_patient_file_deletion`, {
       headers: staff,
-      data: { job_id: jobId },
+      data: { p_job_id: jobId },
     })
     expect(staffRetry.status()).toBe(403)
 
-    const adminRetry = await request.post(`${apiUrl}/functions/v1/patient-file-retry-deletion`, {
+    const adminRetry = await request.post(`${apiUrl}/rest/v1/rpc/retry_failed_patient_file_deletion`, {
       headers: admin,
-      data: { job_id: jobId },
+      data: { p_job_id: jobId },
     })
     expect(adminRetry.status()).toBe(200)
-    expect(await adminRetry.json()).toEqual({ retried: true })
+    expect(await adminRetry.json()).toBe(true)
 
-    const duplicateRetry = await request.post(`${apiUrl}/functions/v1/patient-file-retry-deletion`, {
+    const duplicateRetry = await request.post(`${apiUrl}/rest/v1/rpc/retry_failed_patient_file_deletion`, {
       headers: admin,
-      data: { job_id: jobId },
+      data: { p_job_id: jobId },
     })
     expect(duplicateRetry.status()).toBe(404)
   })

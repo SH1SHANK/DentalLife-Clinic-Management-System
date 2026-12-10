@@ -1,19 +1,11 @@
 import {
   normalizeAppointmentRow,
-  supabaseAppointmentAdapter,
   type CalendarApptRow,
   type NormalizedAppointment,
 } from "../../appointments/index.ts"
-import {
-  countActivePatients,
-  countPatientsRegisteredSince,
-  listRecentPatientRegistrations,
-  type RecentPatientRegistration,
-} from "../../patients/index.ts"
-import {
-  listPendingAccessRequests,
-  type PendingAccessRequest,
-} from "../../team/index.ts"
+import type { RecentPatientRegistration } from "../../patients/index.ts"
+import type { PendingAccessRequest } from "../../team/index.ts"
+import { supabase } from "../../../infrastructure/supabase/client.ts"
 import {
   getTodayInKolkata,
   kolkataDateTimeToIso,
@@ -32,23 +24,41 @@ export interface DashboardSnapshot {
 
 export const UPCOMING_DISPLAY_LIMIT = 5
 
-export function assembleDashboardSnapshot(params: {
-  todayRows: CalendarApptRow[]
-  upcomingRows: CalendarApptRow[]
+type DashboardAppointmentRow = Pick<CalendarApptRow, "id" | "patient_id" | "start_at" | "end_at" | "status" | "reason"> & {
+  patients: { full_name: string; op_number: string } | null
+}
+
+type DashboardRows = {
+  todayRows: DashboardAppointmentRow[]
+  upcomingRows: DashboardAppointmentRow[]
+  upcomingCount?: number
   activePatients: number
   registeredThisWeek: number
   recentRegistrations: RecentPatientRegistration[]
   pendingAccess: PendingAccessRequest[] | null
   pendingAccessCount: number
-}): DashboardSnapshot {
+}
+
+function normalizeDashboardAppointment(row: DashboardAppointmentRow): NormalizedAppointment {
+  return normalizeAppointmentRow({
+    ...row,
+    patients: row.patients && { ...row.patients, email: null },
+    notes: null,
+    google_sync_status: null,
+    google_synced_at: null,
+    google_sync_error: null,
+  })
+}
+
+export function assembleDashboardSnapshot(params: DashboardRows): DashboardSnapshot {
   const upcomingNormalized = params.upcomingRows
     .filter((row) => row.status === "scheduled")
-    .map(normalizeAppointmentRow)
+    .map(normalizeDashboardAppointment)
 
   return {
-    today: params.todayRows.map(normalizeAppointmentRow),
+    today: params.todayRows.map(normalizeDashboardAppointment),
     upcoming: upcomingNormalized.slice(0, UPCOMING_DISPLAY_LIMIT),
-    upcomingCount: upcomingNormalized.length,
+    upcomingCount: params.upcomingCount ?? upcomingNormalized.length,
     activePatients: params.activePatients,
     registeredThisWeek: params.registeredThisWeek,
     recentRegistrations: params.recentRegistrations,
@@ -65,36 +75,20 @@ function addDaysToKey(key: string, days: number): string {
 export async function loadDashboardSnapshot(options: {
   includeAccessRequests: boolean
 }): Promise<DashboardSnapshot> {
+  if (!supabase) throw new Error("Database client is not configured.")
   const todayKey = getTodayInKolkata()
   const todayStart = kolkataDateTimeToIso(todayKey, "00:00")
   const tomorrowStart = kolkataDateTimeToIso(addDaysToKey(todayKey, 1), "00:00")
   const weekEnd = kolkataDateTimeToIso(addDaysToKey(todayKey, 8), "00:00")
   const weekStart = kolkataDateTimeToIso(addDaysToKey(todayKey, -7), "00:00")
 
-  const [todayRows, upcomingRows, activePatients, registeredThisWeek, recent] =
-    await Promise.all([
-      supabaseAppointmentAdapter.listInRange(todayStart, tomorrowStart),
-      supabaseAppointmentAdapter.listInRange(tomorrowStart, weekEnd),
-      countActivePatients(),
-      countPatientsRegisteredSince(weekStart),
-      listRecentPatientRegistrations(5),
-    ])
-
-  let pendingAccess: PendingAccessRequest[] | null = null
-  let pendingAccessCount = 0
-  if (options.includeAccessRequests) {
-    const pending = await listPendingAccessRequests(3)
-    pendingAccess = pending.requests
-    pendingAccessCount = pending.count
-  }
-
-  return assembleDashboardSnapshot({
-    todayRows,
-    upcomingRows,
-    activePatients,
-    registeredThisWeek,
-    recentRegistrations: recent,
-    pendingAccess,
-    pendingAccessCount,
+  const { data, error } = await supabase.rpc("get_dashboard_snapshot", {
+    p_today_start: todayStart,
+    p_tomorrow_start: tomorrowStart,
+    p_week_end: weekEnd,
+    p_registered_since: weekStart,
+    p_include_access_requests: options.includeAccessRequests,
   })
+  if (error) throw new Error(error.message)
+  return assembleDashboardSnapshot(data as unknown as DashboardRows)
 }

@@ -96,3 +96,7 @@ No public API contracts changed in this pass. The only behavioral change propose
 ## Phase 10 Google Calendar status
 
 The authenticated `public.get_google_calendar_status()` RPC is a read-only `SECURITY DEFINER` entry point because it projects from a table in the non-exposed `internal` schema. The function pins `search_path`, resolves the actor from `auth.uid()`, and checks current clinic role, membership status, deletion and ban state. Its response excludes encrypted credentials, token IV, and worker backoff data. pgTAP covers role grants, authorization, and the status projection.
+
+The directory search also uses a bounded `SECURITY DEFINER` RPC. PostgreSQL retained a sequential scan for the substring `ILIKE` predicates under table RLS even after a trigram index was added. The authenticated RPC checks the current clinic membership and Auth record before executing static SQL against the fixed directory projection. Regression coverage verifies anon and nonmember denial, banned-token rejection, archival filtering, and literal match behavior. The dashboard snapshot uses `SECURITY INVOKER` and existing RLS.
+
+Scheduler configuration failures and worker warnings are operational events. The shared dispatcher records missing-key names in `internal.worker_telemetry`. The hourly prune touches that relation and the four DentalLife jobs' run history. Existing audit history stays under clinical and security retention rules.

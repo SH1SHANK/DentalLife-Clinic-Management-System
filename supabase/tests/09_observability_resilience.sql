@@ -2,7 +2,7 @@
 -- Run with: supabase test db (isolated local stack only).
 
 begin;
-select plan(18);
+select plan(22);
 
 -- Fixtures
 insert into auth.users (id, email, email_confirmed_at) values
@@ -68,11 +68,14 @@ select is(
 
 -- 3) Bounded retention pruning
 insert into internal.worker_telemetry (component, event, severity, occurred_at)
-values ('test', 'old_telemetry', 'info', now() - interval '45 days');
+values ('test', 'old_telemetry', 'info', now() - interval '49 hours'),
+       ('test', 'recent_telemetry', 'info', now() - interval '47 hours');
 
-select ok(
-  internal.prune_worker_telemetry(30, 50000) >= 1,
-  'prune_worker_telemetry removes rows older than retention window');
+select internal.prune_worker_telemetry();
+select is((select count(*)::int from internal.worker_telemetry where event = 'old_telemetry'),
+  0, 'worker telemetry older than 48 hours is removed');
+select is((select count(*)::int from internal.worker_telemetry where event = 'recent_telemetry'),
+  1, 'worker telemetry inside the 48-hour window is available');
 
 -- 4) Missing Vault configuration observable for Google Calendar scheduler
 delete from vault.secrets where name in ('dentallife_project_url', 'dentallife_google_worker_secret');
@@ -165,6 +168,19 @@ select throws_ok(
 select ok(
   (public.get_operational_diagnostics('94000000-0000-4000-8000-000000000002'::uuid)->'vault_config'->>'google_calendar_ready')::boolean = false,
   'diagnostics reports missing vault readiness without exposing secrets');
+
+reset role;
+select ok(not has_function_privilege('anon', 'public.get_operational_diagnostics()', 'execute'),
+  'anonymous callers have no diagnostics RPC grant');
+insert into internal.worker_telemetry (component, event, severity, occurred_at)
+values ('test', 'stale_diagnostics_event', 'warn', now() - interval '73 hours');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"94000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select throws_ok('select public.get_operational_diagnostics()', 'PT403', null,
+  'direct diagnostics denies authenticated staff');
+set local request.jwt.claims = '{"sub":"94000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select ok((public.get_operational_diagnostics()->'recent_telemetry')::text not like '%stale_diagnostics_event%',
+  'direct diagnostics excludes stale telemetry even if physical pruning has not run');
 
 reset role;
 select * from finish();

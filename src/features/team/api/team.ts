@@ -1,4 +1,5 @@
 import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
+import { supabase } from "../../../infrastructure/supabase/client.ts"
 import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 
 export interface AccessRequestRecord {
@@ -35,23 +36,13 @@ export type TeamAdapter = { invokeFunction: typeof invokeFunction }
 
 export const supabaseTeamAdapter: TeamAdapter = { invokeFunction }
 
-export async function loadTeamDirectory(
-  adapter: TeamAdapter = supabaseTeamAdapter
-): Promise<{ requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }> {
-  const [reqData, usersData] = await Promise.all([
-    adapter.invokeFunction<{ requests?: AccessRequestRecord[] } | null>(
-      "list-access-requests",
-      { method: "GET" }
-    ),
-    adapter.invokeFunction<{ members?: UserDirectoryRecord[] } | null>(
-      "manage-staff",
-      { method: "GET" }
-    ),
-  ])
-  return {
-    requests: reqData?.requests ?? [],
-    members: usersData?.members ?? [],
-  }
+type TeamDirectory = { requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }
+
+export async function loadTeamDirectory(): Promise<TeamDirectory> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase.rpc("get_team_directory")
+  if (error) throw new Error(error.message)
+  return data as unknown as TeamDirectory
 }
 
 export async function approveAccessRequest(
@@ -63,13 +54,10 @@ export async function approveAccessRequest(
   })
 }
 
-export async function rejectAccessRequest(
-  requestId: string,
-  adapter: TeamAdapter = supabaseTeamAdapter
-): Promise<void> {
-  await adapter.invokeFunction("reject-access-request", {
-    body: { request_id: requestId },
-  })
+export async function rejectAccessRequest(requestId: string): Promise<void> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { error } = await supabase.rpc("reject_clinic_access_request", { p_request_id: requestId })
+  if (error) throw new Error(error.message)
 }
 
 export async function manageStaffMember(
@@ -121,26 +109,4 @@ export interface PendingAccessRequest {
   full_name: string
   designation: string | null
   requested_at: string
-}
-
-export async function listPendingAccessRequests(
-  limit: number = 3,
-  adapter: TeamAdapter = supabaseTeamAdapter
-): Promise<{ requests: PendingAccessRequest[]; count: number }> {
-  const data = await adapter.invokeFunction<{
-    requests?: AccessRequestRecord[]
-    count?: number
-  } | null>("list-access-requests", { method: "GET" })
-  const allRequests = data?.requests ?? []
-  const pendingRequests = allRequests.filter((r) => r.status === "pending")
-  const requests = pendingRequests.slice(0, limit).map((r) => ({
-    id: r.id,
-    full_name: r.full_name,
-    designation: r.designation,
-    requested_at: r.requested_at,
-  }))
-  return {
-    requests,
-    count: data?.count ?? pendingRequests.length,
-  }
 }

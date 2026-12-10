@@ -379,39 +379,4 @@ export interface RecentPatientRegistration {
   created_at: string
 }
 
-export async function countActivePatients(): Promise<number> {
-  if (!supabase) throw new Error("Database client is not configured.")
-  const { count, error } = await supabase
-    .from("patients")
-    .select("id", { count: "exact", head: true })
-    .is("archived_at", null)
-  if (error) throw new Error(error.message)
-  return count ?? 0
-}
-
-export async function countPatientsRegisteredSince(isoDate: string): Promise<number> {
-  if (!supabase) throw new Error("Database client is not configured.")
-  const { count, error } = await supabase
-    .from("patients")
-    .select("id", { count: "exact", head: true })
-    .is("archived_at", null)
-    .gte("created_at", isoDate)
-  if (error) throw new Error(error.message)
-  return count ?? 0
-}
-
-export async function listRecentPatientRegistrations(
-  limit: number
-): Promise<RecentPatientRegistration[]> {
-  if (!supabase) throw new Error("Database client is not configured.")
-  const { data, error } = await supabase
-    .from("patients")
-    .select("id, full_name, op_number, created_at")
-    .is("archived_at", null)
-    .order("created_at", { ascending: false })
-    .limit(limit)
-  if (error) throw new Error(error.message)
-  return (data ?? []) as RecentPatientRegistration[]
-}
-
 export { UNIQUE_OP_VIOLATION }

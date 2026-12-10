@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest"
 import { getTodayInKolkata, kolkataDateTimeToIso } from "@/shared/lib/date"
 import { assembleDashboardSnapshot, UPCOMING_DISPLAY_LIMIT } from "./dashboard"
-import type { CalendarApptRow } from "@/features/appointments"
+type DashboardAppointmentRow = Parameters<typeof assembleDashboardSnapshot>[0]["todayRows"][number]
 
-function makeRow(overrides: Partial<CalendarApptRow> = {}): CalendarApptRow {
+function makeRow(overrides: Partial<DashboardAppointmentRow> = {}): DashboardAppointmentRow {
   return {
     id: "appt-1",
     patient_id: "patient-1",
@@ -11,11 +11,7 @@ function makeRow(overrides: Partial<CalendarApptRow> = {}): CalendarApptRow {
     end_at: "2026-12-10T10:30:00+05:30",
     status: "scheduled",
     reason: "Checkup",
-    notes: null,
-    google_sync_status: null,
-    google_synced_at: null,
-    google_sync_error: null,
-    patients: { full_name: "Test Patient", op_number: "OP-001", email: null },
+    patients: { full_name: "Test Patient", op_number: "OP-001" },
     ...overrides,
   }
 }

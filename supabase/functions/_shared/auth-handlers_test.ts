@@ -1,9 +1,6 @@
 import {
   approveAccessRequest,
-  completeAccountSetup,
-  listAccessRequests,
   manageStaff,
-  rejectAccessRequest,
   submitAccessRequest,
 } from "./auth-handlers.ts";
 
@@ -118,13 +115,13 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
   };
 
   try {
-    const unauth = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests"),
+    const unauth = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff"),
     );
     if (unauth.status !== 401) throw new Error(`Expected 401, got ${unauth.status}`);
 
-    const staffRes = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+    const staffRes = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
         headers: { Authorization: "Bearer staff-jwt" },
       }),
     );
@@ -132,8 +129,8 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
 
     memberRole = "admin";
     memberStatus = "deactivated";
-    const deactivatedRes = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+    const deactivatedRes = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
         headers: { Authorization: "Bearer deactivated-jwt" },
       }),
     );
@@ -142,8 +139,8 @@ Deno.test("admin-only endpoints reject unauthenticated, staff, and deactivated c
     }
 
     memberStatus = "active";
-    const adminRes = await listAccessRequests(
-      new Request("https://example.supabase.co/functions/v1/list-access-requests", {
+    const adminRes = await manageStaff(
+      new Request("https://example.supabase.co/functions/v1/manage-staff", {
         headers: { Authorization: "Bearer admin-jwt" },
       }),
     );
@@ -214,7 +211,7 @@ Deno.test("approval reserves before inviting and finalizes with the verified act
   }
 });
 
-Deno.test("staff actions and rejection pass the verified actor and map transactional denials", async () => {
+Deno.test("staff actions pass the verified actor and map transactional denials", async () => {
   setupEnv();
   const prevFetch = globalThis.fetch;
   try {
@@ -229,39 +226,11 @@ Deno.test("staff actions and rejection pass the verified actor and map transacti
           { code: "PT403", message: "Super Admin access required" }, { status: 403 },
         );
       }
-      if (path === "/rest/v1/rpc/admin_reject_access_request" && body.p_request_id === REQUEST_ID) {
-        return jsonResponse({ rejected: true });
-      }
       return new Response("Unexpected request", { status: 500 });
     };
     const denied = await manageStaff(post({ member_id: TARGET_ID, action: "promote_to_admin" }));
-    const rejected = await rejectAccessRequest(post({ request_id: REQUEST_ID }));
-    if (denied.status !== 403 || rejected.status !== 200 || !(await rejected.json()).rejected) {
+    if (denied.status !== 403) {
       throw new Error("Transactional decisions did not reach the frontend");
-    }
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
-});
-
-Deno.test("account setup delegates profile fields without accepting a client-selected role", async () => {
-  setupEnv();
-  const prevFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async (input, init = {}) => {
-      const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
-      const actor = actorResponse(path);
-      if (actor) return actor;
-      const body = JSON.parse(String(init.body));
-      if (path !== "/rest/v1/rpc/complete_account_setup_tx" ||
-          body.p_actor_id !== ACTOR_ID || "role" in body || "status" in body) {
-        return new Response("Unexpected request", { status: 500 });
-      }
-      return jsonResponse({ completed: true, role: "staff" });
-    };
-    const result = await completeAccountSetup(post({ full_name: "Priya Sharma", role: "super_admin" }));
-    if (result.status !== 200 || (await result.json()).role !== "staff") {
-      throw new Error("Account setup did not retain the authoritative role");
     }
   } finally {
     globalThis.fetch = prevFetch;

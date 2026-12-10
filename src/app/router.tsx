@@ -1,9 +1,8 @@
-import { Suspense, type ReactNode } from "react"
+import { lazy, Suspense, type ReactNode } from "react"
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 import type { Capability } from "@/features/auth"
 import { RouteErrorFallback } from "./ErrorBoundary"
-import { RequireAuthentication, RequireCapability } from "./guards"
-import { AppLayout } from "./layout/AppLayout"
+import { FullPageLoading, RequireAuthentication, RequireCapability } from "./guards"
 import {
   AccountSetupRoute,
   CalendarPage,
@@ -15,6 +14,10 @@ import {
   SettingsPage,
   TeamPage,
 } from "./RoutePages"
+
+const AppLayout = lazy(() =>
+  import("./layout/AppLayout").then(({ AppLayout }) => ({ default: AppLayout }))
+)
 
 function page(element: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{element}</Suspense>
@@ -36,7 +39,11 @@ const routes: RouteObject[] = [
         element: <RequireAuthentication />,
         children: [
           {
-            element: <AppLayout />,
+            element: (
+              <Suspense fallback={<FullPageLoading />}>
+                <AppLayout />
+              </Suspense>
+            ),
             children: [
               guardedPage("/", "dashboard.view", <DashboardPage />),
               guardedPage("/patients", "patients.view", <PatientsPage />),

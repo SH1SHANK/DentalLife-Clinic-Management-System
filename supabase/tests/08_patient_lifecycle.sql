@@ -843,19 +843,20 @@ select is(
   (select bool_or(has_more) from public.list_expired_patient_file_reservations_paginated(60, 1, null, null)),
   true, 'paginated RPC reports has_more = true when more expired reservations exist');
 
--- Missing Vault configuration is observable in internal.audit_logs without exposing secrets
+-- Missing Vault configuration is observable in bounded telemetry without exposing secrets.
 reset role;
 delete from vault.secrets where name in ('dentallife_project_url', 'dentallife_patient_file_worker_secret');
 select internal.invoke_patient_file_cleanup_worker();
 select is(
   (
-    select count(*)::int from internal.audit_logs
-    where action = 'patient_file_worker_skipped_missing_vault_config'
-      and entity_id = 'patient-file-cleanup'
-      and metadata->'missing_secrets' ? 'dentallife_project_url'
-      and metadata->'missing_secrets' ? 'dentallife_patient_file_worker_secret'
+    select count(*)::int from internal.worker_telemetry
+    where event = 'scheduler_skipped_missing_vault_config'
+      and metrics->>'worker' = 'patient-file-cleanup'
+      and metrics->'missing_secrets' ? 'dentallife_project_url'
+      and metrics->'missing_secrets' ? 'dentallife_patient_file_worker_secret'
+      and occurred_at = transaction_timestamp()
   ),
-  1, 'missing vault configuration records observable audit event without secret values');
+  1, 'missing Vault configuration records bounded telemetry containing only missing key names');
 
 reset role;
 

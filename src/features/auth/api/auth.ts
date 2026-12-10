@@ -1,15 +1,11 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js"
 import { mapAuthError } from "../model/errors.ts"
 import { supabase } from "../../../infrastructure/supabase/client.ts"
-import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 import type { AuthActionError, ClinicAccessState } from "./types.ts"
 
 export interface AuthAdapter {
   rpcClinicAccess: (accessToken?: string) => Promise<ClinicAccessState | null>
-  invokeFunction: <T>(
-    name: string,
-    options?: { method?: "GET" | "POST"; body?: Record<string, unknown> }
-  ) => Promise<T>
+  completeAccountSetup: (profile: { fullName: string; phone?: string; designation?: string }) => Promise<void>
   signInWithPassword: (email: string, password: string) => Promise<AuthActionError | null>
   resetPasswordForEmail: (email: string, redirectTo: string) => Promise<AuthActionError | null>
   updateAuthUser: (attrs: {
@@ -42,7 +38,15 @@ export const supabaseAuthAdapter: AuthAdapter = {
     return data[0] as ClinicAccessState
   },
 
-  invokeFunction,
+  async completeAccountSetup(profile) {
+    if (!supabase) throw new Error("Authentication is not configured.")
+    const { error } = await supabase.rpc("complete_my_account_setup", {
+      p_full_name: profile.fullName.trim(),
+      p_phone: profile.phone?.trim() ?? "",
+      p_designation: profile.designation?.trim() ?? "",
+    })
+    if (error) throw new Error(error.message)
+  },
 
   async signInWithPassword(email, password) {
     if (!supabase) throw new Error("Authentication is not configured.")
@@ -242,13 +246,7 @@ export async function completeAccountSetup(
   params: { fullName: string; phone?: string; designation?: string },
   adapter: AuthAdapter = supabaseAuthAdapter
 ): Promise<void> {
-  await adapter.invokeFunction("complete-account-setup", {
-    body: {
-      full_name: params.fullName.trim(),
-      phone: params.phone?.trim() || undefined,
-      designation: params.designation?.trim() || undefined,
-    },
-  })
+  await adapter.completeAccountSetup(params)
 }
 
 export async function recordLoginActivity(

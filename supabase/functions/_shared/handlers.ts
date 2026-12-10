@@ -15,7 +15,6 @@ import {
   recordTelemetry,
   redirect,
   requireClinicAdmin,
-  requireClinicMember,
   requiredEnv,
   sanitizeErrorClass,
   serviceClient,
@@ -23,7 +22,6 @@ import {
 import {
   decryptRefreshToken,
   encryptRefreshToken,
-  getAccessToken,
   googleAuthorizationUrl,
   hashState,
 } from "./google-calendar.ts";
@@ -239,54 +237,6 @@ export async function disconnect(request: Request): Promise<Response> {
   }
 }
 
-export async function retryAppointment(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { admin } = await requireClinicMember(request);
-    const body = await request.json().catch(() => null) as {
-      appointment_id?: string;
-    } | null;
-    if (
-      !body?.appointment_id ||
-      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(
-        body.appointment_id,
-      )
-    ) {
-      return json(
-        request,
-        { error: "A valid appointment ID is required." },
-        400,
-        requestId,
-      );
-    }
-    const { data: appointment, error: lookupError } = await admin
-      .from("appointments").select("id").eq("id", body.appointment_id)
-      .maybeSingle();
-    if (lookupError) throw lookupError;
-    if (!appointment) {
-      return json(request, { error: "Appointment not found." }, 404, requestId);
-    }
-    const { error } = await admin.rpc("retry_google_calendar_sync", {
-      p_appointment_id: body.appointment_id,
-    });
-    if (error) throw error;
-    logEvent("info", "google_calendar_sync_retried", {
-      outcome: "ok",
-      appointment_id: body.appointment_id,
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { queued: true }, 200, requestId);
-  } catch (error) {
-    return authenticatedError(request, error, requestId);
-  }
-}
-
 export async function worker(request: Request): Promise<Response> {
   const option = preflight(request);
   if (option) return option;
@@ -326,29 +276,11 @@ export async function worker(request: Request): Promise<Response> {
     return json(request, { error: "Connection status unavailable" }, 500, requestId);
   }
   if (connection?.status !== "connected") {
-    const durationMs = elapsedMs(startedAt);
-    logEvent("info", "google_calendar_worker_skipped", {
-      outcome: "not_connected",
-      duration_ms: durationMs,
-    }, requestId);
     return json(request, { processed: 0, reason: "not_connected" }, 200, requestId);
   }
 
   // Check backoff
   if (connection?.backoff_until && new Date(connection.backoff_until) > new Date()) {
-    const durationMs = elapsedMs(startedAt);
-    logEvent("warn", "google_calendar_worker_backoff", {
-      outcome: "backoff",
-      duration_ms: durationMs,
-    }, requestId);
-    await recordTelemetry(admin, {
-      component: "google-calendar-worker",
-      event: "google_calendar_worker_backoff",
-      severity: "warn",
-      requestId,
-      outcome: "backoff",
-      durationMs,
-    });
     return json(request, { processed: 0, reason: "backoff" }, 200, requestId);
   }
 
@@ -358,21 +290,18 @@ export async function worker(request: Request): Promise<Response> {
       createGoogleCalendarGateway(admin),
     );
     const durationMs = elapsedMs(startedAt);
-    const severity = summary.failed > 0 || summary.backoff_triggered ? "warn" : "info";
-    logEvent(severity, "google_calendar_worker_complete", {
-      outcome: "ok",
-      duration_ms: durationMs,
-      ...summary,
-    }, requestId);
-    await recordTelemetry(admin, {
-      component: "google-calendar-worker",
-      event: "google_calendar_worker_complete",
-      severity,
-      requestId,
-      outcome: "ok",
-      durationMs,
-      metrics: { ...summary },
-    });
+    if (summary.failed > 0 || summary.backoff_triggered) {
+      logEvent("warn", "google_calendar_worker_complete", { duration_ms: durationMs, ...summary }, requestId);
+      await recordTelemetry(admin, {
+        component: "google-calendar-worker",
+        event: "google_calendar_worker_complete",
+        severity: "warn",
+        requestId,
+        outcome: "partial_failure",
+        durationMs,
+        metrics: { ...summary },
+      });
+    }
     return json(request, { processed: summary.processed }, 200, requestId);
   } catch (error) {
     const durationMs = elapsedMs(startedAt);

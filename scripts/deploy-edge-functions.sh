@@ -18,13 +18,8 @@ deploy() {
 # JWT verification stays on for user-facing functions.
 deploy google-calendar-connect
 deploy google-calendar-disconnect
-deploy google-calendar-retry
-deploy list-access-requests
 deploy approve-access-request
-deploy reject-access-request
 deploy manage-staff
-deploy complete-account-setup
-deploy operational-diagnostics
 
 # These authenticate themselves: OAuth callback, worker secret, public access request.
 deploy google-calendar-callback --no-verify-jwt
@@ -32,7 +27,6 @@ deploy google-calendar-worker --no-verify-jwt
 deploy submit-access-request --no-verify-jwt
 deploy patient-file-cleanup --no-verify-jwt
 deploy patient-file-reconciliation --no-verify-jwt
-deploy patient-file-retry-deletion
 
 echo "Done. Verify CORS with:"
 echo "  curl -si -X OPTIONS https://${PROJECT_REF}.supabase.co/functions/v1/google-calendar-connect \\"

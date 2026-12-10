@@ -1,7 +1,6 @@
 import {
   callback,
   connect,
-  retryAppointment,
   worker,
 } from "./handlers.ts";
 import { encryptRefreshToken, getGoogleEvent } from "./google-calendar.ts";
@@ -249,65 +248,6 @@ Deno.test("callback handles invalid/expired state, denial, mismatch, missing ref
       upsertedEmail !== "cloud.dentallife@gmail.com"
     ) {
       throw new Error("Expected connected redirect and stored clinic email");
-    }
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
-});
-
-Deno.test("retryAppointment validates and queues requests", async () => {
-  setupEnv();
-  const prevFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
-    const url = String(input);
-    if (url.includes("/auth/v1/user")) {
-      return jsonResponse({ id: "admin-1" });
-    }
-    if (url.includes("/rest/v1/clinic_members")) {
-      return jsonResponse({
-        user_id: "admin-1",
-        role: "admin",
-        status: "active",
-      });
-    }
-    if (url.includes("/rest/v1/appointments")) {
-      return jsonResponse({ id: "12345678-1234-1234-1234-123456789abc" });
-    }
-    if (url.includes("/rest/v1/rpc/retry_google_calendar_sync")) {
-      return new Response(null, { status: 204 });
-    }
-    return new Response("Not found", { status: 404 });
-  };
-
-  try {
-    const badPayload = await retryAppointment(
-      new Request("https://example.supabase.co/functions/v1/google-calendar-retry", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer dentist-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ appointment_id: "not-a-uuid" }),
-      }),
-    );
-    if (badPayload.status !== 400) {
-      throw new Error(`Expected 400 for invalid UUID, got ${badPayload.status}`);
-    }
-
-    const okRetry = await retryAppointment(
-      new Request("https://example.supabase.co/functions/v1/google-calendar-retry", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer dentist-jwt",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          appointment_id: "12345678-1234-1234-1234-123456789abc",
-        }),
-      }),
-    );
-    if (okRetry.status !== 200) {
-      throw new Error(`Expected 200 for valid retry, got ${okRetry.status}`);
     }
   } finally {
     globalThis.fetch = prevFetch;

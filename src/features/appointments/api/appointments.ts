@@ -168,8 +168,8 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
 
   async invokeCalendarRetry(appointmentId) {
     if (!supabase) throw new Error("Database client is not configured.")
-    const { error } = await supabase.functions.invoke("google-calendar-retry", {
-      body: { appointment_id: appointmentId },
+    const { error } = await supabase.rpc("retry_google_calendar_sync", {
+      p_appointment_id: appointmentId,
     })
     if (error) throw new Error(error.message)
   },

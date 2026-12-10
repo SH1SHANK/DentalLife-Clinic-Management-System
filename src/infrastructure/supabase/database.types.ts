@@ -346,6 +346,9 @@ isOneToOne: false
                            } |
 { Args: { "p_appointment_id": string,"p_calendar_id"?: string,"p_connection_generation"?: number,"p_event_id"?: string,"p_job_id": string,"p_revision": number,"p_status": string,"p_sync_error"?: string,"p_synced_at"?: string,"p_worker_token": string }; Returns: boolean
                            },
+"complete_my_account_setup":
+{ Args: { "p_designation": string,"p_full_name": string,"p_phone": string }; Returns: Json
+                           },
 "complete_patient_file_deletion":
 { Args: { "p_job_id": string,"p_object_missing"?: boolean,"p_worker_token": string }; Returns: boolean
                            },
@@ -400,6 +403,9 @@ isOneToOne: false
               "action": string,"actor_id": string,"actor_role": string,"entity_id": string,"entity_type": string,"id": string,"metadata": Json,"occurred_at": string
             }[]
                            },
+"get_dashboard_snapshot":
+{ Args: { "p_include_access_requests": boolean,"p_registered_since": string,"p_today_start": string,"p_tomorrow_start": string,"p_week_end": string }; Returns: Json
+                           },
 "get_google_calendar_connection":
 { Args: { "p_include_secret"?: boolean }; Returns: {
               "account_email": string,"backoff_until": string,"encrypted_refresh_token": string,"last_error": string,"last_synced_at": string,"status": string,"token_iv": string
@@ -409,12 +415,17 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "get_operational_diagnostics":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           } |
 { Args: { "p_actor_id": string }; Returns: Json
                            },
 "get_patient_file_reconciliation_state":
 { Args: { "p_scan_key": string }; Returns: {
               "cursor_id": string,"cursor_offset": number,"cursor_reserved_at": string,"cursor_text": string,"last_completed_at": string,"last_run_at": string,"scan_key": string
             }[]
+                           },
+"get_team_directory":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "has_clinic_member_email":
 { Args: { "p_email": string }; Returns: boolean
@@ -456,6 +467,9 @@ isOneToOne: false
 "record_worker_telemetry":
 { Args: { "p_component": string,"p_duration_ms"?: number,"p_error_class"?: string,"p_event": string,"p_metrics"?: Json,"p_outcome"?: string,"p_request_id"?: string,"p_severity"?: string }; Returns: string
                            },
+"reject_clinic_access_request":
+{ Args: { "p_reason"?: string,"p_request_id": string }; Returns: Json
+                           },
 "request_patient_file_deletion":
 { Args: { "p_file_id": string,"p_reason"?: string }; Returns: Json
                            },
@@ -466,6 +480,9 @@ isOneToOne: false
                            },
 "reserve_patient_file":
 { Args: { "p_category": string,"p_declared_size": number,"p_description"?: string,"p_mime_type": string,"p_operation_id": string,"p_original_file_name": string,"p_patient_id": string,"p_visit_id"?: string }; Returns: Json
+                           },
+"retry_failed_patient_file_deletion":
+{ Args: { "p_job_id": string }; Returns: boolean
                            },
 "retry_google_calendar_sync":
 { Args: { "p_appointment_id": string }; Returns: undefined
@@ -478,6 +495,11 @@ isOneToOne: false
                            },
 "save_patient_tx":
 { Args: { "p_expected_revision"?: number,"p_input": Json,"p_operation_id": string,"p_patient_id"?: string,"p_treatments"?: Json }; Returns: Json
+                           },
+"search_active_patients":
+{ Args: { "p_code_pattern": string,"p_limit": number,"p_name_pattern": string }; Returns: {
+              "age_years": number,"created_at": string,"email": string,"full_name": string,"id": string,"op_number": string,"phone": string,"phone_secondary": string,"sex": string,"updated_at": string
+            }[]
                            },
 "set_google_calendar_backoff":
 { Args: { "p_until": string }; Returns: undefined

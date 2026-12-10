@@ -24,7 +24,7 @@ Additional rules: no circular dependencies, no unresolved internal imports, and 
 | `clinical-records` | `api/visits` (visit reads, `complete_appointment_with_visit`, `amend_visit`, revision history) | visit/amendment API and types |
 | `treatments` | `api/treatments`, `model/{treatment-types,treatment-draft}`, `hooks/useTreatmentDraft`, `components/TreatmentDoneSection` | treatment/session API, draft controller, `TreatmentDoneSection`, vocabulary |
 | `patient-files` | `api/patient-files`, file/staging/preview model, staged-file and signed-URL hooks, file rows/preview/upload-choice components | `PhotosDocumentsSection`, staged-file controller, file API and types |
-| `dashboard` | Dashboard page and snapshot API | Lazy route page |
+| `dashboard` | Dashboard page and one read-only snapshot RPC using existing RLS | Lazy route page |
 | `team` | Directory, access requests, provisioning, membership transactions and the team UI workflow | `submitAccessRequest` and the lazy route page |
 | `profile` | Profile reads and writes, signed avatar URLs, avatar storage and rollback | Lazy route page |
 | `settings` | Google Calendar status via Data API RPC, OAuth start and disconnection via Edge Functions | Lazy route page |
@@ -166,4 +166,4 @@ Reconciliation enqueues durable deletion jobs for orphaned objects. Reports are 
 
 ### Operational Observability and Diagnostics (Phase 9.4)
 
-Background workers (`google-calendar-worker`, `patient-file-cleanup`, `patient-file-reconciliation`) and `pg_cron` schedulers propagate `x-request-id` correlation IDs across scheduler, HTTP, and RPC boundaries. Disposable operational telemetry is stored in `internal.worker_telemetry` (separate from clinical `internal.audit_logs`, with 30-day / 50,000-row retention), and clinic administrators can inspect queue health, expired leases, terminal failures, Vault readiness, and active alerts via the read-only `operational-diagnostics` Edge Function (`public.get_operational_diagnostics`).
+Background schedulers check Calendar and cleanup queue eligibility before issuing HTTP. A shared private dispatcher forwards `x-request-id`, and `pg_net` retains delivery responses. Disposable warnings and errors in `internal.worker_telemetry` and application cron history have a 48-hour retention window with hourly pruning. Administrators inspect queue health, expired leases, failures, and Vault readiness through `get_operational_diagnostics()`.

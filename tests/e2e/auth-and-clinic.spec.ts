@@ -116,6 +116,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
     // Staff cannot access admin-only /team route
     await page.goto("/team")
     await expect(page).toHaveURL(/\/patients/)
+    await expect(page.getByRole("link", { name: "Lakshmi Srinivasan" })).toBeVisible()
 
     // Desktop viewport: sidebar visible, no horizontal overflow, visual baseline
     await page.emulateMedia({ reducedMotion: "reduce" })
@@ -251,8 +252,8 @@ test.describe("Isolated local Supabase E2E flows", () => {
     })
     expect(approve.ok()).toBeTruthy()
     expect(await approve.json()).toMatchObject({ approved: true, user_id: forApproval.id })
-    const reject = await page.request.post(`${apiUrl}/functions/v1/reject-access-request`, {
-      headers, data: { request_id: rejectedId },
+    const reject = await page.request.post(`${apiUrl}/rest/v1/rpc/reject_clinic_access_request`, {
+      headers, data: { p_request_id: rejectedId },
     })
     expect(reject.ok()).toBeTruthy()
     const provision = await page.request.post(`${apiUrl}/functions/v1/manage-staff`, {
@@ -266,15 +267,16 @@ test.describe("Isolated local Supabase E2E flows", () => {
     })
     expect(repeatProvision.ok()).toBeTruthy()
     expect(await repeatProvision.json()).toMatchObject({ created: true, user_id: forProvision.id })
-    const directory = await page.request.get(`${apiUrl}/functions/v1/manage-staff`, { headers })
-    expect(await directory.json()).toMatchObject({
+    const directory = await page.request.post(`${apiUrl}/rest/v1/rpc/get_team_directory`, { headers, data: {} })
+    expect(directory.ok()).toBeTruthy()
+    const team = await directory.json()
+    expect(team).toMatchObject({
       members: expect.arrayContaining([
         expect.objectContaining({ id: forApproval.id, role: "staff", status: "active" }),
         expect.objectContaining({ id: forProvision.id, role: "staff", status: "active" }),
       ]),
     })
-    const requests = await page.request.get(`${apiUrl}/functions/v1/list-access-requests`, { headers })
-    expect(await requests.json()).toMatchObject({
+    expect(team).toMatchObject({
       requests: expect.arrayContaining([
         expect.objectContaining({ id: approvalId, status: "approved" }),
         expect.objectContaining({ id: rejectedId, status: "rejected" }),
@@ -432,9 +434,13 @@ test.describe("Isolated local Supabase E2E flows", () => {
       return id
     }
     const decide = (decision: "approve" | "reject", id: string) =>
-      request.post(`${apiUrl}/functions/v1/${decision}-access-request`, {
-        headers, data: { request_id: id },
-      })
+      decision === "approve"
+        ? request.post(`${apiUrl}/functions/v1/approve-access-request`, {
+            headers, data: { request_id: id },
+          })
+        : request.post(`${apiUrl}/rest/v1/rpc/reject_clinic_access_request`, {
+            headers, data: { p_request_id: id },
+          })
     const membership = async (id: string) => {
       const response = await request.get(`${apiUrl}/rest/v1/clinic_members?user_id=eq.${id}&select=role,status`, {
         headers: service,
@@ -460,7 +466,7 @@ test.describe("Isolated local Supabase E2E flows", () => {
     expect(await membership(invited)).toEqual([])
     const rejectedAfterApproval = await race(
       `select public.admin_finish_staff(${uuid(admin.id)}, ${uuid(claim)}, ${uuid(invited)})`,
-      "admin_reject_access_request",
+      "reject_clinic_access_request",
       () => decide("reject", approval.id),
     )
     expect(rejectedAfterApproval.status()).toBe(409)

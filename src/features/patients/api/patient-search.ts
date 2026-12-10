@@ -12,18 +12,23 @@ export interface PatientSearchResult<T> {
   hasMore: boolean
 }
 
+interface PatientSearchPatterns {
+  name: string
+  code: string
+}
+
 export interface PatientSearchAdapter {
   queryActivePatients: <T>(params: {
     select: string
     limit: number
-    orFilter: string | null
+    patterns: PatientSearchPatterns | null
   }) => Promise<T[]>
 }
 
 const DEFAULT_SELECT =
   "id, op_number, full_name, age_years, sex, phone, phone_secondary, created_at, updated_at"
 
-function escapePostgrestOrValue(value: string): string {
+function escapeSearchTerm(value: string): string {
   return value
     .replace(/[,()]/g, " ")
     .replace(/[\\%_]/g, (ch) => `\\${ch}`)
@@ -31,18 +36,17 @@ function escapePostgrestOrValue(value: string): string {
 }
 
 /**
- * Builds the PostgREST `.or(...)` filter for active patient search,
- * normalizing separators for OP number and phone matching.
+ * Builds literal SQL substring patterns and normalizes separators for OP and phone matching.
  */
-export function buildPatientSearchFilter(rawQuery: string): string | null {
+export function buildPatientSearchPatterns(rawQuery: string): PatientSearchPatterns | null {
   const trimmed = rawQuery.trim()
   if (!trimmed) return null
-  const safeName = escapePostgrestOrValue(trimmed)
-  const safeStripped = escapePostgrestOrValue(trimmed.replace(/[\s\-]/g, ""))
+  const safeName = escapeSearchTerm(trimmed)
+  const safeStripped = escapeSearchTerm(trimmed.replace(/[\s-]/g, ""))
   if (!safeName && !safeStripped) return null
   const nameTerm = safeName || safeStripped
   const codeTerm = safeStripped || safeName
-  return `full_name.ilike.%${nameTerm}%,op_number.ilike.%${codeTerm}%,phone.ilike.%${codeTerm}%,phone_secondary.ilike.%${codeTerm}%`
+  return { name: `%${nameTerm}%`, code: `%${codeTerm}%` }
 }
 
 export type PatientPrefillField = "phone" | "op_number" | "full_name"
@@ -56,7 +60,7 @@ export function classifyNewPatientPrefill(
 ): { field: PatientPrefillField; value: string } | null {
   const q = rawQuery.trim()
   if (!q) return null
-  if (/^\+?\d[\d\s\-]{5,}$/.test(q)) {
+  if (/^\+?\d[\d\s-]{5,}$/.test(q)) {
     return { field: "phone", value: q }
   }
   if (/^[A-Za-z0-9\-/]*\d+[A-Za-z0-9\-/]*$/.test(q)) {
@@ -69,27 +73,34 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
   async queryActivePatients<T>({
     select,
     limit,
-    orFilter,
+    patterns,
   }: {
     select: string
     limit: number
-    orFilter: string | null
+    patterns: PatientSearchPatterns | null
   }): Promise<T[]> {
     if (!supabase) {
       throw new Error("Database client is not configured.")
     }
-    let req = supabase
+    if (patterns) {
+      const { data, error } = await supabase
+        .rpc("search_active_patients", {
+          p_name_pattern: patterns.name,
+          p_code_pattern: patterns.code,
+          p_limit: limit,
+        })
+        .select(select)
+      if (error) throw new Error(error.message)
+      return data as T[]
+    }
+
+    const { data, error } = await supabase
       .from("patients")
       .select(select)
       .is("archived_at", null)
       .order("updated_at", { ascending: false })
       .limit(limit)
 
-    if (orFilter) {
-      req = req.or(orFilter)
-    }
-
-    const { data, error } = await req
     if (error) {
       throw new Error(error.message)
     }
@@ -105,14 +116,14 @@ export async function searchPatients<T>(
   options: PatientSearchQuery,
   adapter: PatientSearchAdapter = supabasePatientSearchAdapter
 ): Promise<PatientSearchResult<T>> {
-  const orFilter = buildPatientSearchFilter(options.query ?? "")
-  const shouldPaginate = Boolean(options.paginate && !orFilter)
+  const patterns = buildPatientSearchPatterns(options.query ?? "")
+  const shouldPaginate = Boolean(options.paginate && !patterns)
   const fetchLimit = shouldPaginate ? options.limit + 1 : options.limit
 
   const rows = await adapter.queryActivePatients<T>({
     select: options.select ?? DEFAULT_SELECT,
     limit: fetchLimit,
-    orFilter,
+    patterns,
   })
 
   if (shouldPaginate && rows.length > options.limit) {

@@ -52,5 +52,9 @@ export const APPOINTMENT_STATUS_ORDER: AppointmentStatus[] = [
 ]
 
 export function getStatusMeta(status: AppointmentStatus): AppointmentStatusMeta {
-  return APPOINTMENT_STATUS[status] ?? APPOINTMENT_STATUS.scheduled
+  const meta = APPOINTMENT_STATUS[status]
+  if (!meta) {
+    throw new Error(`Unknown appointment status: ${status}`)
+  }
+  return meta
 }

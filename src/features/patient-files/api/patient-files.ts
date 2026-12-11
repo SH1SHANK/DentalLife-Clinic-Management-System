@@ -1,5 +1,6 @@
 import { supabase } from "@/infrastructure/supabase/client"
 import { isRetryableError } from "@/shared/lib/query-client"
+import pLimit from "p-limit"
 import type { PatientFileCategory } from "../model/file-rules"
 
 export type PatientFileUploadStatus =
@@ -236,14 +237,11 @@ export async function uploadPatientFileBatch(
 
   let succeeded = 0
   let failed = 0
-  let cursor = 0
-  const CONCURRENCY = 3
+  const limit = pLimit(3)
 
-  const worker = async () => {
-    while (cursor < queue.length) {
-      const idx = cursor++
-      const item = queue[idx]
-      if (!item) continue
+  await Promise.all(
+    queue.map((item) =>
+      limit(async () => {
 
       let { fileId, storagePath, phase } = item
       const blob = item.processedBlob ?? item.file
@@ -383,11 +381,8 @@ export async function uploadPatientFileBatch(
         })
       }
       }
-    }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => worker()),
+      }),
+    ),
   )
 
   return { succeeded, failed }

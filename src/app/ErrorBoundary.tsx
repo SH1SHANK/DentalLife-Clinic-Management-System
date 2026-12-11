@@ -2,6 +2,7 @@ import * as React from "react"
 import { RefreshCw } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { ErrorState } from "@/shared/ui/composites/error-state"
+import { ErrorBoundary as ReactErrorBoundary } from "react-error-boundary"
 
 interface AppErrorFallbackProps {
   title?: string
@@ -47,43 +48,28 @@ interface ErrorBoundaryProps {
   onReload?: () => void
 }
 
-interface ErrorBoundaryState {
-  hasError: boolean
-}
-
 /**
- * Application-level React error boundary with safe retry and reload recovery.
+ * Application-level error boundary (react-error-boundary, adopted 11.9 —
+ * replaces a hand-written class boundary). Errors are intentionally not
+ * logged: raw errors can carry clinical context in their messages.
  */
-export class ErrorBoundary extends React.Component<
-  ErrorBoundaryProps,
-  ErrorBoundaryState
-> {
-  state: ErrorBoundaryState = { hasError: false }
-
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true }
-  }
-
-  componentDidCatch(_error: Error, _info: React.ErrorInfo): void {
-    // Intentionally omit raw error/stack logging to avoid leaking clinical context.
-  }
-
-  handleReset = () => {
-    this.props.onReset?.()
-    this.setState({ hasError: false })
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
+export function ErrorBoundary({ children, onReset, onReload }: ErrorBoundaryProps) {
+  return (
+    <ReactErrorBoundary
+      onError={() => {}}
+      fallbackRender={({ resetErrorBoundary }) => (
         <AppErrorFallback
-          onReset={this.handleReset}
-          onReload={this.props.onReload}
+          onReset={() => {
+            onReset?.()
+            resetErrorBoundary()
+          }}
+          onReload={onReload}
         />
-      )
-    }
-    return this.props.children
-  }
+      )}
+    >
+      {children}
+    </ReactErrorBoundary>
+  )
 }
 
 export function RouteErrorFallback() {

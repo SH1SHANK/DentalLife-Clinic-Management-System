@@ -8,24 +8,44 @@ import type { AppointmentStatus, NormalizedAppointment } from "./appointments.ts
  * the entry again, the newer state wins.
  */
 
+export interface AppliedStatusPatch {
+  data: NormalizedAppointment[]
+  /** The exact object this operation wrote (reference fence, see below). */
+  patched: NormalizedAppointment | null
+}
+
 export function applyAppointmentStatus(
   data: NormalizedAppointment[],
   appointmentId: string,
   status: AppointmentStatus,
-): NormalizedAppointment[] {
-  return data.map((a) => (a.id === appointmentId ? { ...a, status } : a))
+): AppliedStatusPatch {
+  let patched: NormalizedAppointment | null = null
+  const next = data.map((a) => {
+    if (a.id !== appointmentId) return a
+    patched = { ...a, status }
+    return patched
+  })
+  return { data: next, patched }
 }
 
+/**
+ * Rolls back only if the cache still holds the *exact object* this
+ * operation applied (reference equality). Value comparison alone is not
+ * sufficient: in an A→B→A sequence (scheduled → completed optimistic →
+ * scheduled by a newer write → completed authoritative), a value check
+ * would false-positive and the older rollback would clobber the newer
+ * state. A newer write always replaces the object, fencing this rollback.
+ */
 export function rollbackAppointmentStatus(
   current: NormalizedAppointment[],
   snapshot: NormalizedAppointment[],
   appointmentId: string,
-  optimisticStatus: AppointmentStatus,
+  patched: NormalizedAppointment | null,
 ): NormalizedAppointment[] {
+  if (!patched) return current
   const snapshotById = new Map(snapshot.map((a) => [a.id, a]))
   return current.map((a) => {
-    if (a.id !== appointmentId) return a
-    if (a.status !== optimisticStatus) return a // newer state wins
-    return snapshotById.get(a.id) ?? a
+    if (a !== patched) return a // newer state (or untouched) wins
+    return snapshotById.get(appointmentId) ?? a
   })
 }

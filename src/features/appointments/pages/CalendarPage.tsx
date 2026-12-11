@@ -219,22 +219,31 @@ export function CalendarPage() {
           queryKey: appointmentsKeys.all(identity),
         })
         .filter(([key]) => (key as readonly string[]).includes("range"))
+      const patchedByKey = new Map<string, CalendarAppointment | null>()
       for (const [key, data] of snapshots) {
         if (data) {
-          queryClient.setQueryData(key, applyAppointmentStatus(data, appointmentId, status))
+          const applied = applyAppointmentStatus(data, appointmentId, status)
+          patchedByKey.set(JSON.stringify(key), applied.patched)
+          queryClient.setQueryData(key, applied.data)
         }
       }
       return () => {
-        // Compare-and-restore (Phase 11.10 §16): only entries still carrying
-        // this operation's optimistic value are rolled back; anything a
-        // newer successful mutation wrote in the meantime is preserved.
+        // Reference-fenced restore (Phase 11.11 §18): only the exact objects
+        // this operation wrote are rolled back. A newer successful mutation
+        // replaces the object (even in an A→B→A value sequence), fencing
+        // this rollback out — value comparison alone is not sufficient.
         for (const [key, snapshot] of snapshots) {
           if (!snapshot) continue
           const current = queryClient.getQueryData<CalendarAppointment[]>(key)
           if (current) {
             queryClient.setQueryData(
               key,
-              rollbackAppointmentStatus(current, snapshot, appointmentId, status),
+              rollbackAppointmentStatus(
+                current,
+                snapshot,
+                appointmentId,
+                patchedByKey.get(JSON.stringify(key)) ?? null,
+              ),
             )
           }
         }

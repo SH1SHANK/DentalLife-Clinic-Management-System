@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AlertCircle, Plus, Search } from "lucide-react"
+import { AlertCircle, ChevronRight, Plus, Search } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
@@ -379,23 +379,30 @@ export function PatientsPage() {
                   <Link
                     key={p.id}
                     to={`/patients/${p.id}`}
+                    data-patient-link=""
                     className="group block border-b border-border last:border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="flex items-center justify-between gap-3 py-3 transition-colors group-hover:bg-muted/30">
                       <div className="min-w-0">
                         <p
-                          className="truncate font-medium text-foreground"
+                          className="truncate text-[15px] font-semibold text-foreground"
                           title={p.full_name}
                         >
                           {p.full_name}
                         </p>
-                        <p className="text-xs tabular-nums text-muted-foreground">
+                        <p className="truncate text-xs tabular-nums text-muted-foreground">
                           {ageSex ? `${p.op_number} · ${ageSex}` : p.op_number}
                         </p>
                       </div>
-                      <p className="shrink-0 text-sm tabular-nums text-foreground">
-                        {p.phone ?? p.phone_secondary ?? "—"}
-                      </p>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <span className="hidden text-sm tabular-nums min-[400px]:block text-foreground">
+                          {p.phone ?? p.phone_secondary ?? "—"}
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      </span>
                     </div>
                   </Link>
                 )

@@ -325,6 +325,8 @@ export function DashboardPage() {
                   No appointments booked today.
                 </p>
               ) : (
+                <>
+                <div className="hidden md:block">
                 <Table>
                   <caption className="sr-only">Today's appointments</caption>
                   <TableHeader>
@@ -423,6 +425,46 @@ export function DashboardPage() {
                     })}
                   </TableBody>
                 </Table>
+                </div>
+                {/* Compact schedule rows (11.5): no clipped STATUS column. */}
+                <ul className="divide-y divide-border px-4 pb-2 md:hidden">
+                  {snapshot.today.map((appt) => {
+                    const start = isoToKolkataParts(appt.start_at)
+                    const end = isoToKolkataParts(appt.end_at)
+                    const isNext = appt.id === nextAppointment?.id
+                    return (
+                      <li key={appt.id}>
+                        <Link
+                          to={`/patients/${appt.patient_id}`}
+                          className={cn(
+                            "flex items-center gap-3 rounded-md px-1 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            isNext && "-mx-1 bg-[var(--color-primary-soft)]/60 px-2",
+                          )}
+                        >
+                          <span className="flex w-16 shrink-0 flex-col tabular-nums">
+                            <span className="text-sm font-semibold">{start.timeLabel}</span>
+                            <span className="text-xs text-muted-foreground">{end.timeLabel}</span>
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-semibold">
+                              {appt.patient_name}
+                              {isNext && (
+                                <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                                  Next
+                                </span>
+                              )}
+                            </span>
+                            <span className="block truncate text-sm text-muted-foreground">
+                              {appt.reason ?? "Appointment"}
+                            </span>
+                          </span>
+                          <StatusChip status={appt.status} />
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+                </>
               )}
             </section>
 

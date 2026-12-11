@@ -239,3 +239,26 @@ Do:
 - Elevation is never the only state indicator; focus rings, borders and
   status colors remain authoritative. No animated shadows, no filters,
   no permanent GPU layers.
+
+## Phase 11.11 revision (surface & material)
+
+- **Semantic surfaces:** canvas `#eceff3` → navigation `#e4eaf1` →
+  workspace white → recessed `#e3e9f0` wells → selected soft blue
+  `#e7f1f8` → disabled `#e8edf2`. Tonal steps carry hierarchy; elevation
+  (11.10 tokens) reinforces it. One canonical source in
+  `src/shared/styles/index.css` (`--color-surface-*`, `--color-border-*`);
+  legacy shadow names alias the elev levels.
+- **Refined neutrals:** cooler, deeper blue-grey ladder (background,
+  surface-low/high, divider, border-strong, muted text, outline all
+  re-measured; every text contrast pair meets or exceeds its predecessor).
+- **Accent discipline:** clinical blue = actions/selection/focus/info;
+  plum = brand expression only; status colors only with meaning, always
+  paired with text/icons.
+- **Borders:** subtle (dividers) → standard (controls) → strong
+  (emphasized separation); floating surfaces lean on ring shadows.
+  Raised surfaces carry a top-edge inset highlight.
+- **Corners:** small 3 (chips) · control 8 (buttons/fields/menus) ·
+  container 12 (cards/dialogs) · sheet 16 (bottom sheets) · pill
+  (badges/indicators only); nested elements step down one radius.
+- **Tables:** recessed-tone header rows; selected rows use the selected
+  surface token. Mobile lists sit on elevated surfaces, not raw canvas.

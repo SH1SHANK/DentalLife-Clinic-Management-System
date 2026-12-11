@@ -216,11 +216,11 @@ successful remote CI; **stop for merge approval** (deployment separate).
 design system; 11.8/11.9 depend on instrumentation from 11.2–11.5; 11.10
 hardens throughout and proves at the end; 11.11 integrates.
 
-**Status (2026-12-11):** 11.0–11.10 complete on PR #9 (see
+**Status (2026-12-11):** 11.0–11.11 complete on PR #9 (see
 `PHASE_11_3_REPORT.md`, `PHASE_11_4_REPORT.md`, `PHASE_11_5_REPORT.md`,
 `PHASE_11_6_REPORT.md`, `PHASE_11_7_REPORT.md`, `PHASE_11_8_REPORT.md`,
 `PHASE_11_9_REPORT.md`, `DEPENDENCY_MODERNIZATION_AUDIT.md`,
-`PHASE_11_10_REPORT.md`). **Dependency policy amended
+`PHASE_11_10_REPORT.md`, `PHASE_11_11_REPORT.md`). **Dependency policy amended
 at 11.6, applied at 11.7:** established packages are preferred over
 hand-rolled browser infrastructure where they materially improve reliability
 (vite-plugin-pwa + Workbox for PWA; TanStack Query adopted at 11.7 as the

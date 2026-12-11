@@ -289,7 +289,9 @@
    duration-[var(--motion-menu)] ease-[var(--ease-out)]. */
 :root {
   --motion-instant: 60ms;
-  --motion-press: 100ms;
+  --motion-ack: 70ms;
+  --motion-press: 150ms;
+  --motion-select: 160ms;
   --motion-hover: 120ms;
   --motion-menu: 160ms;
   --motion-menu-exit: 80ms;

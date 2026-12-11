@@ -6,26 +6,26 @@ import { cn } from "@/shared/lib/utils"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.985] motion-reduce:active:scale-100 pointer-coarse:min-h-11 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex cursor-pointer touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.985] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 pointer-coarse:min-h-11 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-(--color-primary-active)",
         primary:
-          "bg-(--shell-accent) text-(--shell-accent-foreground) shadow-(--shell-accent-shadow) hover:bg-(--shell-accent-hover) active:bg-(--color-primary-active) focus-visible:ring-(--shell-ring)",
+          "bg-(--shell-accent) text-(--shell-accent-foreground) shadow-(--shell-accent-shadow) hover:bg-(--shell-accent-hover) active:bg-(--color-primary-active) active:scale-[0.99] active:shadow-(--shadow-elev-1) focus-visible:ring-(--shell-ring)",
         secondary:
-          "bg-(--shell-control) text-(--shell-foreground) shadow-(--shell-control-shadow) hover:bg-(--shell-muted) data-[state=open]:bg-(--shell-muted) focus-visible:ring-(--shell-ring)",
+          "bg-(--shell-control) text-(--shell-foreground) shadow-(--shell-control-shadow) hover:bg-(--shell-muted) active:scale-[0.99] active:shadow-(--shadow-elev-recessed) data-[state=open]:bg-(--shell-muted) focus-visible:ring-(--shell-ring)",
         muted:
-          "bg-(--shell-muted) text-(--shell-foreground) shadow-(--shell-control-shadow) hover:bg-(--shell-muted-hover) focus-visible:ring-(--shell-ring)",
+          "bg-(--shell-muted) text-(--shell-foreground) shadow-(--shell-control-shadow) hover:bg-(--shell-muted-hover) active:scale-[0.99] active:shadow-(--shadow-elev-recessed) focus-visible:ring-(--shell-ring)",
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         danger:
           "bg-(--shell-danger-solid) text-white shadow-[0_1px_2px_rgb(0_0_0/0.16),inset_0_1px_0_rgb(255_255_255/0.16),0_0_0_1px_rgb(0_0_0/0.08)] hover:bg-(--shell-danger-solid-hover) focus-visible:ring-(--shell-ring)",
         outline:
-          "border border-border bg-background hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50",
+          "border border-border bg-background hover:bg-accent hover:text-accent-foreground active:scale-[0.99] dark:bg-input/30 dark:border-input dark:hover:bg-input/50",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          "hover:bg-accent hover:text-accent-foreground active:scale-[0.99] active:bg-(--color-surface-low) dark:hover:bg-accent/50",
+        link: "text-primary underline-offset-4 hover:underline active:scale-100",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
@@ -34,10 +34,10 @@ const buttonVariants = cva(
         compact:
           "h-[30px] rounded-md gap-1.5 px-[9px] text-xs leading-none [&_svg]:size-3",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9 rounded-md pointer-coarse:size-11",
-        "icon-sm": "size-8 rounded-md pointer-coarse:size-11",
-        "compact-icon": "size-[30px] rounded-md pointer-coarse:size-11 [&_svg]:size-4",
-        "icon-lg": "size-10 rounded-md pointer-coarse:size-11",
+        icon: "size-9 rounded-md pointer-coarse:size-11 active:scale-[0.94]",
+        "icon-sm": "size-8 rounded-md pointer-coarse:size-11 active:scale-[0.94]",
+        "compact-icon": "size-[30px] rounded-md pointer-coarse:size-11 active:scale-[0.94] [&_svg]:size-4",
+        "icon-lg": "size-10 rounded-md pointer-coarse:size-11 active:scale-[0.94]",
       },
     },
     defaultVariants: {

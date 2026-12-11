@@ -227,9 +227,9 @@ function PhotosDocumentsSectionContent({
           void ingest(Array.from(e.dataTransfer.files ?? []))
         }}
         className={cn(
-          "max-h-24 min-h-12 overflow-y-auto rounded-md border border-dashed bg-surface",
+          "max-h-24 min-h-12 overflow-y-auto rounded-md border border-dashed bg-surface transition-[border-color,background-color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)]",
           dragActive
-            ? "border-primary bg-primary/5"
+            ? "border-primary bg-primary/5 shadow-(--shadow-elev-1)"
             : "border-[var(--pf-border)]",
         )}
       >

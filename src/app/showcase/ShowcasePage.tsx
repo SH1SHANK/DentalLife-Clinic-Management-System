@@ -52,6 +52,32 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+function PressDemo() {
+  const [count, setCount] = useState(0)
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="primary" onClick={() => setCount((c) => c + 1)}>
+        Primary press ({count})
+      </Button>
+      <Button variant="secondary" onClick={() => setCount((c) => c + 1)}>
+        Secondary press
+      </Button>
+      <Button variant="outline" onClick={() => setCount((c) => c + 1)}>
+        Outline press
+      </Button>
+      <Button variant="ghost" onClick={() => setCount((c) => c + 1)}>
+        Ghost press
+      </Button>
+      <Button variant="danger" onClick={() => setCount((c) => c + 1)}>
+        Danger press
+      </Button>
+      <span className="text-sm text-muted-foreground" role="status">
+        {count} activation{count === 1 ? "" : "s"}
+      </span>
+    </div>
+  )
+}
+
 function HapticsDemo() {
   const [enabled, setEnabled] = useState(isHapticsEnabled)
   const supported = hapticsSupported()
@@ -276,6 +302,45 @@ export function ShowcasePage() {
             </div>
           </div>
         </div>
+      </Section>
+
+      <Section title="Tactile interaction (Phase 11.12)">
+        <p className="text-sm text-muted-foreground">
+          Press and hold the buttons: primary depresses its elevation,
+          secondary sinks into its recess, icons compress slightly — all
+          with a fast 70ms press-in and a gentler release. Rapid clicking
+          is safe (no queued state). Segmented toggle and the bottom sheet
+          (narrow the viewport) show the same timing family.
+        </p>
+        <PressDemo />
+        <ToggleGroup type="single" defaultValue="week" aria-label="View" className="mt-1">
+          <ToggleGroupItem value="day">Day</ToggleGroupItem>
+          <ToggleGroupItem value="week">Week</ToggleGroupItem>
+          <ToggleGroupItem value="month">Month</ToggleGroupItem>
+        </ToggleGroup>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant="secondary">Open bottom sheet (mobile)</Button>
+          </DialogTrigger>
+          <DialogContent mobileSheet>
+            <DialogHeader>
+              <DialogTitle>Sheet surface</DialogTitle>
+              <DialogDescription>
+                Anchored to the bottom edge with safe-area padding; exits
+                faster than it enters. Close with the button, Escape, or
+                the scrim — never by accident-only gestures.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="primary">Done</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <p className="text-xs text-muted-foreground">
+          Reduced-motion: enable “reduce motion” in your OS — scale and
+          spatial transforms collapse to brief opacity/colour feedback
+          while state changes stay immediate.
+        </p>
       </Section>
 
       <Section title="Overlays">

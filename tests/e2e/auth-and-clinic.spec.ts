@@ -131,20 +131,21 @@ test.describe("Isolated local Supabase E2E flows", () => {
       mask: [page.getByRole("button", { name: /account menu/i })],
     })
 
-    // Mobile viewport: drawer trigger visible, opens/closes cleanly, no overflow, visual baseline
+    // Mobile viewport (11.5): bottom navigation replaces the drawer trigger.
     await page.setViewportSize({ width: 390, height: 844 })
-    const openNav = page.getByRole("button", { name: /open navigation/i })
-    await expect(openNav).toBeVisible()
+    const bottomNav = page.getByRole("navigation", { name: "Primary" })
+    await expect(bottomNav.getByRole("link", { name: /patients/i })).toBeVisible()
+    await expect(page.getByRole("button", { name: /open navigation/i })).toBeHidden()
     await page.evaluate(() => document.fonts.ready)
     // Native font metrics differ between macOS and the CI runner.
     const mobileSnapshot = process.platform === "darwin" ? "patients-mobile.png" : "patients-mobile-ci.png"
     // 0.08 (Phase 11.4): deliberate mobile search/row redesign exceeds the
     // default 0.03 budget; tighten again when baselines are refreshed in 11.11.
     await expect(page).toHaveScreenshot(mobileSnapshot, { maxDiffPixelRatio: 0.08 })
-    await openNav.click()
-    await expect(page.getByRole("button", { name: /close navigation/i })).toBeVisible()
+    await bottomNav.getByRole("button", { name: /more/i }).click()
+    await expect(page.getByRole("link", { name: /profile/i })).toBeVisible()
     await page.keyboard.press("Escape")
-    await expect(page.getByRole("button", { name: /close navigation/i })).toBeHidden()
+    await expect(page.getByRole("link", { name: /profile/i })).toBeHidden()
     const mobileOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     )

@@ -166,4 +166,6 @@ additions.
   calendar toggles (frequency restraint); shell tabs keep their moving
   highlight.
 
-Commits and CI recorded on PR #9 after push.
+Commits: `9712ece` (generation-fenced rollback), `214e3af` (tactile
+system), `547c074` (report/recordings) + this SHA-recording commit.
+Remote CI on PR #9 at `547c074`: all three jobs green.

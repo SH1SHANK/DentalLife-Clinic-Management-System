@@ -177,4 +177,7 @@ values exist only in the shell token layer (the app is light-scheme today);
 the flowchart of levels is documented in DESIGN.md for 11.12's dynamic
 elevation work to build on.
 
-Commits and CI recorded on PR #9 after push.
+Commits: `281c19f` (carry-overs), `f34c4df` (search restoration fix),
+`a708eec` (elevation system), `9170a17` (report/evidence) + this
+SHA-recording commit. Remote CI on PR #9 at `9170a17`: all three jobs
+green.

@@ -44,9 +44,16 @@ import {
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useAuth } from "@/features/auth"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { appointmentsKeys, appointmentsPolicy } from "@/features/appointments/api/query-keys"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { cn } from "@/shared/lib/utils"
 
 type CalendarView = "day" | "week" | "month"
+
+const EMPTY_APPOINTMENTS: CalendarAppointment[] = []
 
 function rangeLabel(view: CalendarView, days: Date[]) {
   if (view === "month")
@@ -72,15 +79,16 @@ export function CalendarPage() {
     window.matchMedia("(max-width: 639px)").matches ? "day" : "week",
   )
   const [sidebarOpen, setSidebarOpen] = React.useState(false)
-  const [appointments, setAppointments] = React.useState<CalendarAppointment[]>(
-    [],
+  const { state: authState } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
   )
-  const [miniMonthDates, setMiniMonthDates] = React.useState<Date[]>([])
-  const [markerRefresh, setMarkerRefresh] = React.useState(0)
-  const requestId = React.useRef(0)
   const savingStatusRef = React.useRef(false)
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [dialogDate, setDialogDate] = React.useState(todayStr)
   const [dialogTime, setDialogTime] = React.useState<string | undefined>()
@@ -109,57 +117,43 @@ export function CalendarPage() {
   const rangeStart = dateKey(visibleDays[0])
   const rangeEnd = dateKey(addDays(visibleDays[visibleDays.length - 1], 1))
 
-  const fetchAppointments = React.useCallback(async () => {
-    const activeRequest = ++requestId.current
-    if (!isSupabaseConfigured) {
-      setError("Database client is not configured.")
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError(null)
-    try {
-      const normalized = await listAppointmentsInRange(rangeStart, rangeEnd)
-      if (activeRequest !== requestId.current) return
-      setAppointments(normalized)
-    } catch (err) {
-      if (activeRequest === requestId.current) {
-        setError(
-          err instanceof Error ? err.message : "Unable to load appointments.",
-        )
-      }
-    } finally {
-      if (activeRequest === requestId.current) setLoading(false)
-    }
-  }, [rangeStart, rangeEnd])
+  const appointmentsQuery = useQuery({
+    queryKey: appointmentsKeys.range(identity, rangeStart, rangeEnd),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
+      return listAppointmentsInRange(rangeStart, rangeEnd)
+    },
+    enabled: authState.status === "ready",
+    placeholderData: (previous) => previous,
+    ...appointmentsPolicy,
+  })
+  const appointments = appointmentsQuery.data ?? EMPTY_APPOINTMENTS
+  const loading = appointmentsQuery.isPending
+  const error = appointmentsQuery.isError
+    ? appointmentsQuery.error instanceof Error
+      ? appointmentsQuery.error.message
+      : "Unable to load appointments."
+    : null
+  const fetchAppointments = React.useCallback(() => {
+    void appointmentsQuery.refetch()
+  }, [appointmentsQuery])
 
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => void fetchAppointments(), 0)
-    return () => window.clearTimeout(timer)
-  }, [fetchAppointments])
+  const miniMonthStart = format(startOfMonth(miniMonth), "yyyy-MM-dd")
+  const miniMonthEnd = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
+  const miniMonthQuery = useQuery({
+    queryKey: appointmentsKeys.monthDates(identity, miniMonthStart, miniMonthEnd),
+    queryFn: () => listMonthAppointmentDates(miniMonthStart, miniMonthEnd),
+    enabled: authState.status === "ready" && isSupabaseConfigured,
+    ...appointmentsPolicy,
+  })
+  const miniMonthDates = React.useMemo(
+    () => (miniMonthQuery.data ?? []).map(localDate),
+    [miniMonthQuery.data],
+  )
 
   const refreshCalendar = React.useCallback(() => {
-    void fetchAppointments()
-    setMarkerRefresh((value) => value + 1)
-  }, [fetchAppointments])
-
-  const miniMonthRequestId = React.useRef(0)
-
-  React.useEffect(() => {
-    if (!isSupabaseConfigured) return
-    const activeRequest = ++miniMonthRequestId.current
-    const start = format(startOfMonth(miniMonth), "yyyy-MM-dd")
-    const end = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
-    void listMonthAppointmentDates(start, end)
-      .then((dates) => {
-        if (activeRequest !== miniMonthRequestId.current) return
-        setMiniMonthDates(dates.map(localDate))
-      })
-      .catch(() => {
-        if (activeRequest !== miniMonthRequestId.current) return
-        setMiniMonthDates([])
-      })
-  }, [miniMonth, markerRefresh])
+    void queryClient.invalidateQueries({ queryKey: appointmentsKeys.all(identity) })
+  }, [identity, queryClient])
 
   const filteredAppointments = React.useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -219,9 +213,8 @@ export function CalendarPage() {
     savingStatusRef.current = true
     setSavingStatus(true)
     try {
-      const result = await transitionAppointmentStatus(
-        selectedAppointment.id,
-        status,
+      const result = await trackCriticalOperation("appointment-status", () =>
+        transitionAppointmentStatus(selectedAppointment.id, status),
       )
       if (!result.ok) {
         if (result.stale) {

@@ -18,10 +18,14 @@ import {
   disconnectGoogleCalendar,
   getGoogleCalendarStatus,
   startGoogleCalendarConnect,
-  type GoogleCalendarConnection,
 } from "../api/settings.ts"
+import { settingsKeys, settingsPolicy } from "../api/query-keys.ts"
 import { formatKolkataDateTime as formatSyncTime } from "@/shared/lib/date"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useAuth } from "@/features/auth"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 
 const OAUTH_MESSAGES: Record<string, string> = {
   connected: "Google Calendar is connected.",
@@ -35,78 +39,65 @@ const OAUTH_MESSAGES: Record<string, string> = {
 }
 
 export function SettingsPage() {
-  const [connection, setConnection] = React.useState<GoogleCalendarConnection | null>(
-    null,
-  )
-  const [loading, setLoading] = React.useState(true)
   const [connecting, setConnecting] = React.useState(false)
   const [disconnecting, setDisconnecting] = React.useState(false)
   const [pageError, setPageError] = React.useState<string | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
-  const lifetime = React.useRef<AbortController>(null)
-  const statusRequest = React.useRef(0)
+  const { state: authState, userId } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
   const callbackHandled = React.useRef<string>(null)
 
   const headerConfig = React.useMemo(() => ({ title: "Settings" }), [])
   useShellHeader(headerConfig)
 
+  const statusQuery = useQuery({
+    queryKey: settingsKeys.googleCalendar(identity, userId ?? "anonymous"),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Supabase is not configured.")
+      return getGoogleCalendarStatus()
+    },
+    enabled: authState.status === "ready",
+    ...settingsPolicy,
+  })
+  const connection = statusQuery.data ?? null
+  const loading = statusQuery.isPending
   const loadStatus = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setPageError("Supabase is not configured.")
-      setLoading(false)
-      return
-    }
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted) return
-    const id = ++statusRequest.current
-    setLoading(true)
-    try {
-      const status = await getGoogleCalendarStatus()
-      if (signal.aborted || id !== statusRequest.current) return
-      setConnection(status)
-      setPageError(null)
-    } catch {
-      if (!signal.aborted && id === statusRequest.current) {
-        setPageError("Could not load Google Calendar connection status.")
-      }
-    } finally {
-      if (!signal.aborted && id === statusRequest.current) setLoading(false)
-    }
-  }, [])
+    await statusQuery.refetch()
+  }, [statusQuery])
 
   const callbackResult = new URLSearchParams(location.search).get("google_calendar")
   React.useEffect(() => {
-    const controller = new AbortController()
-    lifetime.current = controller
-    return () => controller.abort()
-  }, [])
-
-  React.useEffect(() => {
-    if (callbackResult) {
-      if (callbackHandled.current === location.key) return
-      callbackHandled.current = location.key
-      const message = Object.hasOwn(OAUTH_MESSAGES, callbackResult)
-        ? OAUTH_MESSAGES[callbackResult]
-        : "Google Calendar connection failed."
-      if (callbackResult === "connected") notifySuccess(message)
-      else notifyError(message)
-      void navigate("/settings", { replace: true })
-      return
-    }
-    const timer = window.setTimeout(() => void loadStatus(), 0)
-    return () => window.clearTimeout(timer)
-  }, [callbackResult, location.key, loadStatus, navigate])
+    if (!callbackResult) return
+    if (callbackHandled.current === location.key) return
+    callbackHandled.current = location.key
+    const message = Object.hasOwn(OAUTH_MESSAGES, callbackResult)
+      ? OAUTH_MESSAGES[callbackResult]
+      : "Google Calendar connection failed."
+    if (callbackResult === "connected") {
+      notifySuccess(message)
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.all(identity) })
+    } else notifyError(message)
+    void navigate("/settings", { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callbackResult, location.key, navigate])
 
   const connect = async () => {
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted || !isSupabaseConfigured || connecting) return
+    if (!isSupabaseConfigured || connecting) return
     setConnecting(true)
     try {
-      const authUrl = await startGoogleCalendarConnect()
-      if (!signal.aborted) window.location.assign(authUrl)
+      const authUrl = await trackCriticalOperation("admin-operation", () =>
+        startGoogleCalendarConnect(),
+      )
+      window.location.assign(authUrl)
     } catch {
-      if (signal.aborted) return
       setPageError("Could not start Google Calendar authorization.")
       setConnecting(false)
     }
@@ -115,19 +106,17 @@ export function SettingsPage() {
   const [disconnectOpen, setDisconnectOpen] = React.useState(false)
 
   const disconnect = async () => {
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted || !isSupabaseConfigured || disconnecting) return
+    if (!isSupabaseConfigured || disconnecting) return
     setDisconnectOpen(false)
     setDisconnecting(true)
     try {
-      await disconnectGoogleCalendar()
-      if (signal.aborted) return
+      await trackCriticalOperation("admin-operation", () => disconnectGoogleCalendar())
       notifySuccess("Google Calendar disconnected.")
       await loadStatus()
     } catch {
-      if (!signal.aborted) setPageError("Could not disconnect Google Calendar. Try again.")
+      setPageError("Could not disconnect Google Calendar. Try again.")
     } finally {
-      if (!signal.aborted) setDisconnecting(false)
+      setDisconnecting(false)
     }
   }
 
@@ -160,9 +149,11 @@ export function SettingsPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {pageError && (
+          {(pageError ?? (statusQuery.isError && !statusQuery.data
+            ? "Could not load Google Calendar connection status."
+            : null)) && (
             <Alert variant="destructive">
-              <AlertDescription>{pageError}</AlertDescription>
+              <AlertDescription>{pageError ?? "Could not load Google Calendar connection status."}</AlertDescription>
             </Alert>
           )}
           {loading ? (

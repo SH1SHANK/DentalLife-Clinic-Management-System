@@ -49,6 +49,12 @@ import { PatientIdentitySection } from "../components/PatientIdentitySection"
 import { useConflictResolution } from "../hooks/useConflictResolution"
 import { useKeyboardOffset } from "../hooks/useKeyboardOffset"
 import { useNetworkStatus } from "../hooks/useNetworkStatus"
+import { useConnectivityState } from "@/shared/lib/connectivity"
+import {
+  beginCriticalOperation,
+  trackCriticalOperation,
+} from "@/shared/lib/critical-operations"
+import { classifyMutationError } from "@/shared/lib/mutation-safety"
 import { usePatientForm } from "../hooks/usePatientForm"
 import { usePatientRecord } from "../hooks/usePatientRecord"
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges"
@@ -63,6 +69,8 @@ export function PatientFormPage() {
   const location = useLocation()
 
   const isOnline = useNetworkStatus()
+  const connectivity = useConnectivityState()
+  const uncertainEndRef = React.useRef<(() => void) | null>(null)
   const keyboardOffset = useKeyboardOffset()
 
   const record = usePatientRecord({ patientId: id, isNew })
@@ -121,14 +129,13 @@ export function PatientFormPage() {
     isRegistrationDateDirty
   const { blocker, allowLeave } = useUnsavedChanges(hasUnsavedChanges)
 
-  // Publish unsaved-work state so the PWA update prompt defers activation
-  // instead of reloading mid-edit (Phase 11.6).
+  // Register unsaved work in the centralized critical-operation registry
+  // (Phase 11.7) so a service-worker update can never reload mid-edit, in
+  // this or any other open tab. In-memory only: unsaved edits do not
+  // survive tab/browser termination.
   React.useEffect(() => {
-    if (hasUnsavedChanges) document.body.dataset.clinicalDirty = "true"
-    else delete document.body.dataset.clinicalDirty
-    return () => {
-      delete document.body.dataset.clinicalDirty
-    }
+    if (!hasUnsavedChanges) return
+    return beginCriticalOperation("unsaved-form")
   }, [hasUnsavedChanges])
 
   // Capture the original patient record when it loads for conflict resolution
@@ -187,9 +194,9 @@ export function PatientFormPage() {
     }
     setSaveError(null)
 
-    if (!navigator.onLine) {
+    if (connectivity === "offline") {
       const message =
-        "Could not save. Check your internet connection and try again."
+        "You are offline — this change is not saved yet. Stay on this page and try again when you reconnect; your entries are preserved here."
       setSaveError(message)
       notifyError(message)
       return
@@ -197,6 +204,7 @@ export function PatientFormPage() {
 
     submittingRef.current = true
     setSaving(true)
+    const endSaveOperation = beginCriticalOperation("patient-save")
     try {
       const input = {
         ...values,
@@ -273,16 +281,17 @@ export function PatientFormPage() {
         return
       }
 
+      uncertainEndRef.current?.()
+      uncertainEndRef.current = null
       const patientId = outcome.patientId
       setRevision(outcome.revision)
 
       let uploadFailed = 0
       const stagedSnapshot = staged.files
       if (stagedSnapshot.length > 0) {
-        const uploads = await uploadPatientFileBatch(
-          patientId,
-          stagedSnapshot,
-          applyProgress,
+        const uploads = await trackCriticalOperation(
+          "clinical-file-upload",
+          () => uploadPatientFileBatch(patientId, stagedSnapshot, applyProgress),
         )
         uploadFailed = uploads.failed
       }
@@ -316,13 +325,26 @@ export function PatientFormPage() {
         await refreshFiles()
       }
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : "Could not save. Check your internet connection and try again."
-      setSaveError(message)
-      notifyError(message)
+      if (classifyMutationError(err) === "uncertain") {
+        // The save may have committed before the connection failed. Hold a
+        // critical-operation registration until the outcome is reconciled
+        // (record reload / next authoritative save) and tell the user plainly.
+        uncertainEndRef.current?.()
+        uncertainEndRef.current = beginCriticalOperation("uncertain-mutation")
+        const message =
+          "Connection lost during save — this change may or may not have been saved. Your entries are still here; reconnect, then reload the record to check before saving again."
+        setSaveError(message)
+        notifyError(message)
+      } else {
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Could not save. Check your internet connection and try again."
+        setSaveError(message)
+        notifyError(message)
+      }
     } finally {
+      endSaveOperation()
       submittingRef.current = false
       setSaving(false)
     }
@@ -363,11 +385,13 @@ export function PatientFormPage() {
   const handleArchivePatient = async () => {
     if (!isSupabaseConfigured || !id || revision === null) return
     try {
-      const outcome = await setPatientArchived({
-        patientId: id,
-        expectedRevision: revision,
-        archived: true,
-      })
+      const outcome = await trackCriticalOperation("patient-save", () =>
+        setPatientArchived({
+          patientId: id,
+          expectedRevision: revision,
+          archived: true,
+        }),
+      )
       if (outcome.outcome === "conflict") {
         notifyError(
           `Another user saved changes to this patient. Please reload the page and try again.`,
@@ -395,11 +419,13 @@ export function PatientFormPage() {
   const handleRestorePatient = async () => {
     if (!isSupabaseConfigured || !id || revision === null) return
     try {
-      const outcome = await setPatientArchived({
-        patientId: id,
-        expectedRevision: revision,
-        archived: false,
-      })
+      const outcome = await trackCriticalOperation("patient-save", () =>
+        setPatientArchived({
+          patientId: id,
+          expectedRevision: revision,
+          archived: false,
+        }),
+      )
       if (outcome.outcome === "conflict") {
         notifyError(
           `Another user saved changes to this patient. Please reload the page and try again.`,
@@ -427,7 +453,9 @@ export function PatientFormPage() {
   const deleteSavedPatientFile = React.useCallback(
     async (file: SavedPatientFile) => {
       if (!isSupabaseConfigured || !canDeletePatientFile(file)) return false
-      const result = await requestPatientFileDeletion(file.id, null)
+      const result = await trackCriticalOperation("clinical-file-upload", () =>
+        requestPatientFileDeletion(file.id, null),
+      )
       if (!result.ok) {
         notifyError(result.message)
         return false
@@ -441,10 +469,8 @@ export function PatientFormPage() {
 
   const uploadStagedBatch = React.useCallback(
     async (targetPatientId: string, items: StagedPatientFile[]) => {
-      const result = await uploadPatientFileBatch(
-        targetPatientId,
-        items,
-        applyProgress,
+      const result = await trackCriticalOperation("clinical-file-upload", () =>
+        uploadPatientFileBatch(targetPatientId, items, applyProgress),
       )
       if (result.succeeded > 0) await refreshFiles()
       return result

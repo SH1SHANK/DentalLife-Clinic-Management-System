@@ -25,6 +25,10 @@ import {
 } from "@/shared/ui/primitives/table"
 import { formatDateIN } from "@/shared/lib/date"
 import { searchPatients } from "@/features/patients/api/patient-search"
+import { patientsKeys, patientsListPolicy } from "@/features/patients/api/query-keys"
+import { useAuth } from "@/features/auth"
+import { useQuery } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 export interface PatientListRow {
@@ -53,15 +57,18 @@ function formatAgeSex(patient: PatientListRow): string {
 
 export function PatientsPage() {
   const navigate = useNavigate()
+  const { state: authState } = useAuth()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const requestIdRef = React.useRef(0)
   const [query, setQuery] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
   const [limit, setLimit] = React.useState(DEFAULT_PAGE_SIZE)
-  const [patients, setPatients] = React.useState<PatientListRow[]>([])
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
-  const [hasMore, setHasMore] = React.useState(false)
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -89,35 +96,30 @@ export function PatientsPage() {
     return () => window.clearTimeout(timer)
   }, [query])
 
-  const fetchPatients = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setError("Database client is not configured.")
-      setLoading(false)
-      return
-    }
-    const requestId = ++requestIdRef.current
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await searchPatients<PatientListRow>({
+  const effectiveLimit = debouncedQuery ? SEARCH_LIMIT : limit
+  const patientsQuery = useQuery({
+    queryKey: patientsKeys.list(identity, debouncedQuery, effectiveLimit),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
+      return searchPatients<PatientListRow>({
         query: debouncedQuery,
-        limit: debouncedQuery ? SEARCH_LIMIT : limit,
+        limit: effectiveLimit,
         paginate: true,
       })
-      if (requestId !== requestIdRef.current) return
-      setHasMore(result.hasMore)
-      setPatients(result.rows)
-    } catch {
-      if (requestId !== requestIdRef.current) return
-      setError("Could not load patients. Check your connection and try again.")
-    } finally {
-      if (requestId === requestIdRef.current) setLoading(false)
-    }
-  }, [debouncedQuery, limit])
-
-  React.useEffect(() => {
-    fetchPatients()
-  }, [fetchPatients])
+    },
+    enabled: isSupabaseConfigured,
+    placeholderData: (previous) => previous,
+    ...patientsListPolicy,
+  })
+  const patients = patientsQuery.data?.rows ?? []
+  const hasMore = patientsQuery.data?.hasMore ?? false
+  const loading = patientsQuery.isPending || patientsQuery.isFetching
+  const error = patientsQuery.isError
+    ? "Could not load patients. Check your connection and try again."
+    : null
+  const fetchPatients = () => {
+    void patientsQuery.refetch()
+  }
 
   const handleNewFromEmpty = () => {
     navigate("/patients/new", {

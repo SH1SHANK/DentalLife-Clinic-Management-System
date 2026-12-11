@@ -25,9 +25,13 @@ import {
   setHapticsEnabled,
 } from "@/shared/lib/haptics"
 import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar } from "../api/profile.ts"
+import { profileKeys, profilePolicy } from "../api/query-keys.ts"
+import { useAuth } from "@/features/auth"
+import { useQuery } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
-import { type UserProfileRecord as UserProfileRow } from "../api/profile.ts"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 function initials(name: string) {
@@ -40,12 +44,34 @@ function initials(name: string) {
 }
 
 export function ProfilePage() {
-  const [profile, setProfile] = React.useState<UserProfileRow | null>(null)
-  const [avatarSignedUrl, setAvatarSignedUrl] = React.useState<string | null>(
-    null,
+  const { state: authState } = useAuth()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
   )
-  const [loading, setLoading] = React.useState(true)
-  const [pageError, setPageError] = React.useState<string | null>(null)
+  const profileQuery = useQuery({
+    queryKey: profileKeys.me(identity),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Supabase is not configured.")
+      return loadUserProfile()
+    },
+    enabled: authState.status === "ready",
+    ...profilePolicy,
+  })
+  const profile = profileQuery.data?.profile ?? null
+  const avatarSignedUrl = profileQuery.data?.avatarSignedUrl ?? null
+  const loading = profileQuery.isPending
+  const pageError = !isSupabaseConfigured
+    ? "Supabase is not configured."
+    : profileQuery.isError && !profileQuery.data
+      ? profileQuery.error instanceof Error
+        ? profileQuery.error.message
+        : "Could not load your profile."
+      : null
+  const seededProfileId = React.useRef<string | null>(null)
 
   const [fullName, setFullName] = React.useState("")
   const [phone, setPhone] = React.useState("")
@@ -66,35 +92,29 @@ export function ProfilePage() {
   const headerConfig = React.useMemo(() => ({ title: "My Profile" }), [])
   useShellHeader(headerConfig)
 
-  const loadProfile = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setPageError("Supabase is not configured.")
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    try {
-      const { profile: row, avatarSignedUrl: signed } = await loadUserProfile()
-      setProfile(row)
-      setFullName(row.full_name)
-      setPhone(row.phone ?? "")
-      setDesignation(row.designation ?? "")
-      setNewEmail(row.email)
-      setAvatarSignedUrl(signed)
-      setPageError(null)
-    } catch (err) {
-      setPageError(
-        err instanceof Error ? err.message : "Could not load your profile.",
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
+  // Seed the edit fields once per profile identity; background refetches
+  // (reconnect/focus policies) must never clobber in-progress edits.
   React.useEffect(() => {
-    const timer = window.setTimeout(() => void loadProfile(), 0)
-    return () => window.clearTimeout(timer)
-  }, [loadProfile])
+    const row = profileQuery.data?.profile
+    if (!row || seededProfileId.current === row.id) return
+    seededProfileId.current = row.id
+    setFullName(row.full_name)
+    setPhone(row.phone ?? "")
+    setDesignation(row.designation ?? "")
+    setNewEmail(row.email)
+  }, [profileQuery.data])
+
+  const loadProfile = React.useCallback(async () => {
+    const result = await profileQuery.refetch()
+    const row = result.data?.profile
+    if (!row) return
+    seededProfileId.current = row.id
+    setFullName(row.full_name)
+    setPhone(row.phone ?? "")
+    setDesignation(row.designation ?? "")
+    setNewEmail(row.email)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -106,11 +126,13 @@ export function ProfilePage() {
     }
     setSavingProfile(true)
     try {
-      await updateUserProfile(profile.id, {
-        fullName: trimmedName,
-        phone,
-        designation,
-      })
+      await trackCriticalOperation("profile-save", () =>
+        updateUserProfile(profile.id, {
+          fullName: trimmedName,
+          phone,
+          designation,
+        }),
+      )
       notifySuccess("Profile updated.")
       await loadProfile()
     } catch {
@@ -129,7 +151,9 @@ export function ProfilePage() {
 
     setUploadingAvatar(true)
     try {
-      const res = await uploadUserAvatar(profile.id, profile.avatar_url, file)
+      const res = await trackCriticalOperation("profile-save", () =>
+        uploadUserAvatar(profile.id, profile.avatar_url, file),
+      )
       if (!res.ok) {
         notifyError(res.message)
         return
@@ -145,9 +169,13 @@ export function ProfilePage() {
 
   const handleRemoveAvatar = async () => {
     if (!isSupabaseConfigured || !profile?.avatar_url || uploadingAvatar) return
+    const avatarPath = profile.avatar_url
+    const profileId = profile.id
     setUploadingAvatar(true)
     try {
-      await removeUserAvatar(profile.id, profile.avatar_url)
+      await trackCriticalOperation("profile-save", () =>
+        removeUserAvatar(profileId, avatarPath),
+      )
       notifySuccess("Profile photo removed.")
       await loadProfile()
     } catch {

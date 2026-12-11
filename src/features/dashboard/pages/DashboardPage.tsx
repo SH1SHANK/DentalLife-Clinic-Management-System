@@ -21,10 +21,12 @@ import {
   isoToKolkataParts,
   parseTimeToMinutes,
 } from "@/shared/lib/date"
+import { useQuery } from "@tanstack/react-query"
 import {
   loadDashboardSnapshot,
-  type DashboardSnapshot,
 } from "@/features/dashboard/api/dashboard"
+import { dashboardKeys, dashboardPolicy } from "@/features/dashboard/api/query-keys"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import type { PendingAccessRequest } from "@/features/team"
 import type { RecentPatientRegistration } from "@/features/patients"
 import { isSupabaseConfigured } from "@/shared/config/env"
@@ -39,39 +41,38 @@ import {
 } from "@/features/dashboard/components"
 
 export function DashboardPage() {
-  const { email: userEmail, fullName: userName, can } = useAuth()
+  const { email: userEmail, fullName: userName, can, state: authState } = useAuth()
   const canViewAccessRequests = can("team.view")
   const [updatedAt, setUpdatedAt] = React.useState(() => new Date())
-  const [snapshot, setSnapshot] = React.useState<DashboardSnapshot | null>(null)
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
-
-  const load = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setError("Database client is not configured.")
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError(null)
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? {
+            clinicId: authState.access.clinicId,
+            userId: authState.userId,
+            role: authState.access.role,
+          }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
+  const snapshotQuery = useQuery({
+    queryKey: dashboardKeys.snapshot(identity, canViewAccessRequests),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
+      return loadDashboardSnapshot({ includeAccessRequests: canViewAccessRequests })
+    },
+    enabled: authState.status === "ready",
+    ...dashboardPolicy,
+  })
+  const snapshot = snapshotQuery.data ?? null
+  const loading = snapshotQuery.isPending
+  const error = snapshotQuery.isError
+    ? "Could not load the overview. Check your connection and try again."
+    : null
+  const load = () => {
     setUpdatedAt(new Date())
-    try {
-      setSnapshot(
-        await loadDashboardSnapshot({ includeAccessRequests: canViewAccessRequests }),
-      )
-    } catch {
-      setError(
-        "Could not load the overview. Check your connection and try again.",
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [canViewAccessRequests])
-
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0)
-    return () => window.clearTimeout(timer)
-  }, [load])
+    void snapshotQuery.refetch()
+  }
 
   React.useEffect(() => {
     const interval = window.setInterval(() => setUpdatedAt(new Date()), 60_000)

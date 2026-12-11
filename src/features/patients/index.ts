@@ -37,3 +37,4 @@ export { FIELD_DOM_ID, PATIENT_FORM_DEFAULTS, patientSchema } from "./model/pati
 export type { PatientFormValues } from "./model/patient-form"
 export { BLOOD_GROUPS, SEX_OPTIONS } from "./model/demographics"
 export type { BloodGroup, PatientSex } from "./model/demographics"
+export { patientsKeys, patientsListPolicy, patientRecordPolicy } from "./api/query-keys"

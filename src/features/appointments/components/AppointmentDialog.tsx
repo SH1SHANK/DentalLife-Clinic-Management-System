@@ -45,6 +45,11 @@ import {
   parseTimeToMinutes,
 } from "@/shared/lib/date"
 import { searchPatients } from "@/features/patients"
+import { patientsKeys, patientsListPolicy } from "@/features/patients"
+import { useAuth } from "@/features/auth"
+import { useQuery } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 
@@ -90,9 +95,27 @@ export function AppointmentDialog({
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
   const [patientOpen, setPatientOpen] = React.useState(false)
   const [patientSearch, setPatientSearch] = React.useState("")
-  const [patientOptions, setPatientOptions] = React.useState<
-    AppointmentPatientOption[]
-  >([])
+  const [debouncedPatientSearch, setDebouncedPatientSearch] = React.useState("")
+  const { state: authState } = useAuth()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
+  const patientOptionsQuery = useQuery({
+    queryKey: patientsKeys.search(identity, debouncedPatientSearch, 15),
+    queryFn: () =>
+      searchPatients<AppointmentPatientOption>({
+        query: debouncedPatientSearch,
+        limit: 15,
+        select: "id, op_number, full_name, phone, email",
+      }),
+    enabled: open && isSupabaseConfigured,
+    ...patientsListPolicy,
+  })
+  const patientOptions = patientOptionsQuery.data?.rows ?? []
   const [selectedPatient, setSelectedPatient] =
     React.useState<AppointmentPatientOption | null>(null)
   const [date, setDate] = React.useState(getTodayInKolkata())
@@ -139,27 +162,11 @@ export function AppointmentDialog({
   }, [open, editingAppointment, initialDate, initialTime, prefillPatient])
 
   React.useEffect(() => {
-    if (!open || !isSupabaseConfigured) return
-    let active = true
-    const timer = window.setTimeout(async () => {
-      try {
-        const { rows } = await searchPatients<AppointmentPatientOption>({
-          query: patientSearch,
-          limit: 15,
-          select: "id, op_number, full_name, phone, email",
-        })
-        if (active) {
-          setPatientOptions(rows)
-        }
-      } catch {
-        // Ignore transient combobox search errors.
-      }
+    const timer = window.setTimeout(() => {
+      setDebouncedPatientSearch(patientSearch)
     }, 150)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [open, patientSearch])
+    return () => window.clearTimeout(timer)
+  }, [patientSearch])
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -189,15 +196,17 @@ export function AppointmentDialog({
     setSaving(true)
 
     try {
-      const result = await saveAppointment({
-        patientId: selectedPatient!.id,
-        date,
-        time24,
-        endTime24,
-        reason,
-        notes,
-        editingId: editingAppointment?.id,
-      })
+      const result = await trackCriticalOperation("appointment-save", () =>
+        saveAppointment({
+          patientId: selectedPatient!.id,
+          date,
+          time24,
+          endTime24,
+          reason,
+          notes,
+          editingId: editingAppointment?.id,
+        }),
+      )
 
       if (!result.ok) {
         setFormError(result.message)
@@ -225,9 +234,8 @@ export function AppointmentDialog({
     savingRef.current = true
     setSaving(true)
     try {
-      const result = await transitionAppointmentStatus(
-        editingAppointment.id,
-        "cancelled",
+      const result = await trackCriticalOperation("appointment-status", () =>
+        transitionAppointmentStatus(editingAppointment.id, "cancelled"),
       )
       if (!result.ok) {
         setFormError(result.message)

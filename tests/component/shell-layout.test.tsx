@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
 import { ShellLayout } from "@/app/layout/ShellLayout"
@@ -35,15 +35,42 @@ describe("ShellLayout navigation, role visibility & command palette", () => {
   test("hides Team and Settings nav items for staff and shows them for admin", () => {
     const { unmount } = renderShell("staff")
     expect(screen.getByText("Patients Content")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /patients/i })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /calendar/i })).toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: /team/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: /settings/i })).not.toBeInTheDocument()
+    const sidebar = within(screen.getByRole("navigation", { name: "Navigation" }))
+    expect(sidebar.getByRole("link", { name: /patients/i })).toBeInTheDocument()
+    expect(sidebar.getByRole("link", { name: /calendar/i })).toBeInTheDocument()
+    expect(sidebar.queryByRole("link", { name: /team/i })).not.toBeInTheDocument()
+    expect(sidebar.queryByRole("link", { name: /settings/i })).not.toBeInTheDocument()
     unmount()
 
     renderShell("admin")
-    expect(screen.getByRole("link", { name: /team/i })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /settings/i })).toBeInTheDocument()
+    const adminSidebar = within(screen.getByRole("navigation", { name: "Navigation" }))
+    expect(adminSidebar.getByRole("link", { name: /team/i })).toBeInTheDocument()
+    expect(adminSidebar.getByRole("link", { name: /settings/i })).toBeInTheDocument()
+  })
+
+  test("bottom navigation shows primary destinations and capability-gates More", async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderShell("staff")
+    const primary = within(screen.getByRole("navigation", { name: "Primary" }))
+    expect(primary.getByRole("link", { name: /overview/i })).toBeInTheDocument()
+    expect(primary.getByRole("link", { name: /patients/i })).toBeInTheDocument()
+    expect(primary.getByRole("link", { name: /patients/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    await user.click(primary.getByRole("button", { name: /more/i }))
+    const sheet = within(await screen.findByRole("dialog"))
+    expect(sheet.getByRole("link", { name: /profile/i })).toBeInTheDocument()
+    expect(sheet.queryByRole("link", { name: /team/i })).not.toBeInTheDocument()
+    expect(sheet.queryByRole("link", { name: /settings/i })).not.toBeInTheDocument()
+    unmount()
+
+    renderShell("admin")
+    const adminPrimary = within(screen.getByRole("navigation", { name: "Primary" }))
+    await user.click(adminPrimary.getByRole("button", { name: /more/i }))
+    const adminSheet = within(await screen.findByRole("dialog"))
+    expect(adminSheet.getByRole("link", { name: /team/i })).toBeInTheDocument()
+    expect(adminSheet.getByRole("link", { name: /settings/i })).toBeInTheDocument()
   })
 
   test("opens and closes command palette with Ctrl+K / Escape", async () => {
@@ -64,7 +91,8 @@ describe("ShellLayout navigation, role visibility & command palette", () => {
     const user = userEvent.setup()
     const { onSignOut } = renderShell("admin")
 
-    await user.click(screen.getByRole("link", { name: /calendar/i }))
+    const sidebar = within(screen.getByRole("navigation", { name: "Navigation" }))
+    await user.click(sidebar.getByRole("link", { name: /calendar/i }))
     expect(screen.getByText("Calendar Content")).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /account menu/i }))

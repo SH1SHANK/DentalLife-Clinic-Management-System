@@ -221,3 +221,21 @@ Do:
   so returning from a record restores the exact search.
 - **One mutation lifecycle:** TanStack cache patching + the mutation-safety
   classification replaced the unused 11.3 optimistic reducer.
+
+## Phase 11.10 revision (elevation architecture)
+
+- **Semantic elevation tokens** (`--shadow-elev-recessed/1/2/3/3-up/4/5/6`
+  in `src/shared/styles/index.css`): layered contact + ambient shadows,
+  one light direction, neutral slate tint. Level −1 recessed wells
+  (inputs, skeletons), 1 workspace surfaces (cards), 2 raised controls
+  (primary buttons, auth card), 3 floating navigation (header, sidebar
+  edge, bottom nav, sticky bars), 4 menus/popovers, 5 dialogs/sheets,
+  6 toasts/update prompt. Legacy shadow names alias these levels.
+- **Stacking is separate:** `--z-nav/header/bottomnav/dropdown/popover/
+  dialog/sheet/update/toast` tokens; no arbitrary z juggling.
+- **Tonal first, shadow second:** the surface ladder carries hierarchy;
+  elevation reinforces spatial relationships (sidebar edge shadow,
+  recessed fields on raised cards) rather than decorating flat layouts.
+- Elevation is never the only state indicator; focus rings, borders and
+  status colors remain authoritative. No animated shadows, no filters,
+  no permanent GPU layers.

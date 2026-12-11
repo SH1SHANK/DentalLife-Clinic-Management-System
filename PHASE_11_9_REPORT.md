@@ -116,14 +116,11 @@ tests), updates during critical ops (registry tests 11.7/11.8).
 
 ## 7. Outstanding privacy/security (§15 close-out)
 
-- **Authorization freshness:** worst-case client exposure after revocation =
-  until the next focus/resume re-verification (now ≤60s-stale window,
-  tightened from 5 min in 11.9) or the next identity-affecting event; RLS
-  denies new reads immediately, and the identity fence clears rendered/
-  cached state once re-resolution lands. Already-rendered data in a
-  never-refocused tab remains visible until one of those events — inherent
-  to any client cache; documented, with the 60s bound plus focus/visibility
-  triggers.
+- **Authorization freshness (corrected in 11.10):** re-verification is
+  event-triggered (focus/visibility-return against a 60s freshness window),
+  not a timer-bound exposure guarantee — see PHASE_11_10_REPORT.md §9 for
+  the accurate statement. RLS denies new reads immediately; the identity
+  fence clears rendered/cached state once re-resolution lands.
 - **Signed URLs:** 240s stale policy vs 300s expiry; cleared by the identity
   fence on any authorization change (11.7/11.8 machinery, re-verified).
 - **HTTP cache:** static hosts serve `no-cache` for `sw.js`/`index.html`;

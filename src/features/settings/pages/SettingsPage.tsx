@@ -204,6 +204,7 @@ export function SettingsPage() {
               )}
               <Button
                 variant="outline"
+                className="w-full sm:w-auto"
                 loading={disconnecting}
                 onClick={() => setDisconnectOpen(true)}
               >
@@ -225,7 +226,7 @@ export function SettingsPage() {
                 Connect the clinic calendar owned by cloud.dentallife@gmail.com.
                 DentalLife remains the source of truth for appointments.
               </p>
-              <Button loading={connecting} onClick={() => void connect()}>
+              <Button loading={connecting} className="w-full sm:w-auto" onClick={() => void connect()}>
                 {!connecting && <ExternalLink aria-hidden="true" />}
                 {connection?.status === "expired"
                   ? "Reconnect Google Calendar"

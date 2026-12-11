@@ -375,6 +375,12 @@
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
+.patient-form-scope :is(input, textarea, select) {
+  /* Keep the focused field clear of the sticky section nav + shell header
+     when the virtual keyboard opens and the browser scrolls it into view. */
+  scroll-margin-top: 7rem;
+}
+
 .patient-form-scope :is(input, textarea, select):not(:disabled):hover {
   border-color: var(--color-primary);
 }

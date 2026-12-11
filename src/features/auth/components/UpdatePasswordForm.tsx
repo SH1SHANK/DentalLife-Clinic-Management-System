@@ -64,7 +64,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 autoComplete="new-password"
                 autoFocus
                 placeholder="At least 8 characters"
-                className="h-11 md:h-10 pl-3 pr-10"
+                className="h-11 md:h-10 pl-3 pr-12"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   updateForm.formState.errors.password,
@@ -86,7 +86,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                   showPassword ? "Hide password" : "Show password"
                 }
                 aria-pressed={showPassword}
-                className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground hover:text-foreground"
+                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 text-muted-foreground hover:text-foreground"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -115,7 +115,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 type={showConfirmPassword ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Re-enter your password"
-                className="h-11 md:h-10 pl-3 pr-10"
+                className="h-11 md:h-10 pl-3 pr-12"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   updateForm.formState.errors.confirmPassword,
@@ -137,7 +137,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                   showConfirmPassword ? "Hide password" : "Show password"
                 }
                 aria-pressed={showConfirmPassword}
-                className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground hover:text-foreground"
+                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 text-muted-foreground hover:text-foreground"
               >
                 {showConfirmPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />

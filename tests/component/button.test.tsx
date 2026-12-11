@@ -23,6 +23,13 @@ describe("Button", () => {
     expect(link).toHaveAttribute("href", "/calendar")
   })
 
+  test("forwards ref to the underlying button element", () => {
+    const ref = { current: null as HTMLButtonElement | null }
+    render(<Button ref={ref}>Ref target</Button>)
+    expect(ref.current).toBeInstanceOf(HTMLButtonElement)
+    expect(ref.current?.textContent).toContain("Ref target")
+  })
+
   test("asChild with loading still renders a single slotted child", () => {
     render(
       <MemoryRouter>

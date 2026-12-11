@@ -98,7 +98,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 placeholder="Enter your password"
-                className="h-11 md:h-10 pl-3 pr-10"
+                className="h-11 md:h-10 pl-3 pr-12"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   signInForm.formState.errors.password,
@@ -120,7 +120,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                   showPassword ? "Hide password" : "Show password"
                 }
                 aria-pressed={showPassword}
-                className="absolute right-1 top-1/2 -translate-y-1/2 size-8 text-muted-foreground hover:text-foreground"
+                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 text-muted-foreground hover:text-foreground"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -154,7 +154,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
               type="button"
               onClick={() => onSwitch("request_access", signInForm.getValues("email"))}
               disabled={isBusy}
-              className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+              className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer disabled:pointer-events-none disabled:opacity-50"
             >
               Request access
             </button>

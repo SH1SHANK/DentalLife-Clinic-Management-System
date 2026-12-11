@@ -13,6 +13,7 @@ import type {
   BlockedAccessReason,
   ClinicAccessState,
 } from "../api/types.ts"
+import { classifyError } from "../../../shared/lib/errors.ts"
 import { isClinicRole } from "../model/capabilities.ts"
 import { AuthContext, type AuthContextValue } from "./auth-context.ts"
 
@@ -57,6 +58,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let sawEvent = false
     let signingOut = false
     let recorded = false
+    let lastAccessResolvedAt = 0
+    // Membership is re-verified on focus only when the last successful
+    // resolution is older than this — routine focus must not hammer the RPC
+    // (Phase 11.8 §17), while deactivation/role changes are still picked up
+    // promptly on resume.
+    const FOCUS_RESOLVE_STALE_MS = 5 * 60_000
 
     function publish(next: AuthState) {
       current = next
@@ -66,6 +73,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     function invalidate() {
       window.clearTimeout(timer)
       return ++generation
+    }
+
+    /**
+     * Authorization could not be verified (network/backend/401).
+     * - 401: the session itself is invalid -> signed_out(expired).
+     * - Already authorized in this tab: stay ready. Backend RLS still
+     *   enforces on every data request, and kicking the user to a misleading
+     *   "unauthorized" screen during a transient outage was a source of the
+     *   intermittent redirect reports. The connectivity banner communicates
+     *   degradation.
+     * - No prior authorization: fail closed to a blocked screen that says
+     *   verification (not membership) failed, with a retry action.
+     */
+    function handleAccessResolutionFailure(error: unknown, next: AuthSession) {
+      const email = next.user.email ?? null
+      const classified = classifyError(error)
+      lastAccessResolvedAt = Date.now()
+      if (classified.kind === "auth") {
+        session = null
+        recorded = false
+        publish({ status: "signed_out", reason: "expired" })
+        return
+      }
+      if (current.status === "ready" && current.userId === next.user.id) {
+        return
+      }
+      publish({
+        status: "blocked",
+        reason:
+          classified.kind === "backend-unavailable" ||
+          classified.kind === "offline" ||
+          classified.kind === "timeout"
+            ? "unavailable"
+            : "verification_failed",
+        email,
+        refreshing: false,
+      })
     }
 
     function resolve(next: AuthSession, defer = false): Promise<void> {
@@ -81,10 +125,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let access: ClinicAccessState | null = null
         try {
           access = await resolveClinicAccess(next)
-        } catch {
-          // Fail closed and let the user retry an unavailable access check.
+        } catch (error) {
+          if (disposed || id !== generation) return
+          handleAccessResolutionFailure(error, next)
+          return
         }
         if (disposed || id !== generation) return
+        lastAccessResolvedAt = Date.now()
         const active = access && toActiveAccess(access)
         if (active) {
           publish({
@@ -118,10 +165,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (disposed || (event === "INITIAL_SESSION" && sawEvent)) return
       sawEvent = true
       if (event === "SIGNED_OUT" || !next) {
+        const hadSession = session !== null
+        // A preceding storage-fence transition may already have explained
+        // the expiry; never downgrade that to a bare signed_out.
+        const alreadyExpired =
+          current.status === "signed_out" && current.reason === "expired"
         invalidate()
         session = null
         recorded = false
-        publish({ status: "signed_out" })
+        publish(
+          (hadSession || alreadyExpired) && !signingOut
+            ? { status: "signed_out", reason: "expired" }
+            : { status: "signed_out" },
+        )
         return
       }
       if (signingOut) return
@@ -139,6 +195,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session = next
         return
       }
+      if (sameUser && event === "TOKEN_REFRESHED") {
+        // Ordinary credential rotation: identity and authorization are
+        // unchanged, so neither a membership re-resolution nor a query
+        // cache clear is warranted (Phase 11.8 §4).
+        session = next
+        return
+      }
       if (sameUser && (event === "USER_UPDATED" || sameToken)) {
         session = next
         return
@@ -152,8 +215,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await resolve(session)
     }
 
+    /**
+     * Cross-tab session fence (Phase 11.8 §3): Supabase's storage sync does
+     * not reliably fan sign-out/account-switch events out to every open tab
+     * in this build — verified by E2E (editing tab kept rendering the
+     * workspace after another tab signed out). The `storage` event fires
+     * in *other* tabs exactly when the shared token entry is removed or
+     * replaced, so fence on it directly: removal = session ended here too;
+     * replacement by a different user = identity switch, re-resolve from
+     * the initializing state rather than trusting stale authorization.
+     */
+    function userIdFromStorageValue(value: string | null): string | null {
+      if (!value) return null
+      try {
+        const parsed: unknown = JSON.parse(value)
+        const record = Array.isArray(parsed)
+          ? (parsed[0] as Record<string, unknown> | undefined)
+          : (parsed as Record<string, unknown>)
+        const user = record?.user as Record<string, unknown> | undefined
+        return typeof user?.id === "string" ? user.id : null
+      } catch {
+        return null
+      }
+    }
+
+    function onStorage(event: StorageEvent) {
+      if (!event.key || !event.key.includes("auth-token")) return
+      if (!session || signingOut) return
+      if (event.newValue === null) {
+        invalidate()
+        session = null
+        recorded = false
+        publish({ status: "signed_out", reason: "expired" })
+        return
+      }
+      const incomingUserId = userIdFromStorageValue(event.newValue)
+      if (incomingUserId && incomingUserId !== session.user.id) {
+        invalidate()
+        recorded = false
+        publish({ status: "initializing" })
+        // The SDK's own storage sync (where present) will deliver the new
+        // session event; generation fencing discards anything stale.
+      }
+    }
+
     function onFocus() {
-      if (current.status !== "initializing") void refreshAccess()
+      if (current.status === "initializing" || current.status === "recovery") return
+      if (Date.now() - lastAccessResolvedAt < FOCUS_RESOLVE_STALE_MS) return
+      void refreshAccess()
     }
 
     actions.current = {
@@ -186,11 +295,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     }
     window.addEventListener("focus", onFocus)
+    window.addEventListener("storage", onStorage)
     return () => {
       disposed = true
       invalidate()
       unsubscribe()
       window.removeEventListener("focus", onFocus)
+      window.removeEventListener("storage", onStorage)
       actions.current = null
     }
   }, [])

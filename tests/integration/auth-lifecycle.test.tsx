@@ -141,13 +141,117 @@ test("a stale initial access response cannot restore authorization after a newer
 test("focus rechecks the confirmed identity and revokes access when membership changes", async () => {
   const { subscriptions } = observeSession()
   let active = true
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
-    HttpResponse.json([makeClinicAccess({ role: "admin", member_status: active ? "active" : "deactivated" })]),
-  ))
+  let accessRequests = 0
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () => {
+    accessRequests++
+    return HttpResponse.json([makeClinicAccess({ role: "admin", member_status: active ? "active" : "deactivated" })])
+  }))
   render(<AuthProvider><Probe /></AuthProvider>)
   act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("admin")))
   expect(await screen.findByText("ready:admin")).toBeInTheDocument()
   active = false
+  // Routine focus inside the freshness window must not re-resolve.
   act(() => window.dispatchEvent(new Event("focus")))
-  expect(await screen.findByText("blocked:denied")).toBeInTheDocument()
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByText("ready:admin")).toBeInTheDocument()
+  const requestsBeforeStaleFocus = accessRequests
+  // Once the resolution is stale, focus re-verifies and revocation applies.
+  const realNow = Date.now
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() + 6 * 60_000)
+  try {
+    act(() => window.dispatchEvent(new Event("focus")))
+    expect(await screen.findByText("blocked:denied")).toBeInTheDocument()
+    expect(accessRequests).toBeGreaterThan(requestsBeforeStaleFocus)
+  } finally {
+    vi.spyOn(Date, "now").mockImplementation(realNow)
+  }
+})
+
+function ReasonProbe() {
+  const { state } = useAuth()
+  const detail =
+    state.status === "blocked"
+      ? state.reason
+      : state.status === "signed_out"
+        ? (state.reason ?? "plain")
+        : ""
+  return <output>state:{state.status}:{detail}</output>
+}
+
+test("backend failure during initial access resolution blocks as unavailable, not unauthorized", async () => {
+  const { subscriptions } = observeSession()
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    HttpResponse.json({ message: "502 Bad Gateway" }, { status: 502 }),
+  ))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("staff")))
+  expect(await screen.findByText("state:blocked:unavailable")).toBeInTheDocument()
+})
+
+test("401 during access resolution ends the session as expired", async () => {
+  const { subscriptions } = observeSession()
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    HttpResponse.json(
+      { code: "PGRST301", message: "JWT expired" },
+      { status: 401 },
+    ),
+  ))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("staff")))
+  expect(await screen.findByText("state:signed_out:expired")).toBeInTheDocument()
+})
+
+test("TOKEN_REFRESHED rotates credentials without re-resolving membership", async () => {
+  const { subscriptions } = observeSession()
+  let accessRequests = 0
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () => {
+    accessRequests++
+    return HttpResponse.json([makeClinicAccess({ role: "admin" })])
+  }))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  const session = makeSession("admin")
+  act(() => subscriptions[0].emit("INITIAL_SESSION", session))
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+  const before = accessRequests
+  act(() =>
+    subscriptions[0].emit("TOKEN_REFRESHED", { ...session, access_token: "rotated-token" }),
+  )
+  await new Promise((r) => setTimeout(r, 50))
+  expect(accessRequests).toBe(before)
+  expect(screen.getByText("state:ready:")).toBeInTheDocument()
+})
+
+test("transient backend failure on stale-focus recheck keeps the authorized session", async () => {
+  const { subscriptions } = observeSession()
+  let fail = false
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    fail
+      ? HttpResponse.json({ message: "503 unavailable" }, { status: 503 })
+      : HttpResponse.json([makeClinicAccess({ role: "admin" })]),
+  ))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("admin")))
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+  fail = true
+  const realNow = Date.now
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() + 6 * 60_000)
+  try {
+    act(() => window.dispatchEvent(new Event("focus")))
+    await new Promise((r) => setTimeout(r, 80))
+  } finally {
+    vi.spyOn(Date, "now").mockImplementation(realNow)
+  }
+  expect(screen.getByText("state:ready:")).toBeInTheDocument()
+})
+
+test("session ending without user sign-out is reported as expired", async () => {
+  const { subscriptions } = observeSession()
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    HttpResponse.json([makeClinicAccess({ role: "staff" })]),
+  ))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("staff")))
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+  act(() => subscriptions[0].emit("SIGNED_OUT", null))
+  expect(screen.getByText("state:signed_out:expired")).toBeInTheDocument()
 })

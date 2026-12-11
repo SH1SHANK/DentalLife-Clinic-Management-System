@@ -1,51 +1,62 @@
 import type { AppointmentStatus, NormalizedAppointment } from "./appointments.ts"
 
 /**
- * Compare-and-restore helpers for optimistic appointment-status patches
- * (Phase 11.10 §16). A rollback must never overwrite a newer successful
- * mutation: restoration only applies to entries that still carry the
- * optimistic value this operation applied. If a later operation changed
- * the entry again, the newer state wins.
+ * Operation-ownership fencing for optimistic appointment-status patches
+ * (Phase 11.12 §21).
+ *
+ * Why not object identity: TanStack Query's structural sharing replaces
+ * cache objects on write (deeply-equal items are reused, changed items are
+ * rebuilt), so a patched object's reference is not stable in the cache —
+ * verified against a real QueryClient in optimistic-status.queryclient.test.ts.
+ * Value comparison alone is also insufficient (A→B→A sequences false-
+ * positive). The reliable fence is *ownership*: each patch operation takes
+ * a monotonically increasing generation token for the appointment; a
+ * rollback applies only while its token is still the current generation.
+ * Any newer patch (including an identical-value one) bumps the generation
+ * and fences older rollbacks out.
  */
 
-export interface AppliedStatusPatch {
-  data: NormalizedAppointment[]
-  /** The exact object this operation wrote (reference fence, see below). */
-  patched: NormalizedAppointment | null
+export interface StatusPatchTracker {
+  /** Starts a new patch operation for an appointment; returns its generation. */
+  begin(appointmentId: string): number
+  /** True while no newer patch operation has superseded `generation`. */
+  isCurrent(appointmentId: string, generation: number): boolean
+}
+
+export function createStatusPatchTracker(): StatusPatchTracker {
+  const generations = new Map<string, number>()
+  return {
+    begin(appointmentId) {
+      const next = (generations.get(appointmentId) ?? 0) + 1
+      generations.set(appointmentId, next)
+      return next
+    },
+    isCurrent(appointmentId, generation) {
+      return generations.get(appointmentId) === generation
+    },
+  }
 }
 
 export function applyAppointmentStatus(
   data: NormalizedAppointment[],
   appointmentId: string,
   status: AppointmentStatus,
-): AppliedStatusPatch {
-  let patched: NormalizedAppointment | null = null
-  const next = data.map((a) => {
-    if (a.id !== appointmentId) return a
-    patched = { ...a, status }
-    return patched
-  })
-  return { data: next, patched }
+): NormalizedAppointment[] {
+  return data.map((a) => (a.id === appointmentId ? { ...a, status } : a))
 }
 
 /**
- * Rolls back only if the cache still holds the *exact object* this
- * operation applied (reference equality). Value comparison alone is not
- * sufficient: in an A→B→A sequence (scheduled → completed optimistic →
- * scheduled by a newer write → completed authoritative), a value check
- * would false-positive and the older rollback would clobber the newer
- * state. A newer write always replaces the object, fencing this rollback.
+ * Restores snapshot items (by id) — callers must gate this with
+ * `tracker.isCurrent(appointmentId, generation)` first.
  */
 export function rollbackAppointmentStatus(
   current: NormalizedAppointment[],
   snapshot: NormalizedAppointment[],
   appointmentId: string,
-  patched: NormalizedAppointment | null,
 ): NormalizedAppointment[] {
-  if (!patched) return current
   const snapshotById = new Map(snapshot.map((a) => [a.id, a]))
   return current.map((a) => {
-    if (a !== patched) return a // newer state (or untouched) wins
-    return snapshotById.get(appointmentId) ?? a
+    if (a.id !== appointmentId) return a
+    return snapshotById.get(a.id) ?? a
   })
 }

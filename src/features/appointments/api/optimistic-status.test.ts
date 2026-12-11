@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 import type { NormalizedAppointment } from "./appointments.ts"
 import {
   applyAppointmentStatus,
+  createStatusPatchTracker,
   rollbackAppointmentStatus,
 } from "./optimistic-status.ts"
 
@@ -26,44 +27,60 @@ function appt(id: string, status: NormalizedAppointment["status"]): NormalizedAp
   }
 }
 
-describe("optimistic appointment status patching", () => {
+describe("generation-fenced appointment status patches", () => {
   test("applies the provisional status only to the target appointment", () => {
     const data = [appt("a", "scheduled"), appt("b", "scheduled")]
-    const { data: patched, patched: ref } = applyAppointmentStatus(data, "a", "completed")
+    const patched = applyAppointmentStatus(data, "a", "completed")
     expect(patched[0]?.status).toBe("completed")
     expect(patched[1]?.status).toBe("scheduled")
-    expect(ref).toBe(patched[0])
     expect(data[0]?.status).toBe("scheduled")
   })
 
-  test("rollback restores the snapshot when nothing newer happened", () => {
-    const snapshot = [appt("a", "scheduled")]
-    const { data: patched, patched: ref } = applyAppointmentStatus(snapshot, "a", "cancelled")
-    const rolled = rollbackAppointmentStatus(patched, snapshot, "a", ref)
-    expect(rolled[0]?.status).toBe("scheduled")
-    expect(rolled[0]).toBe(snapshot[0])
+  test("tracker generations fence superseded operations", () => {
+    const tracker = createStatusPatchTracker()
+    const g1 = tracker.begin("a")
+    expect(tracker.isCurrent("a", g1)).toBe(true)
+    const g2 = tracker.begin("a")
+    expect(tracker.isCurrent("a", g1)).toBe(false)
+    expect(tracker.isCurrent("a", g2)).toBe(true)
+    // Other appointments have independent generations.
+    const gb = tracker.begin("b")
+    expect(tracker.isCurrent("a", g2)).toBe(true)
+    expect(tracker.isCurrent("b", gb)).toBe(true)
   })
 
-  test("rollback never overwrites a newer successful mutation", () => {
+  test("rollback restores the snapshot when the operation still owns the appointment", () => {
+    const tracker = createStatusPatchTracker()
     const snapshot = [appt("a", "scheduled")]
-    const { data: patched, patched: ref } = applyAppointmentStatus(snapshot, "a", "completed")
-    const newer = patched.map((a) => ({ ...a, status: "no_show" as const }))
-    const rolled = rollbackAppointmentStatus(newer, snapshot, "a", ref)
-    expect(rolled[0]?.status).toBe("no_show")
+    const generation = tracker.begin("a")
+    const patched = applyAppointmentStatus(snapshot, "a", "cancelled")
+    if (tracker.isCurrent("a", generation)) {
+      const rolled = rollbackAppointmentStatus(patched, snapshot, "a")
+      expect(rolled[0]?.status).toBe("scheduled")
+      expect(rolled[0]).toBe(snapshot[0])
+    }
   })
 
-  test("ABA sequence: identical value from a newer operation is fenced by reference", () => {
+  test("ABA: newer operation with identical value fences the older rollback", () => {
+    const tracker = createStatusPatchTracker()
     const snapshot = [appt("a", "scheduled")]
-    const { data: patched, patched: ref } = applyAppointmentStatus(snapshot, "a", "completed")
-    const backToScheduled = applyAppointmentStatus(patched, "a", "scheduled").data
-    const finalWrite = applyAppointmentStatus(backToScheduled, "a", "completed")
-    const rolled = rollbackAppointmentStatus(finalWrite.data, snapshot, "a", ref)
-    expect(rolled[0]?.status).toBe("completed")
-    expect(rolled[0]).toBe(finalWrite.patched)
-  })
-
-  test("rollback with no patched reference leaves current state intact", () => {
-    const current = [appt("a", "completed")]
-    expect(rollbackAppointmentStatus(current, [], "a", null)).toEqual(current)
+    const g1 = tracker.begin("a")
+    const patched1 = applyAppointmentStatus(snapshot, "a", "completed")
+    // Newer operations run (scheduled again, then completed) — same final
+    // value as op1's optimistic write, but a different generation.
+    tracker.begin("a")
+    const g2 = tracker.begin("a")
+    const finalData = applyAppointmentStatus(
+      applyAppointmentStatus(patched1, "a", "scheduled"),
+      "a",
+      "completed",
+    )
+    expect(tracker.isCurrent("a", g1)).toBe(false)
+    expect(tracker.isCurrent("a", g2)).toBe(true)
+    // Older rollback is fenced out entirely by ownership, regardless of values.
+    const afterStaleRollback = tracker.isCurrent("a", g1)
+      ? rollbackAppointmentStatus(finalData, snapshot, "a")
+      : finalData
+    expect(afterStaleRollback[0]?.status).toBe("completed")
   })
 })

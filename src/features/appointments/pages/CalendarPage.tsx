@@ -49,7 +49,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { appointmentsKeys, appointmentsPolicy } from "@/features/appointments/api/query-keys"
 import {
   applyAppointmentStatus,
+  createStatusPatchTracker,
   rollbackAppointmentStatus,
+  type StatusPatchTracker,
 } from "@/features/appointments/api/optimistic-status"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
@@ -212,38 +214,41 @@ export function CalendarPage() {
    * returns a rollback that restores the exact prior snapshots. Month-marker
    * queries (string arrays) are untouched.
    */
+  const statusPatchTrackerRef = React.useRef<StatusPatchTracker | null>(null)
+  if (!statusPatchTrackerRef.current) {
+    statusPatchTrackerRef.current = createStatusPatchTracker()
+  }
+
+  /**
+   * Applies a provisional status across every cached calendar range and
+   * returns a rollback. Ownership is generation-fenced (Phase 11.12 §21):
+   * a newer patch for the same appointment supersedes this operation, and
+   * its rollback then no-ops instead of clobbering newer state — including
+   * under TanStack structural sharing, which rebuilds object identities.
+   */
   const patchAppointmentStatus = React.useCallback(
     (appointmentId: string, status: AppointmentStatus) => {
+      const tracker = statusPatchTrackerRef.current as StatusPatchTracker
+      const generation = tracker.begin(appointmentId)
       const snapshots = queryClient
         .getQueriesData<CalendarAppointment[]>({
           queryKey: appointmentsKeys.all(identity),
         })
         .filter(([key]) => (key as readonly string[]).includes("range"))
-      const patchedByKey = new Map<string, CalendarAppointment | null>()
       for (const [key, data] of snapshots) {
         if (data) {
-          const applied = applyAppointmentStatus(data, appointmentId, status)
-          patchedByKey.set(JSON.stringify(key), applied.patched)
-          queryClient.setQueryData(key, applied.data)
+          queryClient.setQueryData(key, applyAppointmentStatus(data, appointmentId, status))
         }
       }
       return () => {
-        // Reference-fenced restore (Phase 11.11 §18): only the exact objects
-        // this operation wrote are rolled back. A newer successful mutation
-        // replaces the object (even in an A→B→A value sequence), fencing
-        // this rollback out — value comparison alone is not sufficient.
+        if (!tracker.isCurrent(appointmentId, generation)) return
         for (const [key, snapshot] of snapshots) {
           if (!snapshot) continue
           const current = queryClient.getQueryData<CalendarAppointment[]>(key)
           if (current) {
             queryClient.setQueryData(
               key,
-              rollbackAppointmentStatus(
-                current,
-                snapshot,
-                appointmentId,
-                patchedByKey.get(JSON.stringify(key)) ?? null,
-              ),
+              rollbackAppointmentStatus(current, snapshot, appointmentId),
             )
           }
         }

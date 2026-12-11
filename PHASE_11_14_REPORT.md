@@ -147,4 +147,6 @@ precache validation green (55 entries / 2,028 KiB). Screenshots:
 `visual-11.11-state/` (before) vs `visual-after/` (after, 23 captures
 incl. zoom200). Recordings: 11.12 set (overlays/motion unchanged).
 
-Commits and CI recorded on PR #9 after push.
+Commits: `5c051c6` (composition), `8fa66a2` (table containment),
+`702fff6` (report/evidence) + this SHA-recording commit. Remote CI on
+PR #9 at `702fff6`: all three jobs green.

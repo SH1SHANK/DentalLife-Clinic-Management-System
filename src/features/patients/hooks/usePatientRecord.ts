@@ -1,5 +1,8 @@
 import * as React from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useAuth } from "@/features/auth"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import {
   loadPatientVisits,
   type VisitSummary,
@@ -8,7 +11,11 @@ import {
   loadPatientFiles,
   type SavedPatientFileRecord,
 } from "@/features/patient-files"
+import { visitsKeys, visitsPolicy } from "@/features/clinical-records"
+import { patientFilesKeys, patientFilesPolicy } from "@/features/patient-files"
 import { loadPatient, type PatientRow } from "../api/patients"
+import { patientsKeys, patientRecordPolicy } from "../api/query-keys"
+import { safeErrorMessage } from "@/shared/lib/errors"
 
 export interface LoadedPatientRecord {
   patient: PatientRow
@@ -23,147 +30,127 @@ export type PatientRecordState =
   | { status: "error"; message: string }
   | { status: "ready"; record: LoadedPatientRecord }
 
-function initialState(isNew: boolean): PatientRecordState {
-  if (isNew) return { status: "new" }
-  if (!isSupabaseConfigured) {
-    return { status: "error", message: "Database client is not configured." }
-  }
-  return { status: "loading" }
-}
-
 /**
- * Loads the patient identity, visit summaries and file metadata for a record.
- * Owns loading/error state; never writes form state, so a background refresh
- * cannot clobber edits in progress.
+ * Loads the patient identity, visit summaries and file metadata for a record
+ * (Phase 11.7: three TanStack queries under feature-owned keys).
+ *
+ * The query layer never writes form state, so a background refresh cannot
+ * clobber edits in progress. `patchPatient`/`dropFile` update the cached
+ * record in place after confirmed mutations, exactly as the previous
+ * hand-rolled state did.
  */
 export function usePatientRecord(options: {
   patientId?: string
   isNew: boolean
 }) {
   const { patientId, isNew } = options
-  const [state, setState] = React.useState<PatientRecordState>(() =>
-    initialState(isNew),
+  const { state: authState } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
   )
-  const requestRef = React.useRef(0)
+  const enabled = !isNew && Boolean(patientId) && isSupabaseConfigured && authState.status === "ready"
 
-  const fetchRecord = React.useCallback(
-    async (id: string): Promise<LoadedPatientRecord> => {
-      const [patientResult, visits, files] = await Promise.all([
-        loadPatient(id),
-        loadPatientVisits(id),
-        loadPatientFiles(id),
-      ])
-      return {
-        patient: patientResult.patient,
-        registrationDate: patientResult.registrationDate,
-        visits,
-        files,
-      }
-    },
-    [],
-  )
+  const patientQuery = useQuery({
+    queryKey: patientsKeys.record(
+      identity,
+      patientId ?? "",
+    ),
+    queryFn: () => loadPatient(patientId as string),
+    enabled,
+    ...patientRecordPolicy,
+  })
+  const visitsQuery = useQuery({
+    queryKey: visitsKeys.patient(identity, patientId ?? ""),
+    queryFn: () => loadPatientVisits(patientId as string),
+    enabled,
+    ...visitsPolicy,
+  })
+  const filesQuery = useQuery({
+    queryKey: patientFilesKeys.patient(identity, patientId ?? ""),
+    queryFn: () => loadPatientFiles(patientId as string),
+    enabled,
+    ...patientFilesPolicy,
+  })
 
-  // Fetch without a synchronous loading transition: safe to call from an
-  // effect and from an explicit retry alike.
-  const fetchIntoState = React.useCallback(async () => {
-    if (isNew || !patientId || !isSupabaseConfigured) return
-    const requestId = ++requestRef.current
-    try {
-      const record = await fetchRecord(patientId)
-      if (requestId !== requestRef.current) return
-      setState({ status: "ready", record })
-    } catch (err) {
-      if (requestId !== requestRef.current) return
-      setState({
-        status: "error",
-        message:
-          err instanceof Error ? err.message : "Unable to load patient record.",
-      })
+  const state: PatientRecordState = React.useMemo(() => {
+    if (isNew) return { status: "new" }
+    if (!isSupabaseConfigured) {
+      return { status: "error", message: "Database client is not configured." }
     }
-  }, [fetchRecord, isNew, patientId])
+    const failed =
+      patientQuery.error ?? visitsQuery.error ?? filesQuery.error
+    const ready =
+      patientQuery.data && visitsQuery.data && filesQuery.data
+    if (ready) {
+      return {
+        status: "ready",
+        record: {
+          patient: patientQuery.data.patient,
+          registrationDate: patientQuery.data.registrationDate,
+          visits: visitsQuery.data,
+          files: filesQuery.data,
+        },
+      }
+    }
+    if (failed) {
+      return {
+        status: "error",
+        // Raw backend text never reaches the form; classification keeps
+        // not-found/conflict semantics with safe wording.
+        message: safeErrorMessage(failed),
+      }
+    }
+    return { status: "loading" }
+  }, [isNew, patientQuery.data, patientQuery.error, visitsQuery.data, visitsQuery.error, filesQuery.data, filesQuery.error])
 
   const reload = React.useCallback(async () => {
-    if (isNew || !patientId) return
-    if (!isSupabaseConfigured) {
-      setState({
-        status: "error",
-        message: "Database client is not configured.",
-      })
-      return
-    }
-    setState({ status: "loading" })
-    await fetchIntoState()
-  }, [fetchIntoState, isNew, patientId])
+    if (!enabled || !patientId) return
+    await Promise.all([
+      patientQuery.refetch(),
+      visitsQuery.refetch(),
+      filesQuery.refetch(),
+    ])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, patientId])
 
   /** Refreshes only the file list, leaving form values untouched. */
   const refreshFiles = React.useCallback(async () => {
     if (!patientId) return
-    const generation = requestRef.current
     try {
-      const files = await loadPatientFiles(patientId)
-      if (generation !== requestRef.current) return
-      setState((prev) =>
-        prev.status === "ready"
-          ? { status: "ready", record: { ...prev.record, files } }
-          : prev,
-      )
+      await filesQuery.refetch()
     } catch {
       // A background refresh failure leaves the last known list in place.
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patientId])
 
-  const dropFile = React.useCallback((fileId: string) => {
-    setState((prev) =>
-      prev.status === "ready"
-        ? {
-            status: "ready",
-            record: {
-              ...prev.record,
-              files: prev.record.files.filter((file) => file.id !== fileId),
-            },
-          }
-        : prev,
-    )
-  }, [])
+  const dropFile = React.useCallback(
+    (fileId: string) => {
+      queryClient.setQueryData<SavedPatientFileRecord[]>(
+        patientFilesKeys.patient(identity, patientId ?? ""),
+        (previous) => previous?.filter((file) => file.id !== fileId),
+      )
+    },
+    [identity, patientId, queryClient],
+  )
 
-  const patchPatient = React.useCallback((patch: Partial<PatientRow>) => {
-    setState((prev) =>
-      prev.status === "ready"
-        ? {
-            status: "ready",
-            record: {
-              ...prev.record,
-              patient: { ...prev.record.patient, ...patch },
-            },
-          }
-        : prev,
-    )
-  }, [])
-
-  React.useEffect(() => {
-    if (isNew || !patientId || !isSupabaseConfigured) return
-    const requestId = ++requestRef.current
-    let active = true
-    void fetchRecord(patientId).then(
-      (record) => {
-        if (!active || requestId !== requestRef.current) return
-        setState({ status: "ready", record })
-      },
-      (err: unknown) => {
-        if (!active || requestId !== requestRef.current) return
-        setState({
-          status: "error",
-          message:
-            err instanceof Error
-              ? err.message
-              : "Unable to load patient record.",
-        })
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [fetchRecord, isNew, patientId])
+  const patchPatient = React.useCallback(
+    (patch: Partial<PatientRow>) => {
+      queryClient.setQueryData<{ patient: PatientRow; registrationDate: string }>(
+        patientsKeys.record(identity, patientId ?? ""),
+        (previous) =>
+          previous
+            ? { ...previous, patient: { ...previous.patient, ...patch } }
+            : previous,
+      )
+    },
+    [identity, patientId, queryClient],
+  )
 
   return { state, reload, refreshFiles, dropFile, patchPatient }
 }

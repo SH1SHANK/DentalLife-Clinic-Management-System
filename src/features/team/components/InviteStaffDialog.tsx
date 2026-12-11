@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { toast } from "sonner"
+import { notifyError } from "@/shared/lib/toast"
 import { isValidEmail } from "@/shared/lib/email"
 import { Button } from "@/shared/ui/primitives/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
@@ -21,11 +21,11 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
     const fullName = inviteName.trim()
     const email = inviteEmail.trim().toLowerCase()
     if (fullName.length < 2) {
-      toast.error("Enter the staff member's full name.")
+      notifyError("Enter the staff member's full name.")
       return
     }
     if (!isValidEmail(email)) {
-      toast.error("Enter a valid email address.")
+      notifyError("Enter a valid email address.")
       return
     }
     if (await onInvite({ fullName, email, designation: inviteDesignation })) {
@@ -38,7 +38,7 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
 
   return (
     <Dialog open={inviteOpen} onOpenChange={(open) => { if (!open && !inviting) onClose() }}>
-      <DialogContent>
+      <DialogContent mobileSheet>
         <DialogHeader>
           <DialogTitle>Invite Staff Member</DialogTitle>
           <DialogDescription>

@@ -1,34 +1,35 @@
-import * as React from "react"
+import { useMemo } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { useAuth } from "@/features/auth"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { getPatientFileUrl } from "../api/patient-files"
+import { patientFilesKeys, signedUrlPolicy } from "../api/query-keys"
 
 /**
- * Signs a Storage object URL and keeps it bound to the requested path. A stale
- * response for a previous path can never render against the current one, and
- * the cleanup flag drops results that arrive after unmount.
+ * Signs a Storage object URL as a TanStack query keyed by identity + path.
+ * A stale response for a previous path can never render against the current
+ * one (the key changes with the path), and an account switch clears the
+ * cache via the auth fence before any URL can leak across identities.
  */
 export function useSignedFileUrl(
   storagePath: string | null,
   expiresInSeconds = 300,
 ): string | null {
-  const [entry, setEntry] = React.useState<{
-    path: string
-    url: string
-  } | null>(null)
+  const { state: authState } = useAuth()
+  const identity = useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
 
-  React.useEffect(() => {
-    if (!storagePath) return
-    let active = true
-    void getPatientFileUrl(storagePath, expiresInSeconds)
-      .then((url) => {
-        if (active && url) setEntry({ path: storagePath, url })
-      })
-      .catch(() => {
-        // A preview failure is non-fatal; the thumbnails remain usable.
-      })
-    return () => {
-      active = false
-    }
-  }, [storagePath, expiresInSeconds])
+  const query = useQuery({
+    queryKey: patientFilesKeys.signedUrl(identity, storagePath ?? ""),
+    queryFn: () => getPatientFileUrl(storagePath as string, expiresInSeconds),
+    enabled: Boolean(storagePath),
+    ...signedUrlPolicy,
+  })
 
-  return storagePath && entry?.path === storagePath ? entry.url : null
+  return query.data ?? null
 }

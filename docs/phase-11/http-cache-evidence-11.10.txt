@@ -1,0 +1,49 @@
+== static host headers (vite preview) ==
+/sw.js status 200 cache-control: no-cache
+/index.html status 200 cache-control: no-cache
+/manifest.webmanifest status 200 cache-control: no-cache
+== browser HTTP cache behavior (fromDiskCache) ==
+RESP 200 cache-control: null
+RESP 200 cache-control: null
+{
+  "first": {
+    "headers": {
+      "cacheControl": null,
+      "age": null,
+      "etag": null,
+      "pragma": null
+    },
+    "perf": [
+      {
+        "transferSize": 0,
+        "decodedBodySize": 0
+      }
+    ]
+  },
+  "second": {
+    "headers": {
+      "cacheControl": null,
+      "age": null,
+      "etag": null
+    }
+  }
+}
+RESP 200 cache-control: null
+third fetch entries: [{"transferSize":0,"decodedBodySize":0}]
+patients network requests seen: 3 ["http://127.0.0.1:31955/rest/v1/patients?limit=1&select=id,fu","http://127.0.0.1:31955/rest/v1/patients?limit=1&select=id,fu","http://127.0.0.1:31955/rest/v1/patients?limit=1&select=id,fu"]
+== authorized PostgREST response headers (full) ==
+HTTP/1.1 200 OK
+date: Fri, 11 Dec 2026 10:39:57 GMT
+server: postgrest/16.6
+content-range: 0-0/*
+content-location: /patients?limit=1&select=id
+content-length: 47
+content-type: application/json; charset=utf-8
+content-profile: public
+vary: Accept, Prefer, Range, Origin
+access-control-allow-origin: *
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[{"id":"a1111111-1111-4111-8111-111111111105"}]
+Note: Date present; no Cache-Control, Expires, ETag, or Last-Modified. Without Last-Modified there is no heuristic-freshness basis (RFC 9111 sec. 5.5), and responses to authorized requests require explicit freshness to be stored (sec. 3.5) — neither exists here.

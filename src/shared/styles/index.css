@@ -19,10 +19,11 @@
   --font-sans: var(--font-body);
 
   /* ---------- Brand: primary (clinical blue, darkened for >= 4.5:1 AA with white) ---------- */
-  --color-primary: #2a77a3;
-  --color-primary-hover: #226287;
-  --color-primary-raw: #398dbb;
-  --color-primary-soft: #e8f3fa;
+  --color-primary: #256d99;
+  --color-primary-hover: #1d5a80;
+  --color-primary-active: #184a6b;
+  --color-primary-raw: #3d8dbc;
+  --color-primary-soft: #e7f1f8;
   --color-on-primary: #ffffff;
 
   /* ---------- Brand: secondary (pink, demoted; rare highlights only) ---------- */
@@ -32,8 +33,8 @@
   --color-on-brand-secondary: #ffffff;
 
   /* ---------- Brand: tertiary (plum, brand panel only) ---------- */
-  --color-brand-tertiary: #603b75;
-  --color-brand-tertiary-soft: #f3edf7;
+  --color-brand-tertiary: #58356d;
+  --color-brand-tertiary-soft: #f2ecf7;
   --color-on-brand-tertiary: #ffffff;
 
   /* ---------- Brand: gold (decorative only) ---------- */
@@ -53,16 +54,16 @@
   --color-danger-soft: #fdeeee;
   --color-danger-text: #b82c2c;
 
-  --color-info: #2a77a3;
-  --color-info-soft: #e8f3fa;
-  --color-info-text: #226287;
+  --color-info: #256d99;
+  --color-info-soft: #e7f1f8;
+  --color-info-text: #1d5a80;
 
   /* ---------- Semantic appointment & treatment status pairs (>= 4.5:1 AA) ---------- */
-  --status-scheduled-bg: #e8f3fa;
+  --status-scheduled-bg: #e7f1f8;
   --status-scheduled-fg: #1d5779;
   --status-checked-in-bg: #fdf4e7;
   --status-checked-in-fg: #8c510a;
-  --status-in-chair-bg: #f3edf7;
+  --status-in-chair-bg: #f2ecf7;
   --status-in-chair-fg: #523066;
   --status-completed-bg: #ebf7f0;
   --status-completed-fg: #216142;
@@ -75,43 +76,98 @@
   --status-no-show-bg: #eef2f6;
   --status-no-show-fg: #444d57;
 
-  /* ---------- Surfaces (blue-tinted clinical neutrals) ---------- */
-  --color-background: #f6f8fa;
+  /* ---------- Surfaces (blue-tinted clinical neutrals, refined 11.11) ----------
+     Cooler, perceptually-stepped ladder: canvas sits a clear step below the
+     white workspace surface so cards lift tonally, not only by shadow.
+     Contrast measured in PHASE_11_11_REPORT.md (all text pairs >= prior). */
+  --color-background: #eceff3;
   --color-surface: #ffffff;
-  --color-surface-low: #eef2f6;
-  --color-surface-high: #e3e8ee;
-  --color-surface-divider: #e7ecf2;
+  --color-surface-low: #e3e9f0;
+  --color-surface-high: #d3dde8;
+  --color-surface-divider: #d5dee8;
+  --color-border-strong: #aebfd2;
+  /* Semantic surface roles (canonical names; values alias the ladder above) */
+  --color-surface-canvas: #eceff3;
+  --color-surface-nav: #e4eaf1;
+  --color-surface-recessed: #e3e9f0;
+  --color-surface-selected: #e7f1f8;
+  --color-surface-disabled: #e8edf2;
+  --color-border-subtle: #d5dee8;
+  --color-border-standard: #c2d0df;
+  --color-hover-subtle: #eef3f7;
 
   /* ---------- Text & borders (blue-tinted neutrals) ---------- */
   --color-text: #272d35;
-  --color-text-muted: #5c6572;
-  --color-outline: #7b8491;
+  --color-text-muted: #4c5a6b;
+  --color-outline: #6d7a8a;
   --color-outline-light: #dce2ea;
   --color-input-border-hover: #5c6572;
 
   /* ---------- Patient form high-contrast accessibility tokens ---------- */
   --color-pf-fg: #161b22;
   --color-pf-fg-muted: #65758b;
-  --color-pf-border: #6b7480;
+  --color-pf-border: #7d8694; /* ~3.5:1 non-text contrast: calmer borders (11.4) */
   --color-pf-disabled-bg: #eef2f6;
+
+  /* ---------- Semantic type roles (Phase 11.13) ----------
+     display 24/30 · dialog 18/24 · page 17/22 · section 15/20 ·
+     body 14/20 · meta 12/16 · kicker 11/14 (editorial-kicker). */
+  --text-display: 1.5rem;
+  --text-display--line-height: 1.875rem;
+  --text-dialog: 1.125rem;
+  --text-dialog--line-height: 1.5rem;
+  --text-page: 1.0625rem;
+  --text-page--line-height: 1.375rem;
+  --text-section: 0.9375rem;
+  --text-section--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --text-kicker: 0.6875rem;
+  --text-kicker--line-height: 0.875rem;
 
   /* ---------- Radius ---------- */
   --radius-sm: 3px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-xl: 14px;
   --radius-pill: 9999px;
+  --radius-sheet: 16px; /* bottom sheets only (11.11 corner families) */
 
-  /* ---------- Shadows ---------- */
-  --shadow-xs: 0 1px 2px rgba(39, 45, 53, 0.06);
-  --shadow-sm: 0 4px 14px rgba(39, 45, 53, 0.05);
-  --shadow-md: 0 14px 32px rgba(39, 45, 53, 0.09);
-  --shadow-lg: 0 24px 48px rgba(39, 45, 53, 0.14);
+  /* ---------- Shadows: semantic elevation system (Phase 11.10) ----------
+     Layered contact + ambient shadows, one light direction (from above),
+     neutral slate tint. Elevation is conceptual; z-index lives separately
+     in the --z-* tokens below. Legacy names remain as aliases. */
+  --shadow-elev-recessed: inset 0 1px 2px rgb(39 45 53 / 0.07), inset 0 -1px 0 rgb(255 255 255 / 0.5);
+  --shadow-elev-1: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 1px rgb(39 45 53 / 0.05), 0 6px 16px -6px rgb(39 45 53 / 0.1);
+  --shadow-elev-2: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(39 45 53 / 0.1), 0 4px 10px -2px rgb(39 45 53 / 0.1);
+  --shadow-elev-3: 0 2px 4px rgb(39 45 53 / 0.06), 0 12px 24px -8px rgb(39 45 53 / 0.12);
+  --shadow-elev-3-up: 0 -1px 3px rgb(39 45 53 / 0.06), 0 -12px 24px -8px rgb(39 45 53 / 0.12);
+  --shadow-elev-4: 0 0 0 1px rgb(39 45 53 / 0.08), 0 2px 6px rgb(39 45 53 / 0.06), 0 16px 40px -8px rgb(39 45 53 / 0.18);
+  --shadow-elev-5: 0 0 0 1px rgb(39 45 53 / 0.1), 0 4px 12px rgb(39 45 53 / 0.08), 0 32px 72px -16px rgb(39 45 53 / 0.3);
+  --shadow-elev-6: 0 0 0 1px rgb(39 45 53 / 0.12), 0 8px 16px rgb(39 45 53 / 0.1), 0 40px 80px -16px rgb(39 45 53 / 0.34);
+  --shadow-xs: var(--shadow-elev-1);
+  --shadow-sm: var(--shadow-elev-1);
+  --shadow-md: var(--shadow-elev-3);
+  --shadow-lg: var(--shadow-elev-5);
   --shadow-focus: 0 0 0 0.22rem rgba(57, 141, 187, 0.22);
+  --shadow-overlay: var(--shadow-elev-4);
 }
 
 :root {
   color-scheme: light;
+
+  /* ---------- Stacking (separate from elevation visuals) ---------- */
+  --z-nav: 30;
+  --z-header: 40;
+  --z-bottomnav: 40;
+  --z-dropdown: 50;
+  --z-popover: 60;
+  --z-dialog: 80;
+  --z-sheet: 85;
+  --z-update: 90;
+  --z-toast: 100;
 
   --space-xs: 4px;
   --space-sm: 12px;
@@ -246,41 +302,64 @@
   }
 }
 
+/* Phase 11.3 motion tokens — semantic durations (exits ~50% of entrances)
+   and easings. Consumed via arbitrary-value utilities, e.g.
+   duration-[var(--motion-menu)] ease-[var(--ease-out)]. */
+:root {
+  --motion-instant: 60ms;
+  --motion-ack: 70ms;
+  --motion-press: 150ms;
+  --motion-select: 160ms;
+  --motion-hover: 120ms;
+  --motion-menu: 160ms;
+  --motion-menu-exit: 80ms;
+  --motion-dialog: 220ms;
+  --motion-dialog-exit: 110ms;
+  --motion-route: 160ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  /* Spatial/keyframe motion is removed; brief color/opacity state
+     transitions are kept gentle (60 ms) so feedback stays legible
+     (ux-motion #12) instead of being flattened to nothing. */
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 60ms !important;
   }
 }
 
+:root,
 :root .app-shell,
 :root .app-shell-layer {
   --shell-background: var(--color-background);
-  --shell-sidebar: #eff5f9;
+  --shell-sidebar: var(--color-surface-nav);
   --shell-panel: var(--color-surface);
   --shell-control: var(--color-surface);
   --shell-muted: var(--color-surface-low);
   --shell-muted-hover: var(--color-surface-high);
   --shell-border: var(--color-outline-light);
-  --shell-border-strong: #c8d1dc;
+  --shell-border-strong: var(--color-border-strong);
   --shell-foreground: var(--color-text);
   --shell-text-muted: var(--color-text-muted);
   --shell-text-subtle: var(--color-text-muted);
   --shell-icon: var(--color-text);
-  --shell-accent: #2a77a3;
-  --shell-accent-hover: #2c7ca8;
+  --shell-accent: var(--color-primary);
+  --shell-accent-hover: var(--color-primary-hover);
   --shell-accent-soft: var(--color-primary-soft);
   --shell-accent-foreground: #ffffff;
-  --shell-hover: rgb(42 119 163 / 0.06);
-  --shell-accent-shadow: none;
-  --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.08);
-  --shell-menu-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28);
+  --shell-hover: rgb(37 109 153 / 0.06);
+  --shell-accent-shadow: var(--shadow-elev-2);
+  --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 1px 2px rgb(39 45 53 / 0.06);
+  --shell-menu-shadow: var(--shadow-elev-4);
   --shell-ring: var(--color-primary);
   --shell-success: var(--color-success);
   --shell-warning: var(--color-warning);
@@ -294,18 +373,21 @@
    ========================================================== */
 
 .patient-form-scope {
-  --color-primary: #a50058;
-  --color-primary-hover: #790041;
-  --color-primary-raw: #e5007d;
-  --color-primary-soft: #fff0f7;
+  /* Phase 11.4: one interaction colour everywhere. The patient form keeps
+     its larger-text/44px accessibility sizing, but actions use the same
+     clinical blue as the rest of the workspace (magenta register removed). */
+  --color-primary: #256d99;
+  --color-primary-hover: #1d5a80;
+  --color-primary-raw: #3d8dbc;
+  --color-primary-soft: #e7f1f8;
   --color-primary-foreground: #ffffff;
-  --pf-pink-soft: #fff0f7;
+  --pf-accent-soft: #e7f1f8;
   --pf-fg-muted: #6e7582;
-  --shell-accent: #a50058;
-  --shell-accent-hover: #790041;
-  --shell-accent-soft: #fff0f7;
+  --shell-accent: #256d99;
+  --shell-accent-hover: #1d5a80;
+  --shell-accent-soft: #e7f1f8;
   --shell-accent-foreground: #ffffff;
-  --shell-ring: #a50058;
+  --shell-ring: #256d99;
   --pf-text-base: 1rem;          /* 16px minimum everywhere */
   --pf-text-label: 1rem;         /* 16px semibold */
   --pf-text-control: 1.0625rem;  /* 17px input & chip text */
@@ -345,6 +427,12 @@
   border-radius: var(--radius-md);
   box-shadow: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.patient-form-scope :is(input, textarea, select) {
+  /* Keep the focused field clear of the sticky section nav + shell header
+     when the virtual keyboard opens and the browser scrolls it into view. */
+  scroll-margin-top: 7rem;
 }
 
 .patient-form-scope :is(input, textarea, select):not(:disabled):hover {
@@ -393,14 +481,14 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #4b176b;
+  color: var(--color-primary-hover);
   line-height: 1.3;
 }
 
 .patient-form-scope .pf-subsection-label {
   border-top: 1px solid var(--color-outline-light);
   padding-top: 0.5rem;
-  color: #4b176b;
+  color: var(--color-primary-hover);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.12em;

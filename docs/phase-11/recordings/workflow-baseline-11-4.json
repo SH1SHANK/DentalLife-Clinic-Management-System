@@ -1,0 +1,36 @@
+{
+  "tasks": {
+    "review_todays_schedule": {
+      "ms": 924,
+      "steps": 1
+    },
+    "find_patient_via_search": {
+      "ms": 1957,
+      "steps": 2
+    },
+    "find_patient_via_palette": {
+      "ms": 644,
+      "steps": 1
+    },
+    "open_patient_record": {
+      "ms": 2231,
+      "steps": 2
+    },
+    "open_new_patient_form": {
+      "ms": 1833,
+      "steps": 2
+    },
+    "book_appointment_open_dialog": {
+      "ms": 2057,
+      "steps": 2
+    },
+    "review_access_requests": {
+      "ms": 1407,
+      "steps": 1
+    },
+    "open_settings": {
+      "ms": 1017,
+      "steps": 1
+    }
+  }
+}

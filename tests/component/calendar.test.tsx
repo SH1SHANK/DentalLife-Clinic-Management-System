@@ -50,6 +50,41 @@ describe("native Calendar", () => {
     expect(prev.getFullYear()).toBe(2025)
   })
 
+  test("grid is one tab stop with arrow-key navigation", async () => {
+    const user = userEvent.setup()
+    render(
+      <Calendar
+        mode="single"
+        selected={new Date(2026, 11, 10)}
+        month={new Date(2026, 11, 1)}
+        weekStartsOn={1}
+      />,
+    )
+    const selected = screen.getByRole("button", {
+      name: /Thursday, 10 December 2026/,
+    })
+    selected.focus()
+    expect(selected).toHaveFocus()
+    await user.keyboard("{ArrowRight}")
+    expect(
+      screen.getByRole("button", { name: /Friday, 11 December 2026/ }),
+    ).toHaveFocus()
+    await user.keyboard("{ArrowDown}")
+    expect(
+      screen.getByRole("button", { name: /Friday, 18 December 2026/ }),
+    ).toHaveFocus()
+    await user.keyboard("{Home}")
+    expect(
+      screen.getByRole("button", { name: /Monday, 14 December 2026/ }),
+    ).toHaveFocus()
+    // Exactly one day cell is in the tab order.
+    const tabbable = screen
+      .getAllByRole("gridcell")
+      .map((c) => c.querySelector("button"))
+      .filter((b) => b?.tabIndex === 0)
+    expect(tabbable).toHaveLength(1)
+  })
+
   test("selecting a day reports that date", async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()

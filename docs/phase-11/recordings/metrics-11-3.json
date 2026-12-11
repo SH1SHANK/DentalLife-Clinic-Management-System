@@ -1,0 +1,18 @@
+{
+  "signInToDashboardMs": 2550,
+  "route_PatientsMs": 935,
+  "route_CalendarMs": 925,
+  "route_OverviewMs": 921,
+  "framesDuringCalendar": {
+    "frames": 44,
+    "longFrames": 0,
+    "maxDelta": 17
+  },
+  "dialogOpenLatencyMs": 89,
+  "framesDuringDialog": {
+    "frames": 43,
+    "longFrames": 0,
+    "maxDelta": 17
+  },
+  "rapidReopenOk": true
+}

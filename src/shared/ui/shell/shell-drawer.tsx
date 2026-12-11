@@ -45,7 +45,7 @@ export function MobileDrawer({
   if (!open) return null
 
   return (
-    <div className="animate-in fade-in duration-150 absolute inset-0 z-30 @2xl/app-shell:hidden">
+    <div className="animate-in fade-in duration-[var(--motion-menu)] ease-[var(--ease-out)] absolute inset-0 z-30 @2xl/app-shell:hidden">
       <div
         aria-hidden
         className="absolute inset-0 bg-black/40"
@@ -64,7 +64,7 @@ export function MobileDrawer({
             keepFocusInside(event)
           }
         }}
-        className="animate-in slide-in-from-left duration-200 absolute inset-y-0 left-0 flex w-[254px] max-w-[85%] flex-col border-r border-(--shell-border) bg-(--shell-sidebar) shadow-[0_16px_40px_rgb(0_0_0/0.35)]"
+        className="animate-in slide-in-from-left duration-[var(--motion-dialog)] ease-[var(--ease-out)] absolute inset-y-0 left-0 flex w-[254px] max-w-[85%] flex-col border-r border-(--shell-border) bg-(--shell-sidebar) shadow-[0_16px_40px_rgb(0_0_0/0.35)]"
       >
         <SidebarContent
           {...sidebarProps}

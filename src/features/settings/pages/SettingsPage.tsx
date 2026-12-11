@@ -1,7 +1,7 @@
 import * as React from "react"
 import { CheckCircle2, ExternalLink, Link2Off } from "lucide-react"
 import { useLocation, useNavigate } from "react-router"
-import { toast } from "sonner"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
@@ -13,14 +13,19 @@ import {
   CardHeader,
 } from "@/shared/ui/primitives/card"
 import { Spinner } from "@/shared/ui/primitives/spinner"
+import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
 import {
   disconnectGoogleCalendar,
   getGoogleCalendarStatus,
   startGoogleCalendarConnect,
-  type GoogleCalendarConnection,
 } from "../api/settings.ts"
+import { settingsKeys, settingsPolicy } from "../api/query-keys.ts"
 import { formatKolkataDateTime as formatSyncTime } from "@/shared/lib/date"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useAuth } from "@/features/auth"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 
 const OAUTH_MESSAGES: Record<string, string> = {
   connected: "Google Calendar is connected.",
@@ -34,122 +39,121 @@ const OAUTH_MESSAGES: Record<string, string> = {
 }
 
 export function SettingsPage() {
-  const [connection, setConnection] = React.useState<GoogleCalendarConnection | null>(
-    null,
-  )
-  const [loading, setLoading] = React.useState(true)
   const [connecting, setConnecting] = React.useState(false)
   const [disconnecting, setDisconnecting] = React.useState(false)
   const [pageError, setPageError] = React.useState<string | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
-  const lifetime = React.useRef<AbortController>(null)
-  const statusRequest = React.useRef(0)
+  const { state: authState, userId } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
   const callbackHandled = React.useRef<string>(null)
 
   const headerConfig = React.useMemo(() => ({ title: "Settings" }), [])
   useShellHeader(headerConfig)
 
+  const statusQuery = useQuery({
+    queryKey: settingsKeys.googleCalendar(identity, userId ?? "anonymous"),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Supabase is not configured.")
+      return getGoogleCalendarStatus()
+    },
+    enabled: authState.status === "ready",
+    ...settingsPolicy,
+  })
+  const connection = statusQuery.data ?? null
+  const loading = statusQuery.isPending
   const loadStatus = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setPageError("Supabase is not configured.")
-      setLoading(false)
-      return
-    }
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted) return
-    const id = ++statusRequest.current
-    setLoading(true)
-    try {
-      const status = await getGoogleCalendarStatus()
-      if (signal.aborted || id !== statusRequest.current) return
-      setConnection(status)
-      setPageError(null)
-    } catch {
-      if (!signal.aborted && id === statusRequest.current) {
-        setPageError("Could not load Google Calendar connection status.")
-      }
-    } finally {
-      if (!signal.aborted && id === statusRequest.current) setLoading(false)
-    }
-  }, [])
+    await statusQuery.refetch()
+  }, [statusQuery])
 
   const callbackResult = new URLSearchParams(location.search).get("google_calendar")
   React.useEffect(() => {
-    const controller = new AbortController()
-    lifetime.current = controller
-    return () => controller.abort()
-  }, [])
-
-  React.useEffect(() => {
-    if (callbackResult) {
-      if (callbackHandled.current === location.key) return
-      callbackHandled.current = location.key
-      const message = Object.hasOwn(OAUTH_MESSAGES, callbackResult)
-        ? OAUTH_MESSAGES[callbackResult]
-        : "Google Calendar connection failed."
-      if (callbackResult === "connected") toast.success(message)
-      else toast.error(message)
-      void navigate("/settings", { replace: true })
-      return
-    }
-    const timer = window.setTimeout(() => void loadStatus(), 0)
-    return () => window.clearTimeout(timer)
-  }, [callbackResult, location.key, loadStatus, navigate])
+    if (!callbackResult) return
+    if (callbackHandled.current === location.key) return
+    callbackHandled.current = location.key
+    const message = Object.hasOwn(OAUTH_MESSAGES, callbackResult)
+      ? OAUTH_MESSAGES[callbackResult]
+      : "Google Calendar connection failed."
+    if (callbackResult === "connected") {
+      notifySuccess(message)
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.all(identity) })
+    } else notifyError(message)
+    void navigate("/settings", { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callbackResult, location.key, navigate])
 
   const connect = async () => {
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted || !isSupabaseConfigured || connecting) return
+    if (!isSupabaseConfigured || connecting) return
     setConnecting(true)
     try {
-      const authUrl = await startGoogleCalendarConnect()
-      if (!signal.aborted) window.location.assign(authUrl)
+      const authUrl = await trackCriticalOperation("admin-operation", () =>
+        startGoogleCalendarConnect(),
+      )
+      window.location.assign(authUrl)
     } catch {
-      if (signal.aborted) return
       setPageError("Could not start Google Calendar authorization.")
       setConnecting(false)
     }
   }
 
+  const [disconnectOpen, setDisconnectOpen] = React.useState(false)
+
   const disconnect = async () => {
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted || !isSupabaseConfigured || disconnecting) return
-    if (
-      !window.confirm(
-        "Disconnect Google Calendar? Existing Google events will remain in Google Calendar.",
-      )
-    )
-      return
+    if (!isSupabaseConfigured || disconnecting) return
+    setDisconnectOpen(false)
     setDisconnecting(true)
     try {
-      await disconnectGoogleCalendar()
-      if (signal.aborted) return
-      toast.success("Google Calendar disconnected.")
+      await trackCriticalOperation("admin-operation", () => disconnectGoogleCalendar())
+      notifySuccess("Google Calendar disconnected.")
       await loadStatus()
     } catch {
-      if (!signal.aborted) setPageError("Could not disconnect Google Calendar. Try again.")
+      setPageError("Could not disconnect Google Calendar. Try again.")
     } finally {
-      if (!signal.aborted) setDisconnecting(false)
+      setDisconnecting(false)
     }
   }
 
   return (
     <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-      <p className="editorial-kicker mb-3">Settings · Integrations</p>
+      <h1 className="mb-4 font-heading text-xl font-semibold tracking-[-0.01em]">
+        Integrations
+      </h1>
       <Card>
         <CardHeader>
-          <div>
-            <h2 className="editorial-heading">Google Calendar</h2>
-            <CardDescription className="mt-1">
-              Sync clinic appointments and send calendar invitations to
-              patients.
-            </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="editorial-heading">Google Calendar</h2>
+              <CardDescription className="mt-1">
+                Sync clinic appointments and send calendar invitations to
+                patients.
+              </CardDescription>
+            </div>
+            {!loading &&
+              (connection?.connected ? (
+                <Badge variant="success">
+                  <CheckCircle2 aria-hidden="true" />
+                  Connected
+                </Badge>
+              ) : connection?.status === "expired" ? (
+                <Badge variant="destructive">Authorization expired</Badge>
+              ) : (
+                <Badge variant="secondary">Not connected</Badge>
+              ))}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {pageError && (
+          {(pageError ?? (statusQuery.isError && !statusQuery.data
+            ? "Could not load Google Calendar connection status."
+            : null)) && (
             <Alert variant="destructive">
-              <AlertDescription>{pageError}</AlertDescription>
+              <AlertDescription>{pageError ?? "Could not load Google Calendar connection status."}</AlertDescription>
             </Alert>
           )}
           {loading ? (
@@ -170,7 +174,7 @@ export function SettingsPage() {
               </div>
               <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="editorial-kicker">Last successful sync</dt>
+                  <dt className="text-xs font-medium text-muted-foreground">Last successful sync</dt>
                   <dd className="mt-1 font-medium">
                     {connection.last_synced_at
                       ? formatSyncTime(connection.last_synced_at)
@@ -178,7 +182,7 @@ export function SettingsPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="editorial-kicker">Google account</dt>
+                  <dt className="text-xs font-medium text-muted-foreground">Google account</dt>
                   <dd className="mt-1 font-medium">
                     {connection.account_email}
                   </dd>
@@ -191,14 +195,11 @@ export function SettingsPage() {
               )}
               <Button
                 variant="outline"
-                disabled={disconnecting}
-                onClick={() => void disconnect()}
+                className="w-full sm:w-auto"
+                loading={disconnecting}
+                onClick={() => setDisconnectOpen(true)}
               >
-                {disconnecting ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <Link2Off aria-hidden="true" />
-                )}
+                {!disconnecting && <Link2Off aria-hidden="true" />}
                 Disconnect
               </Button>
             </div>
@@ -216,24 +217,44 @@ export function SettingsPage() {
                 Connect the clinic calendar owned by cloud.dentallife@gmail.com.
                 DentalLife remains the source of truth for appointments.
               </p>
-              <Button disabled={connecting} onClick={() => void connect()}>
-                {connecting ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <ExternalLink aria-hidden="true" />
-                )}
-                Connect Google Calendar
+              <Button loading={connecting} className="w-full sm:w-auto" onClick={() => void connect()}>
+                {!connecting && <ExternalLink aria-hidden="true" />}
+                {connection?.status === "expired"
+                  ? "Reconnect Google Calendar"
+                  : "Connect Google Calendar"}
               </Button>
             </div>
           )}
-          <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-            Appointment changes are synchronized in the background. Google sends
-            event invitations when patient email addresses are available.
-            Calendar reminder settings do not guarantee that every guest
-            receives reminder emails at those exact times.
-          </p>
+          <div className="border-t border-border pt-3">
+            <h3 className="text-sm font-semibold">How sync works</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
+              <li>
+                Appointment changes are synchronized in the background, usually
+                within a minute.
+              </li>
+              <li>
+                Google sends event invitations when patient email addresses
+                are available.
+              </li>
+              <li>
+                Calendar reminder settings do not guarantee that every guest
+                receives reminder emails at those exact times.
+              </li>
+            </ul>
+          </div>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={disconnectOpen}
+        onOpenChange={setDisconnectOpen}
+        title="Disconnect Google Calendar?"
+        description="Existing Google events will remain in Google Calendar. DentalLife appointments are unaffected."
+        cancelLabel="Keep connected"
+        confirmLabel="Disconnect"
+        tone="danger"
+        onConfirm={() => void disconnect()}
+      />
     </div>
   )
 }

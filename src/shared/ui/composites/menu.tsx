@@ -31,7 +31,7 @@ export function MenuContent({
         className={cn(
           layerClassName,
           isDark && "dark",
-          "app-shell-scroll max-h-(--radix-dropdown-menu-content-available-height) min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overscroll-contain",
+          "app-shell-scroll max-h-(--radix-dropdown-menu-content-available-height) min-w-40 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overscroll-contain data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 duration-[var(--motion-menu)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-menu-exit)] data-[state=closed]:ease-[var(--ease-exit)]",
           className,
         )}
         {...props}
@@ -115,7 +115,7 @@ export function MenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       className={cn(
-        "px-2.5 pb-2 pt-2.5 text-[11px] font-medium uppercase leading-none tracking-[1px] text-(--shell-text-subtle)",
+        "px-2.5 pb-2 pt-2.5 text-kicker font-medium uppercase leading-none tracking-[1px] text-(--shell-text-subtle)",
         className,
       )}
       {...props}

@@ -47,6 +47,7 @@ export function AppShell({
   filters,
   toolbarActions,
   children,
+  contentKey,
   sidebarWidth,
   defaultSidebarWidth = 200,
   sidebarCollapsed,
@@ -113,7 +114,7 @@ export function AppShell({
   const width = isSidebarCollapsed
     ? isHoverExpanded
       ? clampWidth(dragWidth ?? committedWidth)
-      : 68
+      : 60
     : clampWidth(dragWidth ?? committedWidth)
 
   const commitWidth = (next: number) => {
@@ -240,8 +241,9 @@ export function AppShell({
         </div>
       )}
       <div
+        key={contentKey}
         ref={contentRef}
-        className="app-shell-scroll min-h-0 flex-1 overflow-auto"
+        className="app-shell-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-auto motion-safe:animate-in motion-safe:fade-in duration-[var(--motion-route)] ease-[var(--ease-out)]"
       >
         {children}
       </div>
@@ -308,7 +310,7 @@ export function AppShell({
                 />
                 <TabsPrimitive.Content
                   value={activeTab}
-                  className="flex min-h-0 flex-1 flex-col outline-none"
+                  className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col outline-none"
                 >
                   {body}
                 </TabsPrimitive.Content>

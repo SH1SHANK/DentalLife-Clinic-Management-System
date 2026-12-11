@@ -6,7 +6,6 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { Spinner } from "@/shared/ui/primitives/spinner"
 import { submitAccessRequest } from "@/features/team"
 import { requestAccessSchema, type RequestAccessValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
@@ -39,10 +38,17 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
       })
       requestForm.reset()
       setInfoMessage(message)
-    } catch {
-      setFormError(
-        "Unable to reach the service. Check your connection and try again.",
-      )
+    } catch (err) {
+      // Rate-limit and validation outcomes carry user-safe messages from
+      // the RPC contract; transport failures stay generic.
+      const message = err instanceof Error ? err.message : ""
+      if (/too many/i.test(message)) {
+        setFormError("Too many access requests right now. Please wait a few minutes and try again.")
+      } else {
+        setFormError(
+          "Unable to reach the service. Check your connection and try again.",
+        )
+      }
     }
   }
 
@@ -86,11 +92,9 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   )}
                   {...requestForm.register("fullName")}
                 />
-                {requestForm.formState.errors.fullName && (
-                  <FieldError>
-                    {requestForm.formState.errors.fullName.message}
+                <FieldError>
+                    {requestForm.formState.errors.fullName?.message}
                   </FieldError>
-                )}
               </Field>
 
               <Field
@@ -110,11 +114,9 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   aria-invalid={Boolean(requestForm.formState.errors.email)}
                   {...requestForm.register("email")}
                 />
-                {requestForm.formState.errors.email && (
-                  <FieldError>
-                    {requestForm.formState.errors.email.message}
+                <FieldError>
+                    {requestForm.formState.errors.email?.message}
                   </FieldError>
-                )}
               </Field>
 
               <Field
@@ -137,25 +139,19 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   )}
                   {...requestForm.register("designation")}
                 />
-                {requestForm.formState.errors.designation && (
-                  <FieldError>
-                    {requestForm.formState.errors.designation.message}
+                <FieldError>
+                    {requestForm.formState.errors.designation?.message}
                   </FieldError>
-                )}
               </Field>
 
               <div className="flex flex-col gap-2 pt-1">
                 <Button
                   type="submit"
                   className="h-11 md:h-10 w-full"
-                  disabled={isBusy}
-                  aria-busy={isBusy}
+                  loading={isBusy}
                 >
                   {isBusy ? (
-                    <>
-                      <Spinner data-icon="inline-start" aria-hidden="true" />
-                      <span>Submitting...</span>
-                    </>
+                    <span>Submitting...</span>
                   ) : (
                     <span>Submit request</span>
                   )}

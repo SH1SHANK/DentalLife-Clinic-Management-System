@@ -63,7 +63,7 @@ export function FilePreviewDialog({
         if (!next) onIndexChange(null)
       }}
     >
-      <DialogContent className="max-w-3xl">
+      <DialogContent mobileSheet className="max-w-3xl">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold">
             {activeItem?.name ?? "Photo preview"}

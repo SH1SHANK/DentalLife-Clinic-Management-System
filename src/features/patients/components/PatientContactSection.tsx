@@ -25,8 +25,9 @@ export function PatientContactSection({
 }: PatientContactSectionProps) {
   return (
     <section
+      id="pf-contact"
       aria-labelledby="contact-section-title"
-      className="flex min-w-0 flex-col gap-3 lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-4"
+      className="flex min-w-0 flex-col gap-3 lg:p-4 scroll-mt-24" scroll-mt-24
     >
       <h2
         id="contact-section-title"

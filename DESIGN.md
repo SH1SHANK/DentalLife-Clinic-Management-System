@@ -2,25 +2,27 @@
 name: DentalLife
 description: Clinic records and scheduling for one dental practice, surfaced as an evidence journal.
 colors:
-  primary: "#2a77a3"
-  primary-hover: "#226287"
-  primary-soft: "#e8f3fa"
+  primary: "#256d99"
+  primary-hover: "#1d5a80"
+  primary-active: "#184a6b"
+  primary-soft: "#e7f1f8"
   secondary-pink: "#c94b86"
-  tertiary-plum: "#603b75"
+  tertiary-plum: "#58356d"
   success: "#2f855a"
   warning: "#c97a16"
   danger: "#c53030"
-  background: "#f6f8fa"
+  background: "#f3f5f7"
   surface: "#ffffff"
-  surface-low: "#eef2f6"
-  surface-high: "#e3e8ee"
-  divider: "#e7ecf2"
+  surface-low: "#eaeef2"
+  surface-high: "#dde4ec"
+  divider: "#e0e7ee"
+  border-strong: "#c3cedb"
   text: "#272d35"
-  text-muted: "#5c6572"
+  text-muted: "#535f6d"
   outline: "#7b8491"
   outline-light: "#dce2ea"
-  form-accent: "#a50058"
-  form-accent-hover: "#790041"
+  form-accent: "#256d99"  # 11.4: unified with workspace primary
+  form-accent-hover: "#1d5a80"
   scheduled-ink: "#1d5779"
   completed-ink: "#216142"
   cancelled-ink: "#9b2222"
@@ -51,8 +53,8 @@ typography:
     letterSpacing: "0.14em"
 rounded:
   sm: "3px"
-  md: "6px"
-  lg: "10px"
+  md: "8px"
+  lg: "12px"
   xl: "14px"
   pill: "9999px"
 spacing:
@@ -104,21 +106,21 @@ components:
 
 <!-- impeccable:design-map -->
 Name: DentalLife
-Colors: primary: primary #2a77a3; secondary: secondary-pink #c94b86; tertiary: tertiary-plum #603b75; neutral: success #2f855a; primary: primary-hover #226287; primary: primary-soft #e8f3fa (+8 more in the sidecar)
+Colors: primary: primary #256d99; secondary: secondary-pink #c94b86; tertiary: tertiary-plum #58356d; neutral: success #2f855a; primary: primary-hover #1d5a80; primary: primary-soft #e7f1f8 (+8 more in the sidecar)
 Fonts: Outfit Variable (display, headline); Manrope Variable (body, label)
 Spacing: xs 4px, sm 12px, md 24px, lg 40px, xl 64px
 Radius: sm 3px, md 6px, lg 10px, xl 14px, pill 9999px
 North Star: "The Evidence Journal"
 Rules:
 - The One Accent Rule. Blue marks action and currency, and may tint one functional band per screen (masthead or day track); data graphics may use the status inks.
-- The Form Register Rule. Inside the patient form, pink (#a50058) replaces blue as the action ink; no other surface borrows it.
+- The One Action Colour Rule (11.4). Clinical blue is the action ink on every surface, including patient forms. The patient form keeps only its larger text (16px+) and 44px controls from the old accessibility register — no separate colour system.
 - The Ranked Figures Rule. Numbers that lead a region are set in one shared field and differ by size and weight, never by equal cards.
 - The Kicker Rule. Section labels are small-caps tracked labels; a kicker never sits above the page title.
 - The Flat-By-Default Rule. If a surface is part of the page, it has a border and no shadow.
 - The No-Halo Rule. No zero-offset colored glow, no inset bevel, no gradient fill on controls.
 Elevation:
-- Overlay: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28)
-- Focus: 0 0 0 0.22rem rgb(57 141 187 / 0.22)
+- Overlay: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28) (`--shadow-overlay` token)
+- Focus: 0 0 0 0.22rem rgb(57 141 187 / 0.22) (`--shadow-focus` token)
 Don't:
 - Don't put shadows on cards, sections, or tables; shadows belong to floating layers only.
 - Don't build equal stat-card rows for metrics.
@@ -131,12 +133,192 @@ Do:
 - Do set every leading number in the figure field, ranked by size on a shared baseline.
 - Do use tracked uppercase kickers for section labels and table heads.
 - Do keep all colors on the existing tokens; status inks only for real states.
-- Do keep the patient form's pink register (44px controls, 16px+ text) intact inside this world.
+- Do keep the patient form's accessibility sizing (44px controls, 16px+ text) — with the shared blue action ink (11.4).
 - Do use tabular numerals for times, counts, OP numbers, and phone numbers.
 ## Shared UI Architecture
 
-- `src/shared/styles/index.css` + `src/shared/styles/shell.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` pink register).
+- `src/shared/styles/index.css` + `src/shared/styles/shell.css`: Semantic `--shell-*` and `.app-shell` / `.app-shell-layer` / `.app-shell-scroll` tokens (clinical blue default; `.patient-form-scope` carries the larger text/44px sizing register in the same blue).
 - `src/shared/ui/primitives/`: 24 Radix/Tailwind UI primitives, including the canonical `Button` (`default`, `primary`, `secondary`, `muted`, `destructive`, `danger`, `outline`, `ghost`, `link`).
 - `src/shared/ui/composites/`: Reusable interactive composites (`ConfirmDialog`, `FilterMenu`, `HoverHighlightList`, `Menu*`, `Popover*`).
 - `src/shared/ui/shell/`: Modular application shell (`AppShell`, `DesktopSidebar`, `MobileDrawer`, `ShellHeader`, `ShellTabs`, `shell-context`).
 - `src/app/layout/ShellLayout.tsx`: Application-specific navigation and route adapter.
+
+## Phase 11.1 revision (visual identity)
+
+- **Palette deepened, not replaced.** Primary blue `#256d99` (5.6:1 on white),
+  hover `#1d5a80`, new active `#184a6b`; plum `#58356d`; background `#f3f5f7`
+  with a clearer surface ladder (surface → surface-low → surface-high);
+  promoted `--color-border-strong` and `--color-hover-subtle` tokens.
+  Status inks unchanged (all ≥4.5:1 pairs already verified).
+- **Radii softened one step:** md 8px, lg 12px (sm/xl unchanged) — controls
+  and cards read as one family again.
+- **Elevation tokenized:** `--shadow-overlay` is the only floating shadow;
+  flat-by-default for in-page surfaces stands.
+- **Fonts single-sourced:** self-hosted `@fontsource-variable` only; the
+  Google Fonts `<link>` was removed (one transfer, no FOUT swap between
+  two systems).
+- **Iconography:** Lucide at strokeWidth 1.75–2, size-4 in controls,
+  size-5 in navigation; never mix filled icon fonts.
+- **Interaction states are tokens, not one-offs:** hover/active/disabled/
+  focus/selected/invalid must resolve through the semantic tokens above
+  (see primitives in 11.2).
+
+## Phase 11.7 revision (server state & connectivity)
+
+- **Server state is TanStack Query, in memory only.** Feature API modules
+  stay the data boundary; typed feature-owned query keys embed
+  clinic/user/role identity. No persisted query cache, no clinical data in
+  storage of any kind. Per-family stale/gc/retry policies live in each
+  feature's `api/query-keys.ts`; focus refetch is off globally.
+- **Connectivity is a product surface, not a boolean.** One calm inline
+  banner for persistent degraded/offline/backend-unavailable/auth-expired
+  states; per-feature inline retry for transient failures. Never toast per
+  failed request.
+- **Critical work is registered, not flagged in the DOM.** Unsaved forms,
+  pending mutations, uploads and uncertain outcomes hold critical-operation
+  registrations (also coordinated across tabs) so updates never interrupt
+  clinical work.
+- **Uncertain is a first-class outcome.** A lost save connection reads as
+  "may or may not have saved" with a reload-to-check path — never a blind
+  retry, never fake success.
+
+## Phase 11.8 revision (authentication & errors)
+
+- **One auth surface:** `AuthShell` (centered card, slim plum accent, brand
+  lockup) for sign-in, recovery, access request, account setup and
+  access-denied. No split plum panel; plum is branding, clinical blue is
+  action.
+- **Auth states explain themselves:** initializing / signed-out (plain or
+  expired) / recovery / blocked (pending, rejected, deactivated,
+  unauthorized, unavailable, verification-failed) / ready. Unavailable is
+  never dressed as unauthorized; every blocked state offers Check status.
+- **Capability denial is a screen, not a redirect.** Missing capability or
+  unknown path renders Access restricted / Page not found with safe
+  recovery actions (permitted routes, sign out).
+- **Errors are classified, then worded safely** (`shared/lib/errors`):
+  kind + generic message + retryable flag; raw backend text never reaches
+  the UI. `ErrorState` (page/inline) is the shared surface; persistent
+  errors stay near the operation with an explicit recovery action.
+- **Password hygiene:** rejected passwords are cleared on failure (email
+  retained), duplicate submits are guarded synchronously, and no recovery
+  or session material is ever logged or toasted.
+
+## Phase 11.9 revision (workflows & optimistic UI)
+
+- **Optimistic only where the contract makes it safe:** appointment status
+  and patient archive/restore patch caches immediately with snapshot
+  rollback (atomic server guards make both genuine); profile edits patch
+  with rollback. Registration, finalization, access and privilege changes
+  remain authoritative-only — success is shown after confirmation, never
+  before.
+- **Undo only when real:** archive Undo performs the actual restore RPC.
+  Appointment status has no Undo because the server only transitions from
+  `scheduled` — no cosmetic reversals.
+- **Fewer steps to book:** appointments can be booked directly from the
+  patient record (identity prefilled), and patient search works by typing
+  in every combobox (cmdk values carry searchable text, never bare IDs).
+- **Context survives navigation:** the patients list query lives in `?q=`,
+  so returning from a record restores the exact search.
+- **One mutation lifecycle:** TanStack cache patching + the mutation-safety
+  classification replaced the unused 11.3 optimistic reducer.
+
+## Phase 11.10 revision (elevation architecture)
+
+- **Semantic elevation tokens** (`--shadow-elev-recessed/1/2/3/3-up/4/5/6`
+  in `src/shared/styles/index.css`): layered contact + ambient shadows,
+  one light direction, neutral slate tint. Level −1 recessed wells
+  (inputs, skeletons), 1 workspace surfaces (cards), 2 raised controls
+  (primary buttons, auth card), 3 floating navigation (header, sidebar
+  edge, bottom nav, sticky bars), 4 menus/popovers, 5 dialogs/sheets,
+  6 toasts/update prompt. Legacy shadow names alias these levels.
+- **Stacking is separate:** `--z-nav/header/bottomnav/dropdown/popover/
+  dialog/sheet/update/toast` tokens; no arbitrary z juggling.
+- **Tonal first, shadow second:** the surface ladder carries hierarchy;
+  elevation reinforces spatial relationships (sidebar edge shadow,
+  recessed fields on raised cards) rather than decorating flat layouts.
+- Elevation is never the only state indicator; focus rings, borders and
+  status colors remain authoritative. No animated shadows, no filters,
+  no permanent GPU layers.
+
+## Phase 11.11 revision (surface & material)
+
+- **Semantic surfaces:** canvas `#eceff3` → navigation `#e4eaf1` →
+  workspace white → recessed `#e3e9f0` wells → selected soft blue
+  `#e7f1f8` → disabled `#e8edf2`. Tonal steps carry hierarchy; elevation
+  (11.10 tokens) reinforces it. One canonical source in
+  `src/shared/styles/index.css` (`--color-surface-*`, `--color-border-*`);
+  legacy shadow names alias the elev levels.
+- **Refined neutrals:** cooler, deeper blue-grey ladder (background,
+  surface-low/high, divider, border-strong, muted text, outline all
+  re-measured; every text contrast pair meets or exceeds its predecessor).
+- **Accent discipline:** clinical blue = actions/selection/focus/info;
+  plum = brand expression only; status colors only with meaning, always
+  paired with text/icons.
+- **Borders:** subtle (dividers) → standard (controls) → strong
+  (emphasized separation); floating surfaces lean on ring shadows.
+  Raised surfaces carry a top-edge inset highlight.
+- **Corners:** small 3 (chips) · control 8 (buttons/fields/menus) ·
+  container 12 (cards/dialogs) · sheet 16 (bottom sheets) · pill
+  (badges/indicators only); nested elements step down one radius.
+- **Tables:** recessed-tone header rows; selected rows use the selected
+  surface token. Mobile lists sit on elevated surfaces, not raw canvas.
+
+## Phase 11.12 revision (tactile interaction)
+
+- **Press physics:** press-in 70ms (`--motion-ack`), release 150ms
+  (`--motion-press`). Primary buttons depress elev-2→elev-1 at scale .99;
+  secondary/muted sink to the recessed shadow; outline/ghost tonal press;
+  icons compress to .94; links never scale. No text/geometry distortion;
+  dimensions never change (loading states stable).
+- **Focus feels material:** fields brighten from recessed well to workspace
+  surface under the existing ring — acknowledgement without geometry.
+- **Selection timing:** `--motion-select` 160ms for checkbox/radio
+  indicators; toggle-group items press at .97. Travelling pills are used
+  only where they already exist (shell tabs highlight); frequently
+  switched segmented controls stay instant by design.
+- **Overlays:** Radix transform origins retained (menus/popovers grow from
+  their triggers, sheets from the bottom edge, dialogs zoom+fade); exits
+  ~50% of entrances; all transitions interruptible (CSS retargets).
+- **Gestures:** swipe-to-dismiss evaluated (Vaul/native) and deferred —
+  sheets keep explicit close/Escape/scrim paths; revisit criteria in the
+  11.12 report. No gesture may dismiss unsaved clinical work accidentally.
+- **Reduced motion:** global 60ms cap + `motion-reduce:` scale resets;
+  state feedback remains immediate via color/opacity.
+- **Haptics:** semantic kinds only (selection/confirm/warning/error),
+  60ms rate-limited, preference-gated, capability-aware; never on hover,
+  typing, or passive updates.
+
+## Phase 11.13 revision (typography & composition)
+
+- **Semantic type roles** (`--text-display/dialog/page/section/body/meta/
+  kicker` in `@theme`): display 24/30 (auth titles, greeting), dialog
+  18/24, page 17/22 (shell header), section 15/20, body 14/20, meta 12/16,
+  kicker 11/14 tracked uppercase for metadata only. Arbitrary sizes
+  migrated; one hierarchy, no per-component invention.
+- **Fonts kept on evidence:** Outfit headings + Manrope body — variable,
+  self-hosted, tabular figures, distinct clinical voice. Inter evaluated
+  and rejected as generic churn. Manrope non-latin subsets are no longer
+  precached (loaded online via unicode-range; system fallback offline).
+- **Field rhythm:** label→input→error 6px (error hugs its field),
+  field→field 20px, group→group 24px — proximity over uniform padding.
+- **Numbers:** tabular wherever values align or change (tables, figures,
+  times, OP numbers, counts); proportional in prose. One deliberate
+  oversized metric (dashboard lead figure), not every number a headline.
+- **Icons:** Lucide only, size-4 in controls / size-5 in navigation,
+  gap-2 to labels, existing optical offsets retained (checkbox-in-table).
+- **Density by context:** comfortable forms/tables, compact calendar,
+  airy dashboard bands; no density toggle.
+
+## Phase 11.14 revision (integrated aesthetic)
+
+- **One focal element per screen:** dashboard next-appointment elevated
+  strip; pending-access card one level above the directory; patient-record
+  identity typography over open section groups.
+- **De-fragmentation:** main-column clinical sections are open groups
+  (heading rule + spacing), supporting rail content keeps bordered cards.
+  Borders where containers matter, whitespace where grouping suffices.
+- **Contained tables:** cards and shell content columns are `min-w-0`
+  throughout — wide tables scroll inside their container at any text
+  scaling; the page never overflows horizontally.
+- **Kept deliberately:** auth calmness, dashboard tonal bands (no metric
+  card grid), shell composition, all token systems from 11.10–11.13.

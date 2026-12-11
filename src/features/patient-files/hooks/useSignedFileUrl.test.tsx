@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { useSignedFileUrl } from "./useSignedFileUrl"
+import { TestProviders } from "../../../../tests/helpers/TestProviders.tsx"
 
 const { getPatientFileUrl } = vi.hoisted(() => ({
   getPatientFileUrl: vi.fn(),
@@ -28,7 +29,7 @@ describe("useSignedFileUrl", () => {
 
   test("signs the active path and returns the URL", async () => {
     getPatientFileUrl.mockResolvedValue("https://signed/a.jpg")
-    const { result } = renderHook(() => useSignedFileUrl("a.jpg", 300))
+    const { result } = renderHook(() => useSignedFileUrl("a.jpg", 300), { wrapper: TestProviders })
 
     await act(async () => {})
 
@@ -45,7 +46,7 @@ describe("useSignedFileUrl", () => {
 
     const { result, rerender } = renderHook(
       ({ path }: { path: string }) => useSignedFileUrl(path, 300),
-      { initialProps: { path: "a.jpg" } },
+      { initialProps: { path: "a.jpg" }, wrapper: TestProviders },
     )
 
     rerender({ path: "b.jpg" })
@@ -65,7 +66,7 @@ describe("useSignedFileUrl", () => {
     const pending = deferred<string | null>()
     getPatientFileUrl.mockReturnValue(pending.promise)
 
-    const { unmount } = renderHook(() => useSignedFileUrl("a.jpg", 300))
+    const { unmount } = renderHook(() => useSignedFileUrl("a.jpg", 300), { wrapper: TestProviders })
     unmount()
 
     await act(async () => {
@@ -76,7 +77,7 @@ describe("useSignedFileUrl", () => {
   })
 
   test("requests nothing when there is no path", async () => {
-    const { result } = renderHook(() => useSignedFileUrl(null, 300))
+    const { result } = renderHook(() => useSignedFileUrl(null, 300), { wrapper: TestProviders })
     expect(result.current).toBeNull()
     expect(getPatientFileUrl).not.toHaveBeenCalled()
   })

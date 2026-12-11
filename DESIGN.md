@@ -216,7 +216,7 @@ Do:
   `scheduled` — no cosmetic reversals.
 - **Fewer steps to book:** appointments can be booked directly from the
   patient record (identity prefilled), and patient search works by typing
-  in every combobox (cmdk values carry searchable text, neverbare IDs).
+  in every combobox (cmdk values carry searchable text, never bare IDs).
 - **Context survives navigation:** the patients list query lives in `?q=`,
   so returning from a record restores the exact search.
 - **One mutation lifecycle:** TanStack cache patching + the mutation-safety

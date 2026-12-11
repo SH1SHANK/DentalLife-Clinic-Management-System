@@ -227,6 +227,57 @@ export function ShowcasePage() {
         </div>
       </Section>
 
+      <Section title="Material &amp; surfaces (Phase 11.11)">
+        <p className="text-sm text-muted-foreground">
+          Semantic surface roles on the canvas (#eceff3): navigation sits a
+          tonal step below the workspace, fields are recessed wells, and
+          selection is a soft clinical-blue tint. Borders step
+          subtle → standard → strong; corners follow control 8px /
+          container 12px / sheet 16px / pill for badges only.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-(--color-border-subtle) bg-(--color-surface-nav) p-3">
+            <p className="text-xs font-semibold">Navigation surface</p>
+            <p className="text-xs text-muted-foreground">Sidebar / bottom nav</p>
+          </div>
+          <div className="rounded-lg border border-(--color-border-subtle) bg-card p-3 shadow-(--shadow-elev-1)">
+            <p className="text-xs font-semibold">Workspace surface</p>
+            <p className="text-xs text-muted-foreground">Cards and content</p>
+          </div>
+          <div className="rounded-lg border border-(--color-border-subtle) bg-(--color-surface-recessed) p-3 shadow-(--shadow-elev-recessed)">
+            <p className="text-xs font-semibold">Recessed surface</p>
+            <p className="text-xs text-muted-foreground">Fields and wells</p>
+          </div>
+          <div className="rounded-lg border border-(--color-border-standard) bg-(--color-surface-selected) p-3">
+            <p className="text-xs font-semibold">Selected surface</p>
+            <p className="text-xs text-muted-foreground">Soft blue tint + label</p>
+          </div>
+          <div className="rounded-lg border border-dashed border-(--color-border-standard) bg-(--color-surface-disabled) p-3 text-muted-foreground">
+            <p className="text-xs font-semibold">Disabled surface</p>
+            <p className="text-xs">De-emphasised, still legible</p>
+          </div>
+          <div className="grid gap-2">
+            <div className="rounded-sm border border-(--color-border-subtle) bg-card p-2 text-xs">Corner · small (3px) chips</div>
+            <div className="rounded-md border border-(--color-border-standard) bg-card p-2 text-xs shadow-(--shadow-elev-2)">Corner · control (8px) buttons/fields</div>
+            <div className="rounded-lg border border-(--color-border-strong) bg-card p-2 text-xs shadow-(--shadow-elev-4)">Corner · container (12px) cards/menus</div>
+            <div className="rounded-t-(--radius-sheet) rounded-b-sm border border-(--color-border-strong) bg-card p-2 text-xs shadow-(--shadow-elev-5)">Corner · sheet (16px top)</div>
+          </div>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Realistic combination
+          </p>
+          <div className="grid gap-3">
+            <Input placeholder="Recessed field on raised card" aria-label="Material combination field" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary">Primary action</Button>
+              <Button variant="secondary">Secondary</Button>
+              <Badge variant="secondary">Selected state</Badge>
+            </div>
+          </div>
+        </div>
+      </Section>
+
       <Section title="Overlays">
         <div className="flex flex-wrap gap-2">
           <Dialog>

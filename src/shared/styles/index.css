@@ -76,19 +76,30 @@
   --status-no-show-bg: #eef2f6;
   --status-no-show-fg: #444d57;
 
-  /* ---------- Surfaces (blue-tinted clinical neutrals) ---------- */
-  --color-background: #f3f5f7;
+  /* ---------- Surfaces (blue-tinted clinical neutrals, refined 11.11) ----------
+     Cooler, perceptually-stepped ladder: canvas sits a clear step below the
+     white workspace surface so cards lift tonally, not only by shadow.
+     Contrast measured in PHASE_11_11_REPORT.md (all text pairs >= prior). */
+  --color-background: #eceff3;
   --color-surface: #ffffff;
-  --color-surface-low: #eaeef2;
-  --color-surface-high: #dde4ec;
-  --color-surface-divider: #e0e7ee;
-  --color-border-strong: #c3cedb;
+  --color-surface-low: #e3e9f0;
+  --color-surface-high: #d3dde8;
+  --color-surface-divider: #d5dee8;
+  --color-border-strong: #aebfd2;
+  /* Semantic surface roles (canonical names; values alias the ladder above) */
+  --color-surface-canvas: #eceff3;
+  --color-surface-nav: #e4eaf1;
+  --color-surface-recessed: #e3e9f0;
+  --color-surface-selected: #e7f1f8;
+  --color-surface-disabled: #e8edf2;
+  --color-border-subtle: #d5dee8;
+  --color-border-standard: #c2d0df;
   --color-hover-subtle: #eef3f7;
 
   /* ---------- Text & borders (blue-tinted neutrals) ---------- */
   --color-text: #272d35;
-  --color-text-muted: #535f6d;
-  --color-outline: #7b8491;
+  --color-text-muted: #4c5a6b;
+  --color-outline: #6d7a8a;
   --color-outline-light: #dce2ea;
   --color-input-border-hover: #5c6572;
 
@@ -104,13 +115,14 @@
   --radius-lg: 12px;
   --radius-xl: 14px;
   --radius-pill: 9999px;
+  --radius-sheet: 16px; /* bottom sheets only (11.11 corner families) */
 
   /* ---------- Shadows: semantic elevation system (Phase 11.10) ----------
      Layered contact + ambient shadows, one light direction (from above),
      neutral slate tint. Elevation is conceptual; z-index lives separately
      in the --z-* tokens below. Legacy names remain as aliases. */
   --shadow-elev-recessed: inset 0 1px 2px rgb(39 45 53 / 0.07), inset 0 -1px 0 rgb(255 255 255 / 0.5);
-  --shadow-elev-1: 0 1px 1px rgb(39 45 53 / 0.05), 0 6px 16px -6px rgb(39 45 53 / 0.1);
+  --shadow-elev-1: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 1px rgb(39 45 53 / 0.05), 0 6px 16px -6px rgb(39 45 53 / 0.1);
   --shadow-elev-2: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(39 45 53 / 0.1), 0 4px 10px -2px rgb(39 45 53 / 0.1);
   --shadow-elev-3: 0 2px 4px rgb(39 45 53 / 0.06), 0 12px 24px -8px rgb(39 45 53 / 0.12);
   --shadow-elev-3-up: 0 -1px 3px rgb(39 45 53 / 0.06), 0 -12px 24px -8px rgb(39 45 53 / 0.12);
@@ -309,7 +321,7 @@
 :root .app-shell,
 :root .app-shell-layer {
   --shell-background: var(--color-background);
-  --shell-sidebar: #edf2f6;
+  --shell-sidebar: var(--color-surface-nav);
   --shell-panel: var(--color-surface);
   --shell-control: var(--color-surface);
   --shell-muted: var(--color-surface-low);

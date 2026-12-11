@@ -243,7 +243,7 @@ export function AppShell({
       <div
         key={contentKey}
         ref={contentRef}
-        className="app-shell-scroll min-h-0 flex-1 overflow-auto motion-safe:animate-in motion-safe:fade-in duration-[var(--motion-route)] ease-[var(--ease-out)]"
+        className="app-shell-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-auto motion-safe:animate-in motion-safe:fade-in duration-[var(--motion-route)] ease-[var(--ease-out)]"
       >
         {children}
       </div>
@@ -310,7 +310,7 @@ export function AppShell({
                 />
                 <TabsPrimitive.Content
                   value={activeTab}
-                  className="flex min-h-0 flex-1 flex-col outline-none"
+                  className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col outline-none"
                 >
                   {body}
                 </TabsPrimitive.Content>

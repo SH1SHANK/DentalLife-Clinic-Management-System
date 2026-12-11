@@ -105,3 +105,16 @@
   cursor: col-resize;
   user-select: none;
 }
+
+/* Phase 11.5 mobile shell: reserve scroll space for the bottom navigation
+   (only while it is visible, i.e. below the docked-sidebar container width)
+   and retire the hamburger — bottom nav + More sheet replace the drawer as
+   the mobile navigation surface (no duplicate navigation). */
+@media (max-width: 41.99rem) {
+  .app-shell .app-shell-scroll {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  [aria-label="Open navigation"] {
+    display: none;
+  }
+}

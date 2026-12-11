@@ -249,7 +249,7 @@ export function AppointmentDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent mobileSheet className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {editingAppointment ? "Edit Appointment" : "Add Appointment"}

@@ -51,10 +51,14 @@ function DialogContent({
   overlayClassName,
   children,
   showCloseButton = true,
+  mobileSheet = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   overlayClassName?: string
+  /** Bottom-sheet presentation below sm (Phase 11.5): anchored to the
+   *  viewport bottom, safe-area padded, scrollable, slide-up entrance. */
+  mobileSheet?: boolean
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -63,6 +67,8 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "app-shell-layer bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain gap-4 rounded-lg border p-6 shadow-(--shell-menu-shadow) duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)] sm:max-w-lg",
+          mobileSheet &&
+            "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[88dvh] max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom-8 data-[state=closed]:slide-out-to-bottom-8",
           className,
         )}
         {...props}

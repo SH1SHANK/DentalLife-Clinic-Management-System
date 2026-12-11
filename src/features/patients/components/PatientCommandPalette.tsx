@@ -85,6 +85,7 @@ export function PatientCommandPalette({
 
   return (
     <CommandDialog
+      mobileSheet
       open={open}
       onOpenChange={onOpenChange}
       title="Search patients"

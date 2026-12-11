@@ -35,12 +35,14 @@ function CommandDialog({
   children,
   className,
   showCloseButton = false,
+  mobileSheet = false,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string
   description?: string
   className?: string
   showCloseButton?: boolean
+  mobileSheet?: boolean
 }) {
   return (
     <Dialog {...props}>
@@ -49,6 +51,7 @@ function CommandDialog({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogContent
+        mobileSheet={mobileSheet}
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
       >

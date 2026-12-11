@@ -419,7 +419,7 @@ export function AppointmentDetailsDialog({
   return (
     <>
       <Dialog open={Boolean(appointment)} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
+        <DialogContent mobileSheet className="max-w-md">
           {appointment && status && (
             <>
               <DialogHeader>

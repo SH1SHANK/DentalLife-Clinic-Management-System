@@ -38,7 +38,7 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
 
   return (
     <Dialog open={inviteOpen} onOpenChange={(open) => { if (!open && !inviting) onClose() }}>
-      <DialogContent>
+      <DialogContent mobileSheet>
         <DialogHeader>
           <DialogTitle>Invite Staff Member</DialogTitle>
           <DialogDescription>

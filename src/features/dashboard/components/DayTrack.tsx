@@ -102,7 +102,7 @@ export function DayTrack({
       </div>
       <div
         aria-hidden="true"
-        className="mt-1.5 flex justify-between text-[11px] tabular-nums text-muted-foreground"
+        className="mt-1.5 flex justify-between text-kicker tabular-nums text-muted-foreground"
       >
         <span>9 AM</span>
         <span>12 PM</span>

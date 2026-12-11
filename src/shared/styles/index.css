@@ -109,6 +109,24 @@
   --color-pf-border: #7d8694; /* ~3.5:1 non-text contrast: calmer borders (11.4) */
   --color-pf-disabled-bg: #eef2f6;
 
+  /* ---------- Semantic type roles (Phase 11.13) ----------
+     display 24/30 · dialog 18/24 · page 17/22 · section 15/20 ·
+     body 14/20 · meta 12/16 · kicker 11/14 (editorial-kicker). */
+  --text-display: 1.5rem;
+  --text-display--line-height: 1.875rem;
+  --text-dialog: 1.125rem;
+  --text-dialog--line-height: 1.5rem;
+  --text-page: 1.0625rem;
+  --text-page--line-height: 1.375rem;
+  --text-section: 0.9375rem;
+  --text-section--line-height: 1.25rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --text-kicker: 0.6875rem;
+  --text-kicker--line-height: 0.875rem;
+
   /* ---------- Radius ---------- */
   --radius-sm: 3px;
   --radius-md: 8px;

@@ -283,7 +283,7 @@ export function PatientsPage() {
         <>
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3 px-1">
-              <h2 className="font-heading text-[15px] font-semibold tracking-[-0.01em]">
+              <h2 className="font-heading text-section font-semibold tracking-[-0.01em]">
                 {debouncedQuery ? "Search results" : "Patient records"}
               </h2>
               <span className="text-xs tabular-nums text-muted-foreground">
@@ -354,7 +354,7 @@ export function PatientsPage() {
                                 to={`/patients/${p.id}`}
                                 data-patient-link=""
                                 title={p.full_name}
-                                className="block truncate text-[15px] rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="block truncate text-section rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                               >
                                 {p.full_name}
                               </Link>
@@ -395,7 +395,7 @@ export function PatientsPage() {
                     <div className="flex items-center justify-between gap-3 py-3 transition-colors group-hover:bg-muted/30">
                       <div className="min-w-0">
                         <p
-                          className="truncate text-[15px] font-semibold text-foreground"
+                          className="truncate text-section font-semibold text-foreground"
                           title={p.full_name}
                         >
                           {p.full_name}

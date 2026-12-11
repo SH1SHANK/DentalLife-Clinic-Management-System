@@ -307,7 +307,7 @@ export function ShellLayout({
                         {userName ?? "Doctor"}
                       </span>
                       <span
-                        className="max-w-full truncate text-[11px] text-(--shell-text-subtle)"
+                        className="max-w-full truncate text-kicker text-(--shell-text-subtle)"
                         title={userEmail ?? undefined}
                       >
                         {userEmail ?? ""}
@@ -328,7 +328,7 @@ export function ShellLayout({
                 </MenuLabel>
                 <MenuItem
                   onSelect={() => navigate("/profile")}
-                  className="min-h-10 text-[15px]"
+                  className="min-h-10 text-section"
                 >
                   <User aria-hidden="true" />
                   <span>Profile</span>
@@ -336,7 +336,7 @@ export function ShellLayout({
                 <MenuSeparator />
                 <MenuItem
                   onSelect={onSignOut}
-                  className="min-h-10 text-[15px] text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
+                  className="min-h-10 text-section text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
                 >
                   <LogOut aria-hidden="true" />
                   <span>Sign out</span>
@@ -450,7 +450,7 @@ function MobileBottomNav({
             aria-current={item.active ? "page" : undefined}
             onClick={() => haptic("selection")}
             className={cn(
-              "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+              "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-kicker font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
               item.active
                 ? "text-(--shell-accent)"
                 : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
@@ -482,7 +482,7 @@ function MobileBottomNav({
               : undefined
           }
           className={cn(
-            "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+            "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-kicker font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
             pathname.startsWith("/profile") ||
               pathname.startsWith("/team") ||
               pathname.startsWith("/settings")

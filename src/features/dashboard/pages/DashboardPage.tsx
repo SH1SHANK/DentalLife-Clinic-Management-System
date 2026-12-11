@@ -190,7 +190,7 @@ export function DashboardPage() {
             </p>
             {snapshot && snapshot.today.length > 0 && nextAppointment && (
               <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary-foreground">
+                <span className="rounded-full bg-primary px-2 py-0.5 text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
                   Next
                 </span>
                 <span className="min-w-0">
@@ -334,25 +334,25 @@ export function DashboardPage() {
                     <TableRow className="hover:bg-transparent">
                       <TableHead
                         scope="col"
-                        className="w-20 pl-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pl-6"
+                        className="w-20 pl-4 text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pl-6"
                       >
                         Time
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        className="text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground"
                       >
                         Patient
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:table-cell"
+                        className="hidden text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:table-cell"
                       >
                         Reason
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="w-28 pr-4 text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pr-6"
+                        className="w-28 pr-4 text-right text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pr-6"
                       >
                         Status
                       </TableHead>
@@ -400,7 +400,7 @@ export function DashboardPage() {
                           <TableCell className="py-2.5">
                             <Link
                               to={`/patients/${appt.patient_id}`}
-                              className="text-[15px] font-semibold text-foreground underline-offset-4 hover:underline"
+                              className="text-section font-semibold text-foreground underline-offset-4 hover:underline"
                             >
                               {appt.patient_name}
                             </Link>
@@ -447,7 +447,7 @@ export function DashboardPage() {
                             <span className="text-xs text-muted-foreground">{end.timeLabel}</span>
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[15px] font-semibold">
+                            <span className="block truncate text-section font-semibold">
                               {appt.patient_name}
                               {isNext && (
                                 <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">

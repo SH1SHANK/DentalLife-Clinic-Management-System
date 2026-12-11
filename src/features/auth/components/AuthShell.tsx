@@ -41,7 +41,7 @@ export function AuthShell({
           {kicker ? (
             <p className="editorial-kicker mb-2">{kicker}</p>
           ) : null}
-          <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-foreground">
+          <h1 className="font-heading text-display font-semibold tracking-[-0.02em] text-foreground">
             {title}
           </h1>
           {subtitle ? (

@@ -72,11 +72,11 @@ export const SidebarContent = memo(function SidebarContent({
             collapsed && "sr-only",
           )}
         >
-          <span className="block truncate font-heading text-[15px] font-semibold leading-none tracking-[-0.015em]">
+          <span className="block truncate font-heading text-section font-semibold leading-none tracking-[-0.015em]">
             {brand.name}
           </span>
           {brand.description && (
-            <span className="block truncate text-[11px] uppercase leading-none tracking-[0.12em] text-(--shell-text-subtle)">
+            <span className="block truncate text-kicker uppercase leading-none tracking-[0.12em] text-(--shell-text-subtle)">
               {brand.description}
             </span>
           )}
@@ -195,7 +195,7 @@ function NavSection({
       {title && (
         <span
           id={titleId}
-          className="block py-1 text-[11px] font-semibold uppercase leading-none tracking-[0.12em] text-(--shell-text-subtle)"
+          className="block py-1 text-kicker font-semibold uppercase leading-none tracking-[0.12em] text-(--shell-text-subtle)"
         >
           <span className={collapsed ? "sr-only" : undefined}>{title}</span>
         </span>
@@ -249,7 +249,7 @@ function NavItem({
     },
     title: collapsed ? item.label : undefined,
     className: cn(
-      "group relative flex h-11 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-3 text-[15px] font-medium leading-none outline-none",
+      "group relative flex h-11 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-3 text-section font-medium leading-none outline-none",
       "transition-[color,scale,background-color] duration-150 hover:text-(--shell-accent) active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-(--shell-ring) data-[active=true]:bg-(--shell-accent-soft) data-[active=true]:font-semibold data-[active=true]:text-(--shell-accent) before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-transparent data-[active=true]:before:bg-(--shell-accent)",
       collapsed && "mx-auto w-11 justify-center px-0",
       isQuiet ? "text-(--shell-text-subtle)" : "text-(--shell-text-muted)",
@@ -292,7 +292,7 @@ function NavItem({
         {item.label}
       </span>
       {item.count !== undefined && (
-        <span className="relative inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-[5px] border-[0.5px] border-(--shell-border-strong) bg-(--shell-muted) px-1 text-[11px] font-normal leading-none tabular-nums text-(--shell-text-muted)">
+        <span className="relative inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-[5px] border-[0.5px] border-(--shell-border-strong) bg-(--shell-muted) px-1 text-kicker font-normal leading-none tabular-nums text-(--shell-text-muted)">
           {item.count}
         </span>
       )}

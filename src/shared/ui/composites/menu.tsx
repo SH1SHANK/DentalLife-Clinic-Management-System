@@ -115,7 +115,7 @@ export function MenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       className={cn(
-        "px-2.5 pb-2 pt-2.5 text-[11px] font-medium uppercase leading-none tracking-[1px] text-(--shell-text-subtle)",
+        "px-2.5 pb-2 pt-2.5 text-kicker font-medium uppercase leading-none tracking-[1px] text-(--shell-text-subtle)",
         className,
       )}
       {...props}

@@ -33,7 +33,7 @@ export function Figure({
         to={href}
         className="group block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
-        <span className="block text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="block text-meta font-medium text-muted-foreground">{label}</span>
         <span
           className={cn(
             "editorial-figure mt-2 block",
@@ -62,7 +62,7 @@ export function Figure({
             />
           </span>
         )}
-        <span className="mt-1.5 block text-xs leading-snug text-muted-foreground group-hover:text-foreground">
+        <span className="mt-1.5 block text-meta leading-snug text-muted-foreground group-hover:text-foreground">
           {note}
         </span>
       </Link>

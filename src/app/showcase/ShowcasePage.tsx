@@ -343,6 +343,80 @@ export function ShowcasePage() {
         </p>
       </Section>
 
+      <Section title="Typography &amp; composition (Phase 11.13)">
+        <div className="grid gap-4">
+          <div className="grid gap-1">
+            <p className="text-meta text-muted-foreground">display · Outfit 24/30 semibold</p>
+            <p className="font-heading text-display font-semibold">Good afternoon, Dr. Rao</p>
+            <p className="text-meta text-muted-foreground">dialog · 18/24 semibold</p>
+            <p className="font-heading text-dialog font-semibold tracking-[-0.015em]">Add Appointment</p>
+            <p className="text-meta text-muted-foreground">page · 17/22 semibold (shell header)</p>
+            <p className="text-page font-semibold">Patients</p>
+            <p className="text-meta text-muted-foreground">section · 15/20 semibold</p>
+            <p className="font-heading text-section font-semibold">Today's schedule</p>
+            <p className="text-meta text-muted-foreground">body · 14/20 + meta · 12/16 muted tabular</p>
+            <p className="text-body">
+              Patient records, treatment plans, and daily scheduling in one workspace.
+              <span className="text-meta tabular-nums text-muted-foreground"> OP 2026-0501 · 58y · 10:00 AM</span>
+            </p>
+            <p className="editorial-kicker">Kicker · 11/14 uppercase metadata only</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-lg border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Numeric alignment (tabular)
+              </p>
+              <div className="grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-1 text-body tabular-nums">
+                <span>OP-2026-0501</span><span>Lakshmi Srinivasan</span><span>58y</span>
+                <span>OP-2026-0502</span><span>Arjun Venkatesh</span><span>34y</span>
+                <span>OP-2026-0112</span><span>Revathi Ramesh</span><span>49y</span>
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Form composition (label 6px · fields 20px)
+              </p>
+              <div className="grid gap-5">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="sc-type-name">Full name</Label>
+                  <Input id="sc-type-name" placeholder="Aarav Sharma" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="sc-type-phone">Phone</Label>
+                  <Input id="sc-type-phone" inputMode="tel" placeholder="+91 98765 43210" aria-invalid="true" aria-describedby="sc-type-phone-error" />
+                  <p id="sc-type-phone-error" className="text-meta text-destructive">Enter a valid phone number.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Table composition (meta headers · tabular values)
+            </p>
+            <table className="w-full text-body tabular-nums">
+              <thead>
+                <tr className="border-b bg-(--color-surface-low) text-left">
+                  <th className="h-10 px-2 text-meta font-semibold text-muted-foreground">OP No</th>
+                  <th className="h-10 px-2 text-meta font-semibold text-muted-foreground">Patient</th>
+                  <th className="h-10 px-2 text-right text-meta font-semibold text-muted-foreground">Age</th>
+                  <th className="h-10 px-2 text-right text-meta font-semibold text-muted-foreground">Visit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b">
+                  <td className="px-2 py-2">2026-0501</td><td className="px-2 py-2 font-medium">Lakshmi Srinivasan</td><td className="px-2 py-2 text-right">58y</td><td className="px-2 py-2 text-right">10:00 AM</td>
+                </tr>
+                <tr>
+                  <td className="px-2 py-2">2026-0112</td><td className="px-2 py-2 font-medium">Revathi Ramesh</td><td className="px-2 py-2 text-right">49y</td><td className="px-2 py-2 text-right">11:30 AM</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </Section>
+
       <Section title="Overlays">
         <div className="flex flex-wrap gap-2">
           <Dialog>

@@ -76,7 +76,7 @@ export function MonthCalendar({
         {WEEKDAYS.map((day) => (
           <div
             key={day}
-            className="px-1 py-2 text-center text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:px-2 sm:text-left"
+            className="px-1 py-2 text-center text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:px-2 sm:text-left"
           >
             {day}
           </div>
@@ -124,7 +124,7 @@ export function MonthCalendar({
                     <PopoverTrigger asChild>
                       <button
                         type="button"
-                        className="px-1 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                        className="px-1 text-left text-kicker font-medium text-muted-foreground hover:text-foreground"
                       >
                         +{dayAppointments.length - 3} more
                       </button>
@@ -159,7 +159,7 @@ export function MonthCalendar({
                 type="button"
                 onClick={() => onCreate(key)}
                 aria-label={`New appointment on ${format(day, "MMMM d")}`}
-                className="mt-1 hidden text-[11px] text-primary opacity-0 hover:underline focus-visible:opacity-100 group-hover:opacity-100 sm:block"
+                className="mt-1 hidden text-kicker text-primary opacity-0 hover:underline focus-visible:opacity-100 group-hover:opacity-100 sm:block"
               >
                 + Add
               </button>
@@ -185,7 +185,7 @@ function AppointmentPill({
       onClick={onClick}
       aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${status.label}`}
       className={cn(
-        "flex min-w-0 items-center gap-1 rounded-sm border-l-[3px] px-1 py-1 text-left text-[11px] font-medium hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 sm:text-[11px]",
+        "flex min-w-0 items-center gap-1 rounded-sm border-l-[3px] px-1 py-1 text-left text-kicker font-medium hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 sm:text-kicker",
         status.tone,
       )}
       style={{
@@ -244,12 +244,12 @@ export function TimeGrid({
                     key === todayStr && "bg-primary/[0.035]",
                   )}
                 >
-                  <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <span className="text-kicker font-medium uppercase tracking-wide text-muted-foreground">
                     {view === "day" ? format(day, "EEEE") : weekday}
                   </span>
                   <span
                     className={cn(
-                      "mt-0.5 flex size-8 items-center justify-center rounded-full text-[15px] font-semibold tabular-nums",
+                      "mt-0.5 flex size-8 items-center justify-center rounded-full text-section font-semibold tabular-nums",
                       key === todayStr && "bg-primary text-primary-foreground",
                     )}
                   >
@@ -274,7 +274,7 @@ export function TimeGrid({
                 >
                   <span
                     className={cn(
-                      "absolute right-2 whitespace-nowrap bg-background px-1 text-[11px] tabular-nums text-muted-foreground",
+                      "absolute right-2 whitespace-nowrap bg-background px-1 text-kicker tabular-nums text-muted-foreground",
                       hour === OPD_START_HOUR ? "top-1" : "-top-2",
                     )}
                   >

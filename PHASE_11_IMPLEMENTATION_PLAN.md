@@ -216,9 +216,9 @@ successful remote CI; **stop for merge approval** (deployment separate).
 design system; 11.8/11.9 depend on instrumentation from 11.2–11.5; 11.10
 hardens throughout and proves at the end; 11.11 integrates.
 
-**Status (2026-12-11):** 11.0–11.7 complete on PR #9 (see
+**Status (2026-12-11):** 11.0–11.8 complete on PR #9 (see
 `PHASE_11_3_REPORT.md`, `PHASE_11_4_REPORT.md`, `PHASE_11_5_REPORT.md`,
-`PHASE_11_6_REPORT.md`, `PHASE_11_7_REPORT.md`). **Dependency policy amended
+`PHASE_11_6_REPORT.md`, `PHASE_11_7_REPORT.md`, `PHASE_11_8_REPORT.md`). **Dependency policy amended
 at 11.6, applied at 11.7:** established packages are preferred over
 hand-rolled browser infrastructure where they materially improve reliability
 (vite-plugin-pwa + Workbox for PWA; TanStack Query adopted at 11.7 as the
@@ -226,11 +226,18 @@ in-memory server-state layer) — phased constraints remain: no persistent
 clinical caching, no unsafe mutation replay, no automatic update
 interruption, no heavyweight animation frameworks.
 
-**Roadmap correction (2026-12-11):** the canonical Phase 11 sequence is
-11.0–11.16. The detailed subphase sections above currently specify
-11.1–11.11; subphases 11.12–11.16 are reserved for the remaining approved
-transformation workstreams, with scopes to be fixed at their respective
-gates. References to 11.11 as the terminal integration step are superseded:
-final integrated acceptance follows completion of the full 11.0–11.16
-sequence, and 11.11 remains the mid-sequence integrated checkpoint
-specified above.
+**Roadmap correction (2026-12-11, finalized 11.8):** the canonical Phase 11
+sequence is 11.0–11.16:
+11.9 — Clinical workflows and optimistic UI ·
+11.10 — Visual depth and elevation architecture ·
+11.11 — Surface, material and tonal refinement ·
+11.12 — Tactile controls and spatial interaction ·
+11.13 — Typography, composition and visual craftsmanship ·
+11.14 — Application-wide aesthetic refinement ·
+11.15 — Performance and accessibility (the entry-JS <500 KB budget lives
+here, not in 11.10) ·
+11.16 — Integrated product acceptance.
+Detailed sections above specify 11.1–11.11 as originally written; where they
+conflict with this sequence (11.10/11.11 scopes, terminal acceptance), this
+correction wins. Final integrated acceptance (incl. `PHASE_11_REPORT.md`,
+real-device verification, stop for merge approval) is 11.16.

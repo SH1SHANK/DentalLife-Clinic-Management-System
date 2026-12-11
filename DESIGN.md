@@ -181,3 +181,24 @@ Do:
 - **Uncertain is a first-class outcome.** A lost save connection reads as
   "may or may not have saved" with a reload-to-check path — never a blind
   retry, never fake success.
+
+## Phase 11.8 revision (authentication & errors)
+
+- **One auth surface:** `AuthShell` (centered card, slim plum accent, brand
+  lockup) for sign-in, recovery, access request, account setup and
+  access-denied. No split plum panel; plum is branding, clinical blue is
+  action.
+- **Auth states explain themselves:** initializing / signed-out (plain or
+  expired) / recovery / blocked (pending, rejected, deactivated,
+  unauthorized, unavailable, verification-failed) / ready. Unavailable is
+  never dressed as unauthorized; every blocked state offers Check status.
+- **Capability denial is a screen, not a redirect.** Missing capability or
+  unknown path renders Access restricted / Page not found with safe
+  recovery actions (permitted routes, sign out).
+- **Errors are classified, then worded safely** (`shared/lib/errors`):
+  kind + generic message + retryable flag; raw backend text never reaches
+  the UI. `ErrorState` (page/inline) is the shared surface; persistent
+  errors stay near the operation with an explicit recovery action.
+- **Password hygiene:** rejected passwords are cleared on failure (email
+  retained), duplicate submits are guarded synchronously, and no recovery
+  or session material is ever logged or toasted.

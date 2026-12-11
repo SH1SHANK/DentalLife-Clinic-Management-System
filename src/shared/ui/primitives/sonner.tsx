@@ -31,7 +31,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group app-shell-layer"
       toastOptions={{
         classNames: {
-          toast: "!text-base !leading-snug !min-h-12",
+          toast: "!text-base !leading-snug !min-h-12 shadow-(--shadow-elev-6)",
           title: "!text-base !font-medium",
           description: "!text-base",
           actionButton:

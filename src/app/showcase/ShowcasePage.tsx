@@ -175,6 +175,58 @@ export function ShowcasePage() {
         </div>
       </Section>
 
+      <Section title="Elevation (Phase 11.10)">
+        <p className="text-sm text-muted-foreground">
+          Semantic levels on the app canvas: recessed fields sit below,
+          ordinary surfaces rest on it, raised controls lift, floating
+          navigation separates, and overlays step above dialogs. Nested
+          example at the right shows a raised card holding a recessed input
+          and a primary action — the relationships used across the app.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3">
+            <div className="rounded-lg border border-border bg-surface-low p-3 shadow-(--shadow-elev-recessed)">
+              <p className="text-xs font-semibold">Level −1 · Recessed (input well)</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-(--shadow-elev-1)">
+              <p className="text-xs font-semibold">Level 1 · Workspace surface (card)</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-(--shadow-elev-2)">
+              <p className="text-xs font-semibold">Level 2 · Raised control (primary action)</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-(--shadow-elev-3)">
+              <p className="text-xs font-semibold">Level 3 · Floating navigation surface</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-(--shadow-elev-4)">
+              <p className="text-xs font-semibold">Level 4 · Menu / popover</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-(--shadow-elev-5)">
+              <p className="text-xs font-semibold">Level 5 · Dialog / sheet</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-(--shadow-elev-6)">
+              <p className="text-xs font-semibold">Level 6 · Toast / critical overlay</p>
+            </div>
+          </div>
+          <div className="rounded-xl border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Nested: card → recessed input → raised action
+            </p>
+            <div className="grid gap-3">
+              <Input placeholder="Recessed field" aria-label="Recessed field example" />
+              <div className="flex gap-2">
+                <Button variant="primary">Primary action</Button>
+                <Button variant="secondary">Secondary</Button>
+              </div>
+              <div className="rounded-md border border-border bg-surface-low p-3 shadow-(--shadow-elev-recessed)">
+                <p className="text-xs text-muted-foreground">
+                  Inset panel inside the raised card.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Section>
+
       <Section title="Overlays">
         <div className="flex flex-wrap gap-2">
           <Dialog>

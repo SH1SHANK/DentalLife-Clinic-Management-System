@@ -35,7 +35,7 @@ export function AuthShell({
         </span>
       </div>
 
-      <main className="w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-overlay)]">
+      <main className="w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-elev-2)">
         <div className="h-1 bg-[var(--color-brand-tertiary)]" aria-hidden="true" />
         <div className="px-6 py-7 sm:px-8">
           {kicker ? (

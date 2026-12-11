@@ -176,7 +176,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="border-b border-border bg-[var(--color-primary-soft)] px-4 py-5 lg:px-6">
+      <header className="border-b border-border bg-[var(--color-primary-soft)] px-4 py-5 shadow-(--shadow-elev-1) lg:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="editorial-kicker editorial-kicker--ink">

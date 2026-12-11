@@ -25,11 +25,10 @@
   --shell-danger-solid-hover: #c81e1e;
   --shell-ring: #8b8b8b;
   --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
-  --shell-accent-shadow: 0 2px 4px rgb(37 99 235 / 0.24), 0 0 0 1px #1d4ed8, inset 0 4px 6px rgb(255 255 255 / 0.2),
-    inset 0 0 0 1px rgb(255 255 255 / 0.15), inset 0 -8px 14px rgb(0 0 0 / 0.15);
+  --shell-accent-shadow: var(--shadow-elev-2);
   --shell-menu: rgb(255 255 255 / 0.82);
   --shell-menu-highlight: rgb(0 0 0 / 0.06);
-  --shell-menu-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.04), 0 12px 32px -6px rgb(0 0 0 / 0.16);
+  --shell-menu-shadow: var(--shadow-elev-4);
 }
 
 .dark .app-shell,
@@ -117,4 +116,9 @@
   [aria-label="Open navigation"] {
     display: none;
   }
+}
+
+/* Phase 11.10: docked sidebar separation — edge shadow to the right only. */
+.shell-sidebar-elev {
+  box-shadow: 1px 0 0 0 var(--shell-border), 20px 0 36px -14px rgb(39 45 53 / 0.2);
 }

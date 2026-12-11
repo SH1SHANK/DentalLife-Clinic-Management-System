@@ -71,7 +71,7 @@ export function MonthCalendar({
   onSelect: (appointment: CalendarAppointment) => void
 }) {
   return (
-    <Card className="gap-0 overflow-hidden rounded-lg border-border bg-background py-0 shadow-none">
+    <Card className="gap-0 overflow-hidden rounded-lg border-border bg-background py-0">
       <div className="grid grid-cols-7 border-b border-border bg-muted/40">
         {WEEKDAYS.map((day) => (
           <div
@@ -219,7 +219,7 @@ export function TimeGrid({
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
 
   return (
-    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-lg border-border bg-surface py-0 shadow-none">
+    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-lg border-border bg-surface py-0">
       <div className="calendar-time-scroll min-h-0 flex-1 overflow-auto">
         <div className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}>
           <div

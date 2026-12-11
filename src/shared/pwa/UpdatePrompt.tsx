@@ -55,7 +55,7 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-sm rounded-lg border border-(--shell-border) bg-card p-4 shadow-(--shell-menu-shadow) min-[42rem]:bottom-6 min-[42rem]:left-auto min-[42rem]:right-6 min-[42rem]:mx-0"
+      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[var(--z-update)] mx-auto max-w-sm rounded-lg border border-(--shell-border) bg-card p-4 shadow-(--shadow-elev-6) min-[42rem]:bottom-6 min-[42rem]:left-auto min-[42rem]:right-6 min-[42rem]:mx-0"
     >
       <div className="flex items-start gap-3">
         <RefreshCw aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />

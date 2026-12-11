@@ -439,7 +439,7 @@ function MobileBottomNav({
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-(--shell-border) bg-(--shell-sidebar) @2xl/app-shell:hidden"
+      className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) shadow-(--shadow-elev-3-up) @2xl/app-shell:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="mx-auto grid max-w-lg grid-cols-4">

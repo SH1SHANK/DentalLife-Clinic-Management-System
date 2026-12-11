@@ -105,17 +105,39 @@
   --radius-xl: 14px;
   --radius-pill: 9999px;
 
-  /* ---------- Shadows ---------- */
-  --shadow-xs: 0 1px 2px rgba(39, 45, 53, 0.06);
-  --shadow-sm: 0 4px 14px rgba(39, 45, 53, 0.05);
-  --shadow-md: 0 14px 32px rgba(39, 45, 53, 0.09);
-  --shadow-lg: 0 24px 48px rgba(39, 45, 53, 0.14);
+  /* ---------- Shadows: semantic elevation system (Phase 11.10) ----------
+     Layered contact + ambient shadows, one light direction (from above),
+     neutral slate tint. Elevation is conceptual; z-index lives separately
+     in the --z-* tokens below. Legacy names remain as aliases. */
+  --shadow-elev-recessed: inset 0 1px 2px rgb(39 45 53 / 0.07), inset 0 -1px 0 rgb(255 255 255 / 0.5);
+  --shadow-elev-1: 0 1px 1px rgb(39 45 53 / 0.05), 0 6px 16px -6px rgb(39 45 53 / 0.1);
+  --shadow-elev-2: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(39 45 53 / 0.1), 0 4px 10px -2px rgb(39 45 53 / 0.1);
+  --shadow-elev-3: 0 2px 4px rgb(39 45 53 / 0.06), 0 12px 24px -8px rgb(39 45 53 / 0.12);
+  --shadow-elev-3-up: 0 -1px 3px rgb(39 45 53 / 0.06), 0 -12px 24px -8px rgb(39 45 53 / 0.12);
+  --shadow-elev-4: 0 0 0 1px rgb(39 45 53 / 0.08), 0 2px 6px rgb(39 45 53 / 0.06), 0 16px 40px -8px rgb(39 45 53 / 0.18);
+  --shadow-elev-5: 0 0 0 1px rgb(39 45 53 / 0.1), 0 4px 12px rgb(39 45 53 / 0.08), 0 32px 72px -16px rgb(39 45 53 / 0.3);
+  --shadow-elev-6: 0 0 0 1px rgb(39 45 53 / 0.12), 0 8px 16px rgb(39 45 53 / 0.1), 0 40px 80px -16px rgb(39 45 53 / 0.34);
+  --shadow-xs: var(--shadow-elev-1);
+  --shadow-sm: var(--shadow-elev-1);
+  --shadow-md: var(--shadow-elev-3);
+  --shadow-lg: var(--shadow-elev-5);
   --shadow-focus: 0 0 0 0.22rem rgba(57, 141, 187, 0.22);
-  --shadow-overlay: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28);
+  --shadow-overlay: var(--shadow-elev-4);
 }
 
 :root {
   color-scheme: light;
+
+  /* ---------- Stacking (separate from elevation visuals) ---------- */
+  --z-nav: 30;
+  --z-header: 40;
+  --z-bottomnav: 40;
+  --z-dropdown: 50;
+  --z-popover: 60;
+  --z-dialog: 80;
+  --z-sheet: 85;
+  --z-update: 90;
+  --z-toast: 100;
 
   --space-xs: 4px;
   --space-sm: 12px;
@@ -303,9 +325,9 @@
   --shell-accent-soft: var(--color-primary-soft);
   --shell-accent-foreground: #ffffff;
   --shell-hover: rgb(37 109 153 / 0.06);
-  --shell-accent-shadow: none;
-  --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.08);
-  --shell-menu-shadow: var(--shadow-overlay);
+  --shell-accent-shadow: var(--shadow-elev-2);
+  --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 1px 2px rgb(39 45 53 / 0.06);
+  --shell-menu-shadow: var(--shadow-elev-4);
   --shell-ring: var(--color-primary);
   --shell-success: var(--color-success);
   --shell-warning: var(--color-warning);

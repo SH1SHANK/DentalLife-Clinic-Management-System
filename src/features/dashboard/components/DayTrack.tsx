@@ -80,7 +80,7 @@ export function DayTrack({
               to={`/patients/${appt.patient_id}`}
               title={`${appt.patient_name} · ${appt.timeLabel}–${appt.endLabel}`}
               aria-label={`${appt.patient_name}, ${appt.timeLabel} to ${appt.endLabel}, ${style.label}`}
-              className="absolute rounded-[3px] transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute rounded-[3px] shadow-(--shadow-elev-1) transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{
                 left: `${left}%`,
                 width: `${width}%`,

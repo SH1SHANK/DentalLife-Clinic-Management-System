@@ -215,3 +215,12 @@ successful remote CI; **stop for merge approval** (deployment separate).
 11.2). 11.3–11.5 then reshape motion/layout; 11.6/11.7 build on the frozen
 design system; 11.8/11.9 depend on instrumentation from 11.2–11.5; 11.10
 hardens throughout and proves at the end; 11.11 integrates.
+
+**Status (2026-12-11):** 11.0–11.6 complete on PR #9 (see
+`PHASE_11_3_REPORT.md`, `PHASE_11_4_REPORT.md`, `PHASE_11_5_REPORT.md`,
+`PHASE_11_6_REPORT.md`). **Dependency policy amended at 11.6:** established
+packages are preferred over hand-rolled browser infrastructure where they
+materially improve reliability (vite-plugin-pwa + Workbox adopted for PWA;
+TanStack Query may be evaluated in 11.7/11.9) — phased constraints remain:
+no persistent clinical caching, no unsafe mutation replay, no automatic
+update interruption, no heavyweight animation frameworks.

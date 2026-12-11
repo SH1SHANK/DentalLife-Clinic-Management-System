@@ -121,6 +121,16 @@ export function PatientFormPage() {
     isRegistrationDateDirty
   const { blocker, allowLeave } = useUnsavedChanges(hasUnsavedChanges)
 
+  // Publish unsaved-work state so the PWA update prompt defers activation
+  // instead of reloading mid-edit (Phase 11.6).
+  React.useEffect(() => {
+    if (hasUnsavedChanges) document.body.dataset.clinicalDirty = "true"
+    else delete document.body.dataset.clinicalDirty
+    return () => {
+      delete document.body.dataset.clinicalDirty
+    }
+  }, [hasUnsavedChanges])
+
   // Capture the original patient record when it loads for conflict resolution
   React.useEffect(() => {
     if (record.state.status === "ready" && !originalPatient) {

@@ -1,14 +1,22 @@
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useEffect } from "react"
 import { RouterProvider } from "react-router/dom"
 import { AuthProvider } from "@/features/auth"
 import { ErrorBoundary } from "./ErrorBoundary"
 import { router } from "./router"
+import { initPwa } from "@/shared/pwa/register"
+import { initInstallCapture } from "@/shared/pwa/install"
+import { UpdatePrompt } from "@/shared/pwa/UpdatePrompt"
 
 const Toaster = lazy(() =>
   import("@/shared/ui/primitives/sonner").then(({ Toaster }) => ({ default: Toaster }))
 )
 
 export function App() {
+  useEffect(() => {
+    initInstallCapture()
+    initPwa()
+  }, [])
+
   return (
     <ErrorBoundary>
       <AuthProvider>
@@ -16,6 +24,7 @@ export function App() {
         <Suspense fallback={null}>
           <Toaster />
         </Suspense>
+        <UpdatePrompt />
       </AuthProvider>
     </ErrorBoundary>
   )

@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 import { defineConfig, type Plugin, type UserConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 import { assertRegularBuildOutput } from './tests/guard/test-environment.ts'
 
 // Test artifacts belong to vite.test.config.ts; a regular build must never
@@ -15,11 +16,93 @@ function regularBuildGuard(): Plugin {
   }
 }
 
+/**
+ * PWA (Phase 11.6): injectManifest with a hand-audited custom worker
+ * (src/sw.ts). `prompt` update lifecycle — a new worker waits until the
+ * in-app UpdatePrompt sends SKIP_WAITING. Precache allowlist is explicit:
+ * entry assets, fonts, icons, brand assets, and the shell document only.
+ * Registration is manual (injectRegister: false) via src/shared/pwa.
+ */
+function pwaPlugin(): Plugin[] {
+  return VitePWA({
+    strategies: 'injectManifest',
+    srcDir: 'src',
+    filename: 'sw.ts',
+    registerType: 'prompt',
+    injectRegister: false,
+    injectManifest: {
+      globPatterns: [
+        // All hashed JS/CSS (entry + route chunks): bounded by the build,
+        // versioned by filename hash, so offline navigation to lazy routes
+        // keeps working after install. Still static-only — no data caching.
+        'assets/*.js',
+        'assets/*.css',
+        'assets/manrope-*.woff2',
+        'assets/outfit-*.woff2',
+        'index.html',
+        'favicon.svg',
+        'favicons/*',
+        'brand-assets/*',
+      ],
+      maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+    },
+    includeAssets: ['favicon.svg', 'favicons/*.png'],
+    manifest: {
+      id: '/',
+      name: 'DentalLife',
+      short_name: 'DentalLife',
+      description:
+        'Clinic records, appointments and team access for DentalLife.',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      orientation: 'any',
+      theme_color: '#58356d',
+      background_color: '#f3f5f7',
+      icons: [
+        {
+          src: '/favicons/android-chrome-192x192.png',
+          sizes: '192x192',
+          type: 'image/png',
+        },
+        {
+          src: '/favicons/android-chrome-512x512.png',
+          sizes: '512x512',
+          type: 'image/png',
+        },
+        {
+          src: '/favicons/maskable-512x512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable',
+        },
+      ],
+      shortcuts: [
+        {
+          name: 'New patient',
+          short_name: 'New patient',
+          url: '/patients/new',
+          icons: [{ src: '/favicons/android-chrome-192x192.png', sizes: '192x192' }],
+        },
+        {
+          name: 'Calendar',
+          short_name: 'Calendar',
+          url: '/calendar',
+          icons: [{ src: '/favicons/android-chrome-192x192.png', sizes: '192x192' }],
+        },
+      ],
+    },
+    devOptions: {
+      enabled: false,
+    },
+  }) as Plugin[]
+}
+
 // Each build composes the shared base with its own guard, so the test build
 // never inherits the regular-build guard and vice versa.
 export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
   return {
-    plugins: [react(), tailwindcss(), ...extraPlugins],
+    plugins: [react(), tailwindcss(), ...pwaPlugin(), ...extraPlugins],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),

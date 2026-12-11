@@ -472,7 +472,21 @@ function MobileBottomNav({
             onMore()
           }}
           aria-haspopup="dialog"
-          className="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium text-(--shell-text-muted) outline-none transition-colors hover:text-(--shell-foreground) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)"
+          aria-current={
+            pathname.startsWith("/profile") ||
+            pathname.startsWith("/team") ||
+            pathname.startsWith("/settings")
+              ? "page"
+              : undefined
+          }
+          className={cn(
+            "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+            pathname.startsWith("/profile") ||
+              pathname.startsWith("/team") ||
+              pathname.startsWith("/settings")
+              ? "text-(--shell-accent)"
+              : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
+          )}
         >
           <span className="flex items-center justify-center rounded-full px-3.5 py-0.5">
             <Ellipsis aria-hidden="true" className="size-5" />

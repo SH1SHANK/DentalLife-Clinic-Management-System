@@ -18,6 +18,7 @@ import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { changeUserPassword, requestEmailChange } from "@/features/auth"
 import { Checkbox } from "@/shared/ui/primitives/checkbox"
+import { InstallCard } from "@/shared/pwa/InstallCard"
 import {
   hapticsSupported,
   isHapticsEnabled,
@@ -465,6 +466,8 @@ export function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      <InstallCard />
 
       <Card>
         <CardHeader>

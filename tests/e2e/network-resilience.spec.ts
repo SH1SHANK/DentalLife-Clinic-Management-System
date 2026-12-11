@@ -116,9 +116,12 @@ test.describe("Phase 11.7 network resilience (real local backend)", () => {
       }),
     )
     await page.reload()
-    await expect(
-      page.getByRole("heading", { name: /clinic access required/i }),
-    ).toBeVisible({ timeout: 15_000 })
+    // A 401 means the session itself is invalid: fail closed to sign-in with
+    // an expiry explanation, never workspace content (Phase 11.8).
+    await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByText(/your session expired/i)).toBeVisible()
     await expect(page.getByText("Today's appointments").first()).toHaveCount(0)
     await page.unrouteAll({ behavior: "wait" })
   })

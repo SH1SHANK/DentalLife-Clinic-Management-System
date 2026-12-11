@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react"
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 import type { Capability } from "@/features/auth"
 import { RouteErrorFallback } from "./ErrorBoundary"
-import { FullPageLoading, RequireAuthentication, RequireCapability } from "./guards"
+import { FullPageLoading, NotFoundPage, RequireAuthentication, RequireCapability } from "./guards"
 import { showcaseRoute } from "./showcase/showcase-route"
 import {
   AccountSetupRoute,
@@ -56,7 +56,14 @@ const routes: RouteObject[] = [
               guardedPage("/profile", "profile.view", <ProfilePage />),
               guardedPage("/team", "team.view", <TeamPage />),
               guardedPage("/settings", "settings.manage", <SettingsPage />),
-              { path: "*", element: <Navigate to="/patients" replace /> },
+              {
+                // Password-recovery emails land here; while in `recovery`
+                // state the guard renders the update form for any path.
+                // Once authorized, send the user to the workspace root.
+                path: "/reset-password",
+                element: <Navigate to="/" replace />,
+              },
+              { path: "*", element: <NotFoundPage /> },
             ],
           },
         ],

@@ -108,4 +108,24 @@ describe("critical-operation registry", () => {
     expect(readiness.peersSilent).toBe(1)
     expect(readiness.safe).toBe(false)
   })
+
+  test("an abandoned peer expires and stops blocking updates", async () => {
+    vi.useFakeTimers()
+    try {
+      const ops = await loadModule()
+      const unsubscribe = ops.subscribeCriticalOperations(() => {})
+      const peer = new FakeBroadcastChannel("dentallife-critical-ops-v1")
+      peer.postMessage({ type: "heartbeat", clientId: "closed-tab", count: 2, byKind: {} })
+      expect(ops.getCriticalOperationState().knownPeers).toBe(1)
+      // No further heartbeats: peer expires after the silence window, so a
+      // closed/suspended client cannot permanently block updates. (An
+      // *active* peer that misses a readiness request still blocks — see
+      // the silent-peer test above.)
+      await vi.advanceTimersByTimeAsync(7000)
+      expect(ops.getCriticalOperationState().knownPeers).toBe(0)
+      unsubscribe()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

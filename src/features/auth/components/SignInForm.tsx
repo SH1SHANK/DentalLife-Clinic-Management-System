@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff } from "lucide-react"
 import { useForm } from "react-hook-form"
@@ -14,6 +14,7 @@ import { AuthFeedback } from "./AuthFeedback"
 export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode: "forgot_password" | "request_access", email: string) => void }) {
   const [showPassword, setShowPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const submittingRef = useRef(false)
 
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
@@ -22,9 +23,14 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
   })
 
   const onSignInSubmit = async (values: SignInValues) => {
+    // Duplicate-submission guard (Enter + click races): react-hook-form's
+    // isSubmitting only flips after a microtask, so guard synchronously.
+    if (submittingRef.current) return
+    submittingRef.current = true
     setFormError(null)
 
     if (!isSupabaseConfigured) {
+      submittingRef.current = false
       setFormError(authNotConfigured)
       return
     }
@@ -33,11 +39,18 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
       const res = await signInWithEmail(values.email, values.password)
       if (!res.ok) {
         setFormError(res.message)
+        // Never retain a rejected password in the form; the email (not
+        // sensitive) stays for correction.
+        signInForm.setValue("password", "")
+        signInForm.setFocus("password")
       }
     } catch {
       setFormError(
         "Unable to reach the authentication service. Check your connection and try again.",
       )
+      signInForm.setValue("password", "")
+    } finally {
+      submittingRef.current = false
     }
   }
 

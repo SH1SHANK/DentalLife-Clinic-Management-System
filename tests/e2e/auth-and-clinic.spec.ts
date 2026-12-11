@@ -113,9 +113,13 @@ test.describe("Isolated local Supabase E2E flows", () => {
       page.getByRole("link", { name: "Lakshmi Srinivasan" }),
     ).toBeVisible()
 
-    // Staff cannot access admin-only /team route
+    // Staff cannot access admin-only /team route: explicit access-restricted
+    // screen (Phase 11.8), not a silent redirect.
     await page.goto("/team")
-    await expect(page).toHaveURL(/\/patients/)
+    await expect(
+      page.getByRole("heading", { name: "Access restricted" }),
+    ).toBeVisible()
+    await page.goto("/patients")
     await expect(page.getByRole("link", { name: "Lakshmi Srinivasan" })).toBeVisible()
 
     // Desktop viewport: sidebar visible, no horizontal overflow, visual baseline
@@ -568,7 +572,8 @@ test.describe("Isolated local Supabase E2E flows", () => {
     await page.getByLabel("New password", { exact: true }).fill("E2eRecoveredPassword!2026")
     await page.getByLabel("Confirm password", { exact: true }).fill("E2eRecoveredPassword!2026")
     await page.getByRole("button", { name: "Update password" }).click()
-    await expect(page.getByRole("heading", { name: "Patients", exact: true })).toBeVisible()
+    // Recovery lands on the workspace root (Overview) once authorized.
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible()
     await page.getByRole("button", { name: "Account menu" }).click()
     await page.getByRole("menuitem", { name: "Sign out" }).click()
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()

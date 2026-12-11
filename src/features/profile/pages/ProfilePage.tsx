@@ -30,6 +30,7 @@ import { useAuth } from "@/features/auth"
 import { useQuery } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
+import { safeErrorMessage } from "@/shared/lib/errors"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
 import { isSupabaseConfigured } from "@/shared/config/env"
@@ -67,9 +68,7 @@ export function ProfilePage() {
   const pageError = !isSupabaseConfigured
     ? "Supabase is not configured."
     : profileQuery.isError && !profileQuery.data
-      ? profileQuery.error instanceof Error
-        ? profileQuery.error.message
-        : "Could not load your profile."
+      ? safeErrorMessage(profileQuery.error)
       : null
   const seededProfileId = React.useRef<string | null>(null)
 

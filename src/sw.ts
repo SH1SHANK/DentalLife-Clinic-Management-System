@@ -40,6 +40,7 @@ registerRoute(
         /^\/team$/,
         /^\/settings$/,
         /^\/create-account$/,
+        /^\/reset-password$/,
       ],
       denylist: [
         /^\/auth\//,

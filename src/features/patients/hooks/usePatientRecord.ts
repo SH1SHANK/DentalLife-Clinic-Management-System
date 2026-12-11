@@ -15,6 +15,7 @@ import { visitsKeys, visitsPolicy } from "@/features/clinical-records"
 import { patientFilesKeys, patientFilesPolicy } from "@/features/patient-files"
 import { loadPatient, type PatientRow } from "../api/patients"
 import { patientsKeys, patientRecordPolicy } from "../api/query-keys"
+import { safeErrorMessage } from "@/shared/lib/errors"
 
 export interface LoadedPatientRecord {
   patient: PatientRow
@@ -99,8 +100,9 @@ export function usePatientRecord(options: {
     if (failed) {
       return {
         status: "error",
-        message:
-          failed instanceof Error ? failed.message : "Unable to load patient record.",
+        // Raw backend text never reaches the form; classification keeps
+        // not-found/conflict semantics with safe wording.
+        message: safeErrorMessage(failed),
       }
     }
     return { status: "loading" }

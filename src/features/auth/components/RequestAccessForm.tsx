@@ -38,10 +38,17 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
       })
       requestForm.reset()
       setInfoMessage(message)
-    } catch {
-      setFormError(
-        "Unable to reach the service. Check your connection and try again.",
-      )
+    } catch (err) {
+      // Rate-limit and validation outcomes carry user-safe messages from
+      // the RPC contract; transport failures stay generic.
+      const message = err instanceof Error ? err.message : ""
+      if (/too many/i.test(message)) {
+        setFormError("Too many access requests right now. Please wait a few minutes and try again.")
+      } else {
+        setFormError(
+          "Unable to reach the service. Check your connection and try again.",
+        )
+      }
     }
   }
 

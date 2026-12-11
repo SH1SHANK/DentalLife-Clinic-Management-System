@@ -35,12 +35,16 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
       const res = await updateUserPassword(values.password)
       if (!res.ok) {
         setFormError(res.message)
+        updateForm.setValue("password", "")
+        updateForm.setValue("confirmPassword", "")
       } else {
         setInfoMessage("Password updated. Returning to the clinic workspace.")
         onPasswordUpdated?.()
       }
     } catch {
       setFormError("Unable to update your password. Please try again.")
+      updateForm.setValue("password", "")
+      updateForm.setValue("confirmPassword", "")
     }
   }
 

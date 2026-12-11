@@ -22,14 +22,25 @@ declare const self: ServiceWorkerGlobalScope
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
-// SPA navigation fallback to the precached shell. API-shaped paths are
-// denylisted defensively (in production they live on the Supabase origin,
-// which this worker cannot control anyway).
+// SPA navigation fallback to the precached shell, restricted to legitimate
+// same-origin application routes (Phase 11.7): only paths the router owns
+// are allowlisted. API-shaped paths are additionally denylisted defensively
+// (in production they live on the Supabase origin, which this worker cannot
+// control anyway).
 registerRoute(
   new NavigationRoute(
     // Resolves the revision-keyed precache entry for the shell document.
     async () => (await matchPrecache("/index.html")) ?? Response.error(),
     {
+      allowlist: [
+        /^\/$/,
+        /^\/patients(?:\/.*)?$/,
+        /^\/calendar$/,
+        /^\/profile$/,
+        /^\/team$/,
+        /^\/settings$/,
+        /^\/create-account$/,
+      ],
       denylist: [
         /^\/auth\//,
         /^\/rest\//,

@@ -1,4 +1,5 @@
 import { supabase } from "@/infrastructure/supabase/client"
+import { isRetryableError } from "@/shared/lib/query-client"
 import type { PatientFileCategory } from "../model/file-rules"
 
 export type PatientFileUploadStatus =
@@ -248,6 +249,11 @@ export async function uploadPatientFileBatch(
       const blob = item.processedBlob ?? item.file
       const mimeType = item.processedMime ?? item.file.type ?? "image/jpeg"
 
+      // Bounded same-operation retry (Phase 11.7 §11): each attempt resumes
+      // from the last committed phase with the SAME operationId/fileId, so a
+      // transient network failure cannot orphan or duplicate the upload.
+      // Non-transient (validation/auth) failures surface immediately.
+      for (let attempt = 0; attempt < 3; attempt++) {
       try {
         if (phase === "pending") {
           const raw = await adapter.reserve({
@@ -353,7 +359,14 @@ export async function uploadPatientFileBatch(
           fileId,
           storagePath,
         })
+        break
       } catch (err) {
+        const objectMissing =
+          err instanceof Error &&
+          err.message.startsWith("Uploaded object was not found")
+        if (attempt < 2 && (objectMissing || isRetryableError(err))) {
+          continue
+        }
         failed++
         const msg =
           err instanceof Error
@@ -368,6 +381,7 @@ export async function uploadPatientFileBatch(
           storagePath,
           error: msg,
         })
+      }
       }
     }
   }

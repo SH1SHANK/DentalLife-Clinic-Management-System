@@ -162,3 +162,22 @@ Do:
 - **Interaction states are tokens, not one-offs:** hover/active/disabled/
   focus/selected/invalid must resolve through the semantic tokens above
   (see primitives in 11.2).
+
+## Phase 11.7 revision (server state & connectivity)
+
+- **Server state is TanStack Query, in memory only.** Feature API modules
+  stay the data boundary; typed feature-owned query keys embed
+  clinic/user/role identity. No persisted query cache, no clinical data in
+  storage of any kind. Per-family stale/gc/retry policies live in each
+  feature's `api/query-keys.ts`; focus refetch is off globally.
+- **Connectivity is a product surface, not a boolean.** One calm inline
+  banner for persistent degraded/offline/backend-unavailable/auth-expired
+  states; per-feature inline retry for transient failures. Never toast per
+  failed request.
+- **Critical work is registered, not flagged in the DOM.** Unsaved forms,
+  pending mutations, uploads and uncertain outcomes hold critical-operation
+  registrations (also coordinated across tabs) so updates never interrupt
+  clinical work.
+- **Uncertain is a first-class outcome.** A lost save connection reads as
+  "may or may not have saved" with a reload-to-check path — never a blind
+  retry, never fake success.

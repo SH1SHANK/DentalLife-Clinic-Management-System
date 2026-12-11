@@ -226,6 +226,48 @@ test("uploadPatientFileBatch rolls back to reserved when the object is missing",
   assert.equal(lastEvent?.status, "failed")
 })
 
+test("uploadPatientFileBatch retries a transient reserve failure with the same operationId", async () => {
+  const reserveOperationIds: string[] = []
+  let reserveAttempts = 0
+  const blob = new Blob(["hello"], { type: "image/jpeg" })
+  const items: StagedPatientFileInput[] = [
+    {
+      localId: "flaky",
+      file: new File([blob], "flaky.jpg", { type: "image/jpeg" }),
+      processedBlob: blob,
+      processedExt: "jpg",
+      processedMime: "image/jpeg",
+      previewUrl: null,
+      category: "xray",
+      description: "",
+      visitId: "",
+      status: "queued",
+      operationId: "op-flaky-1",
+      phase: "pending",
+    },
+  ]
+
+  const result = await uploadPatientFileBatch(
+    "p-1",
+    items,
+    undefined,
+    makeAdapter({
+      async reserve(input) {
+        reserveAttempts++
+        reserveOperationIds.push(input.operationId)
+        if (reserveAttempts === 1) {
+          throw new TypeError("Failed to fetch")
+        }
+        return { outcome: "ok", file_id: "f-9", storage_path: "p-1/flaky.jpg" }
+      },
+    }),
+  )
+
+  assert.equal(result.succeeded, 1)
+  assert.equal(result.failed, 0)
+  assert.deepEqual(reserveOperationIds, ["op-flaky-1", "op-flaky-1"])
+})
+
 test("getPatientFileUrl returns the first signed URL", async () => {
   const url = await getPatientFileUrl("p-1/molar.jpg", 300, makeAdapter())
   assert.equal(url, "https://signed.local/p-1/molar.jpg")

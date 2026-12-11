@@ -56,17 +56,22 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     await router.navigate("/", { replace: true })
     render(<App />)
 
+    // Error state surfaces only after bounded automatic retries exhaust;
+    // wait on the condition with room for slow coverage runs.
     expect(
-      await screen.findByText(/could not load the overview/i),
+      await screen.findByText(/could not load the overview/i, {}, { timeout: 15_000 }),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /try again/i }))
 
-    await waitFor(() => {
-      expect(
-        screen.queryByText(/could not load the overview/i),
-      ).not.toBeInTheDocument()
-    })
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByText(/could not load the overview/i),
+        ).not.toBeInTheDocument()
+      },
+      { timeout: 15_000 },
+    )
   })
 
   test("PatientsPage renders patients from MSW and supports error retry", async () => {

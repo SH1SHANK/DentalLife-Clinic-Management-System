@@ -37,7 +37,10 @@ function pwaPlugin(): Plugin[] {
         // keeps working after install. Still static-only — no data caching.
         'assets/*.js',
         'assets/*.css',
-        'assets/manrope-*.woff2',
+        // Manrope subsets load on demand via unicode-range; only
+        // latin/latin-ext are precached (offline exotic glyphs fall back
+        // to system fonts). Outfit ships just these two subsets already.
+        'assets/manrope-latin*.woff2',
         'assets/outfit-*.woff2',
         'index.html',
         'favicon.svg',

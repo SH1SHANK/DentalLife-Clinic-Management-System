@@ -49,6 +49,24 @@ describe("generation-fenced appointment status patches", () => {
     expect(tracker.isCurrent("b", gb)).toBe(true)
   })
 
+  test("release frees completed registrations without clearing newer ownership", () => {
+    const tracker = createStatusPatchTracker()
+    const g1 = tracker.begin("a")
+    tracker.begin("b")
+    expect(tracker.size()).toBe(2)
+    // Releasing a superseded generation is a no-op.
+    const g2 = tracker.begin("a")
+    tracker.release("a", g1)
+    expect(tracker.isCurrent("a", g2)).toBe(true)
+    expect(tracker.size()).toBe(2)
+    // Releasing the current generation frees the slot (no unbounded growth).
+    tracker.release("a", g2)
+    expect(tracker.isCurrent("a", g2)).toBe(false)
+    expect(tracker.size()).toBe(1)
+    tracker.release("b", tracker.begin("b"))
+    expect(tracker.size()).toBe(0)
+  })
+
   test("rollback restores the snapshot when the operation still owns the appointment", () => {
     const tracker = createStatusPatchTracker()
     const snapshot = [appt("a", "scheduled")]

@@ -21,6 +21,15 @@ export interface StatusPatchTracker {
   begin(appointmentId: string): number
   /** True while no newer patch operation has superseded `generation`. */
   isCurrent(appointmentId: string, generation: number): boolean
+  /**
+   * Releases a completed operation's registration (Phase 11.13 §25): call
+   * on confirmation so the map cannot grow for the page's lifetime. Only
+   * releases when `generation` is still current — releasing a superseded
+   * operation is a no-op and never clears a newer operation's ownership.
+   */
+  release(appointmentId: string, generation: number): void
+  /** Live registration count (diagnostics/tests). */
+  size(): number
 }
 
 export function createStatusPatchTracker(): StatusPatchTracker {
@@ -33,6 +42,14 @@ export function createStatusPatchTracker(): StatusPatchTracker {
     },
     isCurrent(appointmentId, generation) {
       return generations.get(appointmentId) === generation
+    },
+    release(appointmentId, generation) {
+      if (generations.get(appointmentId) === generation) {
+        generations.delete(appointmentId)
+      }
+    },
+    size() {
+      return generations.size
     },
   }
 }

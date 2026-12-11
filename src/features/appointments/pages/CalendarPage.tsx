@@ -240,7 +240,7 @@ export function CalendarPage() {
           queryClient.setQueryData(key, applyAppointmentStatus(data, appointmentId, status))
         }
       }
-      return () => {
+      const rollback = () => {
         if (!tracker.isCurrent(appointmentId, generation)) return
         for (const [key, snapshot] of snapshots) {
           if (!snapshot) continue
@@ -252,6 +252,10 @@ export function CalendarPage() {
             )
           }
         }
+      }
+      return {
+        rollback,
+        release: () => tracker.release(appointmentId, generation),
       }
     },
     [identity, queryClient],
@@ -273,7 +277,11 @@ export function CalendarPage() {
     // failure additionally reconciles by refetch, since the write may have
     // committed). Success needs no refetch — the atomic guard's confirmation
     // plus the patched cache are authoritative for status.
-    const rollback = patchAppointmentStatus(selectedAppointment.id, status)
+    const patch = patchAppointmentStatus(selectedAppointment.id, status)
+    const rollback = () => {
+      patch.rollback()
+      patch.release()
+    }
     try {
       const result = await trackCriticalOperation("appointment-status", () =>
         transitionAppointmentStatus(selectedAppointment.id, status),
@@ -293,6 +301,7 @@ export function CalendarPage() {
         }
         return
       }
+      patch.release()
       notifySuccess(
         `Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`,
       )

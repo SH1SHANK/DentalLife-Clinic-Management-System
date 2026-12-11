@@ -149,4 +149,7 @@ Vitest 303 passed, Playwright 39 passed, lint at baseline, arch OK
 - Hosting-layer `no-store` headers for API responses remain an operator
   decision (§8).
 
-Commits and CI recorded on PR #9 after push.
+Commits: `0a48899` (ABA-safe rollback + HTTP-cache correction),
+`29c0e1f` (material system), `18e7867` (report/evidence) + this
+SHA-recording commit. Remote CI on PR #9 at `18e7867`: all three jobs
+green.

@@ -213,5 +213,8 @@ pgTAP/concurrency untouched (no backend diff).
 
 ## 14. Commits & CI
 
-Recorded on PR #9 after push (infrastructure/state-machine, visual surfaces,
-error architecture, and evidence commits).
+Commits: `d781a28` (state machine + classifier), `b3eeabc` (surfaces,
+guards, explained failures), `36dc467` (report/evidence/roadmap), plus this
+SHA-recording doc commit. Remote CI on PR #9 at `36dc467`: all three jobs
+green (Frontend; Supabase Migrations/pgTAP/Concurrency/Type Drift/Playwright
+E2E; Edge Functions & Deno).

@@ -1,0 +1,7 @@
+{"label":"after","interaction":"dashboard-nav-clicks","wallMs":2472,"frames":148,"medianMs":16.7,"p95Ms":16.8,"framesOver32ms":0,"longtasks":0}
+{"label":"after","interaction":"primary-button-press-new-appointment-dialog","wallMs":3221,"frames":0,"medianMs":null,"p95Ms":null,"framesOver32ms":0}
+{"label":"after","interaction":"dialog-close-escape","wallMs":1726,"frames":104,"medianMs":16.7,"p95Ms":16.8,"framesOver32ms":0,"longtasks":0}
+{"label":"after","interaction":"calendar-view-toggle","wallMs":2307,"frames":137,"medianMs":16.7,"p95Ms":16.8,"framesOver32ms":0,"longtasks":0}
+{"label":"after","interaction":"account-menu-open-close","wallMs":2287,"frames":136,"medianMs":16.7,"p95Ms":16.8,"framesOver32ms":0,"longtasks":0}
+{"label":"after","interaction":"command-palette-open-close","wallMs":2240,"frames":133,"medianMs":16.7,"p95Ms":16.7,"framesOver32ms":0,"longtasks":0}
+done after

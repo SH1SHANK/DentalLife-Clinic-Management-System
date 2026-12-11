@@ -262,3 +262,28 @@ Do:
   (badges/indicators only); nested elements step down one radius.
 - **Tables:** recessed-tone header rows; selected rows use the selected
   surface token. Mobile lists sit on elevated surfaces, not raw canvas.
+
+## Phase 11.12 revision (tactile interaction)
+
+- **Press physics:** press-in 70ms (`--motion-ack`), release 150ms
+  (`--motion-press`). Primary buttons depress elev-2→elev-1 at scale .99;
+  secondary/muted sink to the recessed shadow; outline/ghost tonal press;
+  icons compress to .94; links never scale. No text/geometry distortion;
+  dimensions never change (loading states stable).
+- **Focus feels material:** fields brighten from recessed well to workspace
+  surface under the existing ring — acknowledgement without geometry.
+- **Selection timing:** `--motion-select` 160ms for checkbox/radio
+  indicators; toggle-group items press at .97. Travelling pills are used
+  only where they already exist (shell tabs highlight); frequently
+  switched segmented controls stay instant by design.
+- **Overlays:** Radix transform origins retained (menus/popovers grow from
+  their triggers, sheets from the bottom edge, dialogs zoom+fade); exits
+  ~50% of entrances; all transitions interruptible (CSS retargets).
+- **Gestures:** swipe-to-dismiss evaluated (Vaul/native) and deferred —
+  sheets keep explicit close/Escape/scrim paths; revisit criteria in the
+  11.12 report. No gesture may dismiss unsaved clinical work accidentally.
+- **Reduced motion:** global 60ms cap + `motion-reduce:` scale resets;
+  state feedback remains immediate via color/opacity.
+- **Haptics:** semantic kinds only (selection/confirm/warning/error),
+  60ms rate-limited, preference-gated, capability-aware; never on hover,
+  typing, or passive updates.

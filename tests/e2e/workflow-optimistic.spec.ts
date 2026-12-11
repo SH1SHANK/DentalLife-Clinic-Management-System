@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
 import { localSupabase } from "./local-supabase"
+import { localAdminSql } from "./local-admin-sql"
 import { isLoopbackHostname } from "../guard/test-environment.ts"
 
 /**
@@ -66,8 +67,16 @@ test.describe("Phase 11.9 optimistic workflows (real local backend)", () => {
 
   test.afterAll(async ({ request }) => {
     const headers = headersFor(serviceRoleKey)
-    for (const patientId of createdPatientIds) {
-      await request.delete(`${apiUrl}/rest/v1/patients?id=eq.${patientId}`, { headers })
+    // REST DELETE is denied to service_role on patients by design; clean up
+    // through the local-admin SQL helper like the clinical-records suite.
+    if (createdPatientIds.length > 0) {
+      const { run } = localAdminSql()
+      const ids = createdPatientIds.map((id) => `'${id}'::uuid`).join(",")
+      await run(`
+        delete from public.appointments where patient_id in (${ids});
+        delete from public.patient_files where patient_id in (${ids});
+        delete from public.patients where id in (${ids});
+      `)
     }
     await request.delete(`${apiUrl}/auth/v1/admin/users/${staff.id}`, { headers })
   })
@@ -233,6 +242,9 @@ test.describe("Phase 11.9 optimistic workflows (real local backend)", () => {
     // must stay out of the URL/history (Phase 11.10 §16).
     await page.goto("/patients")
     await page.getByLabel(/search patients by name/i).fill("Lakshmi")
+    // Wait for the debounced query to apply (heading flips to Search
+    // results) — that is also when the in-memory context is recorded.
+    await expect(page.getByText("Search results")).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole("link", { name: /Lakshmi Srinivasan/ }).first()).toBeVisible({ timeout: 15_000 })
     expect(page.url()).not.toContain("Lakshmi")
     await page.getByRole("link", { name: /Lakshmi Srinivasan/ }).first().click()

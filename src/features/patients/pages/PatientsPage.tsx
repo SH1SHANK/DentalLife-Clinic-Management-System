@@ -181,6 +181,7 @@ export function PatientsPage() {
           <Input
             ref={searchRef}
             type="search"
+            defaultValue={initialQuery}
             autoFocus
             onChange={handleQueryChange}
             placeholder="Search name, phone, or OP No..."
@@ -380,8 +381,8 @@ export function PatientsPage() {
               </CardContent>
             </Card>
 
-            {/* Mobile Stacked Cards (< md) */}
-            <div className="flex flex-col gap-2 md:hidden">
+            {/* Mobile stacked list on an elevated surface (< md) */}
+            <div className="flex flex-col rounded-lg border border-border bg-card px-3 shadow-(--shadow-elev-1) md:hidden">
               {patients.map((p) => {
                 const ageSex = formatAgeSex(p)
                 return (

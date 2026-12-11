@@ -1,0 +1,33 @@
+== static host headers (vite preview) ==
+/sw.js status 200 cache-control: no-cache
+/index.html status 200 cache-control: no-cache
+/manifest.webmanifest status 200 cache-control: no-cache
+== browser HTTP cache behavior (fromDiskCache) ==
+RESP 200 cache-control: null
+RESP 200 cache-control: null
+{
+  "first": {
+    "headers": {
+      "cacheControl": null,
+      "age": null,
+      "etag": null,
+      "pragma": null
+    },
+    "perf": [
+      {
+        "transferSize": 0,
+        "decodedBodySize": 0
+      }
+    ]
+  },
+  "second": {
+    "headers": {
+      "cacheControl": null,
+      "age": null,
+      "etag": null
+    }
+  }
+}
+RESP 200 cache-control: null
+third fetch entries: [{"transferSize":0,"decodedBodySize":0}]
+patients network requests seen: 3 ["http://127.0.0.1:31955/rest/v1/patients?limit=1&select=id,fu","http://127.0.0.1:31955/rest/v1/patients?limit=1&select=id,fu","http://127.0.0.1:31955/rest/v1/patients?limit=1&select=id,fu"]

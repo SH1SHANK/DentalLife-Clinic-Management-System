@@ -1,6 +1,6 @@
 import * as React from "react"
 import { AlertCircle, ChevronRight, Plus, Search } from "lucide-react"
-import { Link, useNavigate, useSearchParams } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -29,6 +29,7 @@ import { patientsKeys, patientsListPolicy } from "@/features/patients/api/query-
 import { useAuth } from "@/features/auth"
 import { useQuery } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { patientSearchContext } from "../model/search-context"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 export interface PatientListRow {
@@ -66,10 +67,10 @@ export function PatientsPage() {
     [authState],
   )
   const searchRef = React.useRef<HTMLInputElement>(null)
-  // Search context lives in the URL (?q=) so navigating into a record and
-  // back restores the exact list the user was looking at (Phase 11.9 §3).
-  const [searchParams, setSearchParams] = useSearchParams()
-  const initialQuery = searchParams.get("q") ?? ""
+  // Search context lives in ephemeral in-memory state (Phase 11.10 §16):
+  // navigating into a record and back restores the list, but search terms
+  // never enter the URL, history, or persistent storage.
+  const initialQuery = patientSearchContext.get()
   const [query, setQuery] = React.useState(initialQuery)
   const [debouncedQuery, setDebouncedQuery] = React.useState(initialQuery)
   const [limit, setLimit] = React.useState(DEFAULT_PAGE_SIZE)
@@ -97,19 +98,9 @@ export function PatientsPage() {
       const next = query.trim()
       setDebouncedQuery(next)
       setLimit(DEFAULT_PAGE_SIZE)
-      setSearchParams(
-        (prev) => {
-          const params = new URLSearchParams(prev)
-          if ((params.get("q") ?? "") === next) return prev
-          if (next) params.set("q", next)
-          else params.delete("q")
-          return params
-        },
-        { replace: true },
-      )
+      patientSearchContext.set(next)
     }, 200)
     return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query])
 
   const effectiveLimit = debouncedQuery ? SEARCH_LIMIT : limit

@@ -227,15 +227,20 @@ test.describe("Phase 11.9 optimistic workflows (real local backend)", () => {
     await expect(page.locator("#appt-patient")).toContainText("Opt9 Booking Patient")
   })
 
-  test("patients search context survives navigation into a record and back", async ({ page }) => {
+  test("patients search context survives navigation in memory, never in the URL", async ({ page }) => {
     await signIn(page)
-    await page.goto("/patients?q=Lakshmi")
-    await expect(page.getByRole("link", { name: /Lakshmi Srinivasan/ }).first()).toBeVisible()
+    // Type the search (not ?q=): terms are potentially identifiable and
+    // must stay out of the URL/history (Phase 11.10 §16).
+    await page.goto("/patients")
+    await page.getByLabel(/search patients by name/i).fill("Lakshmi")
+    await expect(page.getByRole("link", { name: /Lakshmi Srinivasan/ }).first()).toBeVisible({ timeout: 15_000 })
+    expect(page.url()).not.toContain("Lakshmi")
     await page.getByRole("link", { name: /Lakshmi Srinivasan/ }).first().click()
     await page.waitForTimeout(1500)
     await page.goBack()
     await expect(page.getByRole("link", { name: /Lakshmi Srinivasan/ }).first()).toBeVisible({ timeout: 15_000 })
-    expect(page.url()).toContain("q=Lakshmi")
+    await expect(page.getByLabel(/search patients by name/i)).toHaveValue("Lakshmi")
+    expect(page.url()).not.toContain("Lakshmi")
   })
 
   test("profile edit rolls back optimistically on server failure", async ({ page }) => {

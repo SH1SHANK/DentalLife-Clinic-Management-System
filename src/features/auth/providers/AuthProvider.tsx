@@ -59,14 +59,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let signingOut = false
     let recorded = false
     let lastAccessResolvedAt = 0
-    // Membership is re-verified on focus only when the last successful
-    // resolution is older than this — routine focus must not hammer the RPC
-    // (Phase 11.8 §17), while deactivation/role changes are still picked up
-    // promptly on resume. This bounds the client-side authorization
-    // exposure window after revocation/deactivation to ~60s of *focus or
-    // resume events* (already-rendered cached data is cleared by the
-    // identity fence once re-resolution lands; backend RLS denies new data
-    // reads immediately regardless). Tightened from 5min in Phase 11.9 §15.
+    // Membership is re-verified on focus/visibility-return only when the
+    // last successful resolution is older than this — routine focus must not
+    // hammer the RPC (Phase 11.8 §17), while deactivation/role changes are
+    // picked up promptly on resume.
+    //
+    // Actual authorization-freshness guarantee (corrected Phase 11.10 §16 —
+    // the 11.9 report's "~60s bound" overstated this): re-verification is
+    // *event-triggered*, not timer-bound. After revocation/deactivation,
+    // already-rendered or cached clinical data in an open tab remains
+    // visible until the next focus/visibility return after the freshness
+    // window expires (then the identity fence clears it within one RPC),
+    // while backend RLS denies every new data request immediately. A tab
+    // that is never blurred/backgrounded again can therefore exceed 60s;
+    // that residual is inherent to client caching and is documented rather
+    // than claimed away.
     const FOCUS_RESOLVE_STALE_MS = 60_000
 
     function publish(next: AuthState) {
@@ -269,6 +276,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void refreshAccess()
     }
 
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") onFocus()
+    }
+
     actions.current = {
       refreshAccess,
       async completeRecovery() {
@@ -299,12 +310,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     }
     window.addEventListener("focus", onFocus)
+    document.addEventListener("visibilitychange", onVisibilityChange)
     window.addEventListener("storage", onStorage)
     return () => {
       disposed = true
       invalidate()
       unsubscribe()
       window.removeEventListener("focus", onFocus)
+      document.removeEventListener("visibilitychange", onVisibilityChange)
       window.removeEventListener("storage", onStorage)
       actions.current = null
     }

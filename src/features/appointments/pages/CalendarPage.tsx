@@ -47,6 +47,10 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { useAuth } from "@/features/auth"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { appointmentsKeys, appointmentsPolicy } from "@/features/appointments/api/query-keys"
+import {
+  applyAppointmentStatus,
+  rollbackAppointmentStatus,
+} from "@/features/appointments/api/optimistic-status"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { cn } from "@/shared/lib/utils"
@@ -210,19 +214,29 @@ export function CalendarPage() {
    */
   const patchAppointmentStatus = React.useCallback(
     (appointmentId: string, status: AppointmentStatus) => {
-      const snapshots = queryClient.getQueriesData<CalendarAppointment[]>({
-        queryKey: appointmentsKeys.all(identity),
-      })
+      const snapshots = queryClient
+        .getQueriesData<CalendarAppointment[]>({
+          queryKey: appointmentsKeys.all(identity),
+        })
+        .filter(([key]) => (key as readonly string[]).includes("range"))
       for (const [key, data] of snapshots) {
-        if (!data || !(key as readonly string[]).includes("range")) continue
-        queryClient.setQueryData(
-          key,
-          data.map((a) => (a.id === appointmentId ? { ...a, status } : a)),
-        )
+        if (data) {
+          queryClient.setQueryData(key, applyAppointmentStatus(data, appointmentId, status))
+        }
       }
       return () => {
-        for (const [key, data] of snapshots) {
-          if (data) queryClient.setQueryData(key, data)
+        // Compare-and-restore (Phase 11.10 §16): only entries still carrying
+        // this operation's optimistic value are rolled back; anything a
+        // newer successful mutation wrote in the meantime is preserved.
+        for (const [key, snapshot] of snapshots) {
+          if (!snapshot) continue
+          const current = queryClient.getQueryData<CalendarAppointment[]>(key)
+          if (current) {
+            queryClient.setQueryData(
+              key,
+              rollbackAppointmentStatus(current, snapshot, appointmentId, status),
+            )
+          }
         }
       }
     },

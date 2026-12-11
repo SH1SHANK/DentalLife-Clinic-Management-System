@@ -159,7 +159,7 @@ Dependency modernization: see `DEPENDENCY_MODERNIZATION_AUDIT.md`
 (adopted: p-limit, react-error-boundary; removed: custom optimistic
 foundation, hand worker-pool, class boundary).
 
-Vitest 303+ passed, Playwright 39 passed locally (34 + 5 new; one new
+Vitest 298 passed, Playwright 39 passed locally (34 + 5 new; one new
 appointment test uses a dedicated API-created appointment for determinism),
 lint at baseline, arch OK, precache validation green. Remote CI recorded on
 PR #9 after push.

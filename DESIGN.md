@@ -287,3 +287,24 @@ Do:
 - **Haptics:** semantic kinds only (selection/confirm/warning/error),
   60ms rate-limited, preference-gated, capability-aware; never on hover,
   typing, or passive updates.
+
+## Phase 11.13 revision (typography & composition)
+
+- **Semantic type roles** (`--text-display/dialog/page/section/body/meta/
+  kicker` in `@theme`): display 24/30 (auth titles, greeting), dialog
+  18/24, page 17/22 (shell header), section 15/20, body 14/20, meta 12/16,
+  kicker 11/14 tracked uppercase for metadata only. Arbitrary sizes
+  migrated; one hierarchy, no per-component invention.
+- **Fonts kept on evidence:** Outfit headings + Manrope body — variable,
+  self-hosted, tabular figures, distinct clinical voice. Inter evaluated
+  and rejected as generic churn. Manrope non-latin subsets are no longer
+  precached (loaded online via unicode-range; system fallback offline).
+- **Field rhythm:** label→input→error 6px (error hugs its field),
+  field→field 20px, group→group 24px — proximity over uniform padding.
+- **Numbers:** tabular wherever values align or change (tables, figures,
+  times, OP numbers, counts); proportional in prose. One deliberate
+  oversized metric (dashboard lead figure), not every number a headline.
+- **Icons:** Lucide only, size-4 in controls / size-5 in navigation,
+  gap-2 to labels, existing optical offsets retained (checkbox-in-table).
+- **Density by context:** comfortable forms/tables, compact calendar,
+  airy dashboard bands; no density toggle.

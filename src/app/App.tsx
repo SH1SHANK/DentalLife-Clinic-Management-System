@@ -6,6 +6,7 @@ import { router } from "./router"
 import { initPwa } from "@/shared/pwa/register"
 import { initInstallCapture } from "@/shared/pwa/install"
 import { UpdatePrompt } from "@/shared/pwa/UpdatePrompt"
+import { QueryProvider } from "./QueryProvider"
 
 const Toaster = lazy(() =>
   import("@/shared/ui/primitives/sonner").then(({ Toaster }) => ({ default: Toaster }))
@@ -20,11 +21,13 @@ export function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <RouterProvider router={router} />
-        <Suspense fallback={null}>
-          <Toaster />
-        </Suspense>
-        <UpdatePrompt />
+        <QueryProvider>
+          <RouterProvider router={router} />
+          <Suspense fallback={null}>
+            <Toaster />
+          </Suspense>
+          <UpdatePrompt />
+        </QueryProvider>
       </AuthProvider>
     </ErrorBoundary>
   )

@@ -26,6 +26,7 @@ import {
   MenuTrigger,
 } from "@/shared/ui/composites"
 import { Button } from "@/shared/ui/primitives/button"
+import { ConnectivityBanner } from "../ConnectivityBanner"
 import {
   AppShell,
   ShellHeaderProvider,
@@ -344,6 +345,7 @@ export function ShellLayout({
             </Menu>
           )}
         >
+          <ConnectivityBanner />
           <Outlet />
         </AppShell>
         <MobileBottomNav

@@ -240,5 +240,9 @@ breaks SW navigations in this Chromium — documented in pwa.spec.ts).
 Vitest 285 passed (270 + 15 new), Playwright 27 passed (21 + 6 new),
 lint 14 warnings (baseline 15, none new), arch OK (198 files), typecheck
 clean, production build passes precache validation (56 entries,
-2041 KiB). pgTAP/concurrency unchanged (no backend diff). Commit SHA and
-CI results recorded on PR #9 after push.
+2041 KiB). pgTAP/concurrency unchanged (no backend diff). Commits:
+`7375f7a` (infrastructure), `c5b270a` (feature migration), `924ae65`
+(PWA/file hardening + evidence), `e30fcb8` (CI timing hardening of the
+retry integration test). Remote CI on PR #9: all three jobs green
+(Frontend Lint/Typecheck/Build/Tests; Supabase Migrations, pgTAP,
+Concurrency, Type Drift & Playwright E2E; Edge Functions & Deno).

@@ -146,4 +146,6 @@ unchanged size), lint at baseline, arch OK, precache validation green
 dark-scheme type tweaks not applicable (light scheme); font subset
 precache tradeoff for exotic glyphs offline (§2).
 
-Commits and CI recorded on PR #9 after push.
+Commits: `113c5b6` (tracker release + font precache), `a7cd7fd`
+(typography system), `c945a1f` (report/evidence) + this SHA-recording
+commit. Remote CI on PR #9 at `c945a1f`: all three jobs green.

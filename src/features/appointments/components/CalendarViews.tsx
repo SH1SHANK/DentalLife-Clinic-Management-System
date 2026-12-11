@@ -190,7 +190,7 @@ function AppointmentPill({
       )}
       style={{
         borderLeftColor: status.fg,
-        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
+        boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
       }}
     >
       <span className="shrink-0 tabular-nums">{appointment.timeLabel}</span>
@@ -370,7 +370,7 @@ export function TimeGrid({
                             left: `calc(${lane * laneWidth}% + 3px)`,
                             width: `calc(${laneWidth}% - 6px)`,
                             borderLeftColor: status.fg,
-                            boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
+                            boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
                           }}
                         >
                           <span className="w-full font-semibold leading-snug line-clamp-2">

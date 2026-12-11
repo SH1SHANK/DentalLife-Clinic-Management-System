@@ -16,7 +16,7 @@ export function AccessRequests({ pendingRequests, reviewedRequests, loading, can
 }) {
   return (
     <>
-      <Card>
+      <Card className="shadow-(--shadow-elev-2)">
         <CardHeader>
           
           <h2 className="editorial-heading">Pending access requests</h2>

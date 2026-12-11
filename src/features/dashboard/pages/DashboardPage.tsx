@@ -189,7 +189,7 @@ export function DashboardPage() {
               {snapshot ? daySummary : "Reading today's clinic record…"}
             </p>
             {snapshot && snapshot.today.length > 0 && nextAppointment && (
-              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <div className="mt-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card px-3 py-2 text-sm shadow-(--shadow-elev-1)">
                 <span className="rounded-full bg-primary px-2 py-0.5 text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
                   Next
                 </span>
@@ -210,7 +210,7 @@ export function DashboardPage() {
                 <Button asChild size="sm" variant="primary">
                   <Link to="/calendar">Open in calendar</Link>
                 </Button>
-              </p>
+              </div>
             )}
             {snapshot && snapshot.today.length === 0 && (
               <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">

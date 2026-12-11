@@ -286,7 +286,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-6">
-      <Card>
+      <Card className="border-(--color-border-standard) bg-(--color-primary-soft) shadow-(--shadow-elev-2)">
         <CardHeader>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">

@@ -214,7 +214,7 @@ export function PatientsPage() {
           : `${patients.length}${debouncedQuery ? " matching" : ""} patient${patients.length === 1 ? "" : "s"} shown.`
 
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6" aria-busy={loading}>
+    <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6" aria-busy={loading}>
       <p role="status" aria-live="polite" className="sr-only">
         {statusText}
       </p>

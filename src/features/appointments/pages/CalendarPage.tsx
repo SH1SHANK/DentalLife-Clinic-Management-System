@@ -203,6 +203,32 @@ export function CalendarPage() {
     setMiniMonth(nextDate)
   }
 
+  /**
+   * Applies a provisional status across every cached calendar range and
+   * returns a rollback that restores the exact prior snapshots. Month-marker
+   * queries (string arrays) are untouched.
+   */
+  const patchAppointmentStatus = React.useCallback(
+    (appointmentId: string, status: AppointmentStatus) => {
+      const snapshots = queryClient.getQueriesData<CalendarAppointment[]>({
+        queryKey: appointmentsKeys.all(identity),
+      })
+      for (const [key, data] of snapshots) {
+        if (!data || !(key as readonly string[]).includes("range")) continue
+        queryClient.setQueryData(
+          key,
+          data.map((a) => (a.id === appointmentId ? { ...a, status } : a)),
+        )
+      }
+      return () => {
+        for (const [key, data] of snapshots) {
+          if (data) queryClient.setQueryData(key, data)
+        }
+      }
+    },
+    [identity, queryClient],
+  )
+
   const changeStatus = async (status: AppointmentStatus) => {
     if (
       !isSupabaseConfigured ||
@@ -212,14 +238,23 @@ export function CalendarPage() {
       return
     savingStatusRef.current = true
     setSavingStatus(true)
+    // Optimistic-with-rollback (Phase 11.9 safety matrix): the server guard
+    // (`status = 'scheduled'`) makes the transition check-and-set atomic, so
+    // the calendar can reflect the new status immediately; any rejection,
+    // stale outcome, or network failure restores the snapshot (and a network
+    // failure additionally reconciles by refetch, since the write may have
+    // committed). Success needs no refetch — the atomic guard's confirmation
+    // plus the patched cache are authoritative for status.
+    const rollback = patchAppointmentStatus(selectedAppointment.id, status)
     try {
       const result = await trackCriticalOperation("appointment-status", () =>
         transitionAppointmentStatus(selectedAppointment.id, status),
       )
       if (!result.ok) {
+        rollback()
         if (result.stale) {
           notifyError("Appointment status has changed.", {
-            description: "Reload the calendar to see the latest status.",
+            description: "The calendar has been refreshed with the latest status.",
           })
           setSelectedAppointment(null)
           refreshCalendar()
@@ -234,10 +269,12 @@ export function CalendarPage() {
         `Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`,
       )
       setSelectedAppointment(null)
-      refreshCalendar()
     } catch {
+      rollback()
+      refreshCalendar()
       notifyError("Could not update appointment status.", {
-        description: "Check your connection and try again.",
+        description:
+          "Connection lost — the change may or may not have been saved. The calendar has been refreshed to check.",
       })
     } finally {
       savingStatusRef.current = false

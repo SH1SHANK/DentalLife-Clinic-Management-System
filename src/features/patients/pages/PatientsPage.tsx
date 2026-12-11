@@ -1,6 +1,6 @@
 import * as React from "react"
 import { AlertCircle, ChevronRight, Plus, Search } from "lucide-react"
-import { Link, useNavigate } from "react-router"
+import { Link, useNavigate, useSearchParams } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -66,8 +66,12 @@ export function PatientsPage() {
     [authState],
   )
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const [query, setQuery] = React.useState("")
-  const [debouncedQuery, setDebouncedQuery] = React.useState("")
+  // Search context lives in the URL (?q=) so navigating into a record and
+  // back restores the exact list the user was looking at (Phase 11.9 §3).
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialQuery = searchParams.get("q") ?? ""
+  const [query, setQuery] = React.useState(initialQuery)
+  const [debouncedQuery, setDebouncedQuery] = React.useState(initialQuery)
   const [limit, setLimit] = React.useState(DEFAULT_PAGE_SIZE)
 
   React.useEffect(() => {
@@ -90,10 +94,22 @@ export function PatientsPage() {
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(query.trim())
+      const next = query.trim()
+      setDebouncedQuery(next)
       setLimit(DEFAULT_PAGE_SIZE)
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev)
+          if ((params.get("q") ?? "") === next) return prev
+          if (next) params.set("q", next)
+          else params.delete("q")
+          return params
+        },
+        { replace: true },
+      )
     }, 200)
     return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query])
 
   const effectiveLimit = debouncedQuery ? SEARCH_LIMIT : limit

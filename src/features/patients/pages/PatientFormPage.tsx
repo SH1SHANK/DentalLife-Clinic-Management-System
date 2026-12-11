@@ -49,6 +49,9 @@ import { PatientIdentitySection } from "../components/PatientIdentitySection"
 import { useConflictResolution } from "../hooks/useConflictResolution"
 import { useKeyboardOffset } from "../hooks/useKeyboardOffset"
 import { useNetworkStatus } from "../hooks/useNetworkStatus"
+import { AppointmentDialog, appointmentsKeys } from "@/features/appointments"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { useQueryClient } from "@tanstack/react-query"
 import { useConnectivityState } from "@/shared/lib/connectivity"
 import {
   beginCriticalOperation,
@@ -63,7 +66,16 @@ import { FIELD_DOM_ID, type PatientFormValues } from "../model/patient-form"
 export function PatientFormPage() {
   const { id } = useParams<{ id: string }>()
   const isNew = !id
-  const { can, canDeletePatientFile } = useAuth()
+  const { can, canDeletePatientFile, state: authState } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
+  const [bookOpen, setBookOpen] = React.useState(false)
   const canEditOpNumber = isNew || can("patients.change_op_number")
   const navigate = useNavigate()
   const location = useLocation()
@@ -172,6 +184,7 @@ export function PatientFormPage() {
           isNew={isNew}
           isArchived={archived}
           onFindPatient={() => openPatientSearch?.()}
+          onBookAppointment={() => setBookOpen(true)}
           onArchive={() => setArchiveOpen(true)}
           onRestore={() => setRestoreOpen(true)}
         />
@@ -285,6 +298,9 @@ export function PatientFormPage() {
       uncertainEndRef.current = null
       const patientId = outcome.patientId
       setRevision(outcome.revision)
+      // Keep the cached record's revision authoritative without a refetch:
+      // the transaction's returned revision is sufficient (Phase 11.9 §5).
+      patchPatient({ revision: outcome.revision })
 
       let uploadFailed = 0
       const stagedSnapshot = staged.files
@@ -384,6 +400,14 @@ export function PatientFormPage() {
 
   const handleArchivePatient = async () => {
     if (!isSupabaseConfigured || !id || revision === null) return
+    // Optimistic-with-rollback: archive is genuinely reversible (restore
+    // RPC is revision-checked), so reflect it immediately and roll back on
+    // any non-ok outcome. Success is only toasted after confirmation, with
+    // an Undo that performs the real restore transaction.
+    const previousArchivedAt =
+      record.state.status === "ready" ? record.state.record.patient.archived_at : null
+    patchPatient({ archived_at: new Date().toISOString() })
+    const rollbackArchive = () => patchPatient({ archived_at: previousArchivedAt })
     try {
       const outcome = await trackCriticalOperation("patient-save", () =>
         setPatientArchived({
@@ -393,23 +417,49 @@ export function PatientFormPage() {
         }),
       )
       if (outcome.outcome === "conflict") {
+        rollbackArchive()
         notifyError(
           `Another user saved changes to this patient. Please reload the page and try again.`,
         )
         return
       }
       if (outcome.outcome === "not_found") {
+        rollbackArchive()
         notifyError("Patient not found. It may have been deleted.")
         return
       }
       if (outcome.outcome === "validation") {
+        rollbackArchive()
         notifyError(outcome.message || "Could not archive the patient.")
         return
       }
       allowLeave()
-      notifySuccess("Patient archived")
+      setRevision(outcome.revision)
+      setArchiveOpen(false)
+      notifySuccess("Patient archived", {
+        duration: 10_000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void trackCriticalOperation("patient-save", () =>
+              setPatientArchived({
+                patientId: id,
+                expectedRevision: outcome.revision,
+                archived: false,
+              }),
+            ).then((restoreOutcome) => {
+              if (restoreOutcome.outcome === "ok") {
+                notifySuccess("Patient restored")
+              } else {
+                notifyError("Could not undo the archive. Open the patient to check.")
+              }
+            }).catch(() => notifyError("Could not undo the archive. Open the patient to check."))
+          },
+        },
+      })
       navigate("/patients")
     } catch (err) {
+      rollbackArchive()
       notifyError(
         err instanceof Error ? err.message : "Could not archive patient.",
       )
@@ -418,6 +468,10 @@ export function PatientFormPage() {
 
   const handleRestorePatient = async () => {
     if (!isSupabaseConfigured || !id || revision === null) return
+    const previousArchivedAt =
+      record.state.status === "ready" ? record.state.record.patient.archived_at : null
+    patchPatient({ archived_at: null })
+    const rollbackRestore = () => patchPatient({ archived_at: previousArchivedAt })
     try {
       const outcome = await trackCriticalOperation("patient-save", () =>
         setPatientArchived({
@@ -427,16 +481,19 @@ export function PatientFormPage() {
         }),
       )
       if (outcome.outcome === "conflict") {
+        rollbackRestore()
         notifyError(
           `Another user saved changes to this patient. Please reload the page and try again.`,
         )
         return
       }
       if (outcome.outcome === "not_found") {
+        rollbackRestore()
         notifyError("Patient not found. It may have been deleted.")
         return
       }
       if (outcome.outcome === "validation") {
+        rollbackRestore()
         notifyError(outcome.message || "Could not restore the patient.")
         return
       }
@@ -444,6 +501,7 @@ export function PatientFormPage() {
       patchPatient({ archived_at: null })
       notifySuccess("Patient restored")
     } catch (err) {
+      rollbackRestore()
       notifyError(
         err instanceof Error ? err.message : "Could not restore patient.",
       )
@@ -719,6 +777,26 @@ export function PatientFormPage() {
         onConfirm={handleConflictResolutionConfirm}
         onCancel={handleConflictResolutionCancel}
       />
+      {/* Book appointment for this patient (Phase 11.9): reuses the loaded
+          record identity; the dialog's save stays authoritative. */}
+      {record.state.status === "ready" && id && (
+        <AppointmentDialog
+          open={bookOpen}
+          onOpenChange={setBookOpen}
+          prefillPatient={{
+            id,
+            full_name: record.state.record.patient.full_name,
+            op_number: record.state.record.patient.op_number,
+            phone: record.state.record.patient.phone,
+            email: record.state.record.patient.email,
+          }}
+          onSaved={() => {
+            void queryClient.invalidateQueries({
+              queryKey: appointmentsKeys.all(identity),
+            })
+          }}
+        />
+      )}
     </div>
   )
 }

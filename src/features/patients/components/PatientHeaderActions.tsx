@@ -11,6 +11,7 @@ interface PatientHeaderActionsProps {
   isNew: boolean
   isArchived: boolean
   onFindPatient: () => void
+  onBookAppointment?: () => void
   onArchive: () => void
   onRestore: () => void
 }
@@ -19,6 +20,7 @@ export function PatientHeaderActions({
   isNew,
   isArchived,
   onFindPatient,
+  onBookAppointment,
   onArchive,
   onRestore,
 }: PatientHeaderActionsProps) {
@@ -50,6 +52,17 @@ export function PatientHeaderActions({
         <Search className="size-4" aria-hidden="true" />
         <span>Find patient</span>
       </Button>
+
+      {!isNew && !isArchived && onBookAppointment && (
+        <Button
+          type="button"
+          variant="primary"
+          className="h-11 min-h-[44px] gap-2 px-3 text-base font-semibold"
+          onClick={onBookAppointment}
+        >
+          <span>Book appointment</span>
+        </Button>
+      )}
 
       {!isNew && (
         <Menu>

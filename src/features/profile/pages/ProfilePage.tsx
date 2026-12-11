@@ -24,10 +24,10 @@ import {
   isHapticsEnabled,
   setHapticsEnabled,
 } from "@/shared/lib/haptics"
-import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar } from "../api/profile.ts"
+import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar, type UserProfileRecord } from "../api/profile.ts"
 import { profileKeys, profilePolicy } from "../api/query-keys.ts"
 import { useAuth } from "@/features/auth"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { safeErrorMessage } from "@/shared/lib/errors"
@@ -53,6 +53,7 @@ export function ProfilePage() {
         : ANONYMOUS_IDENTITY,
     [authState],
   )
+  const queryClient = useQueryClient()
   const profileQuery = useQuery({
     queryKey: profileKeys.me(identity),
     queryFn: () => {
@@ -124,6 +125,24 @@ export function ProfilePage() {
       return
     }
     setSavingProfile(true)
+    // Optimistic-with-rollback (non-clinical, reversible): reflect the edit
+    // in the profile cache immediately; restore the snapshot on failure.
+    // Success still re-reads authoritatively via loadProfile below.
+    type ProfileCache = { profile: UserProfileRecord; avatarSignedUrl: string | null }
+    const previous = queryClient.getQueryData<ProfileCache>(profileKeys.me(identity))
+    queryClient.setQueryData<ProfileCache>(profileKeys.me(identity), (old) =>
+      old
+        ? {
+            ...old,
+            profile: {
+              ...old.profile,
+              full_name: trimmedName,
+              phone: phone || null,
+              designation: designation || null,
+            },
+          }
+        : old,
+    )
     try {
       await trackCriticalOperation("profile-save", () =>
         updateUserProfile(profile.id, {
@@ -135,6 +154,7 @@ export function ProfilePage() {
       notifySuccess("Profile updated.")
       await loadProfile()
     } catch {
+      if (previous) queryClient.setQueryData(profileKeys.me(identity), previous)
       notifyError("Could not update profile.")
     } finally {
       setSavingProfile(false)

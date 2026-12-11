@@ -16,6 +16,7 @@ import { haptic } from "./haptics"
 type NotifyOptions = {
   id?: string | number
   description?: string
+  duration?: number
   action?: { label: string; onClick: () => void }
 }
 
@@ -42,7 +43,7 @@ export function notifySuccess(message: string, options?: NotifyOptions) {
   haptic("confirm")
   return toast.success(message, {
     id: resolveId("success", message, options?.id),
-    duration: 4000,
+    duration: options?.duration ?? 4000,
     description: options?.description,
     action: options?.action ?? {
       label: "Dismiss",

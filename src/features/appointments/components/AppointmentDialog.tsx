@@ -327,7 +327,9 @@ export function AppointmentDialog({
                           {patientOptions.map((p) => (
                             <CommandItem
                               key={p.id}
-                              value={p.id}
+                              // cmdk filters by `value`; using the UUID made
+                              // typed searches match nothing (Phase 11.9 audit).
+                              value={`${p.full_name} ${p.op_number} ${p.phone ?? ""} ${p.email ?? ""}`}
                               onSelect={() => {
                                 setSelectedPatient(p)
                                 setPatientOpen(false)

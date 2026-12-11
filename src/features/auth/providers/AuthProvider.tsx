@@ -62,8 +62,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Membership is re-verified on focus only when the last successful
     // resolution is older than this — routine focus must not hammer the RPC
     // (Phase 11.8 §17), while deactivation/role changes are still picked up
-    // promptly on resume.
-    const FOCUS_RESOLVE_STALE_MS = 5 * 60_000
+    // promptly on resume. This bounds the client-side authorization
+    // exposure window after revocation/deactivation to ~60s of *focus or
+    // resume events* (already-rendered cached data is cleared by the
+    // identity fence once re-resolution lands; backend RLS denies new data
+    // reads immediately regardless). Tightened from 5min in Phase 11.9 §15.
+    const FOCUS_RESOLVE_STALE_MS = 60_000
 
     function publish(next: AuthState) {
       current = next

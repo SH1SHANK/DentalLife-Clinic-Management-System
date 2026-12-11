@@ -308,3 +308,17 @@ Do:
   gap-2 to labels, existing optical offsets retained (checkbox-in-table).
 - **Density by context:** comfortable forms/tables, compact calendar,
   airy dashboard bands; no density toggle.
+
+## Phase 11.14 revision (integrated aesthetic)
+
+- **One focal element per screen:** dashboard next-appointment elevated
+  strip; pending-access card one level above the directory; patient-record
+  identity typography over open section groups.
+- **De-fragmentation:** main-column clinical sections are open groups
+  (heading rule + spacing), supporting rail content keeps bordered cards.
+  Borders where containers matter, whitespace where grouping suffices.
+- **Contained tables:** cards and shell content columns are `min-w-0`
+  throughout — wide tables scroll inside their container at any text
+  scaling; the page never overflows horizontally.
+- **Kept deliberately:** auth calmness, dashboard tonal bands (no metric
+  card grid), shell composition, all token systems from 11.10–11.13.

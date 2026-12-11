@@ -39,7 +39,7 @@ the concrete options for the operator.
 | Option | What changes | Cost/effort | Privacy notes |
 | --- | --- | --- | --- |
 | A. Accept & monitor | Keep RPC; add a weekly pending-volume check (manual SQL) and review this decision quarterly | Zero engineering | Retention risk remains |
-| B. Retention job (recommended first step) | Scheduled deletion: rejected/approved >180 days, pending >90 days with no decision; audit count before first run | One migration + pg_cron/service schedule; needs explicit approval (destructive) | Reduces stored PII; keep aggregates |
+| B. Retention job (recommended first step) | Scheduled deletion of eligible **terminal** requests (approved/rejected) after **30 days**, plus lightweight aggregate abuse monitoring (counts only); audit count before first run | One migration + pg_cron/service schedule; needs explicit approval (destructive) | Reduces stored PII; keep aggregates |
 | C. Bot resistance at ingress | Cloudflare Turnstile token verified server-side (Edge Function proxy holding the secret, or a `cf-turnstile` header check in an Edge wrapper) before calling the RPC; per-IP rate limit via trusted `CF-Connecting-IP` | New Edge Function + keys + frontend widget; free tier suffices | No third-party tracking; IP used transiently for rate limiting only, not stored |
 | D. Per-email + global tightening | Lower global cap, add per-email hourly cap | Small migration | Does not stop distinct-email flooding |
 
@@ -58,4 +58,5 @@ operationally painful. Revisit if `access_requests` growth or
 
 - Date decided: _pending operator approval_
 - Option chosen: _pending_
-- Retention horizons if B: _pending_
+- Retention horizons if B: proposed 30-day terminal retention (approved
+  here as the proposal to ratify; still **not implemented** without approval)

@@ -202,3 +202,22 @@ Do:
 - **Password hygiene:** rejected passwords are cleared on failure (email
   retained), duplicate submits are guarded synchronously, and no recovery
   or session material is ever logged or toasted.
+
+## Phase 11.9 revision (workflows & optimistic UI)
+
+- **Optimistic only where the contract makes it safe:** appointment status
+  and patient archive/restore patch caches immediately with snapshot
+  rollback (atomic server guards make both genuine); profile edits patch
+  with rollback. Registration, finalization, access and privilege changes
+  remain authoritative-only — success is shown after confirmation, never
+  before.
+- **Undo only when real:** archive Undo performs the actual restore RPC.
+  Appointment status has no Undo because the server only transitions from
+  `scheduled` — no cosmetic reversals.
+- **Fewer steps to book:** appointments can be booked directly from the
+  patient record (identity prefilled), and patient search works by typing
+  in every combobox (cmdk values carry searchable text, neverbare IDs).
+- **Context survives navigation:** the patients list query lives in `?q=`,
+  so returning from a record restores the exact search.
+- **One mutation lifecycle:** TanStack cache patching + the mutation-safety
+  classification replaced the unused 11.3 optimistic reducer.

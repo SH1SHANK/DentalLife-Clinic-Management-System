@@ -80,7 +80,7 @@ export function PatientIdentitySection({
             enterKeyHint="next"
             autoFocus={isNew}
             readOnly={!canEditOpNumber}
-            placeholder="2026-0418"
+            placeholder="e.g. 1042"
             aria-invalid={opInvalid || undefined}
             aria-describedby={
               form.formState.errors.op_number
@@ -183,16 +183,19 @@ export function PatientIdentitySection({
             Date of birth
             {age !== null && <span className="tabular-nums text-gray-500"> · {age} yrs</span>}
           </FieldLabel>
-          <Input
+          <DateInputWithPicker
             id="date-of-birth"
-            type="date"
+            name="date_of_birth"
+            value={birthDate ?? ""}
             min="1900-01-01"
             max={today}
-            autoComplete="off"
-            className="h-11 min-w-0 tabular-nums"
-            aria-invalid={Boolean(form.formState.errors.date_of_birth) || undefined}
-            aria-describedby={form.formState.errors.date_of_birth ? "birth-date-error" : undefined}
-            {...form.register("date_of_birth")}
+            placeholder="Select date of birth"
+            onChange={(value) =>
+              form.setValue("date_of_birth", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
           />
           {form.formState.errors.date_of_birth && (
             <FieldError id="birth-date-error" className="pf-error flex items-center gap-1">

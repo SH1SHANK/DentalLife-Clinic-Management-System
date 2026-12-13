@@ -599,7 +599,7 @@ export function PatientFormPage() {
       >
         {!isNew && record.state.status === "ready" && (
           <div className="border-b border-gray-200 bg-gray-50/70 px-4 py-4 sm:px-6">
-            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+            <div className="flex w-full flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-heading text-base font-semibold text-gray-900">
@@ -641,7 +641,7 @@ export function PatientFormPage() {
           aria-label="Patient record sections"
           className="sticky top-0 z-20 border-b border-gray-200 bg-white px-4 sm:px-6"
         >
-          <div className="mx-auto flex max-w-5xl gap-5 overflow-x-auto">
+          <div className="flex w-full gap-5 overflow-x-auto">
             {(
               [
                 ["pf-details", "Details"],
@@ -662,8 +662,8 @@ export function PatientFormPage() {
           </div>
         </nav>
 
-        <div className="mx-auto w-full max-w-5xl divide-y divide-gray-200 px-4 py-6 sm:px-6">
-          <div className="pb-8">
+        <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
             <PatientIdentitySection
               form={form}
               isNew={isNew}
@@ -675,7 +675,7 @@ export function PatientFormPage() {
               watchedSex={watchedSex}
             />
           </div>
-          <div className="pb-8">
+          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
             <PatientContactSection
               form={form}
               selectedPhoneCountry={selectedPhoneCountry}
@@ -684,24 +684,24 @@ export function PatientFormPage() {
               onSecondaryPhoneCountryChange={setSecondaryPhoneCountry}
             />
           </div>
-          <div className="pb-8">
+          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
             <PatientClinicalSection
               form={form}
               watchedBloodGroup={watchedBloodGroup}
             />
           </div>
-          <div className="pb-8">
+          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
             <TreatmentDoneSection
               draft={treatment.draft}
               onDraftChange={treatment.setDraft}
             />
           </div>
-          <div className="pb-4">
+          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
             <FormSection
               id="pf-files"
               title="Photos & documents"
               description="Radiographs, intraoral photos, and consent forms."
-              className="scroll-mt-24 pt-8"
+              className="scroll-mt-24"
             >
               <PhotosDocumentsSection
                 patientId={id}

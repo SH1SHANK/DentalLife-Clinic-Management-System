@@ -164,11 +164,11 @@ export function FormSection({
       id={id}
       aria-labelledby={id ? `${id}-heading` : undefined}
       className={cn(
-        "grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-3",
+        "grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-[300px_minmax(0,1fr)]",
         className,
       )}
     >
-      <div className="md:col-span-1">
+      <div className="min-w-0">
         <h2
           id={id ? `${id}-heading` : undefined}
           className="text-sm font-semibold text-text"
@@ -182,7 +182,7 @@ export function FormSection({
         )}
         {aside && <div className="mt-3">{aside}</div>}
       </div>
-      <div className="md:col-span-2">{children}</div>
+      <div className="min-w-0">{children}</div>
     </section>
   )
 }

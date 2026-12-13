@@ -4,7 +4,9 @@ import { isValidEmail } from "@/shared/lib/email"
 import { getTodayInKolkata, isValidDateKey } from "@/shared/lib/date"
 
 export const patientSchema = z.object({
-  op_number: z.string().trim().min(1, "Enter OP number, e.g. 2026-0418.").max(40),
+  // OP number is a free-form reference (any short unique string, e.g. a
+  // simple sequence) — deliberately no format pattern beyond DB limits.
+  op_number: z.string().trim().min(1, "Enter the OP number.").max(40),
   full_name: z.string().trim().min(1, "Enter patient name.").max(120),
   date_of_birth: z.string().refine(
     (v) => !v || (isValidDateKey(v) && v >= "1900-01-01" && v <= getTodayInKolkata()),

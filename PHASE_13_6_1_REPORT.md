@@ -112,6 +112,32 @@ not visually exercised either — today's only appointment is already
 completed, so the banner correctly renders its empty state; its logic
 mirrors the previously verified hero. Typecheck + arch check pass.
 
+## Follow-up 2 — Patient form full width, calendar dates, free-form OP
+
+Per operator direction from form screenshots:
+
+- **Form background/full width:** the patient form's centered max-w-5xl
+  column (with its one-third description gutter) left large empty margins.
+  Sections now render as full-width white panels on the canvas
+  (border + elev-1), the header band and sticky section nav span full
+  width, and `FormSection` uses a fixed 300px description column so inputs
+  take the remaining width.
+- **Tremor Calendar dates:** `DateInputWithPicker` rewritten on the
+  Calendar primitive + Popover (controlled month so historical DOBs open
+  on the right month, min/max guards, clear-date action); used for
+  registration date, date of birth, and treatment date. Native date inputs
+  are gone from the form; values stay `YYYY-MM-DD`.
+- **OP number:** the format-implying copy (`e.g. 2026-0418`) is removed —
+  validation message is now "Enter the OP number." and the placeholder is
+  `e.g. 1042`. The OP number remains a required free-form reference
+  (1–40 chars, matching the existing DB constraint; no backend change).
+  Existing formatted OP numbers are unaffected.
+
+Verified in Ardia on a fresh tab (other session tabs untouched): full-width
+panels, calendar popover rendering with selection updating the field
+(14 → 20 Dec 2026), and the corrected OP error copy in both the summary
+banner and the field.
+
 ## Commit
 
 Implementation: `f75b4aa` ("style(phase13.6.1): Today workspace visual

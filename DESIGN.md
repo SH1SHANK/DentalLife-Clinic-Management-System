@@ -373,3 +373,28 @@ Do:
 - Typography, iconography (Lucide single family) and spacing scales carry
   over unchanged from 11.13 — refinement, not replacement. No global dark
   mode (scoped dark variants preserved); full mobile pass remains 13.11.
+
+## Phase 13.3 revision (motion system)
+
+- **Stack:** CSS transitions/keyframes still own color, opacity, press and
+  focus feedback (tokens `--motion-*`, `--ease-out`). **Motion**
+  (`motion/react`) owns spatial animation only: springs, shared-element
+  layout, drag, count-up. No second animation engine; no GSAP/React-Spring.
+- **Springs (`src/shared/lib/motion.ts`):** responsive (550/32) for selection
+  pills, layout (380/34) for repositioning, gesture (320/30) for drag release.
+  No bounce on clinical surfaces; exits faster than entrances.
+- **Shared indicators:** sidebar active-route pill and ToggleGroup segmented
+  pill animate as one persistent object via scoped `layoutId`
+  (`LayoutGroup` per instance; sidebar pill scoped by the existing per-sidebar
+  `pillId`). Content paints immediately — animation never gates it.
+- **Route transitions:** 160ms opacity/y fade keyed by pathname; the previous
+  page unmounts immediately (no exit retention of clinical content).
+- **Drawer:** mobile nav panel springs in and supports drag-to-close
+  (−72px or −0.4px/ms velocity) with elastic resistance; Escape/scrim/focus
+  trap unchanged. Vaul was not adopted — the existing focus-trapped drawer
+  plus Motion drag covers the gesture without replacing accessible behavior.
+- **Numbers:** dashboard figures count up on change (operational metrics
+  only, never identity values); settled value exposed via `aria-label`.
+- **Reduced motion:** `MotionConfig reducedMotion="user"` disables transform
+  and layout animation while opacity feedback remains; the global CSS guard
+  caps transitions at 60ms. Count-ups render the final value instantly.

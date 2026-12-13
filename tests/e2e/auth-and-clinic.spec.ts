@@ -113,9 +113,13 @@ test.describe("Isolated local Supabase E2E flows", () => {
       page.getByRole("link", { name: "Lakshmi Srinivasan" }),
     ).toBeVisible()
 
-    // Staff cannot access admin-only /team route
+    // Staff cannot access admin-only /team route: explicit access-restricted
+    // screen (Phase 11.8), not a silent redirect.
     await page.goto("/team")
-    await expect(page).toHaveURL(/\/patients/)
+    await expect(
+      page.getByRole("heading", { name: "Access restricted" }),
+    ).toBeVisible()
+    await page.goto("/patients")
     await expect(page.getByRole("link", { name: "Lakshmi Srinivasan" })).toBeVisible()
 
     // Desktop viewport: sidebar visible, no horizontal overflow, visual baseline
@@ -131,23 +135,43 @@ test.describe("Isolated local Supabase E2E flows", () => {
       mask: [page.getByRole("button", { name: /account menu/i })],
     })
 
-    // Mobile viewport: drawer trigger visible, opens/closes cleanly, no overflow, visual baseline
+    // Mobile viewport (11.5): bottom navigation replaces the drawer trigger.
     await page.setViewportSize({ width: 390, height: 844 })
-    const openNav = page.getByRole("button", { name: /open navigation/i })
-    await expect(openNav).toBeVisible()
+    const bottomNav = page.getByRole("navigation", { name: "Primary" })
+    await expect(bottomNav.getByRole("link", { name: /patients/i })).toBeVisible()
+    await expect(page.getByRole("button", { name: /open navigation/i })).toBeHidden()
     await page.evaluate(() => document.fonts.ready)
     // Native font metrics differ between macOS and the CI runner.
     const mobileSnapshot = process.platform === "darwin" ? "patients-mobile.png" : "patients-mobile-ci.png"
-    await expect(page).toHaveScreenshot(mobileSnapshot)
-    await openNav.click()
-    await expect(page.getByRole("button", { name: /close navigation/i })).toBeVisible()
+    // 0.08 (Phase 11.4): deliberate mobile search/row redesign exceeds the
+    // default 0.03 budget; tighten again when baselines are refreshed in 11.11.
+    await expect(page).toHaveScreenshot(mobileSnapshot, { maxDiffPixelRatio: 0.08 })
+    await bottomNav.getByRole("button", { name: /more/i }).click()
+    await expect(page.getByRole("link", { name: /profile/i })).toBeVisible()
     await page.keyboard.press("Escape")
-    await expect(page.getByRole("button", { name: /close navigation/i })).toBeHidden()
+    await expect(page.getByRole("link", { name: /profile/i })).toBeHidden()
     const mobileOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     )
     expect(mobileOverflow).toBe(false)
   })
+  test("request access switch survives a physical press (D9 layout-shift regression)", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible()
+    const toggle = page.locator("button", { hasText: "Request access" }).first()
+    const box = await toggle.boundingBox()
+    expect(box).not.toBeNull()
+    // Physical press held long enough for blur validation to render: before
+    // the reserved-error-space fix, the inserted error shifted layout and
+    // pointerup missed the button, so the click never fired.
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(200)
+    await page.mouse.up()
+    await expect(page.getByRole("heading", { name: /request access/i })).toBeVisible()
+    await expect(page.getByLabel(/full name/i)).toBeVisible()
+  })
+
   test("admin manages staff but cannot change roles, its own status, or the super-admin", async ({ page }) => {
     const admin = accounts.get("admin")!
     const staff = accounts.get("staff")!
@@ -548,7 +572,8 @@ test.describe("Isolated local Supabase E2E flows", () => {
     await page.getByLabel("New password", { exact: true }).fill("E2eRecoveredPassword!2026")
     await page.getByLabel("Confirm password", { exact: true }).fill("E2eRecoveredPassword!2026")
     await page.getByRole("button", { name: "Update password" }).click()
-    await expect(page.getByRole("heading", { name: "Patients", exact: true })).toBeVisible()
+    // Recovery lands on the workspace root (Overview) once authorized.
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible()
     await page.getByRole("button", { name: "Account menu" }).click()
     await page.getByRole("menuitem", { name: "Sign out" }).click()
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()

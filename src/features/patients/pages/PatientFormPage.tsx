@@ -49,6 +49,15 @@ import { PatientIdentitySection } from "../components/PatientIdentitySection"
 import { useConflictResolution } from "../hooks/useConflictResolution"
 import { useKeyboardOffset } from "../hooks/useKeyboardOffset"
 import { useNetworkStatus } from "../hooks/useNetworkStatus"
+import { AppointmentDialog, appointmentsKeys } from "@/features/appointments"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { useQueryClient } from "@tanstack/react-query"
+import { useConnectivityState } from "@/shared/lib/connectivity"
+import {
+  beginCriticalOperation,
+  trackCriticalOperation,
+} from "@/shared/lib/critical-operations"
+import { classifyMutationError } from "@/shared/lib/mutation-safety"
 import { usePatientForm } from "../hooks/usePatientForm"
 import { usePatientRecord } from "../hooks/usePatientRecord"
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges"
@@ -57,12 +66,23 @@ import { FIELD_DOM_ID, type PatientFormValues } from "../model/patient-form"
 export function PatientFormPage() {
   const { id } = useParams<{ id: string }>()
   const isNew = !id
-  const { can, canDeletePatientFile } = useAuth()
+  const { can, canDeletePatientFile, state: authState } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
+  const [bookOpen, setBookOpen] = React.useState(false)
   const canEditOpNumber = isNew || can("patients.change_op_number")
   const navigate = useNavigate()
   const location = useLocation()
 
   const isOnline = useNetworkStatus()
+  const connectivity = useConnectivityState()
+  const uncertainEndRef = React.useRef<(() => void) | null>(null)
   const keyboardOffset = useKeyboardOffset()
 
   const record = usePatientRecord({ patientId: id, isNew })
@@ -121,6 +141,15 @@ export function PatientFormPage() {
     isRegistrationDateDirty
   const { blocker, allowLeave } = useUnsavedChanges(hasUnsavedChanges)
 
+  // Register unsaved work in the centralized critical-operation registry
+  // (Phase 11.7) so a service-worker update can never reload mid-edit, in
+  // this or any other open tab. In-memory only: unsaved edits do not
+  // survive tab/browser termination.
+  React.useEffect(() => {
+    if (!hasUnsavedChanges) return
+    return beginCriticalOperation("unsaved-form")
+  }, [hasUnsavedChanges])
+
   // Capture the original patient record when it loads for conflict resolution
   React.useEffect(() => {
     if (record.state.status === "ready" && !originalPatient) {
@@ -155,6 +184,7 @@ export function PatientFormPage() {
           isNew={isNew}
           isArchived={archived}
           onFindPatient={() => openPatientSearch?.()}
+          onBookAppointment={() => setBookOpen(true)}
           onArchive={() => setArchiveOpen(true)}
           onRestore={() => setRestoreOpen(true)}
         />
@@ -177,9 +207,9 @@ export function PatientFormPage() {
     }
     setSaveError(null)
 
-    if (!navigator.onLine) {
+    if (connectivity === "offline") {
       const message =
-        "Could not save. Check your internet connection and try again."
+        "You are offline — this change is not saved yet. Stay on this page and try again when you reconnect; your entries are preserved here."
       setSaveError(message)
       notifyError(message)
       return
@@ -187,6 +217,7 @@ export function PatientFormPage() {
 
     submittingRef.current = true
     setSaving(true)
+    const endSaveOperation = beginCriticalOperation("patient-save")
     try {
       const input = {
         ...values,
@@ -263,16 +294,20 @@ export function PatientFormPage() {
         return
       }
 
+      uncertainEndRef.current?.()
+      uncertainEndRef.current = null
       const patientId = outcome.patientId
       setRevision(outcome.revision)
+      // Keep the cached record's revision authoritative without a refetch:
+      // the transaction's returned revision is sufficient (Phase 11.9 §5).
+      patchPatient({ revision: outcome.revision })
 
       let uploadFailed = 0
       const stagedSnapshot = staged.files
       if (stagedSnapshot.length > 0) {
-        const uploads = await uploadPatientFileBatch(
-          patientId,
-          stagedSnapshot,
-          applyProgress,
+        const uploads = await trackCriticalOperation(
+          "clinical-file-upload",
+          () => uploadPatientFileBatch(patientId, stagedSnapshot, applyProgress),
         )
         uploadFailed = uploads.failed
       }
@@ -306,13 +341,26 @@ export function PatientFormPage() {
         await refreshFiles()
       }
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : "Could not save. Check your internet connection and try again."
-      setSaveError(message)
-      notifyError(message)
+      if (classifyMutationError(err) === "uncertain") {
+        // The save may have committed before the connection failed. Hold a
+        // critical-operation registration until the outcome is reconciled
+        // (record reload / next authoritative save) and tell the user plainly.
+        uncertainEndRef.current?.()
+        uncertainEndRef.current = beginCriticalOperation("uncertain-mutation")
+        const message =
+          "Connection lost during save — this change may or may not have been saved. Your entries are still here; reconnect, then reload the record to check before saving again."
+        setSaveError(message)
+        notifyError(message)
+      } else {
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Could not save. Check your internet connection and try again."
+        setSaveError(message)
+        notifyError(message)
+      }
     } finally {
+      endSaveOperation()
       submittingRef.current = false
       setSaving(false)
     }
@@ -352,30 +400,66 @@ export function PatientFormPage() {
 
   const handleArchivePatient = async () => {
     if (!isSupabaseConfigured || !id || revision === null) return
+    // Optimistic-with-rollback: archive is genuinely reversible (restore
+    // RPC is revision-checked), so reflect it immediately and roll back on
+    // any non-ok outcome. Success is only toasted after confirmation, with
+    // an Undo that performs the real restore transaction.
+    const previousArchivedAt =
+      record.state.status === "ready" ? record.state.record.patient.archived_at : null
+    patchPatient({ archived_at: new Date().toISOString() })
+    const rollbackArchive = () => patchPatient({ archived_at: previousArchivedAt })
     try {
-      const outcome = await setPatientArchived({
-        patientId: id,
-        expectedRevision: revision,
-        archived: true,
-      })
+      const outcome = await trackCriticalOperation("patient-save", () =>
+        setPatientArchived({
+          patientId: id,
+          expectedRevision: revision,
+          archived: true,
+        }),
+      )
       if (outcome.outcome === "conflict") {
+        rollbackArchive()
         notifyError(
           `Another user saved changes to this patient. Please reload the page and try again.`,
         )
         return
       }
       if (outcome.outcome === "not_found") {
+        rollbackArchive()
         notifyError("Patient not found. It may have been deleted.")
         return
       }
       if (outcome.outcome === "validation") {
+        rollbackArchive()
         notifyError(outcome.message || "Could not archive the patient.")
         return
       }
       allowLeave()
-      notifySuccess("Patient archived")
+      setRevision(outcome.revision)
+      setArchiveOpen(false)
+      notifySuccess("Patient archived", {
+        duration: 10_000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void trackCriticalOperation("patient-save", () =>
+              setPatientArchived({
+                patientId: id,
+                expectedRevision: outcome.revision,
+                archived: false,
+              }),
+            ).then((restoreOutcome) => {
+              if (restoreOutcome.outcome === "ok") {
+                notifySuccess("Patient restored")
+              } else {
+                notifyError("Could not undo the archive. Open the patient to check.")
+              }
+            }).catch(() => notifyError("Could not undo the archive. Open the patient to check."))
+          },
+        },
+      })
       navigate("/patients")
     } catch (err) {
+      rollbackArchive()
       notifyError(
         err instanceof Error ? err.message : "Could not archive patient.",
       )
@@ -384,23 +468,32 @@ export function PatientFormPage() {
 
   const handleRestorePatient = async () => {
     if (!isSupabaseConfigured || !id || revision === null) return
+    const previousArchivedAt =
+      record.state.status === "ready" ? record.state.record.patient.archived_at : null
+    patchPatient({ archived_at: null })
+    const rollbackRestore = () => patchPatient({ archived_at: previousArchivedAt })
     try {
-      const outcome = await setPatientArchived({
-        patientId: id,
-        expectedRevision: revision,
-        archived: false,
-      })
+      const outcome = await trackCriticalOperation("patient-save", () =>
+        setPatientArchived({
+          patientId: id,
+          expectedRevision: revision,
+          archived: false,
+        }),
+      )
       if (outcome.outcome === "conflict") {
+        rollbackRestore()
         notifyError(
           `Another user saved changes to this patient. Please reload the page and try again.`,
         )
         return
       }
       if (outcome.outcome === "not_found") {
+        rollbackRestore()
         notifyError("Patient not found. It may have been deleted.")
         return
       }
       if (outcome.outcome === "validation") {
+        rollbackRestore()
         notifyError(outcome.message || "Could not restore the patient.")
         return
       }
@@ -408,6 +501,7 @@ export function PatientFormPage() {
       patchPatient({ archived_at: null })
       notifySuccess("Patient restored")
     } catch (err) {
+      rollbackRestore()
       notifyError(
         err instanceof Error ? err.message : "Could not restore patient.",
       )
@@ -417,7 +511,9 @@ export function PatientFormPage() {
   const deleteSavedPatientFile = React.useCallback(
     async (file: SavedPatientFile) => {
       if (!isSupabaseConfigured || !canDeletePatientFile(file)) return false
-      const result = await requestPatientFileDeletion(file.id, null)
+      const result = await trackCriticalOperation("clinical-file-upload", () =>
+        requestPatientFileDeletion(file.id, null),
+      )
       if (!result.ok) {
         notifyError(result.message)
         return false
@@ -431,10 +527,8 @@ export function PatientFormPage() {
 
   const uploadStagedBatch = React.useCallback(
     async (targetPatientId: string, items: StagedPatientFile[]) => {
-      const result = await uploadPatientFileBatch(
-        targetPatientId,
-        items,
-        applyProgress,
+      const result = await trackCriticalOperation("clinical-file-upload", () =>
+        uploadPatientFileBatch(targetPatientId, items, applyProgress),
       )
       if (result.succeeded > 0) await refreshFiles()
       return result
@@ -528,6 +622,28 @@ export function PatientFormPage() {
         noValidate
         className="flex flex-col"
       >
+        <nav
+          aria-label="Patient record sections"
+          className="sticky top-0 z-30 flex gap-1 overflow-x-auto border-b border-border bg-surface px-4 py-2 lg:px-4"
+        >
+          {(
+            [
+              ["pf-details", "Details"],
+              ["pf-contact", "Contact"],
+              ["pf-clinical", "Clinical"],
+              ["pf-treatments", "Treatments"],
+              ["pf-files", "Files"],
+            ] as const
+          ).map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
         {/* Patient details lead; treatments and clinical files share the secondary column. */}
         <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-12 lg:gap-x-3 lg:gap-y-3 lg:p-4">
           <div className="flex min-w-0 flex-col gap-3 lg:col-span-7 lg:col-start-1 lg:row-start-1">
@@ -577,6 +693,7 @@ export function PatientFormPage() {
 
         <PatientFormFooter
           saving={saving}
+          dirty={hasUnsavedChanges}
           lastSavedText={lastSavedText}
           isNew={isNew}
           keyboardOffset={keyboardOffset}
@@ -660,6 +777,26 @@ export function PatientFormPage() {
         onConfirm={handleConflictResolutionConfirm}
         onCancel={handleConflictResolutionCancel}
       />
+      {/* Book appointment for this patient (Phase 11.9): reuses the loaded
+          record identity; the dialog's save stays authoritative. */}
+      {record.state.status === "ready" && id && (
+        <AppointmentDialog
+          open={bookOpen}
+          onOpenChange={setBookOpen}
+          prefillPatient={{
+            id,
+            full_name: record.state.record.patient.full_name,
+            op_number: record.state.record.patient.op_number,
+            phone: record.state.record.patient.phone,
+            email: record.state.record.patient.email,
+          }}
+          onSaved={() => {
+            void queryClient.invalidateQueries({
+              queryKey: appointmentsKeys.all(identity),
+            })
+          }}
+        />
+      )}
     </div>
   )
 }

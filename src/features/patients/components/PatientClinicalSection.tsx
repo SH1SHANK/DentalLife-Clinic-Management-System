@@ -22,8 +22,9 @@ export function PatientClinicalSection({
 }: PatientClinicalSectionProps) {
   return (
     <section
+      id="pf-clinical"
       aria-labelledby="medical-section-title"
-      className="flex min-w-0 flex-col gap-3 lg:rounded-lg lg:border lg:border-border lg:bg-surface lg:p-4"
+      className="flex min-w-0 flex-col gap-3 lg:p-4 scroll-mt-24" scroll-mt-24
     >
       <h2
         id="medical-section-title"

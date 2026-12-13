@@ -1,0 +1,42 @@
+{
+  "tasks": {
+    "review_todays_schedule_mobile": {
+      "ms": 601,
+      "steps": 0
+    },
+    "find_patient_mobile": {
+      "ms": 2182,
+      "steps": 2
+    },
+    "open_record_mobile": {
+      "ms": 1446,
+      "steps": 1
+    },
+    "book_appointment_mobile": {
+      "ms": 3513,
+      "steps": 2
+    }
+  },
+  "overflow": {
+    "dashboard": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOverflow": false
+    },
+    "patients": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOverflow": false
+    },
+    "patient_record": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOverflow": false
+    },
+    "calendar": {
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "hasOverflow": false
+    }
+  }
+}

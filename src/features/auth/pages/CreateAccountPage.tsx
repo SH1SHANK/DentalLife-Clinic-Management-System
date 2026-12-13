@@ -25,6 +25,7 @@ import {
   completeInvitedAccountSetup,
   verifyInviteLink,
 } from "../api/auth.ts"
+import { AuthShell } from "../components/AuthShell"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 interface CreateAccountPageProps {
@@ -108,7 +109,7 @@ export function CreateAccountPage({
     void verifyInvite()
     return () => {
       mounted.current = false
-      window.clearTimeout(completionTimer.current)
+      window.cancelAnimationFrame(completionTimer.current ?? 0)
     }
   }, [])
 
@@ -130,64 +131,22 @@ export function CreateAccountPage({
       }
 
       setSuccess(true)
-      completionTimer.current = window.setTimeout(() => {
+      // Hand off on the next frame after the success state paints; the
+      // security-relevant ordering (password -> setup RPC -> navigation)
+      // is already complete, so no timed delay is needed.
+      completionTimer.current = window.requestAnimationFrame(() => {
         onCompleted()
-      }, 900)
+      })
     } catch {
       if (mounted.current) setFormError("Unable to complete account setup. Please try again.")
     }
   }
 
   return (
-    <div className="grid min-h-dvh bg-background lg:grid-cols-2">
-      <aside className="relative hidden overflow-hidden lg:flex flex-col justify-between bg-[var(--color-brand-tertiary)] p-12 text-[var(--color-on-brand-tertiary)]">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/brand-assets/logo-no-bg.webp"
-            alt="DentalLife"
-            width={32}
-            height={32}
-            className="size-8 shrink-0 rounded-md object-contain"
-          />
-          <span className="font-heading text-xl font-semibold tracking-[-0.02em]">
-            DentalLife
-          </span>
-        </div>
-        <div className="max-w-sm border-t border-[var(--color-on-brand-tertiary)]/15 pt-6">
-          <p className="editorial-kicker editorial-kicker--on-brand">
-            Staff access
-          </p>
-          <p className="mt-3 font-heading text-2xl font-semibold leading-snug tracking-[-0.02em] opacity-95">
-            Complete your staff account setup to access patient records and
-            clinic scheduling.
-          </p>
-        </div>
-      </aside>
-
-      <main className="flex min-h-dvh flex-col justify-center px-5 py-10 sm:px-10">
-        <div className="mx-auto w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <img
-              src="/brand-assets/logo-no-bg.webp"
-              alt="DentalLife"
-              width={32}
-              height={32}
-              className="size-8 shrink-0 rounded-md object-contain"
-            />
-            <span className="font-heading text-xl font-bold tracking-[-0.02em] text-foreground">
-              DentalLife
-            </span>
-          </div>
-
-          <div className="mb-6">
-            <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] text-foreground">
-              Create your account
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              Set your password and complete your clinic profile.
-            </p>
-          </div>
-
+    <AuthShell
+      title="Create your account"
+      subtitle="Set your password and complete your clinic profile."
+    >
           {verifying ? (
             <div className="flex items-center gap-3 py-6 text-sm text-muted-foreground">
               <Spinner aria-hidden="true" />
@@ -398,8 +357,6 @@ export function CreateAccountPage({
               </FieldGroup>
             </form>
           )}
-        </div>
-      </main>
-    </div>
+    </AuthShell>
   )
 }

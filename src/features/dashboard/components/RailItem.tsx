@@ -12,7 +12,7 @@ export function RailItem({
   dot: string
   title: string
   sub: string
-  right: string
+  right: React.ReactNode
 }) {
   return (
     <li>

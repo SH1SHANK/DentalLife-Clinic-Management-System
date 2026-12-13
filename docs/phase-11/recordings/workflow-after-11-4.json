@@ -1,0 +1,41 @@
+{
+  "tasks": {
+    "review_todays_schedule": {
+      "ms": 931,
+      "steps": 1
+    },
+    "find_patient_via_search": {
+      "ms": 1959,
+      "steps": 2
+    },
+    "find_patient_via_palette": {
+      "ms": 638,
+      "steps": 1
+    },
+    "open_patient_record": {
+      "ms": 2222,
+      "steps": 2
+    },
+    "arrow_navigate_directory": {
+      "ms": 1338,
+      "steps": 3,
+      "focused": "Meenakshi Sundaram"
+    },
+    "open_new_patient_form": {
+      "ms": 1864,
+      "steps": 2
+    },
+    "book_appointment_open_dialog": {
+      "ms": 2065,
+      "steps": 2
+    },
+    "review_access_requests": {
+      "ms": 1415,
+      "steps": 1
+    },
+    "open_settings": {
+      "ms": 1017,
+      "steps": 1
+    }
+  }
+}

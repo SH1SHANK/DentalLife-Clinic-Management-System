@@ -44,6 +44,8 @@ export type AppShellProps = Omit<
   filters?: ReactNode
   toolbarActions?: ReactNode
   children?: ReactNode
+  /** Route-change key: remounts scroll content with the route fade (Phase 11.3). */
+  contentKey?: string
   sidebarWidth?: number
   defaultSidebarWidth?: number
   sidebarCollapsed?: boolean

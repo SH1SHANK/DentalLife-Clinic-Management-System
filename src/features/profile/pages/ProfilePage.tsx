@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Camera, KeyRound, Mail, ShieldCheck, Trash2 } from "lucide-react"
-import { toast } from "sonner"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
@@ -17,10 +17,22 @@ import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { changeUserPassword, requestEmailChange } from "@/features/auth"
-import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar } from "../api/profile.ts"
+import { Checkbox } from "@/shared/ui/primitives/checkbox"
+import { InstallCard } from "@/shared/pwa/InstallCard"
+import {
+  hapticsSupported,
+  isHapticsEnabled,
+  setHapticsEnabled,
+} from "@/shared/lib/haptics"
+import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar, type UserProfileRecord } from "../api/profile.ts"
+import { profileKeys, profilePolicy } from "../api/query-keys.ts"
+import { useAuth } from "@/features/auth"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
+import { safeErrorMessage } from "@/shared/lib/errors"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
-import { type UserProfileRecord as UserProfileRow } from "../api/profile.ts"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 function initials(name: string) {
@@ -33,12 +45,33 @@ function initials(name: string) {
 }
 
 export function ProfilePage() {
-  const [profile, setProfile] = React.useState<UserProfileRow | null>(null)
-  const [avatarSignedUrl, setAvatarSignedUrl] = React.useState<string | null>(
-    null,
+  const { state: authState } = useAuth()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
   )
-  const [loading, setLoading] = React.useState(true)
-  const [pageError, setPageError] = React.useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const profileQuery = useQuery({
+    queryKey: profileKeys.me(identity),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Supabase is not configured.")
+      return loadUserProfile()
+    },
+    enabled: authState.status === "ready",
+    ...profilePolicy,
+  })
+  const profile = profileQuery.data?.profile ?? null
+  const avatarSignedUrl = profileQuery.data?.avatarSignedUrl ?? null
+  const loading = profileQuery.isPending
+  const pageError = !isSupabaseConfigured
+    ? "Supabase is not configured."
+    : profileQuery.isError && !profileQuery.data
+      ? safeErrorMessage(profileQuery.error)
+      : null
+  const seededProfileId = React.useRef<string | null>(null)
 
   const [fullName, setFullName] = React.useState("")
   const [phone, setPhone] = React.useState("")
@@ -59,55 +92,70 @@ export function ProfilePage() {
   const headerConfig = React.useMemo(() => ({ title: "My Profile" }), [])
   useShellHeader(headerConfig)
 
-  const loadProfile = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setPageError("Supabase is not configured.")
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    try {
-      const { profile: row, avatarSignedUrl: signed } = await loadUserProfile()
-      setProfile(row)
-      setFullName(row.full_name)
-      setPhone(row.phone ?? "")
-      setDesignation(row.designation ?? "")
-      setNewEmail(row.email)
-      setAvatarSignedUrl(signed)
-      setPageError(null)
-    } catch (err) {
-      setPageError(
-        err instanceof Error ? err.message : "Could not load your profile.",
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
+  // Seed the edit fields once per profile identity; background refetches
+  // (reconnect/focus policies) must never clobber in-progress edits.
   React.useEffect(() => {
-    const timer = window.setTimeout(() => void loadProfile(), 0)
-    return () => window.clearTimeout(timer)
-  }, [loadProfile])
+    const row = profileQuery.data?.profile
+    if (!row || seededProfileId.current === row.id) return
+    seededProfileId.current = row.id
+    setFullName(row.full_name)
+    setPhone(row.phone ?? "")
+    setDesignation(row.designation ?? "")
+    setNewEmail(row.email)
+  }, [profileQuery.data])
+
+  const loadProfile = React.useCallback(async () => {
+    const result = await profileQuery.refetch()
+    const row = result.data?.profile
+    if (!row) return
+    seededProfileId.current = row.id
+    setFullName(row.full_name)
+    setPhone(row.phone ?? "")
+    setDesignation(row.designation ?? "")
+    setNewEmail(row.email)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!isSupabaseConfigured || !profile || savingProfile) return
     const trimmedName = fullName.trim()
     if (trimmedName.length < 2) {
-      toast.error("Full name must be at least 2 characters.")
+      notifyError("Full name must be at least 2 characters.")
       return
     }
     setSavingProfile(true)
+    // Optimistic-with-rollback (non-clinical, reversible): reflect the edit
+    // in the profile cache immediately; restore the snapshot on failure.
+    // Success still re-reads authoritatively via loadProfile below.
+    type ProfileCache = { profile: UserProfileRecord; avatarSignedUrl: string | null }
+    const previous = queryClient.getQueryData<ProfileCache>(profileKeys.me(identity))
+    queryClient.setQueryData<ProfileCache>(profileKeys.me(identity), (old) =>
+      old
+        ? {
+            ...old,
+            profile: {
+              ...old.profile,
+              full_name: trimmedName,
+              phone: phone || null,
+              designation: designation || null,
+            },
+          }
+        : old,
+    )
     try {
-      await updateUserProfile(profile.id, {
-        fullName: trimmedName,
-        phone,
-        designation,
-      })
-      toast.success("Profile updated.")
+      await trackCriticalOperation("profile-save", () =>
+        updateUserProfile(profile.id, {
+          fullName: trimmedName,
+          phone,
+          designation,
+        }),
+      )
+      notifySuccess("Profile updated.")
       await loadProfile()
     } catch {
-      toast.error("Could not update profile.")
+      if (previous) queryClient.setQueryData(profileKeys.me(identity), previous)
+      notifyError("Could not update profile.")
     } finally {
       setSavingProfile(false)
     }
@@ -122,15 +170,17 @@ export function ProfilePage() {
 
     setUploadingAvatar(true)
     try {
-      const res = await uploadUserAvatar(profile.id, profile.avatar_url, file)
+      const res = await trackCriticalOperation("profile-save", () =>
+        uploadUserAvatar(profile.id, profile.avatar_url, file),
+      )
       if (!res.ok) {
-        toast.error(res.message)
+        notifyError(res.message)
         return
       }
-      toast.success("Profile photo updated.")
+      notifySuccess("Profile photo updated.")
       await loadProfile()
     } catch {
-      toast.error("Could not upload profile photo.")
+      notifyError("Could not upload profile photo.")
     } finally {
       setUploadingAvatar(false)
     }
@@ -138,13 +188,17 @@ export function ProfilePage() {
 
   const handleRemoveAvatar = async () => {
     if (!isSupabaseConfigured || !profile?.avatar_url || uploadingAvatar) return
+    const avatarPath = profile.avatar_url
+    const profileId = profile.id
     setUploadingAvatar(true)
     try {
-      await removeUserAvatar(profile.id, profile.avatar_url)
-      toast.success("Profile photo removed.")
+      await trackCriticalOperation("profile-save", () =>
+        removeUserAvatar(profileId, avatarPath),
+      )
+      notifySuccess("Profile photo removed.")
       await loadProfile()
     } catch {
-      toast.error("Could not remove profile photo.")
+      notifyError("Could not remove profile photo.")
     } finally {
       setUploadingAvatar(false)
     }
@@ -155,17 +209,17 @@ export function ProfilePage() {
     if (!isSupabaseConfigured || !profile || savingEmail) return
     const trimmed = newEmail.trim().toLowerCase()
     if (!trimmed || trimmed === profile.email.toLowerCase()) {
-      toast.error("Enter a different email address.")
+      notifyError("Enter a different email address.")
       return
     }
     setSavingEmail(true)
     try {
       await requestEmailChange(trimmed)
-      toast.success(
+      notifySuccess(
         "Verification link sent to your new email address. Confirm it to complete the change.",
       )
     } catch {
-      toast.error("Could not initiate email change.")
+      notifyError("Could not initiate email change.")
     } finally {
       setSavingEmail(false)
     }
@@ -175,15 +229,15 @@ export function ProfilePage() {
     e.preventDefault()
     if (!isSupabaseConfigured || !profile || savingPassword) return
     if (!currentPassword) {
-      toast.error("Enter your current password.")
+      notifyError("Enter your current password.")
       return
     }
     if (newPassword.length < 8) {
-      toast.error("New password must be at least 8 characters.")
+      notifyError("New password must be at least 8 characters.")
       return
     }
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match.")
+      notifyError("New passwords do not match.")
       return
     }
 
@@ -195,15 +249,15 @@ export function ProfilePage() {
         newPassword,
       )
       if (!res.ok) {
-        toast.error(res.message)
+        notifyError(res.message)
         return
       }
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
-      toast.success("Password updated.")
+      notifySuccess("Password updated.")
     } catch {
-      toast.error("Could not update password.")
+      notifyError("Could not update password.")
     } finally {
       setSavingPassword(false)
     }
@@ -232,7 +286,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-6">
-      <Card>
+      <Card className="border-(--color-border-standard) bg-(--color-primary-soft) shadow-(--shadow-elev-2)">
         <CardHeader>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
@@ -248,7 +302,7 @@ export function ProfilePage() {
                 <CardTitle className="font-heading text-xl font-semibold tracking-[-0.02em]">
                   {profile.full_name}
                 </CardTitle>
-                <CardDescription>{profile.email}</CardDescription>
+                <CardDescription className="break-all">{profile.email}</CardDescription>
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <Badge variant="secondary">
                     <ShieldCheck aria-hidden="true" />
@@ -295,13 +349,13 @@ export function ProfilePage() {
         <CardContent>
           <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="editorial-kicker">Account created</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Account created</dt>
               <dd className="mt-1 font-medium">
                 {formatKolkataDate(profile.created_at)}
               </dd>
             </div>
             <div>
-              <dt className="editorial-kicker">Last login</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Last login</dt>
               <dd className="mt-1 font-medium">
                 {formatKolkataDate(profile.last_login_at)}
               </dd>
@@ -459,6 +513,51 @@ export function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      <InstallCard />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="editorial-heading">
+            Interaction Feedback
+          </CardTitle>
+          <CardDescription>
+            Short vibration pulses confirm selections and completed actions
+            on supported devices. Visual feedback always remains primary.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <HapticsPreference />
+        </CardContent>
+      </Card>
     </div>
+  )
+}
+
+function HapticsPreference() {
+  const [enabled, setEnabled] = React.useState(isHapticsEnabled)
+  const supported = hapticsSupported()
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+      <Checkbox
+        checked={enabled}
+        disabled={!supported}
+        onCheckedChange={(value) => {
+          const next = value === true
+          setEnabled(next)
+          setHapticsEnabled(next)
+        }}
+      />
+      <span>
+        Vibration feedback{" "}
+        <span className="text-muted-foreground">
+          {supported
+            ? enabled
+              ? "on"
+              : "off"
+            : "(not supported on this device)"}
+        </span>
+      </span>
+    </label>
   )
 }

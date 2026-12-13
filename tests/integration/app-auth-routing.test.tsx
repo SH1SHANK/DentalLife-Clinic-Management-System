@@ -16,7 +16,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     await router.navigate("/", { replace: true })
   })
 
-  test("restores active staff session, renders Overview, and redirects /team to /patients", async () => {
+  test("restores active staff session and shows access-restricted for /team instead of redirecting", async () => {
     restoreSession(makeSession("staff"))
 
     server.use(
@@ -28,9 +28,10 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     await router.navigate("/team", { replace: true })
     render(<App />)
 
-    await waitFor(() => {
-      expect(window.location.pathname).toBe("/patients")
-    })
+    expect(
+      await screen.findByRole("heading", { name: "Access restricted" }),
+    ).toBeInTheDocument()
+    expect(window.location.pathname).toBe("/team")
   })
 
   test("allows active admin session to access /team", async () => {
@@ -79,7 +80,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     render(<App />)
 
     expect(
-      await screen.findByText("Account Deactivated"),
+      await screen.findByText("Account deactivated"),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /sign out/i }))
@@ -111,10 +112,40 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
   })
 })
 
-test("staff direct navigation to settings lands on patients without recreating the router", async () => {
+test("staff direct navigation to settings shows access-restricted without recreating the router", async () => {
   restoreSession(makeSession("staff"))
   await router.navigate("/settings", { replace: true })
   render(<App />)
-  expect(await screen.findByRole("heading", { name: "Patients" })).toBeInTheDocument()
-  expect(router.state.location.pathname).toBe("/patients")
+  expect(
+    await screen.findByRole("heading", { name: "Access restricted" }),
+  ).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe("/settings")
 })
+
+test("session ending without sign-out explains expiry on the sign-in screen", async () => {
+  if (!supabase) throw new Error("Supabase client must be configured in tests")
+  const session = makeSession("staff")
+  let emit: ((event: string, s: unknown) => void) | undefined
+  vi.spyOn(supabase.auth, "onAuthStateChange").mockImplementation((cb) => {
+    emit = cb as never
+    queueMicrotask(() => cb("INITIAL_SESSION", session))
+    return {
+      data: { subscription: { id: "sub-exp", callback: cb, unsubscribe: vi.fn() } },
+    }
+  })
+  server.use(
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+      HttpResponse.json([makeClinicAccess({ role: "staff" })]),
+    ),
+  )
+  await router.navigate("/", { replace: true })
+  render(<App />)
+  expect(
+    await screen.findByRole("heading", { name: "Overview" }, { timeout: 10_000 }),
+  ).toBeInTheDocument()
+  const { act } = await import("@testing-library/react")
+  act(() => emit?.("SIGNED_OUT", null))
+  expect(
+    await screen.findByText(/your session expired/i),
+  ).toBeInTheDocument()
+}, 20_000)

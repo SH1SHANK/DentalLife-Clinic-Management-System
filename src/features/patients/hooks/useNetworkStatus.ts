@@ -1,20 +1,12 @@
-import * as React from "react"
+import { useConnectivityState } from "@/shared/lib/connectivity"
 
+/**
+ * Boolean convenience over the Phase 11.7 connectivity model: "online" means
+ * the browser reports connectivity and the backend path has not been proven
+ * unavailable by real request outcomes. Prefer useConnectivityState for
+ * richer states; this remains for the patient-form offline alert.
+ */
 export function useNetworkStatus(): boolean {
-  const [isOnline, setIsOnline] = React.useState(
-    typeof navigator !== "undefined" ? navigator.onLine : true,
-  )
-
-  React.useEffect(() => {
-    const onOnline = () => setIsOnline(true)
-    const onOffline = () => setIsOnline(false)
-    window.addEventListener("online", onOnline)
-    window.addEventListener("offline", onOffline)
-    return () => {
-      window.removeEventListener("online", onOnline)
-      window.removeEventListener("offline", onOffline)
-    }
-  }, [])
-
-  return isOnline
+  const connectivity = useConnectivityState()
+  return connectivity !== "offline" && connectivity !== "backend-unavailable"
 }

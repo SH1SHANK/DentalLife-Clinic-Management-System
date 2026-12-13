@@ -60,7 +60,7 @@ describe("Auth UI components", () => {
       />,
     )
 
-    expect(screen.getByText("Awaiting Administrator Approval")).toBeInTheDocument()
+    expect(screen.getByText("Awaiting administrator approval")).toBeInTheDocument()
     expect(screen.getByText("new.staff@dentallife.test")).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /check status/i }))
@@ -76,7 +76,24 @@ describe("Auth UI components", () => {
         onSignOut={onSignOut}
       />,
     )
-    expect(screen.getByText("Account Deactivated")).toBeInTheDocument()
+    expect(screen.getByText("Account deactivated")).toBeInTheDocument()
+  })
+
+  test("AccessStatusScreen distinguishes unavailable verification from denial", async () => {
+    const user = userEvent.setup()
+    const onRefresh = vi.fn()
+    render(
+      <AccessStatusScreen
+        reason="unavailable"
+        userEmail="staff@dentallife.test"
+        onRefreshStatus={onRefresh}
+        onSignOut={vi.fn()}
+      />,
+    )
+    expect(screen.getByText("We couldn't verify your access")).toBeInTheDocument()
+    expect(screen.getByText("Connection problem")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /check status/i }))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -104,4 +121,23 @@ test("access request submits validated fields and shows confirmation", async () 
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
   await user.click(screen.getByRole("button", { name: "Submit request" }))
   expect(await screen.findByText("The request was accepted.")).toBeInTheDocument()
+})
+
+test("access request surfaces the rate-limit outcome instead of a generic failure", async () => {
+  const user = userEvent.setup()
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_clinic_access_request`, () =>
+    HttpResponse.json({
+      outcome: "rate_limited",
+      message: "Too many access requests right now. Please try again later.",
+    }),
+  ))
+  render(<LoginCard initialMode="request_access" />)
+  await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
+  await user.type(screen.getByLabelText(/email/i), "apply@example.com")
+  await user.click(screen.getByRole("button", { name: "Submit request" }))
+  expect(
+    await screen.findByText(/too many access requests right now/i),
+  ).toBeInTheDocument()
+  // Entered values survive the recoverable failure for a later retry.
+  expect(screen.getByLabelText(/email/i)).toHaveValue("apply@example.com")
 })

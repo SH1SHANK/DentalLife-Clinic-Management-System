@@ -11,6 +11,10 @@ import {
   CommandList,
 } from "@/shared/ui/primitives/command"
 import { searchPatients } from "../api/patient-search"
+import { patientsKeys, patientsListPolicy } from "../api/query-keys"
+import { useAuth } from "@/features/auth"
+import { useQuery } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 
 interface QuickPatientResult {
   id: string
@@ -24,67 +28,55 @@ interface PatientCommandPaletteProps {
   onOpenChange: (open: boolean) => void
 }
 
-interface SearchState {
-  query: string
-  rows: QuickPatientResult[]
-  error: string | null
-}
-
 /**
- * Feature-owned patient search palette. The shell only controls visibility, so
- * the layout no longer reaches into the patients query layer. Results are keyed
- * by the query that produced them, which makes stale responses unrenderable.
+ * Feature-owned patient search palette. The shell only controls visibility.
+ * Server state is a TanStack query keyed by identity + debounced query, so
+ * stale responses can never render against a different query.
  */
 export function PatientCommandPalette({
   open,
   onOpenChange,
 }: PatientCommandPaletteProps) {
   const navigate = useNavigate()
+  const { state: authState } = useAuth()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
   const [query, setQuery] = React.useState("")
-  const [search, setSearch] = React.useState<SearchState>({
-    query: "",
-    rows: [],
-    error: null,
-  })
-  const requestRef = React.useRef(0)
+  const [debouncedQuery, setDebouncedQuery] = React.useState("")
 
   React.useEffect(() => {
-    if (!open || !isSupabaseConfigured) return
-    const requestId = ++requestRef.current
-    let active = true
     const timer = window.setTimeout(
-      async () => {
-        try {
-          const { rows } = await searchPatients<QuickPatientResult>({
-            query,
-            limit: 12,
-            select: "id, op_number, full_name, phone",
-          })
-          if (!active || requestId !== requestRef.current) return
-          setSearch({ query, rows, error: null })
-        } catch {
-          if (!active || requestId !== requestRef.current) return
-          setSearch({
-            query,
-            rows: [],
-            error: "Could not search patients. Check your connection.",
-          })
-        }
-      },
+      () => setDebouncedQuery(query),
       query ? 150 : 0,
     )
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [open, query])
+    return () => window.clearTimeout(timer)
+  }, [query])
 
-  const current = search.query === query ? search : null
-  const rows = current?.rows ?? []
-  const error = current?.error ?? null
+  const searchQuery = useQuery({
+    queryKey: patientsKeys.search(identity, debouncedQuery, 12),
+    queryFn: () =>
+      searchPatients<QuickPatientResult>({
+        query: debouncedQuery,
+        limit: 12,
+        select: "id, op_number, full_name, phone",
+      }),
+    enabled: open && isSupabaseConfigured,
+    ...patientsListPolicy,
+  })
+
+  const rows = searchQuery.data?.rows ?? []
+  const error = searchQuery.isError
+    ? "Could not search patients. Check your connection."
+    : null
 
   return (
     <CommandDialog
+      mobileSheet
       open={open}
       onOpenChange={onOpenChange}
       title="Search patients"

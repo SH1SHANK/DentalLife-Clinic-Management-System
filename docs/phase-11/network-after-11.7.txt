@@ -1,0 +1,8 @@
+AFTER LOGIN: DentalLife | CLINIC WORKSPACE | PRACTICE | Overview | Patients | Calendar | Profile | NE | Net Probe | netprobe.staff.4de19b2d-d18c-4c89-b5db-91fce3ae5d0e@example.com | Overview |  | FRIDAY, 11 DECEMBER 2026 |  | Good afternoon, Net Probe |  | All done · 0 of 1 completed |  | Updated 13:45 |  | Today's appointments | 1 | Nothing left on today
+{"step":"dashboard-again-after-login","ms":1242,"apiRequests":3,"restBytes":3106,"byPath":{"/rest/v1/rpc/current_clinic_access":1,"/rest/v1/rpc/record_login_activity":1,"/rest/v1/rpc/get_dashboard_snapshot":1}}
+{"step":"patients","ms":1232,"apiRequests":3,"restBytes":3887,"byPath":{"/rest/v1/rpc/current_clinic_access":1,"/rest/v1/rpc/record_login_activity":1,"/rest/v1/patients":1}}
+{"step":"patients-repeat-nav","ms":2060,"apiRequests":6,"restBytes":6993,"byPath":{"/rest/v1/rpc/current_clinic_access":2,"/rest/v1/rpc/record_login_activity":2,"/rest/v1/rpc/get_dashboard_snapshot":1,"/rest/v1/patients":1}}
+{"step":"calendar","ms":1230,"apiRequests":4,"restBytes":6606,"byPath":{"/rest/v1/rpc/current_clinic_access":1,"/rest/v1/rpc/record_login_activity":1,"/rest/v1/appointments":2}}
+{"step":"focus-event","ms":1209,"apiRequests":1,"restBytes":282,"byPath":{"/rest/v1/rpc/current_clinic_access":1}}
+{"step":"online-event","ms":1205,"apiRequests":0,"restBytes":0,"byPath":{}}
+{"label":"after","cacheEntries":56,"totalApiRequests":17,"byPath":{"/rest/v1/rpc/current_clinic_access":6,"/rest/v1/rpc/record_login_activity":5,"/rest/v1/rpc/get_dashboard_snapshot":2,"/rest/v1/patients":2,"/rest/v1/appointments":2}}

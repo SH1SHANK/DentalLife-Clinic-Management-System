@@ -16,9 +16,9 @@ export function AccessRequests({ pendingRequests, reviewedRequests, loading, can
 }) {
   return (
     <>
-      <Card>
+      <Card className="shadow-(--shadow-elev-2)">
         <CardHeader>
-          <p className="editorial-kicker mb-2">Queue</p>
+          
           <h2 className="editorial-heading">Pending access requests</h2>
           <CardDescription>
             Review staff access requests before granting clinic access.
@@ -92,7 +92,7 @@ export function AccessRequests({ pendingRequests, reviewedRequests, loading, can
       {!loading && reviewedRequests.length > 0 && (
         <Card>
           <CardHeader>
-            <p className="editorial-kicker mb-2">History</p>
+            <p className="text-xs font-medium text-muted-foreground mb-2">History</p>
             <h2 className="editorial-heading">Reviewed requests</h2>
             <CardDescription>
               Recently approved and declined access requests.

@@ -36,10 +36,21 @@ export type BlockedAccessReason =
   | "rejected"
   | "deactivated"
   | "unauthorized"
+  | "unavailable"
+  | "verification_failed"
 
 export type AuthState =
   | { status: "initializing" }
-  | { status: "signed_out" }
+  | {
+      status: "signed_out"
+      /**
+       * "expired" when an established session ended without a user-initiated
+       * sign-out in this tab (refresh failure, revocation, sign-out in
+       * another tab). Lets the sign-in screen explain itself instead of
+       * silently presenting a bare form.
+       */
+      reason?: "expired"
+    }
   | { status: "recovery"; email: string | null }
   | {
       status: "blocked"

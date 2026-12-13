@@ -2,6 +2,7 @@ import * as React from "react"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { cn } from "@/shared/lib/utils"
+import { haptic } from "@/shared/lib/haptics"
 import { buttonVariants } from "@/shared/ui/primitives/button"
 import {
   addDays,
@@ -75,6 +76,50 @@ function Calendar({
   )
 
   const today = new Date()
+  // Roving tabindex grid navigation (Phase 11.2): one Tab stop for the whole
+  // grid; arrows move by day/week, Home/End to week bounds, PageUp/PageDown
+  // by month. Focus date defaults to the selection, else today.
+  const [focusDate, setFocusDate] = React.useState<Date>(() => selected ?? today)
+  // Keep the tab stop on the selection when the parent moves it externally
+  // (e.g. CalendarPage "Today"); arrow navigation does not change `selected`
+  // until a day is chosen, so this cannot fight keyboard navigation.
+  // Render-phase adjustment (React-endorsed prop-sync pattern).
+  const [prevSelected, setPrevSelected] = React.useState(selected)
+  if (selected && selected !== prevSelected) {
+    setPrevSelected(selected)
+    setFocusDate(selected)
+  }
+  const focusRequested = React.useRef(false)
+  const dayRefs = React.useRef(new Map<string, HTMLButtonElement>())
+  React.useEffect(() => {
+    if (!focusRequested.current) return
+    focusRequested.current = false
+    dayRefs.current.get(focusDate.toDateString())?.focus()
+  }, [focusDate, visibleMonth])
+  const moveFocus = React.useCallback(
+    (next: Date) => {
+      setFocusDate(next)
+      focusRequested.current = true
+      if (next.getMonth() !== visibleMonth.getMonth()) changeMonth(next)
+    },
+    [visibleMonth, changeMonth],
+  )
+  const onGridKeyDown = (event: React.KeyboardEvent) => {
+    const keys: Record<string, () => Date> = {
+      ArrowRight: () => addDays(focusDate, 1),
+      ArrowLeft: () => addDays(focusDate, -1),
+      ArrowDown: () => addDays(focusDate, 7),
+      ArrowUp: () => addDays(focusDate, -7),
+      Home: () => addDays(focusDate, -((focusDate.getDay() - weekStartsOn + 7) % 7)),
+      End: () => addDays(focusDate, 6 - ((focusDate.getDay() - weekStartsOn + 7) % 7)),
+      PageDown: () => addMonths(focusDate, 1),
+      PageUp: () => addMonths(focusDate, -1),
+    }
+    const next = keys[event.key]
+    if (!next) return
+    event.preventDefault()
+    moveFocus(next())
+  }
   const firstVisible = startOfWeek(startOfMonth(visibleMonth), {
     weekStartsOn,
   })
@@ -130,7 +175,7 @@ function Calendar({
             </button>
           </div>
         </div>
-        <table className="w-full border-collapse" role="grid" aria-label={formatCalendarDate(visibleMonth, "MMMM yyyy")}>
+        <table className="w-full border-collapse" role="grid" aria-label={formatCalendarDate(visibleMonth, "MMMM yyyy")} onKeyDown={onGridKeyDown}>
           <thead>
             <tr>
               {weekdayHeaders.map((day) => (
@@ -169,12 +214,22 @@ function Calendar({
                     >
                       <button
                         type="button"
+                        ref={(el) => {
+                          if (el) dayRefs.current.set(day.toDateString(), el)
+                          else dayRefs.current.delete(day.toDateString())
+                        }}
+                        tabIndex={sameDay(day, focusDate) ? 0 : -1}
                         data-day={day.toLocaleDateString()}
                         data-selected-single={isSelected}
                         aria-label={formatCalendarDate(day, "EEEE, d MMMM yyyy")}
                         aria-current={isToday ? "date" : undefined}
                         aria-pressed={isSelected}
-                        onClick={() => onSelect?.(day)}
+                        onClick={() => {
+                          setFocusDate(day)
+                          haptic("selection")
+                          onSelect?.(day)
+                        }}
+                        onFocus={() => setFocusDate(day)}
                         className={cn(
                           "data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 aria-invalid:border-destructive flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 leading-none font-normal group-data-[focused=true]/day:ring-[3px]",
                           !outside && "text-foreground",
@@ -188,6 +243,7 @@ function Calendar({
                               classNames?.selected,
                             ),
                           hasAppointments && modifiersClassNames?.hasAppointments,
+                          "transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-95 motion-reduce:active:scale-100",
                           classNames?.day,
                         )}
                       >

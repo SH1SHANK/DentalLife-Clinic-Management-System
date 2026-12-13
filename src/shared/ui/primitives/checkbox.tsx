@@ -11,7 +11,7 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-4 shrink-0 rounded-[3px] border border-input bg-surface outline-none transition-colors",
+        "peer size-4 pointer-coarse:size-5 shrink-0 rounded-[3px] border border-input bg-surface outline-none transition-colors",
         "focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
@@ -23,7 +23,7 @@ function Checkbox({
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="grid place-content-center text-current"
+        className="grid place-content-center text-current animate-in zoom-in-50 duration-[var(--motion-select)] ease-[var(--ease-out)]"
       >
         <Check className="size-3.5" strokeWidth={3} />
       </CheckboxPrimitive.Indicator>

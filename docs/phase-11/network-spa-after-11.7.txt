@@ -1,0 +1,6 @@
+{"step":"spa-patients-1","apiRequests":1,"byPath":{"/rest/v1/patients":1}}
+{"step":"spa-dashboard-1","apiRequests":0,"byPath":{}}
+{"step":"spa-patients-2-repeat","apiRequests":0,"byPath":{}}
+{"step":"spa-calendar-1","apiRequests":2,"byPath":{"/rest/v1/appointments":2}}
+{"step":"spa-patients-3-repeat","apiRequests":0,"byPath":{}}
+{"step":"focus-after-spa-nav","note":"see cumulative","total":{"/rest/v1/patients":1,"/rest/v1/appointments":2,"/rest/v1/rpc/current_clinic_access":1}}

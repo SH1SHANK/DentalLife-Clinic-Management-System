@@ -46,7 +46,7 @@ export function ShellHeader({
   const Heading = `h${headingLevel}` as "h1" | "h2" | "h3"
 
   return (
-    <header className="shrink-0">
+    <header className="shrink-0 shadow-(--shadow-elev-3)">
       <div className="flex items-center justify-between gap-2 px-4 py-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <Button
@@ -63,7 +63,7 @@ export function ShellHeader({
           </Button>
           <Heading
             id={titleId}
-            className="truncate text-base font-medium leading-none tracking-normal"
+            className="truncate text-page font-semibold leading-none tracking-[-0.01em]"
           >
             {title}
           </Heading>

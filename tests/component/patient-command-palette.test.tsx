@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { PatientCommandPalette } from "@/features/patients"
 import { TEST_SUPABASE_URL } from "../mocks/handlers.ts"
 import { server } from "../mocks/server.ts"
+import { TestProviders } from "../helpers/TestProviders.tsx"
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -34,7 +35,7 @@ function renderPalette(path = "/patients") {
   )
   return {
     router,
-    ...render(<RouterProvider router={router} />),
+    ...render(<RouterProvider router={router} />, { wrapper: TestProviders }),
   }
 }
 

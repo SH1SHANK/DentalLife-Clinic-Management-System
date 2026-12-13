@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AlertCircle, Plus, Search } from "lucide-react"
+import { AlertCircle, ChevronRight, Plus, Search } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
@@ -25,6 +25,11 @@ import {
 } from "@/shared/ui/primitives/table"
 import { formatDateIN } from "@/shared/lib/date"
 import { searchPatients } from "@/features/patients/api/patient-search"
+import { patientsKeys, patientsListPolicy } from "@/features/patients/api/query-keys"
+import { useAuth } from "@/features/auth"
+import { useQuery } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { patientSearchContext } from "../model/search-context"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 export interface PatientListRow {
@@ -53,15 +58,22 @@ function formatAgeSex(patient: PatientListRow): string {
 
 export function PatientsPage() {
   const navigate = useNavigate()
+  const { state: authState } = useAuth()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
   const searchRef = React.useRef<HTMLInputElement>(null)
-  const requestIdRef = React.useRef(0)
-  const [query, setQuery] = React.useState("")
-  const [debouncedQuery, setDebouncedQuery] = React.useState("")
+  // Search context lives in ephemeral in-memory state (Phase 11.10 §16):
+  // navigating into a record and back restores the list, but search terms
+  // never enter the URL, history, or persistent storage.
+  const initialQuery = patientSearchContext.get()
+  const [query, setQuery] = React.useState(initialQuery)
+  const [debouncedQuery, setDebouncedQuery] = React.useState(initialQuery)
   const [limit, setLimit] = React.useState(DEFAULT_PAGE_SIZE)
-  const [patients, setPatients] = React.useState<PatientListRow[]>([])
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
-  const [hasMore, setHasMore] = React.useState(false)
 
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -83,41 +95,38 @@ export function PatientsPage() {
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(query.trim())
+      const next = query.trim()
+      setDebouncedQuery(next)
       setLimit(DEFAULT_PAGE_SIZE)
+      patientSearchContext.set(next)
     }, 200)
     return () => window.clearTimeout(timer)
   }, [query])
 
-  const fetchPatients = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setError("Database client is not configured.")
-      setLoading(false)
-      return
-    }
-    const requestId = ++requestIdRef.current
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await searchPatients<PatientListRow>({
+  const effectiveLimit = debouncedQuery ? SEARCH_LIMIT : limit
+  const patientsQuery = useQuery({
+    queryKey: patientsKeys.list(identity, debouncedQuery, effectiveLimit),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
+      return searchPatients<PatientListRow>({
         query: debouncedQuery,
-        limit: debouncedQuery ? SEARCH_LIMIT : limit,
+        limit: effectiveLimit,
         paginate: true,
       })
-      if (requestId !== requestIdRef.current) return
-      setHasMore(result.hasMore)
-      setPatients(result.rows)
-    } catch {
-      if (requestId !== requestIdRef.current) return
-      setError("Could not load patients. Check your connection and try again.")
-    } finally {
-      if (requestId === requestIdRef.current) setLoading(false)
-    }
-  }, [debouncedQuery, limit])
-
-  React.useEffect(() => {
-    fetchPatients()
-  }, [fetchPatients])
+    },
+    enabled: isSupabaseConfigured,
+    placeholderData: (previous) => previous,
+    ...patientsListPolicy,
+  })
+  const patients = patientsQuery.data?.rows ?? []
+  const hasMore = patientsQuery.data?.hasMore ?? false
+  const loading = patientsQuery.isPending || patientsQuery.isFetching
+  const error = patientsQuery.isError
+    ? "Could not load patients. Check your connection and try again."
+    : null
+  const fetchPatients = () => {
+    void patientsQuery.refetch()
+  }
 
   const handleNewFromEmpty = () => {
     navigate("/patients/new", {
@@ -127,6 +136,25 @@ export function PatientsPage() {
 
   const handleQueryChange = React.useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
+    [],
+  )
+
+  // Arrow-key movement between patient rows (desktop productivity, 11.4).
+  const onListKeyDown = React.useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
+      const links = Array.from(
+        e.currentTarget.querySelectorAll<HTMLAnchorElement>("[data-patient-link]"),
+      )
+      const index = links.indexOf(document.activeElement as HTMLAnchorElement)
+      if (index < 0) return
+      e.preventDefault()
+      const next =
+        e.key === "ArrowDown"
+          ? Math.min(index + 1, links.length - 1)
+          : Math.max(index - 1, 0)
+      links[next]?.focus()
+    },
     [],
   )
 
@@ -153,15 +181,16 @@ export function PatientsPage() {
           <Input
             ref={searchRef}
             type="search"
+            defaultValue={initialQuery}
             autoFocus
             onChange={handleQueryChange}
             placeholder="Search name, phone, or OP No..."
             aria-label="Search patients by name, phone, or OP No"
-            className="h-9 pl-9 pr-10 text-sm"
+            className="pl-9 pr-10"
           />
           <Kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 pointer-coarse:hidden"
           >
             /
           </Kbd>
@@ -185,7 +214,7 @@ export function PatientsPage() {
           : `${patients.length}${debouncedQuery ? " matching" : ""} patient${patients.length === 1 ? "" : "s"} shown.`
 
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6" aria-busy={loading}>
+    <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6" aria-busy={loading}>
       <p role="status" aria-live="polite" className="sr-only">
         {statusText}
       </p>
@@ -254,9 +283,9 @@ export function PatientsPage() {
         <>
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3 px-1">
-              <p className="editorial-kicker">
+              <h2 className="font-heading text-section font-semibold tracking-[-0.01em]">
                 {debouncedQuery ? "Search results" : "Patient records"}
-              </p>
+              </h2>
               <span className="text-xs tabular-nums text-muted-foreground">
                 {patients.length}
                 {hasMore ? "+" : ""} shown
@@ -265,38 +294,38 @@ export function PatientsPage() {
             {/* Desktop / Tablet Table */}
             <Card className="hidden overflow-visible py-0 md:block">
               <CardContent className="p-0">
-                <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip">
+                <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip" onKeyDown={onListKeyDown}>
                   <Table className="lg:table-fixed">
                     <caption className="sr-only">Patients list</caption>
                     <TableHeader className="lg:sticky lg:top-0 lg:z-10 lg:bg-(--shell-panel)">
                       <TableRow className="border-b border-border hover:bg-transparent">
                         <TableHead
                           scope="col"
-                          className="w-[110px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="w-[110px] text-xs font-medium text-muted-foreground"
                         >
                           OP No
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="text-xs font-medium text-muted-foreground"
                         >
                           Name
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="w-[100px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="w-[100px] text-xs font-medium text-muted-foreground"
                         >
                           Age / Sex
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="w-[150px] text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                          className="w-[150px] text-xs font-medium text-muted-foreground"
                         >
                           Phone
                         </TableHead>
                         <TableHead
                           scope="col"
-                          className="hidden w-[130px] text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:table-cell"
+                          className="hidden w-[130px] text-right text-xs font-medium text-muted-foreground lg:table-cell"
                         >
                           Registered
                         </TableHead>
@@ -315,31 +344,32 @@ export function PatientsPage() {
                             }}
                             className="cursor-pointer"
                           >
-                            <TableCell className="font-medium tabular-nums text-foreground">
+                            <TableCell className="py-3 tabular-nums text-muted-foreground">
                               <span className="block truncate">
                                 {p.op_number}
                               </span>
                             </TableCell>
-                            <TableCell className="font-medium text-foreground">
+                            <TableCell className="py-3 font-semibold text-foreground">
                               <Link
                                 to={`/patients/${p.id}`}
+                                data-patient-link=""
                                 title={p.full_name}
-                                className="block truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                                className="block truncate text-section rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                               >
                                 {p.full_name}
                               </Link>
                             </TableCell>
-                            <TableCell className="text-muted-foreground">
+                            <TableCell className="py-3 text-muted-foreground">
                               <span className="block truncate">
                                 {ageSex || "—"}
                               </span>
                             </TableCell>
-                            <TableCell className="tabular-nums text-foreground">
+                            <TableCell className="py-3 tabular-nums text-foreground">
                               <span className="block truncate">
                                 {p.phone ?? p.phone_secondary ?? "—"}
                               </span>
                             </TableCell>
-                            <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">
+                            <TableCell className="hidden py-3 text-right tabular-nums text-muted-foreground lg:table-cell">
                               {formatDateIN(p.created_at)}
                             </TableCell>
                           </TableRow>
@@ -351,31 +381,38 @@ export function PatientsPage() {
               </CardContent>
             </Card>
 
-            {/* Mobile Stacked Cards (< md) */}
-            <div className="flex flex-col gap-2 md:hidden">
+            {/* Mobile stacked list on an elevated surface (< md) */}
+            <div className="flex flex-col rounded-lg border border-border bg-card px-3 shadow-(--shadow-elev-1) md:hidden">
               {patients.map((p) => {
                 const ageSex = formatAgeSex(p)
                 return (
                   <Link
                     key={p.id}
                     to={`/patients/${p.id}`}
+                    data-patient-link=""
                     className="group block border-b border-border last:border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="flex items-center justify-between gap-3 py-3 transition-colors group-hover:bg-muted/30">
                       <div className="min-w-0">
                         <p
-                          className="truncate font-medium text-foreground"
+                          className="truncate text-section font-semibold text-foreground"
                           title={p.full_name}
                         >
                           {p.full_name}
                         </p>
-                        <p className="text-xs tabular-nums text-muted-foreground">
+                        <p className="truncate text-xs tabular-nums text-muted-foreground">
                           {ageSex ? `${p.op_number} · ${ageSex}` : p.op_number}
                         </p>
                       </div>
-                      <p className="shrink-0 text-sm tabular-nums text-foreground">
-                        {p.phone ?? p.phone_secondary ?? "—"}
-                      </p>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <span className="hidden text-sm tabular-nums min-[400px]:block text-foreground">
+                          {p.phone ?? p.phone_secondary ?? "—"}
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      </span>
                     </div>
                   </Link>
                 )

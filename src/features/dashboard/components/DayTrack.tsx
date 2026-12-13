@@ -54,7 +54,7 @@ export function DayTrack({
     <div>
       <div
         className="relative mt-3"
-        style={{ height: 10 + laneCount * 13 }}
+        style={{ height: 12 + laneCount * 15 }}
         role="img"
         aria-label={`Day timeline, ${appointments.length} appointments from ${OPD_START_HOUR}:00 to ${OPD_END_HOUR}:00`}
       >
@@ -66,7 +66,7 @@ export function DayTrack({
           <span
             key={hour}
             aria-hidden="true"
-            className="absolute inset-y-0 w-px bg-[var(--color-outline-light)]"
+            className="absolute inset-y-0 w-px bg-[var(--color-outline-light)] opacity-60"
             style={{
               left: `${((hour * 60 - DAY_START_MIN) / DAY_SPAN_MIN) * 100}%`,
             }}
@@ -80,14 +80,14 @@ export function DayTrack({
               to={`/patients/${appt.patient_id}`}
               title={`${appt.patient_name} · ${appt.timeLabel}–${appt.endLabel}`}
               aria-label={`${appt.patient_name}, ${appt.timeLabel} to ${appt.endLabel}, ${style.label}`}
-              className="absolute rounded-[3px] transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute rounded-[3px] shadow-(--shadow-elev-1) transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{
                 left: `${left}%`,
                 width: `${width}%`,
-                top: 5 + lane * 13,
-                height: 10,
-                backgroundColor: style.bg,
-                boxShadow: `inset 0 0 0 1px ${style.fg}40`,
+                top: 5 + lane * 15,
+                height: 12,
+                backgroundColor: `color-mix(in srgb, ${style.fg} 30%, transparent)`,
+                boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${style.fg} 55%, transparent)`,
               }}
             />
           )
@@ -102,7 +102,7 @@ export function DayTrack({
       </div>
       <div
         aria-hidden="true"
-        className="mt-1.5 flex justify-between text-[11px] tabular-nums text-muted-foreground"
+        className="mt-1.5 flex justify-between text-kicker tabular-nums text-muted-foreground"
       >
         <span>9 AM</span>
         <span>12 PM</span>

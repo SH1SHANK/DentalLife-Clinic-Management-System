@@ -2,6 +2,7 @@ import * as React from "react"
 import {
   CalendarDays,
   ChevronUp,
+  Ellipsis,
   LayoutDashboard,
   LogOut,
   Settings,
@@ -25,6 +26,7 @@ import {
   MenuTrigger,
 } from "@/shared/ui/composites"
 import { Button } from "@/shared/ui/primitives/button"
+import { ConnectivityBanner } from "../ConnectivityBanner"
 import {
   AppShell,
   ShellHeaderProvider,
@@ -34,10 +36,17 @@ import {
 import { cn } from "@/shared/lib/utils"
 import { hasCapability } from "@/features/auth"
 import { PatientCommandPalette } from "@/features/patients"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog"
+import { haptic } from "@/shared/lib/haptics"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
 const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"
-const DEFAULT_SIDEBAR_WIDTH = 240
+const DEFAULT_SIDEBAR_WIDTH = 216
 
 function readStoredSidebarWidth(): number {
   try {
@@ -86,12 +95,14 @@ const ShellRouterLink = React.forwardRef<
 
 interface ShellLayoutProps {
   userEmail?: string
+  userName?: string
   userRole?: "super_admin" | "admin" | "staff"
   onSignOut: () => void
 }
 
 export function ShellLayout({
   userEmail,
+  userName,
   userRole = "staff",
   onSignOut,
 }: ShellLayoutProps) {
@@ -169,6 +180,7 @@ export function ShellLayout({
   })
 
   const [commandOpen, setCommandOpen] = React.useState(false)
+  const [moreOpen, setMoreOpen] = React.useState(false)
 
   const activeItemId =
     location.pathname === "/"
@@ -242,8 +254,9 @@ export function ShellLayout({
 
   return (
     <ShellHeaderProvider value={contextValue}>
-      <div ref={shellWrapperRef} className="h-dvh">
+      <div ref={shellWrapperRef} className="h-dvh @container/app-shell">
         <AppShell
+          contentKey={location.pathname}
           brand={{
             name: "DentalLife",
             description: "Clinic workspace",
@@ -283,18 +296,21 @@ export function ShellLayout({
                     collapsed && "justify-center px-0 py-1",
                   )}
                   aria-label="Account menu"
-                  title={collapsed ? (userEmail ?? "Account") : undefined}
+                  title={collapsed ? (userName ?? userEmail ?? "Account") : undefined}
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--shell-border) bg-(--shell-accent-soft) text-[12px] font-semibold uppercase tracking-[0.06em] text-(--shell-accent)">
                     {accountInitials}
                   </span>
                   {!collapsed && (
                     <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-(--shell-text-subtle)">
-                        Signed in
+                      <span className="max-w-full truncate text-[13px] font-semibold">
+                        {userName ?? "Doctor"}
                       </span>
-                      <span className="max-w-full truncate text-[13px] font-medium">
-                        {userEmail ?? "Doctor"}
+                      <span
+                        className="max-w-full truncate text-kicker text-(--shell-text-subtle)"
+                        title={userEmail ?? undefined}
+                      >
+                        {userEmail ?? ""}
                       </span>
                     </span>
                   )}
@@ -312,7 +328,7 @@ export function ShellLayout({
                 </MenuLabel>
                 <MenuItem
                   onSelect={() => navigate("/profile")}
-                  className="min-h-10 text-[15px]"
+                  className="min-h-10 text-section"
                 >
                   <User aria-hidden="true" />
                   <span>Profile</span>
@@ -320,7 +336,7 @@ export function ShellLayout({
                 <MenuSeparator />
                 <MenuItem
                   onSelect={onSignOut}
-                  className="min-h-10 text-[15px] text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
+                  className="min-h-10 text-section text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
                 >
                   <LogOut aria-hidden="true" />
                   <span>Sign out</span>
@@ -329,11 +345,157 @@ export function ShellLayout({
             </Menu>
           )}
         >
+          <ConnectivityBanner />
           <Outlet />
         </AppShell>
+        <MobileBottomNav
+          pathname={location.pathname}
+          canViewTeam={canViewTeam}
+          canManageSettings={canManageSettings}
+          onMore={() => setMoreOpen(true)}
+        />
       </div>
+
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent mobileSheet aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>More</DialogTitle>
+          </DialogHeader>
+          <nav aria-label="More destinations" className="flex flex-col">
+            {[
+              { label: "Profile", href: "/profile", icon: User },
+              ...(canViewTeam
+                ? [{ label: "Team & Access", href: "/team", icon: ShieldCheck }]
+                : []),
+              ...(canManageSettings
+                ? [{ label: "Settings", href: "/settings", icon: Settings }]
+                : []),
+            ].map((item) => (
+              <Link
+                key={item.href}
+                to={item.href}
+                onClick={() => {
+                  haptic("selection")
+                  setMoreOpen(false)
+                }}
+                className="flex min-h-12 items-center gap-3 rounded-md px-2 text-base font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <item.icon aria-hidden="true" className="size-5" />
+                <span>{item.label}</span>
+              </Link>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                onSignOut()
+              }}
+              className="flex min-h-12 items-center gap-3 rounded-md px-2 text-left text-base font-medium text-(--shell-danger) hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <LogOut aria-hidden="true" className="size-5" />
+              <span>Sign out</span>
+            </button>
+          </nav>
+        </DialogContent>
+      </Dialog>
 
       <PatientCommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </ShellHeaderProvider>
+  )
+}
+
+/**
+ * Touch-first bottom navigation (Phase 11.5): Overview / Patients /
+ * Calendar / More, visible only when the sidebar is not docked. Hidden on
+ * patient-record form routes so it never competes with the sticky save bar.
+ * Secondary destinations live in the More sheet, capability-gated by the
+ * caller. Safe-area padded; content scroll padding lives in shell.css.
+ */
+function MobileBottomNav({
+  pathname,
+  onMore,
+}: {
+  pathname: string
+  canViewTeam: boolean
+  canManageSettings: boolean
+  onMore: () => void
+}) {
+  if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
+  const items = [
+    { label: "Overview", href: "/", icon: LayoutDashboard, active: pathname === "/" },
+    {
+      label: "Patients",
+      href: "/patients",
+      icon: Users,
+      active: pathname === "/patients",
+    },
+    {
+      label: "Calendar",
+      href: "/calendar",
+      icon: CalendarDays,
+      active: pathname.startsWith("/calendar"),
+    },
+  ]
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) shadow-(--shadow-elev-3-up) @2xl/app-shell:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="mx-auto grid max-w-lg grid-cols-4">
+        {items.map((item) => (
+          <Link
+            key={item.href}
+            to={item.href}
+            aria-current={item.active ? "page" : undefined}
+            onClick={() => haptic("selection")}
+            className={cn(
+              "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-kicker font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+              item.active
+                ? "text-(--shell-accent)"
+                : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
+            )}
+          >
+            <span
+              className={cn(
+                "flex items-center justify-center rounded-full px-3.5 py-0.5",
+                item.active && "bg-(--shell-accent-soft)",
+              )}
+            >
+              <item.icon aria-hidden="true" className="size-5" />
+            </span>
+            {item.label}
+          </Link>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            haptic("selection")
+            onMore()
+          }}
+          aria-haspopup="dialog"
+          aria-current={
+            pathname.startsWith("/profile") ||
+            pathname.startsWith("/team") ||
+            pathname.startsWith("/settings")
+              ? "page"
+              : undefined
+          }
+          className={cn(
+            "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-kicker font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+            pathname.startsWith("/profile") ||
+              pathname.startsWith("/team") ||
+              pathname.startsWith("/settings")
+              ? "text-(--shell-accent)"
+              : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
+          )}
+        >
+          <span className="flex items-center justify-center rounded-full px-3.5 py-0.5">
+            <Ellipsis aria-hidden="true" className="size-5" />
+          </span>
+          More
+        </button>
+      </div>
+    </nav>
   )
 }

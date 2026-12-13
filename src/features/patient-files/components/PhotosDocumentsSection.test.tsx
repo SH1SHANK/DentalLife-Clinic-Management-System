@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react"
+import { TestProviders } from "../../../../tests/helpers/TestProviders.tsx"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
 import {
@@ -37,7 +38,7 @@ function Harness({
 describe("PhotosDocumentsSection staging & deletion", () => {
   test("stages a PDF file and removes it from the queue", async () => {
     const user = userEvent.setup()
-    render(<Harness />)
+    render(<Harness />, { wrapper: TestProviders })
 
     const fileInput = document.querySelector(
       'input[type="file"]',
@@ -68,7 +69,7 @@ describe("PhotosDocumentsSection staging & deletion", () => {
       file_size: 2048,
     }
 
-    render(<Harness initialSaved={[saved]} onDeleteSavedFile={onDelete} />)
+    render(<Harness initialSaved={[saved]} onDeleteSavedFile={onDelete} />, { wrapper: TestProviders })
 
     expect(screen.getByText("molar-xray.jpg")).toBeInTheDocument()
     await user.click(
@@ -90,7 +91,7 @@ describe("PhotosDocumentsSection staging & deletion", () => {
       storage_path: "synthetic/attachment.pdf",
       mime_type: "application/pdf",
     }
-    render(<Harness initialSaved={[file]} canDeleteSavedFile={() => false} />)
+    render(<Harness initialSaved={[file]} canDeleteSavedFile={() => false} />, { wrapper: TestProviders })
     expect(screen.getByText(file.original_file_name)).toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: /remove document/i }),

@@ -49,7 +49,6 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="editorial-kicker mb-2">Directory</p>
             <h2 className="editorial-heading">User directory</h2>
             <CardDescription className="mt-1">
               View clinic users, roles, and account statuses.
@@ -121,7 +120,7 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
               No users match the current filters.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border border-border">
+            <div className="hidden overflow-x-auto rounded-md border border-border md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -260,6 +259,70 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
               </Table>
             </div>
           )}
+          {!loading && filteredUsers.length > 0 && (
+            <ul className="flex flex-col divide-y divide-border rounded-md border border-border md:hidden">
+              {filteredUsers.map((u) => {
+                const statusAction = u.status === "active" ? "deactivate" : "reactivate"
+                return (
+                  <li key={u.id} className="flex flex-col gap-2 px-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{u.full_name}</p>
+                      <p className="break-all text-sm text-muted-foreground">{u.email}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={
+                          u.role === "super_admin" || u.role === "admin"
+                            ? "default"
+                            : "secondary"
+                        }
+                      >
+                        {u.role === "super_admin" && <Crown aria-hidden="true" />}
+                        {u.role === "admin" && <ShieldCheck aria-hidden="true" />}
+                        {roleLabel(u.role)}
+                      </Badge>
+                      <Badge variant={u.status === "active" ? "success" : "destructive"}>
+                        {u.status === "active" ? "Active" : "Deactivated"}
+                      </Badge>
+                      {u.designation && (
+                        <span className="text-xs text-muted-foreground">{u.designation}</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button size="sm" variant="ghost" onClick={() => setSelectedUserId(u.id)}>
+                        <Eye aria-hidden="true" />
+                        View
+                      </Button>
+                      {canManage(u, "promote_to_admin") && (
+                        <Button size="sm" variant="outline" onClick={() => onAction({ type: "promote_to_admin", user: u })}>
+                          <ArrowUp aria-hidden="true" />
+                          Promote
+                        </Button>
+                      )}
+                      {canManage(u, "demote_to_staff") && (
+                        <Button size="sm" variant="outline" onClick={() => onAction({ type: "demote_to_staff", user: u })}>
+                          <ArrowDown aria-hidden="true" />
+                          Demote
+                        </Button>
+                      )}
+                      {canManage(u, statusAction) &&
+                        (u.status === "active" ? (
+                          <Button size="sm" variant="outline" onClick={() => onAction({ type: "deactivate", user: u })}>
+                            <UserMinus aria-hidden="true" />
+                            Deactivate
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="outline" onClick={() => onAction({ type: "reactivate", user: u })}>
+                            <UserCheck aria-hidden="true" />
+                            Reactivate
+                          </Button>
+                        ))}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
@@ -270,7 +333,7 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
           if (!open) setSelectedUserId(null)
         }}
       >
-        <DialogContent>
+        <DialogContent mobileSheet>
           <DialogHeader>
             <DialogTitle>{selectedUser?.full_name}</DialogTitle>
             <DialogDescription>{selectedUser?.email}</DialogDescription>

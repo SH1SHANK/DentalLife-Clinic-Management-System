@@ -1,11 +1,50 @@
 import { toast } from "sonner"
+import { haptic } from "./haptics"
 
-export function notifySuccess(
-  message: string,
-  options?: { action?: { label: string; onClick: () => void } }
-) {
+/**
+ * Unified toast feedback (Phase 11.3).
+ * - Dedupe: identical kind+message within 4 s updates the existing toast
+ *   instead of stacking new ones (prevents toast storms on flaky networks).
+ * - Operation updates: pass an explicit `id` to update one operation's toast
+ *   through pending → success/error instead of stacking.
+ * - Durations: success 4 s, warning 6 s, error persistent until dismissed
+ *   (actionable errors stay for recovery).
+ * - Haptics: redundant confirmation only, capability-gated in haptics.ts.
+ * Field-level and persistent problems belong inline in the UI, not here.
+ */
+
+type NotifyOptions = {
+  id?: string | number
+  description?: string
+  duration?: number
+  action?: { label: string; onClick: () => void }
+}
+
+const DEDUPE_WINDOW_MS = 4000
+const recent = new Map<string, { id: string | number; at: number }>()
+let counter = 0
+
+function resolveId(kind: string, message: string, explicitId?: string | number) {
+  if (explicitId !== undefined) return explicitId
+  const key = `${kind}:${message}`
+  const now = Date.now()
+  const prev = recent.get(key)
+  if (prev && now - prev.at < DEDUPE_WINDOW_MS) {
+    prev.at = now
+    return prev.id
+  }
+  if (recent.size > 50) recent.clear()
+  const id = `${kind}-${++counter}`
+  recent.set(key, { id, at: now })
+  return id
+}
+
+export function notifySuccess(message: string, options?: NotifyOptions) {
+  haptic("confirm")
   return toast.success(message, {
-    duration: 6000,
+    id: resolveId("success", message, options?.id),
+    duration: options?.duration ?? 4000,
+    description: options?.description,
     action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},
@@ -13,10 +52,13 @@ export function notifySuccess(
   })
 }
 
-export function notifyError(message: string) {
+export function notifyError(message: string, options?: NotifyOptions) {
+  haptic("error")
   return toast.error(message, {
+    id: resolveId("error", message, options?.id),
     duration: Infinity,
-    action: {
+    description: options?.description,
+    action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},
     },
@@ -24,12 +66,32 @@ export function notifyError(message: string) {
 }
 
 /** For outcomes that completed but left recoverable cleanup behind. */
-export function notifyWarning(message: string) {
+export function notifyWarning(message: string, options?: NotifyOptions) {
+  haptic("warning")
   return toast.warning(message, {
-    duration: 8000,
-    action: {
+    id: resolveId("warning", message, options?.id),
+    duration: 6000,
+    description: options?.description,
+    action: options?.action ?? {
       label: "Dismiss",
       onClick: () => {},
     },
   })
+}
+
+export function notifyInfo(message: string, options?: NotifyOptions) {
+  return toast.info(message, {
+    id: resolveId("info", message, options?.id),
+    duration: 5000,
+    description: options?.description,
+    action: options?.action ?? {
+      label: "Dismiss",
+      onClick: () => {},
+    },
+  })
+}
+
+/** Dismiss a tracked operation toast (explicit-id calls). */
+export function dismissToast(id: string | number) {
+  toast.dismiss(id)
 }

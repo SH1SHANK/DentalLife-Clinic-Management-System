@@ -1,5 +1,6 @@
 import { FileText, Image as ImageIcon, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
+import { Progress } from "@/shared/ui/primitives/progress"
 import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import {
@@ -119,18 +120,7 @@ export function StagedPatientFileRow({
       </div>
 
       {item.status === "uploading" && (
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={item.progress}
-          className="h-2 w-full overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className="h-full bg-primary transition-all"
-            style={{ width: `${item.progress}%` }}
-          />
-        </div>
+        <Progress value={item.progress} label="Upload progress" />
       )}
 
       {item.status === "failed" && (

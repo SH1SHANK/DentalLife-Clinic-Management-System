@@ -8,4 +8,4 @@ export type {
   Capability,
   MemberAction,
 } from "./model/capabilities.ts"
-export { changeUserPassword, requestEmailChange } from "./api/auth.ts"
+export { authCallbackError, changeUserPassword, requestEmailChange } from "./api/auth.ts"

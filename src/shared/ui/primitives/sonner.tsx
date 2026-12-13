@@ -22,13 +22,16 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="light"
+      visibleToasts={3}
+      gap={8}
+      closeButton
       position={isMobile ? "bottom-center" : "top-right"}
       mobileOffset={{ bottom: "96px" }}
       duration={6000}
       className="toaster group app-shell-layer"
       toastOptions={{
         classNames: {
-          toast: "!text-base !leading-snug !min-h-12",
+          toast: "!text-base !leading-snug !min-h-12 shadow-(--shadow-elev-6)",
           title: "!text-base !font-medium",
           description: "!text-base",
           actionButton:

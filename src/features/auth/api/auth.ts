@@ -1,6 +1,7 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js"
 import { mapAuthError } from "../model/errors.ts"
 import { supabase } from "../../../infrastructure/supabase/client.ts"
+export { authCallbackError } from "../../../infrastructure/supabase/client.ts"
 import type { AuthActionError, ClinicAccessState } from "./types.ts"
 
 export interface AuthAdapter {
@@ -32,7 +33,18 @@ export const supabaseAuthAdapter: AuthAdapter = {
     const query = supabase.rpc("current_clinic_access")
     if (accessToken) query.setHeader("Authorization", `Bearer ${accessToken}`)
     const { data, error } = await query
-    if (error || !Array.isArray(data) || data.length === 0) {
+    // Backend/RPC failures must NOT collapse into "no membership": throwing
+    // preserves the distinction between authorization denied and
+    // authorization unverifiable (Phase 11.8). Zero rows still means the
+    // token had no identity attached.
+    if (error) {
+      const numericCode = /^\d{3}$/.test(error.code ?? "") ? Number(error.code) : undefined
+      throw Object.assign(new Error(error.message), {
+        code: error.code,
+        ...(numericCode ? { status: numericCode } : {}),
+      })
+    }
+    if (!Array.isArray(data) || data.length === 0) {
       return null
     }
     return data[0] as ClinicAccessState
@@ -229,6 +241,8 @@ export async function resolveClinicAccess(
 ): Promise<ClinicAccessState> {
   const row = await adapter.rpcClinicAccess(access_token)
   if (row) return row
+  // No rows: authenticated identity without a membership record. Backend
+  // errors propagate from the adapter instead of reaching this fallback.
   return {
     clinic_id: null,
     role: null,

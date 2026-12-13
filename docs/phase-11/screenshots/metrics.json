@@ -1,0 +1,226 @@
+{
+  "firstPatientId": "a1111111-1111-4111-8111-111111111105",
+  "routeTimings": [
+    {
+      "route": "/",
+      "label": "desktop",
+      "ms": 1690
+    },
+    {
+      "route": "/patients",
+      "label": "desktop",
+      "ms": 1667
+    },
+    {
+      "route": "/patients/new",
+      "label": "desktop",
+      "ms": 1679
+    },
+    {
+      "route": "/calendar",
+      "label": "desktop",
+      "ms": 1665
+    },
+    {
+      "route": "/team",
+      "label": "desktop",
+      "ms": 1679
+    },
+    {
+      "route": "/profile",
+      "label": "desktop",
+      "ms": 1649
+    },
+    {
+      "route": "/settings",
+      "label": "desktop",
+      "ms": 1654
+    },
+    {
+      "route": "/patients/a1111111-1111-4111-8111-111111111105",
+      "label": "desktop",
+      "ms": 1671
+    },
+    {
+      "route": "/",
+      "label": "tablet",
+      "ms": 1663
+    },
+    {
+      "route": "/patients",
+      "label": "tablet",
+      "ms": 1669
+    },
+    {
+      "route": "/patients/new",
+      "label": "tablet",
+      "ms": 1671
+    },
+    {
+      "route": "/calendar",
+      "label": "tablet",
+      "ms": 1647
+    },
+    {
+      "route": "/team",
+      "label": "tablet",
+      "ms": 1675
+    },
+    {
+      "route": "/profile",
+      "label": "tablet",
+      "ms": 1646
+    },
+    {
+      "route": "/settings",
+      "label": "tablet",
+      "ms": 1648
+    },
+    {
+      "route": "/patients/a1111111-1111-4111-8111-111111111105",
+      "label": "tablet",
+      "ms": 1665
+    },
+    {
+      "route": "/",
+      "label": "mobile",
+      "ms": 1651
+    },
+    {
+      "route": "/patients",
+      "label": "mobile",
+      "ms": 1662
+    },
+    {
+      "route": "/patients/new",
+      "label": "mobile",
+      "ms": 1640
+    },
+    {
+      "route": "/calendar",
+      "label": "mobile",
+      "ms": 1641
+    },
+    {
+      "route": "/team",
+      "label": "mobile",
+      "ms": 1654
+    },
+    {
+      "route": "/profile",
+      "label": "mobile",
+      "ms": 1672
+    },
+    {
+      "route": "/settings",
+      "label": "mobile",
+      "ms": 1637
+    },
+    {
+      "route": "/patients/a1111111-1111-4111-8111-111111111105",
+      "label": "mobile",
+      "ms": 1676
+    }
+  ],
+  "navigation": {
+    "domContentLoaded": 8,
+    "load": 8,
+    "responseEnd": 1,
+    "jsCssResources": [
+      {
+        "name": "index-DTHNK2W2.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "index-C1QNZXR3.css",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "sonner-DxN7_CLU.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "AppLayout-KPkjG2rA.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "calendar-days-Bxb1Ea9g.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "chevron-up-IyzGHozZ.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "shield-check-BrMXPbZs.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "patients-DOjd5UkK.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "date-D5ZqZaiY.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "patient-search-6kJoXi1M.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "dialog-CJEOexx2.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "search-DnJWiz-h.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "email-BYvpY-mb.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "skeleton-BzSLAekA.js",
+        "transfer": 300,
+        "decoded": 208
+      },
+      {
+        "name": "DashboardPage-DvAzMnWS.js",
+        "transfer": 300,
+        "decoded": 15184
+      },
+      {
+        "name": "table-DHd0-fYZ.js",
+        "transfer": 300,
+        "decoded": 0
+      },
+      {
+        "name": "status-DvHZJpNI.js",
+        "transfer": 300,
+        "decoded": 0
+      }
+    ]
+  },
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+  "storageKeys": {
+    "local": [
+      "sb-127-auth-token"
+    ],
+    "session": []
+  },
+  "serviceWorkers": 0,
+  "offlineBodyText": ""
+}

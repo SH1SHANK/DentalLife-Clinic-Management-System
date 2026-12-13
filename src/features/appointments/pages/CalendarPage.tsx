@@ -19,8 +19,9 @@ import {
   ListFilter,
   Plus,
 } from "lucide-react"
-import { toast } from "sonner"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
+import { haptic } from "@/shared/lib/haptics"
 import { AppointmentDialog } from "@/features/appointments/components/AppointmentDialog"
 import {
   AppointmentDetailsDialog,
@@ -43,9 +44,22 @@ import {
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useAuth } from "@/features/auth"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { appointmentsKeys, appointmentsPolicy } from "@/features/appointments/api/query-keys"
+import {
+  applyAppointmentStatus,
+  createStatusPatchTracker,
+  rollbackAppointmentStatus,
+  type StatusPatchTracker,
+} from "@/features/appointments/api/optimistic-status"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { cn } from "@/shared/lib/utils"
 
 type CalendarView = "day" | "week" | "month"
+
+const EMPTY_APPOINTMENTS: CalendarAppointment[] = []
 
 function rangeLabel(view: CalendarView, days: Date[]) {
   if (view === "month")
@@ -71,15 +85,16 @@ export function CalendarPage() {
     window.matchMedia("(max-width: 639px)").matches ? "day" : "week",
   )
   const [sidebarOpen, setSidebarOpen] = React.useState(false)
-  const [appointments, setAppointments] = React.useState<CalendarAppointment[]>(
-    [],
+  const { state: authState } = useAuth()
+  const queryClient = useQueryClient()
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
   )
-  const [miniMonthDates, setMiniMonthDates] = React.useState<Date[]>([])
-  const [markerRefresh, setMarkerRefresh] = React.useState(0)
-  const requestId = React.useRef(0)
   const savingStatusRef = React.useRef(false)
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [dialogDate, setDialogDate] = React.useState(todayStr)
   const [dialogTime, setDialogTime] = React.useState<string | undefined>()
@@ -108,57 +123,43 @@ export function CalendarPage() {
   const rangeStart = dateKey(visibleDays[0])
   const rangeEnd = dateKey(addDays(visibleDays[visibleDays.length - 1], 1))
 
-  const fetchAppointments = React.useCallback(async () => {
-    const activeRequest = ++requestId.current
-    if (!isSupabaseConfigured) {
-      setError("Database client is not configured.")
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError(null)
-    try {
-      const normalized = await listAppointmentsInRange(rangeStart, rangeEnd)
-      if (activeRequest !== requestId.current) return
-      setAppointments(normalized)
-    } catch (err) {
-      if (activeRequest === requestId.current) {
-        setError(
-          err instanceof Error ? err.message : "Unable to load appointments.",
-        )
-      }
-    } finally {
-      if (activeRequest === requestId.current) setLoading(false)
-    }
-  }, [rangeStart, rangeEnd])
+  const appointmentsQuery = useQuery({
+    queryKey: appointmentsKeys.range(identity, rangeStart, rangeEnd),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
+      return listAppointmentsInRange(rangeStart, rangeEnd)
+    },
+    enabled: authState.status === "ready",
+    placeholderData: (previous) => previous,
+    ...appointmentsPolicy,
+  })
+  const appointments = appointmentsQuery.data ?? EMPTY_APPOINTMENTS
+  const loading = appointmentsQuery.isPending
+  const error = appointmentsQuery.isError
+    ? appointmentsQuery.error instanceof Error
+      ? appointmentsQuery.error.message
+      : "Unable to load appointments."
+    : null
+  const fetchAppointments = React.useCallback(() => {
+    void appointmentsQuery.refetch()
+  }, [appointmentsQuery])
 
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => void fetchAppointments(), 0)
-    return () => window.clearTimeout(timer)
-  }, [fetchAppointments])
+  const miniMonthStart = format(startOfMonth(miniMonth), "yyyy-MM-dd")
+  const miniMonthEnd = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
+  const miniMonthQuery = useQuery({
+    queryKey: appointmentsKeys.monthDates(identity, miniMonthStart, miniMonthEnd),
+    queryFn: () => listMonthAppointmentDates(miniMonthStart, miniMonthEnd),
+    enabled: authState.status === "ready" && isSupabaseConfigured,
+    ...appointmentsPolicy,
+  })
+  const miniMonthDates = React.useMemo(
+    () => (miniMonthQuery.data ?? []).map(localDate),
+    [miniMonthQuery.data],
+  )
 
   const refreshCalendar = React.useCallback(() => {
-    void fetchAppointments()
-    setMarkerRefresh((value) => value + 1)
-  }, [fetchAppointments])
-
-  const miniMonthRequestId = React.useRef(0)
-
-  React.useEffect(() => {
-    if (!isSupabaseConfigured) return
-    const activeRequest = ++miniMonthRequestId.current
-    const start = format(startOfMonth(miniMonth), "yyyy-MM-dd")
-    const end = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
-    void listMonthAppointmentDates(start, end)
-      .then((dates) => {
-        if (activeRequest !== miniMonthRequestId.current) return
-        setMiniMonthDates(dates.map(localDate))
-      })
-      .catch(() => {
-        if (activeRequest !== miniMonthRequestId.current) return
-        setMiniMonthDates([])
-      })
-  }, [miniMonth, markerRefresh])
+    void queryClient.invalidateQueries({ queryKey: appointmentsKeys.all(identity) })
+  }, [identity, queryClient])
 
   const filteredAppointments = React.useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -208,6 +209,58 @@ export function CalendarPage() {
     setMiniMonth(nextDate)
   }
 
+  /**
+   * Applies a provisional status across every cached calendar range and
+   * returns a rollback that restores the exact prior snapshots. Month-marker
+   * queries (string arrays) are untouched.
+   */
+  const statusPatchTrackerRef = React.useRef<StatusPatchTracker | null>(null)
+  if (!statusPatchTrackerRef.current) {
+    statusPatchTrackerRef.current = createStatusPatchTracker()
+  }
+
+  /**
+   * Applies a provisional status across every cached calendar range and
+   * returns a rollback. Ownership is generation-fenced (Phase 11.12 §21):
+   * a newer patch for the same appointment supersedes this operation, and
+   * its rollback then no-ops instead of clobbering newer state — including
+   * under TanStack structural sharing, which rebuilds object identities.
+   */
+  const patchAppointmentStatus = React.useCallback(
+    (appointmentId: string, status: AppointmentStatus) => {
+      const tracker = statusPatchTrackerRef.current as StatusPatchTracker
+      const generation = tracker.begin(appointmentId)
+      const snapshots = queryClient
+        .getQueriesData<CalendarAppointment[]>({
+          queryKey: appointmentsKeys.all(identity),
+        })
+        .filter(([key]) => (key as readonly string[]).includes("range"))
+      for (const [key, data] of snapshots) {
+        if (data) {
+          queryClient.setQueryData(key, applyAppointmentStatus(data, appointmentId, status))
+        }
+      }
+      const rollback = () => {
+        if (!tracker.isCurrent(appointmentId, generation)) return
+        for (const [key, snapshot] of snapshots) {
+          if (!snapshot) continue
+          const current = queryClient.getQueryData<CalendarAppointment[]>(key)
+          if (current) {
+            queryClient.setQueryData(
+              key,
+              rollbackAppointmentStatus(current, snapshot, appointmentId),
+            )
+          }
+        }
+      }
+      return {
+        rollback,
+        release: () => tracker.release(appointmentId, generation),
+      }
+    },
+    [identity, queryClient],
+  )
+
   const changeStatus = async (status: AppointmentStatus) => {
     if (
       !isSupabaseConfigured ||
@@ -217,33 +270,48 @@ export function CalendarPage() {
       return
     savingStatusRef.current = true
     setSavingStatus(true)
+    // Optimistic-with-rollback (Phase 11.9 safety matrix): the server guard
+    // (`status = 'scheduled'`) makes the transition check-and-set atomic, so
+    // the calendar can reflect the new status immediately; any rejection,
+    // stale outcome, or network failure restores the snapshot (and a network
+    // failure additionally reconciles by refetch, since the write may have
+    // committed). Success needs no refetch — the atomic guard's confirmation
+    // plus the patched cache are authoritative for status.
+    const patch = patchAppointmentStatus(selectedAppointment.id, status)
+    const rollback = () => {
+      patch.rollback()
+      patch.release()
+    }
     try {
-      const result = await transitionAppointmentStatus(
-        selectedAppointment.id,
-        status,
+      const result = await trackCriticalOperation("appointment-status", () =>
+        transitionAppointmentStatus(selectedAppointment.id, status),
       )
       if (!result.ok) {
+        rollback()
         if (result.stale) {
-          toast.error("Appointment status has changed.", {
-            description: "Reload the calendar to see the latest status.",
+          notifyError("Appointment status has changed.", {
+            description: "The calendar has been refreshed with the latest status.",
           })
           setSelectedAppointment(null)
           refreshCalendar()
         } else {
-          toast.error("Could not update appointment status.", {
+          notifyError("Could not update appointment status.", {
             description: result.message,
           })
         }
         return
       }
-      toast.success(
+      patch.release()
+      notifySuccess(
         `Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`,
       )
       setSelectedAppointment(null)
-      refreshCalendar()
     } catch {
-      toast.error("Could not update appointment status.", {
-        description: "Check your connection and try again.",
+      rollback()
+      refreshCalendar()
+      notifyError("Could not update appointment status.", {
+        description:
+          "Connection lost — the change may or may not have been saved. The calendar has been refreshed to check.",
       })
     } finally {
       savingStatusRef.current = false
@@ -257,14 +325,14 @@ export function CalendarPage() {
     setRetryingGoogleSync(true)
     try {
       await retryCalendarSync(selectedAppointment.id)
-      toast.success("Google Calendar synchronization queued.")
+      notifySuccess("Google Calendar synchronization queued.")
       setSelectedAppointment({
         ...selectedAppointment,
         google_sync_status: "pending",
       })
       refreshCalendar()
     } catch {
-      toast.error("Could not queue synchronization retry.")
+      notifyError("Could not queue synchronization retry.")
     } finally {
       setRetryingGoogleSync(false)
     }
@@ -346,6 +414,7 @@ export function CalendarPage() {
             onValueChange={(value) => {
               if (value === "day" || value === "week" || value === "month") {
                 setView(value)
+                haptic("selection")
               }
             }}
             variant="outline"
@@ -391,7 +460,7 @@ export function CalendarPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start lg:flex-col">
             <section
               aria-label="Mini calendar"
-              className="mx-auto w-fit sm:mx-0"
+              className="mx-auto w-fit rounded-lg border border-border bg-surface p-1 sm:mx-0"
             >
               <Calendar
                 mode="single"

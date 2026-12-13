@@ -18,8 +18,9 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
 }: TreatmentDoneSectionProps) {
   return (
     <section
+      id="pf-treatments"
       aria-labelledby="treatment-section-title"
-      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-[var(--pf-pink-soft)] p-3"
+      className="flex min-w-0 scroll-mt-24 flex-col gap-2 rounded-lg border border-border bg-surface p-3"
     >
       <fieldset className="flex flex-col gap-2">
         <legend id="treatment-section-title" className="pf-section-label mb-1">
@@ -34,7 +35,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
                 className={cn(
                   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-1.5 text-base font-medium",
                   checked
-                    ? "border-[#E5007D] bg-[#fff0f7] text-[#4B176B]"
+                    ? "border-primary bg-primary-soft text-primary-hover"
                     : "border-[var(--pf-border)] bg-surface text-foreground hover:bg-muted",
                 )}
               >

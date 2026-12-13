@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
 import { AppointmentDialog } from "@/features/appointments/components/AppointmentDialog"
 import { SYNTHETIC_PATIENT } from "../../../../tests/helpers/fixtures.ts"
+import { TestProviders } from "../../../../tests/helpers/TestProviders.tsx"
 
 describe("AppointmentDialog accessibility & validation", () => {
   test("renders accessible dialog, validates missing patient/past slot, and closes on Escape", async () => {
@@ -24,6 +25,7 @@ describe("AppointmentDialog accessibility & validation", () => {
         }}
         onSaved={onSaved}
       />,
+      { wrapper: TestProviders },
     )
 
     const dialog = screen.getByRole("dialog")

@@ -21,10 +21,12 @@ import {
   isoToKolkataParts,
   parseTimeToMinutes,
 } from "@/shared/lib/date"
+import { useQuery } from "@tanstack/react-query"
 import {
   loadDashboardSnapshot,
-  type DashboardSnapshot,
 } from "@/features/dashboard/api/dashboard"
+import { dashboardKeys, dashboardPolicy } from "@/features/dashboard/api/query-keys"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import type { PendingAccessRequest } from "@/features/team"
 import type { RecentPatientRegistration } from "@/features/patients"
 import { isSupabaseConfigured } from "@/shared/config/env"
@@ -39,39 +41,38 @@ import {
 } from "@/features/dashboard/components"
 
 export function DashboardPage() {
-  const { email: userEmail, fullName: userName, can } = useAuth()
+  const { email: userEmail, fullName: userName, can, state: authState } = useAuth()
   const canViewAccessRequests = can("team.view")
   const [updatedAt, setUpdatedAt] = React.useState(() => new Date())
-  const [snapshot, setSnapshot] = React.useState<DashboardSnapshot | null>(null)
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<string | null>(null)
-
-  const load = React.useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setError("Database client is not configured.")
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError(null)
+  const identity = React.useMemo(
+    () =>
+      authState.status === "ready"
+        ? {
+            clinicId: authState.access.clinicId,
+            userId: authState.userId,
+            role: authState.access.role,
+          }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
+  const snapshotQuery = useQuery({
+    queryKey: dashboardKeys.snapshot(identity, canViewAccessRequests),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
+      return loadDashboardSnapshot({ includeAccessRequests: canViewAccessRequests })
+    },
+    enabled: authState.status === "ready",
+    ...dashboardPolicy,
+  })
+  const snapshot = snapshotQuery.data ?? null
+  const loading = snapshotQuery.isPending
+  const error = snapshotQuery.isError
+    ? "Could not load the overview. Check your connection and try again."
+    : null
+  const load = () => {
     setUpdatedAt(new Date())
-    try {
-      setSnapshot(
-        await loadDashboardSnapshot({ includeAccessRequests: canViewAccessRequests }),
-      )
-    } catch {
-      setError(
-        "Could not load the overview. Check your connection and try again.",
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [canViewAccessRequests])
-
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0)
-    return () => window.clearTimeout(timer)
-  }, [load])
+    void snapshotQuery.refetch()
+  }
 
   React.useEffect(() => {
     const interval = window.setInterval(() => setUpdatedAt(new Date()), 60_000)
@@ -175,7 +176,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="border-b border-border bg-[var(--color-primary-soft)] px-4 py-5 lg:px-6">
+      <header className="border-b border-border bg-[var(--color-primary-soft)] px-4 py-5 shadow-(--shadow-elev-1) lg:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="editorial-kicker editorial-kicker--ink">
@@ -187,6 +188,40 @@ export function DashboardPage() {
             <p className="mt-1.5 max-w-[60ch] text-sm text-foreground/80">
               {snapshot ? daySummary : "Reading today's clinic record…"}
             </p>
+            {snapshot && snapshot.today.length > 0 && nextAppointment && (
+              <div className="mt-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card px-3 py-2 text-sm shadow-(--shadow-elev-1)">
+                <span className="rounded-full bg-primary px-2 py-0.5 text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
+                  Next
+                </span>
+                <span className="min-w-0">
+                  <span className="font-semibold text-[var(--color-primary-hover)]">
+                    {nextAppointment.patient_name}
+                  </span>{" "}
+                  <span className="tabular-nums text-foreground/80">
+                    {nextAppointment.timeLabel}
+                  </span>
+                  {nextAppointment.reason && (
+                    <span className="text-foreground/70">
+                      {" "}
+                      · {nextAppointment.reason}
+                    </span>
+                  )}
+                </span>
+                <Button asChild size="sm" variant="primary">
+                  <Link to="/calendar">Open in calendar</Link>
+                </Button>
+              </div>
+            )}
+            {snapshot && snapshot.today.length === 0 && (
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                <span className="text-foreground/80">
+                  Nothing booked today yet.
+                </span>
+                <Button asChild size="sm" variant="primary">
+                  <Link to="/calendar">Book an appointment</Link>
+                </Button>
+              </p>
+            )}
           </div>
           <p className="text-xs tabular-nums text-[var(--color-primary-hover)]">
             Updated {nowTime}
@@ -291,31 +326,33 @@ export function DashboardPage() {
                   No appointments booked today.
                 </p>
               ) : (
+                <>
+                <div className="hidden md:block">
                 <Table>
                   <caption className="sr-only">Today's appointments</caption>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead
                         scope="col"
-                        className="w-20 pl-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pl-6"
+                        className="w-20 pl-4 text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pl-6"
                       >
                         Time
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        className="text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground"
                       >
                         Patient
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:table-cell"
+                        className="hidden text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:table-cell"
                       >
                         Reason
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="w-28 pr-4 text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pr-6"
+                        className="w-28 pr-4 text-right text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pr-6"
                       >
                         Status
                       </TableHead>
@@ -329,12 +366,14 @@ export function DashboardPage() {
                         appt.status === "scheduled" &&
                         parseTimeToMinutes(start.time24) <= nowMinutes &&
                         nowMinutes < parseTimeToMinutes(end.time24)
+                      const isNext = appt.id === nextAppointment?.id
                       return (
                         <TableRow
                           key={appt.id}
                           className={cn(
-                            "hover:bg-muted/40",
+                            "hover:bg-(--color-hover-subtle)",
                             isNow && "bg-[var(--color-primary-soft)]",
+                            isNext && !isNow && "bg-[var(--color-primary-soft)]/60",
                           )}
                         >
                           <TableCell className="relative py-2 pl-4 tabular-nums lg:pl-6">
@@ -358,13 +397,18 @@ export function DashboardPage() {
                               {end.timeLabel}
                             </span>
                           </TableCell>
-                          <TableCell className="py-2">
+                          <TableCell className="py-2.5">
                             <Link
                               to={`/patients/${appt.patient_id}`}
-                              className="font-medium text-foreground underline-offset-4 hover:underline"
+                              className="text-section font-semibold text-foreground underline-offset-4 hover:underline"
                             >
                               {appt.patient_name}
                             </Link>
+                            {isNext && (
+                              <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                                Next
+                              </span>
+                            )}
                             <span className="ml-2 text-xs tabular-nums text-muted-foreground">
                               {appt.patient_op}
                             </span>
@@ -382,6 +426,46 @@ export function DashboardPage() {
                     })}
                   </TableBody>
                 </Table>
+                </div>
+                {/* Compact schedule rows (11.5): no clipped STATUS column. */}
+                <ul className="divide-y divide-border px-4 pb-2 md:hidden">
+                  {snapshot.today.map((appt) => {
+                    const start = isoToKolkataParts(appt.start_at)
+                    const end = isoToKolkataParts(appt.end_at)
+                    const isNext = appt.id === nextAppointment?.id
+                    return (
+                      <li key={appt.id}>
+                        <Link
+                          to={`/patients/${appt.patient_id}`}
+                          className={cn(
+                            "flex items-center gap-3 rounded-md px-1 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            isNext && "-mx-1 bg-[var(--color-primary-soft)]/60 px-2",
+                          )}
+                        >
+                          <span className="flex w-16 shrink-0 flex-col tabular-nums">
+                            <span className="text-sm font-semibold">{start.timeLabel}</span>
+                            <span className="text-xs text-muted-foreground">{end.timeLabel}</span>
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-section font-semibold">
+                              {appt.patient_name}
+                              {isNext && (
+                                <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                                  Next
+                                </span>
+                              )}
+                            </span>
+                            <span className="block truncate text-sm text-muted-foreground">
+                              {appt.reason ?? "Appointment"}
+                            </span>
+                          </span>
+                          <StatusChip status={appt.status} />
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+                </>
               )}
             </section>
 
@@ -405,7 +489,16 @@ export function DashboardPage() {
                         dot="bg-[var(--status-scheduled-fg)]"
                         title={appt.patient_name}
                         sub={appt.patient_op}
-                        right={`${formatDateIN(appt.date)} · ${appt.timeLabel}`}
+                        right={
+                          <span className="flex flex-col items-end">
+                            <span className="font-semibold text-foreground">
+                              {appt.timeLabel}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {formatDateIN(appt.date)}
+                            </span>
+                          </span>
+                        }
                       />
                     ))}
                   </ul>

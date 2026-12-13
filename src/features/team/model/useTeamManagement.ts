@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 import type { UseAuthResult } from "@/features/auth"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import {
   approveAccessRequest,
   createStaffMember,
@@ -10,80 +13,66 @@ import {
   type StaffMemberAction,
   type UserDirectoryRecord,
 } from "../api/team.ts"
+import { teamKeys, teamPolicy } from "../api/query-keys.ts"
 import { memberActions, type PendingAction } from "./actions"
-
-type DirectoryState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; data: Awaited<ReturnType<typeof loadTeamDirectory>> }
 
 const emptyDirectory = { members: [], requests: [] }
 
-export function useTeamManagement({ can, canManage }: UseAuthResult) {
-  const [directory, setDirectory] = useState<DirectoryState>({ status: "loading" })
+export function useTeamManagement({ can, canManage, state: authState }: UseAuthResult) {
   const [action, selectAction] = useState<PendingAction | null>(null)
   const [busy, setBusy] = useState<"action" | "invite" | null>(null)
   const mutation = useRef(false)
-  const generation = useRef(0)
-  const lifetime = useRef<AbortController>(null)
-  const { members, requests } = directory.status === "ready" ? directory.data : emptyDirectory
   const canLoad = can("team.view")
+  const identity = useMemo(
+    () =>
+      authState.status === "ready"
+        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        : ANONYMOUS_IDENTITY,
+    [authState],
+  )
+
+  const directoryQuery = useQuery({
+    queryKey: teamKeys.directory(identity),
+    queryFn: loadTeamDirectory,
+    enabled: canLoad && authState.status === "ready",
+    ...teamPolicy,
+  })
+  const directory =
+    directoryQuery.data ?? emptyDirectory
+  const { members, requests } = directory
 
   const refresh = useCallback(async () => {
-    const signal = lifetime.current?.signal
-    if (!canLoad || !signal || signal.aborted) return
-    const id = ++generation.current
-    setDirectory({ status: "loading" })
-    try {
-      const data = await loadTeamDirectory()
-      if (!signal.aborted && id === generation.current) setDirectory({ status: "ready", data })
-    } catch {
-      if (!signal.aborted && id === generation.current) {
-        setDirectory({ status: "error", message: "Could not load team and access request data." })
-      }
-    }
+    if (!canLoad) return
+    await directoryQuery.refetch()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canLoad])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    lifetime.current = controller
-    const timer = window.setTimeout(() => void refresh(), 0)
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [refresh])
 
   function canManageMember(target: UserDirectoryRecord, memberAction: StaffMemberAction) {
     return !busy && canManage(target, memberActions[memberAction])
   }
 
   async function mutate(kind: "action" | "invite", operation: () => Promise<string>, failure: string) {
-    const signal = lifetime.current?.signal
-    if (!signal || signal.aborted || mutation.current || !can("team.manage")) return false
+    if (mutation.current || !can("team.manage")) return false
     mutation.current = true
     setBusy(kind)
     try {
-      const message = await operation()
-      if (signal.aborted) return false
+      const message = await trackCriticalOperation("admin-operation", operation)
       toast.success(message)
       selectAction(null)
       await refresh()
-      return !signal.aborted
+      return true
     } catch {
-      if (!signal.aborted) {
-        toast.error(failure)
-        await refresh()
-      }
+      toast.error(failure)
+      await refresh()
       return false
     } finally {
       mutation.current = false
-      if (!signal.aborted) setBusy(null)
+      setBusy(null)
     }
   }
 
   async function confirmAction() {
-    if (!action || busy || directory.status !== "ready") return
+    if (!action || busy) return
     if ("request" in action) {
       const request = requests.find(({ id }) => id === action.request.id)
       if (!request || request.status !== "pending") {
@@ -137,8 +126,10 @@ export function useTeamManagement({ can, canManage }: UseAuthResult) {
     canManageMember,
     users: members,
     requests,
-    error: directory.status === "error" ? directory.message : null,
-    loading: directory.status === "loading",
+    error: directoryQuery.isError
+      ? "Could not load team and access request data."
+      : null,
+    loading: directoryQuery.isPending,
     refresh,
   }
 }

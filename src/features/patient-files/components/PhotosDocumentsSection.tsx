@@ -153,8 +153,9 @@ function PhotosDocumentsSectionContent({
 
   return (
     <section
+      id="pf-files"
       aria-labelledby="clinical-files-title"
-      className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
+      className="flex min-w-0 scroll-mt-24 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id="clinical-files-title" className="pf-section-label">
@@ -226,9 +227,9 @@ function PhotosDocumentsSectionContent({
           void ingest(Array.from(e.dataTransfer.files ?? []))
         }}
         className={cn(
-          "max-h-24 min-h-12 overflow-y-auto rounded-md border border-dashed bg-surface",
+          "max-h-24 min-h-12 overflow-y-auto rounded-md border border-dashed bg-surface transition-[border-color,background-color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)]",
           dragActive
-            ? "border-primary bg-primary/5"
+            ? "border-primary bg-primary/5 shadow-(--shadow-elev-1)"
             : "border-[var(--pf-border)]",
         )}
       >

@@ -35,12 +35,14 @@ afterEach(() => vi.restoreAllMocks())
 describe("DashboardPage & PatientsPage integration (MSW)", () => {
   test("DashboardPage handles error -> retry -> empty state", async () => {
     const user = userEvent.setup()
-    let failOnce = true
+    // 11.7: reads auto-retry twice on 5xx; fail through automatic retries so
+    // the manual Try again path is what recovers.
+    let failures = 0
 
     server.use(
       http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () => {
-        if (failOnce) {
-          failOnce = false
+        if (failures < 3) {
+          failures++
           return HttpResponse.json(
             { message: "Temporary database timeout" },
             { status: 500 },
@@ -54,27 +56,32 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     await router.navigate("/", { replace: true })
     render(<App />)
 
+    // Error state surfaces only after bounded automatic retries exhaust;
+    // wait on the condition with room for slow coverage runs.
     expect(
-      await screen.findByText(/could not load the overview/i),
+      await screen.findByText(/could not load the overview/i, {}, { timeout: 15_000 }),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /try again/i }))
 
-    await waitFor(() => {
-      expect(
-        screen.queryByText(/could not load the overview/i),
-      ).not.toBeInTheDocument()
-    })
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByText(/could not load the overview/i),
+        ).not.toBeInTheDocument()
+      },
+      { timeout: 15_000 },
+    )
   })
 
   test("PatientsPage renders patients from MSW and supports error retry", async () => {
     const user = userEvent.setup()
-    let failOnce = true
+    let failures = 0
 
     server.use(
       http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () => {
-        if (failOnce) {
-          failOnce = false
+        if (failures < 1) {
+          failures++
           return HttpResponse.json({ message: "Network error" }, { status: 500 })
         }
         return HttpResponse.json([SYNTHETIC_PATIENT])

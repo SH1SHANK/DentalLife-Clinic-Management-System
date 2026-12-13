@@ -1,13 +1,7 @@
 import { LogOut, RefreshCw } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/shared/ui/primitives/card"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-
+import { AuthShell } from "./AuthShell"
 import type { BlockedAccessReason } from "../api/types.ts"
 
 interface AccessStatusScreenProps {
@@ -20,39 +14,55 @@ interface AccessStatusScreenProps {
 
 const STATUS_COPY: Record<
   BlockedAccessReason,
-  { title: string; description: string; detail: string; isPending: boolean }
+  { title: string; description: string; detail: string; kicker: string }
 > = {
   pending: {
-    title: "Awaiting Administrator Approval",
+    title: "Awaiting administrator approval",
     description:
       "Your account is pending review by the DentalLife clinic administrator.",
     detail:
-      "You will receive access once your request is approved. Check back later or contact the clinic administrator.",
-    isPending: true,
+      "You will receive access once your request is approved. Check back later, or contact the clinic administrator.",
+    kicker: "Awaiting review",
   },
   rejected: {
-    title: "Access Request Declined",
+    title: "Access request declined",
     description:
       "Your access request for DentalLife Clinic Management System was not approved.",
     detail:
       "If you believe this was an error, please contact the clinic administrator directly.",
-    isPending: false,
+    kicker: "Clinic access",
   },
   deactivated: {
-    title: "Account Deactivated",
+    title: "Account deactivated",
     description:
       "Your staff account has been deactivated by the clinic administrator.",
     detail:
       "You no longer have access to clinic records or scheduling. Contact the clinic administrator if your access should be restored.",
-    isPending: false,
+    kicker: "Clinic access",
   },
   unauthorized: {
-    title: "Clinic Access Required",
+    title: "Clinic access required",
     description:
       "This account does not have an active DentalLife clinic membership.",
     detail:
-      "Sign out and submit an access request, or contact the clinic administrator.",
-    isPending: false,
+      "Sign out and submit an access request, or contact the clinic administrator. If your access was just granted, check again below.",
+    kicker: "Clinic access",
+  },
+  unavailable: {
+    title: "We couldn't verify your access",
+    description:
+      "The clinic server is unavailable, so we can't confirm your membership right now.",
+    detail:
+      "Nothing is wrong with your account that we know of — this is a connection problem. Check your connection, then try again.",
+    kicker: "Connection problem",
+  },
+  verification_failed: {
+    title: "We couldn't verify your access",
+    description:
+      "Your authorization check didn't complete, so the workspace stays closed until it can be verified.",
+    detail:
+      "Try again in a moment. If this keeps happening, contact the clinic administrator.",
+    kicker: "Verification problem",
   },
 }
 
@@ -66,71 +76,50 @@ export function AccessStatusScreen({
   const copy = STATUS_COPY[reason]
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-4">
-      <div className="mb-6 flex items-center gap-2.5">
-        <img
-          src="/brand-assets/logo-no-bg.webp"
-          alt="DentalLife"
-          width={32}
-          height={32}
-          className="size-8 shrink-0 rounded-md object-contain"
-        />
-        <span className="font-heading text-xl font-bold tracking-[-0.02em] text-foreground">
-          DentalLife
-        </span>
-      </div>
-
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <p className="editorial-kicker mb-2">
-            {copy.isPending ? "Awaiting review" : "Clinic access"}
+    <AuthShell title={copy.title} subtitle={copy.description} kicker={copy.kicker}>
+      <div className="space-y-4">
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {copy.detail}
+        </p>
+        {userEmail && (
+          <p className="border-y border-border py-2 text-xs text-muted-foreground">
+            Signed in as{" "}
+            <span className="font-medium text-foreground">{userEmail}</span>
           </p>
-          <h1 className="editorial-heading text-xl">{copy.title}</h1>
-          <CardDescription className="mt-1">{copy.description}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {copy.detail}
-          </p>
-          {userEmail && (
-            <p className="border-y border-border py-2 text-xs text-muted-foreground">
-              Signed in as{" "}
-              <span className="font-medium text-foreground">{userEmail}</span>
-            </p>
-          )}
-          <div className="flex flex-col gap-2 sm:flex-row">
-            {reason === "pending" && onRefreshStatus && (
-              <Button
-                type="button"
-                className="flex-1"
-                disabled={refreshing}
-                onClick={onRefreshStatus}
-              >
-                {refreshing ? (
-                  <>
-                    <Spinner data-icon="inline-start" aria-hidden="true" />
-                    <span>Checking…</span>
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw aria-hidden="true" />
-                    <span>Check status</span>
-                  </>
-                )}
-              </Button>
-            )}
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {onRefreshStatus && (
             <Button
               type="button"
-              variant="outline"
               className="flex-1"
-              onClick={onSignOut}
+              loading={refreshing}
+              disabled={refreshing}
+              onClick={onRefreshStatus}
             >
-              <LogOut aria-hidden="true" />
-              Sign out
+              {refreshing ? (
+                <>
+                  <Spinner data-icon="inline-start" aria-hidden="true" />
+                  <span>Checking…</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw aria-hidden="true" />
+                  <span>Check status</span>
+                </>
+              )}
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            className="flex-1"
+            onClick={onSignOut}
+          >
+            <LogOut aria-hidden="true" />
+            Sign out
+          </Button>
+        </div>
+      </div>
+    </AuthShell>
   )
 }

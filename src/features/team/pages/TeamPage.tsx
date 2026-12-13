@@ -49,7 +49,6 @@ export function TeamPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
-      <p className="editorial-kicker">Team · Access</p>
       {team.error && (
         <Alert variant="destructive">
           <AlertDescription>{team.error}</AlertDescription>
@@ -60,38 +59,57 @@ export function TeamPage() {
         aria-label="Team at a glance"
         className="border-y border-border py-4"
       >
-        <ol className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+        <ol className="grid grid-cols-3 gap-x-6 gap-y-4">
           {[
-            { label: "Total users", value: totalUsers },
-            { label: "Active users", value: activeUsers },
-            { label: "Active admins", value: activeAdmins },
-            { label: "Active staff", value: activeStaff },
-            { label: "Pending requests", value: pendingRequests.length },
-            { label: "Deactivated", value: deactivatedCount },
+            {
+              label: "Active members",
+              value: activeUsers,
+              note: `${activeAdmins} admins · ${activeStaff} staff`,
+            },
+            {
+              label: "Pending requests",
+              value: pendingRequests.length,
+              note: pendingRequests.length > 0 ? "Awaiting review below" : "Nothing waiting",
+              warn: pendingRequests.length > 0,
+            },
+            {
+              label: "Deactivated",
+              value: deactivatedCount,
+              note: `of ${totalUsers} total accounts`,
+            },
           ].map((item) => (
             <li key={item.label}>
-              <span className="editorial-kicker block">{item.label}</span>
-              <span className="editorial-figure mt-1.5 block text-2xl">
+              <span className="block text-xs font-medium text-muted-foreground">
+                {item.label}
+              </span>
+              <span
+                className={`editorial-figure mt-1.5 block text-2xl ${
+                  item.warn ? "text-[var(--color-warning-text)]" : ""
+                }`}
+              >
                 {loading ? "—" : item.value}
+              </span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {item.note}
               </span>
             </li>
           ))}
         </ol>
       </section>
 
-      <TeamDirectory
-        users={users}
-        loading={loading}
-        onRefresh={() => void team.refresh()}
-        onAction={team.selectAction}
-        canManage={team.canManageMember}
-      />
       <AccessRequests
         pendingRequests={pendingRequests}
         reviewedRequests={reviewedRequests}
         loading={loading}
         canManage={canManage && !team.busy && !team.error}
         onAction={team.selectAction}
+      />
+      <TeamDirectory
+        users={users}
+        loading={loading}
+        onRefresh={() => void team.refresh()}
+        onAction={team.selectAction}
+        canManage={team.canManageMember}
       />
       {canManage && (
         <InviteStaffDialog

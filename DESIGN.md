@@ -443,3 +443,25 @@ Do:
   hourly track only at busy volumes (≥3 appointments); empty administrative
   surfaces (awaiting access) render only when actionable; schedule heights
   are content-driven (no equal-height stretching).
+
+## Phase 13.6 revision (clinical workflow reorientation)
+
+- **Workspace responsibilities:** Today manages the doctor's day, the patient
+  record manages longitudinal history, the consultation documents the current
+  encounter, Calendar manages future commitments. Appointments (when),
+  visits (what happened) and treatments (ongoing course) remain distinct.
+- **Today (`/today`; `/overview` alias):** no metric strips, duplicate
+  next-appointment banners, progress meters or week strips. One dominant
+  today's-appointments list with a contextual primary action per row
+  (Start visit / Record visit / View visit); completed rows stay listed.
+  Needs-attention renders only from real actionable data. Upcoming is a
+  compact date-grouped list; recents are session-only accessed patients.
+- **Consultation:** one shared dialog hosted from Today, Calendar, the
+  patient record and the palette. Patient identity, medical alerts and
+  active-treatment context stay visible while documenting; walk-ins never
+  invent an appointment; Save and book follow-up delegates booking to the
+  existing appointment dialog. Finalized records are server-confirmed.
+- **Calendar details:** lifecycle actions follow status (scheduled → start
+  visit / reschedule / complete-without-visit / no-show / cancel; completed
+  → record or view visit + follow-up; cancelled → book again). Invitation
+  copy stays truthful and never claims guaranteed delivery.

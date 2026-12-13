@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, useParams } from "react-router"
+import { Link, useParams, useSearchParams } from "react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AlertCircle,
@@ -16,7 +16,12 @@ import {
   Stethoscope,
 } from "lucide-react"
 import { useAuth, hasCapability } from "@/features/auth"
-import { AppointmentDialog, listAppointmentsForPatient } from "@/features/appointments"
+import {
+  AppointmentDialog,
+  listAppointmentsForPatient,
+  type NormalizedAppointment,
+} from "@/features/appointments"
+import { ClinicalVisitDialog } from "@/features/clinical-records"
 import {
   loadPatientAmendments,
   loadPatientVisitRecords,
@@ -50,13 +55,15 @@ function Section({
   title,
   count,
   children,
+  id,
 }: {
   title: string
   count?: number
   children: React.ReactNode
+  id?: string
 }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-24">
       <div className="flex items-baseline gap-2 border-b border-border pb-2">
         <h2 className="font-heading text-base font-semibold tracking-[-0.015em]">
           {title}
@@ -228,7 +235,11 @@ export function PatientRecordPage() {
   const { id } = useParams()
   const { state: authState } = useAuth()
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [bookOpen, setBookOpen] = React.useState(false)
+  const [visitOpen, setVisitOpen] = React.useState(false)
+  const [visitAppointment, setVisitAppointment] =
+    React.useState<NormalizedAppointment | null>(null)
   const [archiveOpen, setArchiveOpen] = React.useState(false)
   const [archiving, setArchiving] = React.useState(false)
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
@@ -380,6 +391,44 @@ export function PatientRecordPage() {
     }
   }
 
+  const openVisit = React.useCallback(
+    (appointment: NormalizedAppointment | null = null) => {
+      if (!patient || archived) return
+      setVisitAppointment(appointment)
+      setVisitOpen(true)
+    },
+    [patient, archived],
+  )
+
+  // New-patient handoff (Phase 13.8): registration lands here with
+  // ?startVisit=1 so the consultation can be recorded immediately.
+  const autoStartVisitRef = React.useRef(false)
+  React.useEffect(() => {
+    if (
+      autoStartVisitRef.current ||
+      !patient ||
+      archived ||
+      !canManage ||
+      searchParams.get("startVisit") !== "1"
+    ) {
+      return
+    }
+    autoStartVisitRef.current = true
+    setSearchParams({}, { replace: true })
+    openVisit(null)
+  }, [patient, archived, canManage, searchParams, setSearchParams, openVisit])
+
+  // Command Palette "Start visit" for the current patient (Phase 13.8).
+  React.useEffect(() => {
+    const onStartVisitEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ patientId?: string }>).detail
+      if (!patient || detail?.patientId !== patient.id) return
+      openVisit(null)
+    }
+    window.addEventListener("dentallife:start-visit", onStartVisitEvent)
+    return () => window.removeEventListener("dentallife:start-visit", onStartVisitEvent)
+  }, [patient, openVisit])
+
   if (patientQuery.isPending) {
     return <p className="px-4 py-10 text-sm text-text-muted">Loading patient record…</p>
   }
@@ -418,6 +467,12 @@ export function PatientRecordPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canManage && !archived && (
+            <Button variant="primary" onClick={() => openVisit(null)}>
+              <Stethoscope data-icon="inline-start" aria-hidden="true" />
+              Start visit
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setBookOpen(true)}>
             <CalendarPlus data-icon="inline-start" aria-hidden="true" />
             Book appointment
@@ -533,6 +588,15 @@ export function PatientRecordPage() {
                       {nextAppointment.invitation_status === "failed" && (
                         <span className="text-xs text-danger-text">Invitation failed — retry from Calendar</span>
                       )}
+                      {canManage && !archived && (
+                        <Button
+                          size="sm"
+                          className="ml-auto"
+                          onClick={() => openVisit(nextAppointment)}
+                        >
+                          Start visit
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -556,6 +620,37 @@ export function PatientRecordPage() {
                         {appointment.invitation_status === "failed" && (
                           <span className="text-xs text-danger-text">Invitation failed</span>
                         )}
+                        {canManage && !archived && appointment.status === "scheduled" && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="ml-auto"
+                            onClick={() => openVisit(appointment)}
+                          >
+                            Start visit
+                          </Button>
+                        )}
+                        {appointment.status === "completed" &&
+                          (visits.some((v) => v.appointment_id === appointment.id) ? (
+                            <a
+                              href="#visits"
+                              className="ml-auto text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                            >
+                              View visit
+                            </a>
+                          ) : (
+                            canManage &&
+                            !archived && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                className="ml-auto"
+                                onClick={() => openVisit(appointment)}
+                              >
+                                Record visit
+                              </Button>
+                            )
+                          ))}
                       </li>
                     ))}
                   </ul>
@@ -564,14 +659,21 @@ export function PatientRecordPage() {
             )}
           </Section>
 
-          <Section title="Visits" count={visits.length}>
+          <Section title="Visits" count={visits.length} id="visits">
             {visitsQuery.isPending ? (
               <EmptyState icon={<Stethoscope className="size-6" />} title="Loading visits…" hint="Please wait a moment." />
             ) : visits.length === 0 ? (
               <EmptyState
                 icon={<Stethoscope className="size-6" />}
                 title="No clinical visits yet"
-                hint="Completed appointments appear here with their clinical notes, diagnosis and amendments."
+                hint="Start a visit to record findings, diagnosis and procedures. Walk-ins do not need an appointment first."
+                action={
+                  canManage && !archived ? (
+                    <Button variant="outline" size="sm" className="mt-2" onClick={() => openVisit(null)}>
+                      Record walk-in visit
+                    </Button>
+                  ) : undefined
+                }
               />
             ) : (
               <ol className="relative ml-1.5 border-l border-border">
@@ -727,6 +829,46 @@ export function PatientRecordPage() {
         onIndexChange={setPreviewIndex}
         onRemove={() => undefined}
         canRemove={() => false}
+      />
+
+      <ClinicalVisitDialog
+        open={visitOpen}
+        onOpenChange={(open) => {
+          setVisitOpen(open)
+          if (!open) setVisitAppointment(null)
+        }}
+        patient={{
+          id: patient.id,
+          full_name: patient.full_name,
+          op_number: patient.op_number,
+          phone: patient.phone,
+          email: patient.email,
+          medical_alerts: patient.medical_alerts,
+        }}
+        appointment={
+          visitAppointment
+            ? {
+                id: visitAppointment.id,
+                start_at: visitAppointment.start_at,
+                reason: visitAppointment.reason,
+                status: visitAppointment.status,
+              }
+            : null
+        }
+        treatmentSummary={
+          activeTreatment
+            ? `${activeTreatment.treatment_type.replaceAll("_", " ")} (${activeTreatment.status.replaceAll("_", " ")})`
+            : null
+        }
+        onSaved={() => {
+          void queryClient.invalidateQueries({
+            queryKey: visitsKeys.patient(identity, patient.id),
+          })
+          void queryClient.invalidateQueries({
+            queryKey: [...recordKey, "appointments"],
+          })
+        }}
+        onBookFollowUp={() => setBookOpen(true)}
       />
 
       <AppointmentDialog

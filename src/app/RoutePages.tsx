@@ -68,6 +68,7 @@ export const SettingsPage = lazy(() =>
 export { HomePage, PrivacyPage, TermsPage } from "@/features/public"
 
 const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
+  today: () => import("@/features/dashboard/pages/DashboardPage"),
   overview: () => import("@/features/dashboard/pages/DashboardPage"),
   patients: () => import("@/features/patients/pages/PatientsPage"),
   calendar: () => import("@/features/appointments/pages/CalendarPage"),

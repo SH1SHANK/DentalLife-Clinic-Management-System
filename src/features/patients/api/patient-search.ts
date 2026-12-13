@@ -173,8 +173,10 @@ export interface PalettePatientResult {
 const recentPatientsByUser = new Map<string, PalettePatientResult[]>()
 
 export function recordRecentPatient(userId: string, patient: PalettePatientResult) {
-  recentPatientsByUser.clear()
+  // Preserve the signed-in user's list; drop every other user's entries
+  // so an account switch can never leak recents across users.
   const existing = recentPatientsByUser.get(userId) ?? []
+  recentPatientsByUser.clear()
   const next = [patient, ...existing.filter((p) => p.id !== patient.id)].slice(0, 6)
   recentPatientsByUser.set(userId, next)
 }

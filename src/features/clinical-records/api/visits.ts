@@ -167,6 +167,62 @@ const VISIT_RECORD_COLUMNS =
   "id, patient_id, appointment_id, visited_at, chief_complaint, clinical_findings, diagnosis, clinical_notes, procedures_performed, consent_details, finalized_at, amended_at, amended_by, amendment_reason, created_by, created_at, updated_at"
 
 /** Full visit records for the patient record history view (Phase 12.3). */
+export interface CreateVisitInput {
+  patientId: string
+  appointmentId?: string | null
+  visitedAt?: string
+  chiefComplaint?: string | null
+  clinicalFindings?: string | null
+  diagnosis?: string | null
+  clinicalNotes?: string | null
+  proceduresPerformed?: string | null
+  consentDetails?: string | null
+  finalize?: boolean
+}
+
+/**
+ * Records a visit without completing a scheduled appointment through the
+ * completion RPC: walk-ins (no appointment) and documentation for an
+ * already-completed appointment. Scheduled appointments passed here are
+ * completed in the same transaction by the RPC.
+ */
+export async function createVisitRecord(input: CreateVisitInput): Promise<VisitRecord> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase.rpc("create_visit", {
+    p_patient_id: input.patientId,
+    p_appointment_id: input.appointmentId ?? null,
+    p_visited_at: input.visitedAt ?? undefined,
+    p_chief_complaint: input.chiefComplaint ?? null,
+    p_clinical_findings: input.clinicalFindings ?? null,
+    p_diagnosis: input.diagnosis ?? null,
+    p_clinical_notes: input.clinicalNotes ?? null,
+    p_procedures_performed: input.proceduresPerformed ?? null,
+    p_consent_details: input.consentDetails ?? null,
+    p_finalize: input.finalize ?? true,
+  })
+  if (error || !data) {
+    throw new Error(error?.message ?? "Could not save the visit.")
+  }
+  return data as VisitRecord
+}
+
+/**
+ * Appointment IDs (bounded set passed in by caller) that already have a
+ * linked visit. Used to distinguish "View visit" from "Record visit" for
+ * completed appointments without an N+1 query.
+ */
+export async function loadVisitAppointmentIds(
+  appointmentIds: string[],
+): Promise<string[]> {
+  if (!supabase || appointmentIds.length === 0) return []
+  const { data, error } = await supabase
+    .from("visits")
+    .select("appointment_id")
+    .in("appointment_id", appointmentIds)
+  if (error) throw new Error(error.message)
+  return [...new Set((data ?? []).map((r) => r.appointment_id as string).filter(Boolean))]
+}
+
 export async function loadPatientVisitRecords(
   patientId: string,
 ): Promise<VisitRecord[]> {

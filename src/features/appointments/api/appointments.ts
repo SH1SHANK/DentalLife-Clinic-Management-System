@@ -32,8 +32,20 @@ export interface CalendarApptRow {
   invitation_sent_at: string | null
   invitation_error: string | null
   patients:
-    | { full_name: string; op_number: string; email: string | null }
-    | { full_name: string; op_number: string; email: string | null }[]
+    | {
+        full_name: string
+        op_number: string
+        email: string | null
+        phone?: string | null
+        medical_alerts?: string | null
+      }
+    | {
+        full_name: string
+        op_number: string
+        email: string | null
+        phone?: string | null
+        medical_alerts?: string | null
+      }[]
     | null
 }
 
@@ -44,6 +56,8 @@ export interface NormalizedAppointment {
   patient_name: string
   patient_op: string
   patient_email: string | null
+  patient_phone?: string | null
+  patient_medical_alerts?: string | null
   start_at: string
   end_at: string
   reason: string | null
@@ -107,7 +121,7 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
     const { data, error } = await supabase
       .from("appointments")
       .select(
-        "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)"
+        "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts)"
       )
       .gte("start_at", startIso)
       .lt("start_at", endIso)
@@ -307,6 +321,8 @@ export function normalizeAppointmentRow(row: CalendarApptRow): NormalizedAppoint
     patient_name: patient?.full_name ?? "Patient",
     patient_op: patient?.op_number ?? "",
     patient_email: patient?.email ?? null,
+    patient_phone: patient?.phone ?? null,
+    patient_medical_alerts: patient?.medical_alerts ?? null,
     start_at: row.start_at,
     end_at: row.end_at,
     reason: row.reason,
@@ -341,7 +357,7 @@ export async function listAppointmentsForPatient(
   const { data, error } = await supabase
     .from("appointments")
     .select(
-      "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)",
+      "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts)",
     )
     .eq("patient_id", patientId)
     .order("start_at", { ascending: false })

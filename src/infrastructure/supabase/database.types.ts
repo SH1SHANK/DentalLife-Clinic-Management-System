@@ -637,6 +637,45 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_visit: {
+        Args: {
+          p_appointment_id?: string | null
+          p_chief_complaint?: string | null
+          p_clinical_findings?: string | null
+          p_clinical_notes?: string | null
+          p_consent_details?: string | null
+          p_diagnosis?: string | null
+          p_finalize?: boolean
+          p_patient_id: string
+          p_procedures_performed?: string | null
+          p_visited_at?: string
+        }
+        Returns: {
+          amended_at: string | null
+          amended_by: string | null
+          amendment_reason: string | null
+          appointment_id: string | null
+          chief_complaint: string | null
+          clinical_findings: string | null
+          clinical_notes: string | null
+          consent_details: string | null
+          created_at: string
+          created_by: string | null
+          diagnosis: string | null
+          finalized_at: string | null
+          id: string
+          patient_id: string
+          procedures_performed: string | null
+          updated_at: string
+          visited_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "visits"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       current_staff_access: {
         Args: Record<PropertyKey, never>
         Returns: {

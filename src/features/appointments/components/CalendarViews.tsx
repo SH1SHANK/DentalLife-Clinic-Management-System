@@ -432,6 +432,10 @@ export function AppointmentDetailsDialog({
   onStatusChange,
   onRetryInvitation,
   retryingInvitation,
+  onStartVisit,
+  onBookFollowUp,
+  canStartVisit = false,
+  hasVisit,
 }: {
   appointment: CalendarAppointment | null
   saving: boolean
@@ -440,6 +444,13 @@ export function AppointmentDetailsDialog({
   onStatusChange: (status: AppointmentStatus) => void
   onRetryInvitation: () => void
   retryingInvitation: boolean
+  /** Opens the consultation workspace for this appointment (Phase 13.7). */
+  onStartVisit?: (appointment: CalendarAppointment) => void
+  /** Opens a prefilled booking dialog for a follow-up / rebooking. */
+  onBookFollowUp?: (appointment: CalendarAppointment) => void
+  canStartVisit?: boolean
+  /** Whether a visit is already linked; undefined = not loaded yet. */
+  hasVisit?: boolean
 }) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
   const status = appointment ? getStatusMeta(appointment.status) : null
@@ -520,6 +531,42 @@ export function AppointmentDetailsDialog({
                   </dd>
                 </dl>
                 <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                  {appointment.status === "scheduled" && canStartVisit && onStartVisit && (
+                    <Button size="sm" onClick={() => onStartVisit(appointment)}>
+                      Start visit
+                    </Button>
+                  )}
+                  {appointment.status === "completed" &&
+                    (hasVisit === false && canStartVisit && onStartVisit ? (
+                      <Button size="sm" onClick={() => onStartVisit(appointment)}>
+                        Record visit
+                      </Button>
+                    ) : (
+                      <Button asChild size="sm">
+                        <Link to={`/patients/${appointment.patient_id}`}>
+                          View visit
+                        </Link>
+                      </Button>
+                    ))}
+                  {appointment.status === "cancelled" && onBookFollowUp && (
+                    <Button size="sm" onClick={() => onBookFollowUp(appointment)}>
+                      Book again
+                    </Button>
+                  )}
+                  {appointment.status === "no_show" && onBookFollowUp && (
+                    <Button size="sm" onClick={() => onBookFollowUp(appointment)}>
+                      Reschedule
+                    </Button>
+                  )}
+                  {appointment.status === "completed" && onBookFollowUp && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onBookFollowUp(appointment)}
+                    >
+                      Book follow-up
+                    </Button>
+                  )}
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/patients/${appointment.patient_id}`}>
                       <UserRound aria-hidden="true" />
@@ -532,18 +579,19 @@ export function AppointmentDetailsDialog({
                       size="sm"
                       onClick={() => onEdit(appointment)}
                     >
-                      Edit appointment
+                      Reschedule / edit
                     </Button>
                   )}
                 </div>
                 {appointment.status === "scheduled" && (
                   <div className="flex flex-wrap gap-2">
                     <Button
+                      variant="secondary"
                       size="sm"
                       disabled={saving}
                       onClick={() => onStatusChange("completed")}
                     >
-                      Mark completed
+                      Complete without visit
                     </Button>
                     <Button
                       variant="secondary"

@@ -22,7 +22,15 @@ import {
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
 import { haptic } from "@/shared/lib/haptics"
-import { AppointmentDialog } from "@/features/appointments/components/AppointmentDialog"
+import {
+  AppointmentDialog,
+  type AppointmentPatientOption,
+} from "@/features/appointments/components/AppointmentDialog"
+import {
+  ClinicalVisitDialog,
+  loadVisitAppointmentIds,
+  type ConsultationPatient,
+} from "@/features/clinical-records"
 import {
   AppointmentDetailsDialog,
   MonthCalendar,
@@ -86,7 +94,8 @@ function rangeLabel(view: CalendarView, days: Date[]) {
 export function CalendarPage() {
   const todayStr = getTodayInKolkata()
   const today = React.useMemo(() => localDate(todayStr), [todayStr])
-  const { state: authState } = useAuth()
+  const { state: authState, can } = useAuth()
+  const canStartVisit = can("patients.manage")
   const userId = authState.status === "ready" ? authState.userId : "anonymous"
   // Workspace state (13.4): view mode is a non-sensitive persistent
   // preference; the cursor date is session-scoped per signed-in user.
@@ -143,6 +152,10 @@ export function CalendarPage() {
     React.useState<CalendarAppointment | null>(null)
   const [selectedAppointmentId, setSelectedAppointmentId] =
     React.useState<string | null>(null)
+  const [consultationAppt, setConsultationAppt] =
+    React.useState<CalendarAppointment | null>(null)
+  const [prefillPatient, setPrefillPatient] =
+    React.useState<AppointmentPatientOption | null>(null)
   const [savingStatus, setSavingStatus] = React.useState(false)
   const [retryingInvitation, setRetryingInvitation] = React.useState(false)
   const [search, setSearch] = React.useState("")
@@ -182,6 +195,18 @@ export function CalendarPage() {
   // latest invitation status after a retry or refresh.
   const selectedAppointment =
     appointments.find((appointment) => appointment.id === selectedAppointmentId) ?? null
+  // Which visible appointments already have a linked visit (one bounded
+  // query for the whole range; drives View visit vs Record visit).
+  const visibleAppointmentIds = React.useMemo(
+    () => appointments.map((appointment) => appointment.id),
+    [appointments],
+  )
+  const visitIdsQuery = useQuery({
+    queryKey: ["calendar-visit-appointment-ids", identity, visibleAppointmentIds.join(",")] as const,
+    queryFn: () => loadVisitAppointmentIds(visibleAppointmentIds),
+    enabled: authState.status === "ready" && visibleAppointmentIds.length > 0,
+    ...appointmentsPolicy,
+  })
   const loading = appointmentsQuery.isPending
   const error = appointmentsQuery.isError
     ? appointmentsQuery.error instanceof Error
@@ -239,6 +264,7 @@ export function CalendarPage() {
 
   const openCreate = (dateStr = dateKey(cursorDate), time?: string) => {
     setEditingAppointment(null)
+    setPrefillPatient(null)
     setDialogDate(dateStr)
     setDialogTime(time)
     setDialogOpen(true)
@@ -246,8 +272,43 @@ export function CalendarPage() {
 
   const openEdit = (appointment: CalendarAppointment) => {
     setSelectedAppointmentId(null)
+    setPrefillPatient(null)
     setEditingAppointment(appointment)
     setDialogDate(appointment.date)
+    setDialogTime(undefined)
+    setDialogOpen(true)
+  }
+
+  const openStartVisit = (appointment: CalendarAppointment) => {
+    setSelectedAppointmentId(null)
+    setConsultationAppt(appointment)
+  }
+
+  const openBookFollowUp = (appointment: CalendarAppointment) => {
+    setSelectedAppointmentId(null)
+    setEditingAppointment(null)
+    setPrefillPatient({
+      id: appointment.patient_id,
+      full_name: appointment.patient_name,
+      op_number: appointment.patient_op,
+      phone: appointment.patient_phone ?? null,
+      email: appointment.patient_email,
+    })
+    setDialogDate(todayStr)
+    setDialogTime(undefined)
+    setDialogOpen(true)
+  }
+
+  const openFollowUpFromConsultation = (patient: ConsultationPatient) => {
+    setEditingAppointment(null)
+    setPrefillPatient({
+      id: patient.id,
+      full_name: patient.full_name,
+      op_number: patient.op_number,
+      phone: patient.phone,
+      email: patient.email ?? null,
+    })
+    setDialogDate(todayStr)
     setDialogTime(undefined)
     setDialogOpen(true)
   }
@@ -626,6 +687,7 @@ export function CalendarPage() {
         onOpenChange={setDialogOpen}
         initialDate={dialogDate}
         initialTime={dialogTime}
+        prefillPatient={prefillPatient}
         editingAppointment={editingAppointment}
         onSaved={refreshCalendar}
       />
@@ -638,7 +700,41 @@ export function CalendarPage() {
         onStatusChange={changeStatus}
         onRetryInvitation={handleRetryInvitation}
         retryingInvitation={retryingInvitation}
+        onStartVisit={openStartVisit}
+        onBookFollowUp={openBookFollowUp}
+        canStartVisit={canStartVisit}
+        hasVisit={
+          selectedAppointment
+            ? visitIdsQuery.data?.includes(selectedAppointment.id)
+            : undefined
+        }
       />
+
+      {consultationAppt && (
+        <ClinicalVisitDialog
+          open
+          onOpenChange={(next) => !next && setConsultationAppt(null)}
+          patient={{
+            id: consultationAppt.patient_id,
+            full_name: consultationAppt.patient_name,
+            op_number: consultationAppt.patient_op,
+            phone: consultationAppt.patient_phone ?? null,
+            email: consultationAppt.patient_email,
+            medical_alerts: consultationAppt.patient_medical_alerts ?? null,
+          }}
+          appointment={{
+            id: consultationAppt.id,
+            start_at: consultationAppt.start_at,
+            reason: consultationAppt.reason,
+            status: consultationAppt.status,
+          }}
+          onSaved={() => {
+            refreshCalendar()
+            void visitIdsQuery.refetch()
+          }}
+          onBookFollowUp={openFollowUpFromConsultation}
+        />
+      )}
     </div>
   )
 }

@@ -12,6 +12,8 @@ import {
 } from "../../../shared/lib/date.ts"
 
 export interface DashboardSnapshot {
+  /** Today appointment IDs that already have a linked clinical visit. */
+  visitAppointmentIds: string[]
   today: NormalizedAppointment[]
   upcoming: NormalizedAppointment[]
   week: NormalizedAppointment[]
@@ -28,6 +30,7 @@ export const UPCOMING_DISPLAY_LIMIT = 5
 type DashboardAppointmentRow = CalendarApptRow
 
 type DashboardRows = {
+  visitAppointmentIds?: string[]
   todayRows: DashboardAppointmentRow[]
   upcomingRows: DashboardAppointmentRow[]
   weekRows?: DashboardAppointmentRow[]
@@ -49,6 +52,7 @@ export function assembleDashboardSnapshot(params: DashboardRows): DashboardSnaps
     .map(normalizeDashboardAppointment)
 
   return {
+    visitAppointmentIds: params.visitAppointmentIds ?? [],
     today: params.todayRows.map(normalizeDashboardAppointment),
     upcoming: upcomingNormalized.slice(0, UPCOMING_DISPLAY_LIMIT),
     week: (params.weekRows ?? []).map(normalizeDashboardAppointment),
@@ -77,7 +81,7 @@ export async function loadDashboardSnapshot(options: {
   const weekStart = kolkataDateTimeToIso(addDaysToKey(todayKey, -7), "00:00")
 
   const appointmentSelect =
-    "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)"
+    "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts)"
 
   const [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult, weekResult] =
     await Promise.all([
@@ -152,11 +156,32 @@ export async function loadDashboardSnapshot(options: {
     pendingAccessCount = pendingCountResult.count ?? 0
   }
 
+  // Completed today appointments that already carry clinical documentation,
+  // so Today can offer "Record visit" only where documentation is missing.
+  const completedTodayIds = ((todayResult.data ?? []) as DashboardAppointmentRow[])
+    .filter((row) => row.status === "completed")
+    .map((row) => row.id)
+  const visitsResult =
+    completedTodayIds.length > 0
+      ? await supabase
+          .from("visits")
+          .select("appointment_id")
+          .in("appointment_id", completedTodayIds)
+      : null
+
   for (const result of [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult, weekResult]) {
     if (result.error) throw new Error(result.error.message)
   }
+  if (visitsResult?.error) throw new Error(visitsResult.error.message)
 
   return assembleDashboardSnapshot({
+    visitAppointmentIds: [
+      ...new Set(
+        ((visitsResult?.data ?? []) as Array<{ appointment_id: string | null }>)
+          .map((r) => r.appointment_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ],
     todayRows: (todayResult.data ?? []) as unknown as DashboardAppointmentRow[],
     upcomingRows: (upcomingResult.data ?? []) as unknown as DashboardAppointmentRow[],
     weekRows: (weekResult.data ?? []) as unknown as DashboardAppointmentRow[],

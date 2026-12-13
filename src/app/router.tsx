@@ -56,6 +56,7 @@ const routes: RouteObject[] = [
               </Suspense>
             ),
             children: [
+              guardedPage("/today", "dashboard.view", <DashboardPage />),
               guardedPage("/overview", "dashboard.view", <DashboardPage />),
               guardedPage("/patients", "patients.view", <PatientsPage />),
               guardedPage("/patients/new", "patients.manage", <PatientFormPage />),
@@ -65,13 +66,13 @@ const routes: RouteObject[] = [
               guardedPage("/profile", "profile.view", <ProfilePage />),
               guardedPage("/team", "team.view", <TeamPage />),
               guardedPage("/settings", "settings.manage", <SettingsPage />),
-              { path: "/login", element: <Navigate to="/overview" replace /> },
+              { path: "/login", element: <Navigate to="/today" replace /> },
               {
                 // Password-recovery emails land here; while in `recovery`
                 // state the guard renders the update form for any path.
                 // Once authorized, send the user to the workspace root.
                 path: "/reset-password",
-                element: <Navigate to="/overview" replace />,
+                element: <Navigate to="/today" replace />,
               },
               { path: "*", element: <NotFoundPage /> },
             ],

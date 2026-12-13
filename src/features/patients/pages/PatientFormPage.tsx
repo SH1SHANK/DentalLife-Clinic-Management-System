@@ -295,7 +295,7 @@ export function PatientFormPage() {
           `Patient saved, but ${uploadFailed} ${uploadFailed === 1 ? "file" : "files"} could not upload. Click Try again below.`,
         )
         if (isNew) {
-          navigate(`/patients/${patientId}`, { replace: true })
+          navigate(`/patients/${patientId}?startVisit=1`, { replace: true })
         } else if (stagedSnapshot.length > uploadFailed) {
           await refreshFiles()
         }
@@ -313,7 +313,9 @@ export function PatientFormPage() {
 
       if (isNew) {
         allowLeave()
-        navigate(`/patients/${patientId}`, { replace: true })
+        // Land in the clinical workspace with the consultation ready to
+        // record, instead of a passive record view (Phase 13.8).
+        navigate(`/patients/${patientId}?startVisit=1`, { replace: true })
       } else if (stagedSnapshot.length > 0) {
         await refreshFiles()
       }

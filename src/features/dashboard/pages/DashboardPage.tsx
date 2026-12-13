@@ -1,20 +1,12 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { AlertCircle } from "lucide-react"
+import { AlertCircle, CalendarPlus, RefreshCw, Search, UserPlus } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
 import { useAuth } from "@/features/auth"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/ui/primitives/table"
 import {
   CLINIC_TIMEZONE,
   formatDateIN,
@@ -23,35 +15,46 @@ import {
   parseTimeToMinutes,
 } from "@/shared/lib/date"
 import { useQuery } from "@tanstack/react-query"
-import {
-  loadDashboardSnapshot,
-} from "@/features/dashboard/api/dashboard"
+import { loadDashboardSnapshot } from "@/features/dashboard/api/dashboard"
 import { dashboardKeys, dashboardPolicy } from "@/features/dashboard/api/query-keys"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
-import type { PendingAccessRequest } from "@/features/team"
-import type { RecentPatientRegistration } from "@/features/patients"
+import {
+  AppointmentDialog,
+  type NormalizedAppointment,
+} from "@/features/appointments"
+import {
+  ClinicalVisitDialog,
+  type ConsultationPatient,
+} from "@/features/clinical-records"
+import { getRecentPatients } from "@/features/patients"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
-import {
-  DayTrack,
-  Figure,
-  type FigureSize,
-  RailItem,
-  SectionHeading,
-  StatusChip,
-} from "@/features/dashboard/components"
+import { RailItem, SectionHeading, StatusChip } from "@/features/dashboard/components"
 
+/**
+ * Today — the daily clinical operations workspace (Phase 13.6).
+ *
+ * One dominant surface: today's appointments, each with its next action.
+ * No database-wide metric strips, duplicated next-appointment banners,
+ * decorative progress or week visualizations (Calendar owns those).
+ * Needs-attention appears only when actionable items exist; upcoming is a
+ * compact date-grouped list; recents are session-scoped accessed patients.
+ */
 export function DashboardPage() {
   const { can, state: authState } = useAuth()
   const canViewAccessRequests = can("team.view")
+  const canManagePatients = can("patients.manage")
   const [updatedAt, setUpdatedAt] = React.useState(() => new Date())
+  const [consultationAppt, setConsultationAppt] =
+    React.useState<NormalizedAppointment | null>(null)
+  const [followUpPatient, setFollowUpPatient] =
+    React.useState<ConsultationPatient | null>(null)
+  const [bookOpen, setBookOpen] = React.useState(false)
+
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? {
-            userId: authState.userId,
-            role: authState.access.role,
-          }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -67,12 +70,12 @@ export function DashboardPage() {
   const snapshot = snapshotQuery.data ?? null
   const loading = snapshotQuery.isPending
   const error = snapshotQuery.isError
-    ? "Could not load the overview. Check your connection and try again."
+    ? "Could not load today's work. Check your connection and try again."
     : null
-  const load = () => {
+  const load = React.useCallback(() => {
     setUpdatedAt(new Date())
     void snapshotQuery.refetch()
-  }
+  }, [snapshotQuery])
 
   React.useEffect(() => {
     const interval = window.setInterval(() => setUpdatedAt(new Date()), 60_000)
@@ -81,17 +84,35 @@ export function DashboardPage() {
 
   const headerConfig = React.useMemo(
     () => ({
-      title: "Overview",
+      title: "Today",
       headerActions: (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {can("patients.manage") && (
             <Button asChild size="sm" variant="secondary">
-              <Link to="/patients/new">New patient</Link>
+              <Link to="/patients/new">
+                <UserPlus data-icon="inline-start" aria-hidden="true" />
+                New patient
+              </Link>
+            </Button>
+          )}
+          {can("patients.view") && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("dentallife:open-command-palette"))
+              }
+            >
+              <Search data-icon="inline-start" aria-hidden="true" />
+              Find patient
             </Button>
           )}
           {can("appointments.view") && (
             <Button asChild size="sm" variant="primary">
-              <Link to="/calendar">Book appointment</Link>
+              <Link to="/calendar">
+                <CalendarPlus data-icon="inline-start" aria-hidden="true" />
+                Book appointment
+              </Link>
             </Button>
           )}
         </div>
@@ -108,106 +129,112 @@ export function DashboardPage() {
     weekday: "long",
     day: "numeric",
     month: "long",
-    year: "numeric",
   }).format(updatedAt)
 
+  const visitAppointmentIdSet = React.useMemo(
+    () => new Set(snapshot?.visitAppointmentIds ?? []),
+    [snapshot?.visitAppointmentIds],
+  )
+  const recentPatients = React.useMemo(
+    () => (authState.status === "ready" ? getRecentPatients(authState.userId) : []),
+    // Re-read on each snapshot refresh so newly opened records appear.
+    [authState, snapshot], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+
+  const startOf = (appt: NormalizedAppointment) =>
+    parseTimeToMinutes(isoToKolkataParts(appt.start_at).time24)
+  const endOf = (appt: NormalizedAppointment) =>
+    parseTimeToMinutes(isoToKolkataParts(appt.end_at).time24)
+  const isPastDue = (appt: NormalizedAppointment) =>
+    appt.status === "scheduled" && endOf(appt) <= nowMinutes
+  const isNow = (appt: NormalizedAppointment) =>
+    appt.status === "scheduled" && startOf(appt) <= nowMinutes && nowMinutes < endOf(appt)
   const nextAppointment = snapshot?.today.find(
-    (appt) =>
-      appt.status === "scheduled" &&
-      parseTimeToMinutes(isoToKolkataParts(appt.start_at).time24) >= nowMinutes,
+    (appt) => appt.status === "scheduled" && startOf(appt) >= nowMinutes,
   )
-  const currentAppointment = snapshot?.today.find(
-    (appt) =>
-      appt.status === "scheduled" &&
-      parseTimeToMinutes(isoToKolkataParts(appt.start_at).time24) <= nowMinutes &&
-      nowMinutes < parseTimeToMinutes(isoToKolkataParts(appt.end_at).time24),
-  )
-  const heroAppointment = currentAppointment ?? nextAppointment ?? snapshot?.upcoming[0]
-  const heroLabel = currentAppointment ? "Now" : nextAppointment ? "Next up" : "Coming up"
-  const failedInvitations = snapshot
-    ? [...snapshot.today, ...snapshot.week].filter(
-        (appt) => appt.invitation_status === "failed",
-      )
-    : []
-  const weekDayKeys = Array.from({ length: 7 }, (_, i) => {
-    const [y, m, d] = isoToKolkataParts(updatedAt.toISOString()).date.split("-").map(Number)
-    return new Date(Date.UTC(y, m - 1, d + i, 12)).toISOString().slice(0, 10)
-  })
-  const appointmentsByDay = new Map<string, NonNullable<typeof snapshot>["today"]>()
-  if (snapshot) {
-    for (const appt of [...snapshot.today, ...snapshot.week]) {
-      if (appt.status !== "scheduled") continue
-      const list = appointmentsByDay.get(appt.date) ?? []
-      list.push(appt)
-      appointmentsByDay.set(appt.date, list)
-    }
-  }
   const completedToday =
     snapshot?.today.filter((appt) => appt.status === "completed").length ?? 0
-  const daySummary = snapshot
-    ? snapshot.today.length === 0
-      ? "No appointments booked today."
-      : nextAppointment
-        ? `Next at ${nextAppointment.timeLabel} · ${snapshot.today.length} booked today`
-        : `All done · ${completedToday} of ${snapshot.today.length} completed`
-    : ""
+  const remainingToday =
+    snapshot?.today.filter((appt) => appt.status === "scheduled").length ?? 0
 
-  const figures: Array<{
-    label: string
-    value: number
-    note: string
-    href: string
-    size: FigureSize
-    tone?: "default" | "ink" | "warn"
-    meter?: { done: number; total: number }
-  }> = snapshot
-    ? [
-        {
-          label: "Today's appointments",
-          value: snapshot.today.length,
-          note: nextAppointment
-            ? `Next: ${nextAppointment.patient_name} at ${nextAppointment.timeLabel}`
-            : "Nothing left on today's list",
-          href: "/calendar",
-          size: "lead",
-          tone: "ink",
-          meter: { done: completedToday, total: snapshot.today.length },
-        },
-        {
-          label: "Active patients",
-          value: snapshot.activePatients,
-          note: "Archived excluded",
-          href: "/patients",
-          size: "lg",
-        },
-        {
-          label: "Upcoming",
-          value: snapshot.upcomingCount,
-          note: "Next 7 days",
-          href: "/calendar",
-          size: "md",
-        },
-        ...(canViewAccessRequests && snapshot.pendingAccessCount > 0
-          ? [
-              {
-                label: "Awaiting access",
-                value: snapshot.pendingAccessCount,
-                note: "Pending requests",
-                href: "/team",
-                size: "md" as FigureSize,
-                tone: "warn" as const,
-              },
-            ]
-          : []),
-        {
-          label: "Registered",
-          value: snapshot.registeredThisWeek,
-          note: "Last 7 days",
-          href: "/patients",
-          size: "sm",
-        },
-      ]
-    : []
+  const failedInvitations = React.useMemo(() => {
+    if (!snapshot) return []
+    const byId = new Map<string, NormalizedAppointment>()
+    for (const appt of [...snapshot.today, ...snapshot.week]) {
+      if (appt.invitation_status === "failed") byId.set(appt.id, appt)
+    }
+    return [...byId.values()]
+  }, [snapshot])
+
+  const pastDueToday = (snapshot?.today ?? []).filter(isPastDue)
+  const completedWithoutVisit = (snapshot?.today ?? []).filter(
+    (appt) => appt.status === "completed" && !visitAppointmentIdSet.has(appt.id),
+  )
+  const hasAttention =
+    pastDueToday.length > 0 ||
+    completedWithoutVisit.length > 0 ||
+    failedInvitations.length > 0 ||
+    (canViewAccessRequests && (snapshot?.pendingAccessCount ?? 0) > 0)
+
+  const upcomingByDate = React.useMemo(() => {
+    const groups = new Map<string, NormalizedAppointment[]>()
+    for (const appt of snapshot?.week ?? []) {
+      if (appt.status !== "scheduled") continue
+      const list = groups.get(appt.date) ?? []
+      list.push(appt)
+      groups.set(appt.date, list)
+    }
+    return [...groups.entries()].slice(0, 3)
+  }, [snapshot?.week])
+
+  const consultationPatient = (appt: NormalizedAppointment): ConsultationPatient => ({
+    id: appt.patient_id,
+    full_name: appt.patient_name,
+    op_number: appt.patient_op,
+    phone: appt.patient_phone ?? null,
+    email: appt.patient_email,
+    medical_alerts: appt.patient_medical_alerts ?? null,
+  })
+
+  const openFollowUpBooking = (patient: ConsultationPatient) => {
+    setFollowUpPatient(patient)
+    setBookOpen(true)
+  }
+
+  const primaryAction = (appt: NormalizedAppointment) => {
+    if (!canManagePatients) return null
+    if (appt.status === "completed") {
+      return visitAppointmentIdSet.has(appt.id) ? (
+        <Button asChild variant="secondary" size="sm">
+          <Link to={`/patients/${appt.patient_id}`}>View visit</Link>
+        </Button>
+      ) : (
+        <Button size="sm" onClick={() => setConsultationAppt(appt)}>
+          Record visit
+        </Button>
+      )
+    }
+    if (appt.status !== "scheduled") return null
+    if (isPastDue(appt)) {
+      return (
+        <Button size="sm" onClick={() => setConsultationAppt(appt)}>
+          Resolve — start visit
+        </Button>
+      )
+    }
+    if (isNow(appt) || appt.id === nextAppointment?.id) {
+      return (
+        <Button size="sm" onClick={() => setConsultationAppt(appt)}>
+          Start visit
+        </Button>
+      )
+    }
+    return (
+      <Button variant="secondary" size="sm" onClick={() => setConsultationAppt(appt)}>
+        Start visit
+      </Button>
+    )
+  }
 
   return (
     <div className="flex flex-col bg-white">
@@ -215,11 +242,18 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span className="font-medium text-gray-900">{todayLabel}</span>
           {snapshot && (
-            <span className="text-gray-500">{daySummary}</span>
+            <span className="text-gray-500 tabular-nums">
+              {snapshot.today.length === 0
+                ? "No appointments booked today."
+                : `${remainingToday} remaining · ${completedToday} completed`}
+            </span>
           )}
         </div>
-        <span className="text-xs tabular-nums text-gray-500">
-          Updated {nowTime}
+        <span className="inline-flex items-center gap-2 text-xs text-gray-500">
+          <span className="tabular-nums">Updated {nowTime}</span>
+          <Button variant="ghost" size="icon-sm" onClick={load} aria-label="Refresh today">
+            <RefreshCw aria-hidden="true" className="size-3.5" />
+          </Button>
         </span>
       </div>
 
@@ -238,428 +272,53 @@ export function DashboardPage() {
       )}
 
       {loading && !snapshot ? (
-        <>
-          <div className="border-b border-border px-4 py-5 lg:px-6">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
-              {Array.from({ length: 5 }).map((_, idx) => (
-                <div key={idx} className="flex flex-col gap-2">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className="h-9 w-16" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-12">
-            <div className="flex flex-col gap-2 p-4 lg:col-span-8 lg:border-r lg:border-border lg:p-6">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-10 w-full" />
-              ))}
-            </div>
-            <div className="p-4 lg:col-span-4 lg:p-6">
-              <Skeleton className="h-32 w-full" />
-            </div>
-          </div>
-        </>
+        <div className="flex flex-col gap-2 p-4 lg:p-6">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <Skeleton key={idx} className="h-12 w-full" />
+          ))}
+        </div>
       ) : snapshot ? (
         <>
-          <section
-            aria-label="Clinic at a glance"
-            className="border-b border-border px-4 py-5 lg:px-6"
-          >
-            <ol className="grid grid-cols-2 items-end gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
-              {figures.map((figure) => (
-                <Figure key={figure.label} {...figure} />
-              ))}
-            </ol>
-          </section>
-
-          {heroAppointment && (
-            <section
-              aria-label="Next appointment"
-              className="border-b border-border px-4 py-4 lg:px-6"
-            >
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-primary-soft px-4 py-3.5">
-                <div>
-                  <p className="text-xs font-semibold tracking-[0.14em] text-primary-hover uppercase">
-                    {heroLabel}
-                  </p>
-                  <p className="mt-0.5 font-heading text-xl leading-6 font-semibold tracking-[-0.015em] tabular-nums">
-                    {heroAppointment.timeLabel}
-                    <span className="text-base font-normal text-text-muted"> – {heroAppointment.endLabel}</span>
-                  </p>
-                </div>
-                <div className="min-w-0">
-                  <Link
-                    to={`/patients/${heroAppointment.patient_id}`}
-                    className="font-heading text-lg leading-6 font-semibold tracking-[-0.015em] underline-offset-4 hover:underline"
-                  >
-                    {heroAppointment.patient_name}
-                  </Link>
-                  <p className="truncate text-sm text-text-muted">
-                    {heroAppointment.reason || "Appointment"}
-                    {heroAppointment.invitation_status === "sent" && " · Invitation requested"}
-                    {heroAppointment.invitation_status === "failed" && (
-                      <span className="text-danger-text"> · Invitation failed</span>
-                    )}
-                  </p>
-                </div>
-                <div className="ml-auto">
-                  <Button asChild variant="secondary" size="sm">
-                    <Link to="/calendar">Open calendar</Link>
-                  </Button>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {new Set(snapshot.today.map((a) => a.start_at.slice(0, 13))).size >= 3 && (
-          <section
-            aria-labelledby="day-track-title"
-            className="border-b border-border bg-[var(--color-surface)] px-4 py-4 lg:px-6"
-          >
-            <SectionHeading
-              id="day-track-title"
-              title="Today, hour by hour"
-              meta={`${snapshot.today.length} appointments`}
-              accent="bg-[var(--color-primary)]"
-              action={
-                <Link
-                  to="/calendar"
-                  className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                >
-                  Open calendar
-                </Link>
-              }
-            />
-            {snapshot.today.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">
-                Nothing on the books today.
-              </p>
-            ) : (
-              <DayTrack appointments={snapshot.today} nowMinutes={nowMinutes} />
-            )}
-          </section>
-          )}
-
-          <div className="grid grid-cols-1 items-start lg:grid-cols-12">
-            <section
-              aria-labelledby="schedule-title"
-              className="min-w-0 lg:col-span-8 lg:border-r lg:border-border"
-            >
-              <div className="px-4 pb-2 pt-4 lg:px-6">
-                <SectionHeading
-                  id="schedule-title"
-                  title="Today's schedule"
-                  meta={`${snapshot.today.length} booked`}
-                  accent="bg-[var(--color-primary)]"
-                />
-              </div>
-
-              {snapshot.today.length === 0 ? (
-                <p className="px-4 pb-6 pt-2 text-sm text-muted-foreground lg:px-6">
-                  No appointments booked today.
-                </p>
-              ) : (
-                <>
-                <div className="hidden md:block">
-                <Table>
-                  <caption className="sr-only">Today's appointments</caption>
-                  <TableHeader className="bg-surface-low">
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead
-                        scope="col"
-                        className="w-20 pl-4 text-xs font-semibold text-gray-600 lg:pl-6"
-                      >
-                        Time
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="text-xs font-semibold text-gray-600"
-                      >
-                        Patient
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="hidden text-xs font-semibold text-gray-600 sm:table-cell"
-                      >
-                        Reason
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="hidden w-32 text-xs font-semibold text-gray-600 lg:table-cell"
-                      >
-                        Invitation
-                      </TableHead>
-                      <TableHead
-                        scope="col"
-                        className="w-28 pr-4 text-right text-xs font-semibold text-gray-600 lg:pr-6"
-                      >
-                        Status
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {snapshot.today.map((appt) => {
-                      const start = isoToKolkataParts(appt.start_at)
-                      const end = isoToKolkataParts(appt.end_at)
-                      const isNow =
-                        appt.status === "scheduled" &&
-                        parseTimeToMinutes(start.time24) <= nowMinutes &&
-                        nowMinutes < parseTimeToMinutes(end.time24)
-                      const isNext = appt.id === nextAppointment?.id
-                      return (
-                        <TableRow
-                          key={appt.id}
-                          className={cn(
-                            "hover:bg-(--color-hover-subtle)",
-                            isNow && "bg-[var(--color-primary-soft)]",
-                            isNext && !isNow && "bg-[var(--color-primary-soft)]/60",
-                          )}
-                        >
-                          <TableCell className="relative py-2 pl-4 tabular-nums lg:pl-6">
-                            {isNow && (
-                              <span
-                                className="absolute inset-y-1 left-0 w-[3px] bg-primary lg:left-2"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span
-                              className={cn(
-                                "font-medium",
-                                isNow
-                                  ? "text-[var(--color-primary-hover)]"
-                                  : "text-foreground",
-                              )}
-                            >
-                              {start.timeLabel}
-                            </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {end.timeLabel}
-                            </span>
-                          </TableCell>
-                          <TableCell className="py-2.5">
-                            <Link
-                              to={`/patients/${appt.patient_id}`}
-                              className="text-section font-semibold text-foreground underline-offset-4 hover:underline"
-                            >
-                              {appt.patient_name}
-                            </Link>
-                            {isNext && (
-                              <Badge variant="default" className="ml-2 align-middle">
-                                Next
-                              </Badge>
-                            )}
-                            <span className="ml-2 text-xs tabular-nums text-muted-foreground">
-                              {appt.patient_op}
-                            </span>
-                          </TableCell>
-                          <TableCell className="hidden py-2 text-muted-foreground sm:table-cell">
-                            <span className="block max-w-[32ch] truncate">
-                              {appt.reason ?? "—"}
-                            </span>
-                          </TableCell>
-                          <TableCell className="hidden py-2 text-sm text-muted-foreground lg:table-cell">
-                            {appt.invitation_status === "sent" ? (
-                              "Requested"
-                            ) : appt.invitation_status === "failed" ? (
-                              <span className="text-danger-text">Failed</span>
-                            ) : appt.invitation_status === "pending" ? (
-                              "Sending…"
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                          <TableCell className="py-2 pr-4 text-right lg:pr-6">
-                            <StatusChip status={appt.status} />
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-                <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground tabular-nums lg:px-6">
-                  {completedToday} completed ·{" "}
-                  {snapshot.today.filter((appt) => appt.status === "scheduled").length} remaining
-                  {failedInvitations.length > 0 && (
-                    <>
-                      {" · "}
-                      <span className="text-danger-text">
-                        {failedInvitations.length} invitation{failedInvitations.length === 1 ? "" : "s"} failed
-                      </span>
-                    </>
-                  )}
-                </p>
-                </div>
-                {/* Compact schedule rows (11.5): no clipped STATUS column. */}
-                <ul className="divide-y divide-border px-4 pb-2 md:hidden">
-                  {snapshot.today.map((appt) => {
-                    const start = isoToKolkataParts(appt.start_at)
-                    const end = isoToKolkataParts(appt.end_at)
-                    const isNext = appt.id === nextAppointment?.id
-                    return (
-                      <li key={appt.id}>
-                        <Link
-                          to={`/patients/${appt.patient_id}`}
-                          className={cn(
-                            "flex items-center gap-3 rounded-md px-1 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            isNext && "-mx-1 bg-[var(--color-primary-soft)]/60 px-2",
-                          )}
-                        >
-                          <span className="flex w-16 shrink-0 flex-col tabular-nums">
-                            <span className="text-sm font-semibold">{start.timeLabel}</span>
-                            <span className="text-xs text-muted-foreground">{end.timeLabel}</span>
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-section font-semibold">
-                              {appt.patient_name}
-                              {isNext && (
-                                <Badge variant="default" className="ml-2 align-middle">
-                                  Next
-                                </Badge>
-                              )}
-                            </span>
-                            <span className="block truncate text-sm text-muted-foreground">
-                              {appt.reason ?? "Appointment"}
-                            </span>
-                          </span>
-                          <StatusChip status={appt.status} />
-                        </Link>
-                      </li>
-                    )
-                  })}
-                </ul>
-                </>
-              )}
-            </section>
-
-            <aside aria-label="Clinic queues" className="min-w-0 lg:col-span-4">
-              <div className="border-t border-border px-4 py-4 lg:border-t-0 lg:px-6">
-                <SectionHeading
-                  title="Upcoming"
-                  meta={`${snapshot.upcomingCount} scheduled`}
-                  accent="bg-[var(--color-primary)]"
-                />
-                {snapshot.upcoming.length === 0 ? (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Nothing scheduled in the next 7 days.
-                  </p>
-                ) : (
-                  <ul className="mt-1 divide-y divide-border">
-                    {snapshot.upcoming.map((appt) => (
-                      <RailItem
-                        key={appt.id}
-                        to={`/patients/${appt.patient_id}`}
-                        dot="bg-[var(--status-scheduled-fg)]"
-                        title={appt.patient_name}
-                        sub={`${appt.patient_op}${appt.reason ? ` · ${appt.reason}` : ""}`}
-                        right={
-                          <span className="flex flex-col items-end">
-                            <span className="font-semibold text-foreground">
-                              {appt.timeLabel}
-                            </span>
-                            <span className="text-muted-foreground">
-                              {formatDateIN(appt.date)}
-                            </span>
-                          </span>
-                        }
-                      />
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {canViewAccessRequests && snapshot.pendingAccess !== null && snapshot.pendingAccessCount > 0 && (
-                <div className="border-t border-border px-4 py-4 lg:px-6">
-                  <SectionHeading
-                    title="Awaiting access"
-                    meta={`${snapshot.pendingAccessCount} pending`}
-                    accent="bg-[var(--color-warning)]"
-                    action={
-                      <Link
-                        to="/team"
-                        className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                      >
-                        Review
-                      </Link>
-                    }
-                  />
-                  {snapshot.pendingAccess.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      No access requests waiting.
-                    </p>
-                  ) : (
-                    <ul className="mt-1 divide-y divide-border">
-                      {snapshot.pendingAccess.map(
-                        (request: PendingAccessRequest) => (
-                          <RailItem
-                            key={request.id}
-                            to="/team"
-                            dot="bg-[var(--color-warning)]"
-                            title={request.full_name}
-                            sub={request.designation ?? "Staff"}
-                            right={formatDateIN(request.requested_at)}
-                          />
-                        ),
-                      )}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              <div className="border-t border-border px-4 py-4 lg:px-6">
-                <SectionHeading
-                  title="Recently registered"
-                  accent="bg-[var(--color-success)]"
-                />
-                {snapshot.recentRegistrations.length === 0 ? (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    No patients registered yet.
-                  </p>
-                ) : (
-                  <>
-                    <ul className="mt-1 divide-y divide-border">
-                      {snapshot.recentRegistrations.slice(0, 3).map(
-                        (patient: RecentPatientRegistration) => (
-                          <RailItem
-                            key={patient.id}
-                            to={`/patients/${patient.id}`}
-                            dot="bg-[var(--color-success)]"
-                            title={patient.full_name}
-                            sub={patient.op_number}
-                            right={formatDateIN(patient.created_at)}
-                          />
-                        ),
-                      )}
-                    </ul>
-                    {snapshot.recentRegistrations.length > 3 && (
-                      <Link
-                        to="/patients"
-                        className="mt-2 inline-block text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                      >
-                        View all patients
-                      </Link>
-                    )}
-                  </>
-                )}
-              </div>
-            </aside>
-          </div>
-
-          {failedInvitations.length > 0 && (
+          {hasAttention && (
             <section
               aria-labelledby="attention-title"
-              className="border-t border-warning/40 bg-warning-soft/50 px-4 py-4 lg:px-6"
+              className="border-b border-warning/40 bg-warning-soft/50 px-4 py-4 lg:px-6"
             >
               <SectionHeading
                 id="attention-title"
                 title="Needs attention"
-                meta={`${failedInvitations.length} failed invitation${failedInvitations.length === 1 ? "" : "s"}`}
                 accent="bg-[var(--color-warning)]"
               />
               <ul className="mt-2 divide-y divide-warning/25">
+                {pastDueToday.map((appt) => (
+                  <li
+                    key={`pastdue-${appt.id}`}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
+                  >
+                    <span className="text-sm font-semibold">{appt.patient_name}</span>
+                    <span className="text-sm text-text-muted tabular-nums">
+                      {appt.timeLabel} · Past due
+                    </span>
+                    <span className="ml-auto">{primaryAction(appt)}</span>
+                  </li>
+                ))}
+                {completedWithoutVisit.map((appt) => (
+                  <li
+                    key={`nodoc-${appt.id}`}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
+                  >
+                    <span className="text-sm font-semibold">{appt.patient_name}</span>
+                    <span className="text-sm text-text-muted tabular-nums">
+                      {appt.timeLabel} · Completed without documentation
+                    </span>
+                    <span className="ml-auto">{primaryAction(appt)}</span>
+                  </li>
+                ))}
                 {failedInvitations.map((appt) => (
-                  <li key={appt.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+                  <li
+                    key={`invite-${appt.id}`}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
+                  >
                     <Link
                       to={`/patients/${appt.patient_id}`}
                       className="text-sm font-semibold underline-offset-4 hover:underline"
@@ -680,72 +339,247 @@ export function DashboardPage() {
                     </Link>
                   </li>
                 ))}
+                {canViewAccessRequests && snapshot.pendingAccessCount > 0 && (
+                  <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
+                    <span className="text-sm font-semibold">
+                      {snapshot.pendingAccessCount} staff access request
+                      {snapshot.pendingAccessCount === 1 ? "" : "s"} awaiting review
+                    </span>
+                    <Link
+                      to="/team"
+                      className="ml-auto text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                    >
+                      Review in Team &amp; Access
+                    </Link>
+                  </li>
+                )}
               </ul>
             </section>
           )}
 
           <section
-            aria-labelledby="week-ahead-title"
-            className="border-t border-border px-4 py-5 lg:px-6"
+            aria-labelledby="schedule-title"
+            className="min-w-0 px-4 py-4 lg:px-6"
           >
             <SectionHeading
-              id="week-ahead-title"
-              title="Week ahead"
-              meta={`${snapshot.upcomingCount} scheduled in the next 7 days`}
-              accent="bg-[var(--color-primary)]"
-              action={
-                <Link
-                  to="/calendar"
-                  className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                >
-                  Open calendar
-                </Link>
+              id="schedule-title"
+              title="Today's appointments"
+              meta={
+                snapshot.today.length === 0
+                  ? undefined
+                  : `${remainingToday} remaining · ${completedToday} completed`
               }
+              accent="bg-[var(--color-primary)]"
             />
-            <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4 lg:grid-cols-7">
-              {weekDayKeys.map((key, index) => {
-                const dayAppointments = appointmentsByDay.get(key) ?? []
-                const first = dayAppointments[0]
-                const weekday = new Intl.DateTimeFormat("en-IN", {
-                  timeZone: CLINIC_TIMEZONE,
-                  weekday: "short",
-                }).format(new Date(`${key}T12:00:00+05:30`))
-                return (
+            {snapshot.today.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Nothing on the books today.{" "}
+                {can("appointments.view") && (
                   <Link
-                    key={key}
                     to="/calendar"
-                    className={cn(
-                      "block bg-surface p-3 transition-colors hover:bg-hover-subtle",
-                      index === 0 && "bg-primary-soft/70",
-                    )}
+                    className="font-semibold text-primary underline-offset-4 hover:underline"
                   >
-                    <p className="text-xs font-semibold tracking-[0.14em] text-text-muted uppercase">
-                      {index === 0 ? "Today" : weekday}
-                    </p>
-                    <p className="mt-1 font-heading text-xl leading-6 font-semibold tabular-nums">
-                      {Number(key.slice(8, 10))}
-                    </p>
-                    {first ? (
-                      <>
-                        <p className="mt-1 truncate text-xs text-text-muted tabular-nums">
-                          {first.timeLabel} · {first.patient_name}
-                        </p>
-                        {dayAppointments.length > 1 && (
-                          <p className="text-xs text-text-muted">
-                            +{dayAppointments.length - 1} more
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      <p className="mt-1 text-xs text-text-muted">No appointments</p>
-                    )}
+                    Book the first appointment
                   </Link>
-                )
-              })}
-            </div>
+                )}
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border">
+                {snapshot.today.map((appt) => {
+                  const start = isoToKolkataParts(appt.start_at)
+                  const end = isoToKolkataParts(appt.end_at)
+                  const now = isNow(appt)
+                  const pastDue = isPastDue(appt)
+                  const isNext = appt.id === nextAppointment?.id
+                  return (
+                    <li
+                      key={appt.id}
+                      className={cn(
+                        "flex flex-wrap items-center gap-x-4 gap-y-2 py-3",
+                        now && "-mx-2 rounded-md bg-primary-soft/70 px-2",
+                      )}
+                    >
+                      <span className="flex w-[4.5rem] shrink-0 flex-col tabular-nums">
+                        <span
+                          className={cn(
+                            "text-sm font-semibold",
+                            now ? "text-primary-hover" : "text-foreground",
+                          )}
+                        >
+                          {start.timeLabel}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {end.timeLabel}
+                        </span>
+                      </span>
+                      <span className="min-w-0 flex-1 basis-48">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <Link
+                            to={`/patients/${appt.patient_id}`}
+                            className="truncate text-section font-semibold underline-offset-4 hover:underline"
+                          >
+                            {appt.patient_name}
+                          </Link>
+                          <span className="text-xs tabular-nums text-muted-foreground">
+                            {appt.patient_op}
+                          </span>
+                          {isNext && !now && (
+                            <Badge variant="default" className="align-middle">
+                              Next
+                            </Badge>
+                          )}
+                          {now && (
+                            <Badge variant="checked-in" className="align-middle">
+                              Now
+                            </Badge>
+                          )}
+                          {pastDue && (
+                            <Badge variant="warning" className="align-middle">
+                              Past due
+                            </Badge>
+                          )}
+                        </span>
+                        <span className="block truncate text-sm text-muted-foreground">
+                          {appt.reason ?? "Appointment"}
+                          {appt.invitation_status === "failed" && (
+                            <span className="text-danger-text"> · Invitation failed</span>
+                          )}
+                          {appt.invitation_status === "sent" && (
+                            <span> · Invitation requested</span>
+                          )}
+                        </span>
+                      </span>
+                      <StatusChip status={appt.status} />
+                      {primaryAction(appt)}
+                      {appt.status !== "scheduled" && (
+                        <Button asChild variant="ghost" size="sm">
+                          <Link to="/calendar">Details</Link>
+                        </Button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </section>
+
+          <div className="grid grid-cols-1 items-start border-t border-border lg:grid-cols-12">
+            <section
+              aria-labelledby="upcoming-title"
+              className="min-w-0 px-4 py-4 lg:col-span-7 lg:border-r lg:border-border lg:px-6"
+            >
+              <SectionHeading
+                id="upcoming-title"
+                title="Upcoming"
+                meta={
+                  snapshot.upcomingCount > 0
+                    ? `${snapshot.upcomingCount} scheduled`
+                    : undefined
+                }
+                accent="bg-[var(--color-primary)]"
+                action={
+                  <Link
+                    to="/calendar"
+                    className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Open calendar
+                  </Link>
+                }
+              />
+              {upcomingByDate.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Nothing scheduled in the next 7 days.
+                </p>
+              ) : (
+                upcomingByDate.map(([date, items]) => (
+                  <div key={date} className="mt-3">
+                    <h3 className="text-xs font-semibold tracking-wide text-text-muted uppercase">
+                      {formatDateIN(date)}
+                    </h3>
+                    <ul className="mt-1 divide-y divide-border">
+                      {items.slice(0, 5).map((appt) => (
+                        <RailItem
+                          key={appt.id}
+                          to={`/patients/${appt.patient_id}`}
+                          dot="bg-[var(--status-scheduled-fg)]"
+                          title={appt.patient_name}
+                          sub={`${appt.patient_op}${appt.reason ? ` · ${appt.reason}` : ""}`}
+                          right={appt.timeLabel}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </section>
+
+            <aside
+              aria-labelledby="recent-title"
+              className="min-w-0 px-4 py-4 lg:col-span-5 lg:px-6"
+            >
+              <SectionHeading
+                id="recent-title"
+                title="Recently accessed"
+                accent="bg-[var(--color-success)]"
+              />
+              {recentPatients.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Patients you open in this session will appear here.
+                </p>
+              ) : (
+                <ul className="mt-1 divide-y divide-border">
+                  {recentPatients.map((patient) => (
+                    <RailItem
+                      key={patient.id}
+                      to={`/patients/${patient.id}`}
+                      dot="bg-[var(--color-success)]"
+                      title={patient.full_name}
+                      sub={patient.op_number}
+                      right=""
+                    />
+                  ))}
+                </ul>
+              )}
+            </aside>
+          </div>
         </>
       ) : null}
+
+      {consultationAppt && (
+        <ClinicalVisitDialog
+          open
+          onOpenChange={(open) => !open && setConsultationAppt(null)}
+          patient={consultationPatient(consultationAppt)}
+          appointment={{
+            id: consultationAppt.id,
+            start_at: consultationAppt.start_at,
+            reason: consultationAppt.reason,
+            status: consultationAppt.status,
+          }}
+          onSaved={() => load()}
+          onBookFollowUp={openFollowUpBooking}
+        />
+      )}
+
+      <AppointmentDialog
+        open={bookOpen}
+        onOpenChange={(open) => {
+          setBookOpen(open)
+          if (!open) setFollowUpPatient(null)
+        }}
+        prefillPatient={
+          followUpPatient
+            ? {
+                id: followUpPatient.id,
+                full_name: followUpPatient.full_name,
+                op_number: followUpPatient.op_number,
+                phone: followUpPatient.phone,
+                email: followUpPatient.email ?? null,
+              }
+            : null
+        }
+        onSaved={load}
+      />
     </div>
   )
 }

@@ -23,9 +23,12 @@ export type {
 } from "./api/patients"
 export {
   classifyNewPatientPrefill,
+  getRecentPatients,
+  recordRecentPatient,
   searchPatients,
 } from "./api/patient-search"
 export type {
+  PalettePatientResult,
   PatientSearchAdapter,
   PatientSearchQuery,
   PatientSearchResult,

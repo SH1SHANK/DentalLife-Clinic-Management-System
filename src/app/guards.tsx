@@ -93,7 +93,7 @@ export function RequireCapability({ capability }: { capability: Capability }) {
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
           {can("dashboard.view") && (
             <Button asChild>
-              <Link to="/overview">Overview</Link>
+              <Link to="/today">Today</Link>
             </Button>
           )}
           {can("patients.view") && (
@@ -136,7 +136,7 @@ export function NotFoundPage() {
           )}
           {can("dashboard.view") && (
             <Button variant="outline" asChild>
-              <Link to="/overview">Overview</Link>
+              <Link to="/today">Today</Link>
             </Button>
           )}
         </div>

@@ -10,6 +10,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Stethoscope,
   User,
   UserPlus,
   Users,
@@ -94,10 +95,10 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
     shortcut: "\\",
   },
   {
-    id: "nav-overview",
-    label: "Overview",
-    keywords: "dashboard home summary today",
-    href: "/overview",
+    id: "nav-today",
+    label: "Today",
+    keywords: "dashboard home overview summary today schedule",
+    href: "/today",
     icon: LayoutDashboard,
     capability: "dashboard.view",
     group: "navigation",
@@ -433,6 +434,23 @@ export function PatientCommandPalette({
                 {currentPatient.op_number}
               </span>
             </CommandItem>
+            {can("patients.manage") && (
+              <CommandItem
+                value={`current-start-visit-${currentPatient.id}`}
+                onSelect={() => {
+                  onOpenChange(false)
+                  window.dispatchEvent(
+                    new CustomEvent("dentallife:start-visit", {
+                      detail: { patientId: currentPatient.id },
+                    }),
+                  )
+                }}
+              >
+                <Stethoscope className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span>Start visit</span>
+                <span className="ml-auto text-xs text-text-muted">Consultation</span>
+              </CommandItem>
+            )}
             {can("patients.manage") && (
               <CommandItem
                 value={`current-edit-${currentPatient.id}`}

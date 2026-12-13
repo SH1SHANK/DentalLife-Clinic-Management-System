@@ -94,6 +94,9 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 13.4 | Shell & navigation engineering: generalized scroll restoration, shortcut set, intent prefetch, state persistence, skip link, mobile pill, header hygiene | Complete; [report](../PHASE_13_4_REPORT.md); deployed to Pages production |
 | 13.4.1 | Core workspace redesign: header-shadow correction, compact patients directory, clinical-first patient record, adaptive dashboard | Complete; [report](../PHASE_13_4_1_REPORT.md); deployed to Pages production |
 | 13.5 | Command palette & productivity: ranked patient/appointment search, contextual commands, session recents, no double-filtering | Complete; [report](../PHASE_13_5_REPORT.md); deployed to Pages production |
+| 13.6 | Daily Clinical Operations Workspace: Overview → Today, dominant today's-appointments surface with contextual actions, conditional needs-attention, upcoming by date, session recents | Complete (core); [report](../PHASE_13_6_REPORT.md); not yet deployed |
+| 13.7 | Appointment lifecycle & Calendar engineering: Start/Record/View visit, complete-without-visit, book again/reschedule, truthful invitation states | Complete (core); [report](../PHASE_13_6_REPORT.md); not yet deployed |
+| 13.8 | Patient registration, consultation & treatment workflows: dedicated consultation dialog, walk-in visits via `create_visit` RPC, new-patient → consultation handoff | Core complete; [report](../PHASE_13_6_REPORT.md); not yet deployed |
 | 12.3 | Patient record view (history page at `/patients/:id`, form at `/edit`) and password-at-request staff access (public Edge function creates the pre-confirmed account) | Complete; [report](../PHASE_12_3_REPORT.md); deployed to Pages production |
 
 ## Single-clinic backend

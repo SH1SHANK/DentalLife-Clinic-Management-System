@@ -120,9 +120,9 @@ export function ShellLayout({
         title: "Practice",
         items: [
           {
-            id: "overview",
-            label: "Overview",
-            href: "/overview",
+            id: "today",
+            label: "Today",
+            href: "/today",
             icon: LayoutDashboard,
           },
           { id: "patients", label: "Patients", href: "/patients", icon: Users },
@@ -187,8 +187,8 @@ export function ShellLayout({
   const [moreOpen, setMoreOpen] = React.useState(false)
 
   const activeItemId =
-    location.pathname === "/overview"
-      ? "overview"
+    location.pathname === "/today" || location.pathname === "/overview"
+      ? "today"
       : location.pathname.startsWith("/calendar")
         ? "calendar"
         : location.pathname.startsWith("/profile")
@@ -230,11 +230,14 @@ export function ShellLayout({
       setSidebarCollapsed(next)
       writeStoredSidebarCollapsed(next)
     }
+    const onOpenPaletteEvent = () => setCommandOpen(true)
     window.addEventListener("keydown", onKeyDown)
     window.addEventListener("dentallife:toggle-sidebar", onToggleEvent)
+    window.addEventListener("dentallife:open-command-palette", onOpenPaletteEvent)
     return () => {
       window.removeEventListener("keydown", onKeyDown)
       window.removeEventListener("dentallife:toggle-sidebar", onToggleEvent)
+      window.removeEventListener("dentallife:open-command-palette", onOpenPaletteEvent)
     }
   }, [])
 
@@ -467,7 +470,7 @@ export function ShellLayout({
 }
 
 /**
- * Touch-first bottom navigation (Phase 11.5): Overview / Patients /
+ * Touch-first bottom navigation (Phase 11.5): Today / Patients /
  * Calendar / More, visible only when the sidebar is not docked. Hidden on
  * patient-record form routes so it never competes with the sticky save bar.
  * Secondary destinations live in the More sheet, capability-gated by the
@@ -484,7 +487,7 @@ function MobileBottomNav({
 }) {
   if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
   const items = [
-    { label: "Overview", href: "/overview", icon: LayoutDashboard, active: pathname === "/overview" },
+    { label: "Today", href: "/today", icon: LayoutDashboard, active: pathname === "/today" || pathname === "/overview" },
     {
       label: "Patients",
       href: "/patients",

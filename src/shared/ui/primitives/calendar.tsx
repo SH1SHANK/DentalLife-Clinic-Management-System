@@ -183,7 +183,7 @@ function Calendar({
                   key={day.toDateString()}
                   scope="col"
                   className={cn(
-                    "text-muted-foreground rounded-md flex-1 font-normal text-[0.8rem] select-none",
+                    "text-muted-foreground rounded-md flex-1 font-normal text-meta select-none",
                     classNames?.weekday,
                   )}
                 >

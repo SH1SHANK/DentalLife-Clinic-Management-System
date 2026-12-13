@@ -298,12 +298,12 @@ export function ShellLayout({
                   aria-label="Account menu"
                   title={collapsed ? (userName ?? userEmail ?? "Account") : undefined}
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--shell-border) bg-(--shell-accent-soft) text-[12px] font-semibold uppercase tracking-[0.06em] text-(--shell-accent)">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--shell-border) bg-(--shell-accent-soft) text-meta font-semibold uppercase tracking-[0.06em] text-(--shell-accent)">
                     {accountInitials}
                   </span>
                   {!collapsed && (
                     <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="max-w-full truncate text-[13px] font-semibold">
+                      <span className="max-w-full truncate text-body font-semibold leading-tight">
                         {userName ?? "Doctor"}
                       </span>
                       <span

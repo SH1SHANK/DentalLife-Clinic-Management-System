@@ -405,7 +405,7 @@ export function DashboardPage() {
                               {appt.patient_name}
                             </Link>
                             {isNext && (
-                              <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                              <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
                                 Next
                               </span>
                             )}
@@ -450,7 +450,7 @@ export function DashboardPage() {
                             <span className="block truncate text-section font-semibold">
                               {appt.patient_name}
                               {isNext && (
-                                <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                                <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
                                   Next
                                 </span>
                               )}

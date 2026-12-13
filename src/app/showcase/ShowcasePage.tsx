@@ -482,6 +482,37 @@ export function ShowcasePage() {
         </div>
       </Section>
 
+      <Section title="Typography &amp; numeric roles (Phase 11.13)">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2.5 rounded-lg border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+            <p className="font-heading text-display font-semibold">Display · 24/30</p>
+            <p className="font-heading text-dialog font-semibold tracking-[-0.015em]">Dialog title · 18/24</p>
+            <p className="text-page font-semibold">Page title · 17/22</p>
+            <p className="font-heading text-section font-semibold">Section heading · 15/20</p>
+            <p className="text-body">Body text &amp; form labels · 14/20</p>
+            <p className="text-meta font-medium text-muted-foreground">Meta &amp; table headers · 12/16</p>
+            <p className="text-kicker font-semibold uppercase tracking-[0.14em] text-muted-foreground">Kicker metadata · 11/14</p>
+          </div>
+          <div className="grid gap-2 rounded-lg border border-border bg-card p-4 shadow-(--shadow-elev-1)">
+            <p className="text-meta font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+              Tabular clinical numerals
+            </p>
+            <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-body tabular-nums">
+              <span className="text-meta text-muted-foreground">OP No.</span>
+              <span>2026-0504</span>
+              <span className="text-meta text-muted-foreground">Slot</span>
+              <span>10:30 AM – 11:00 AM</span>
+              <span className="text-meta text-muted-foreground">Age</span>
+              <span>42y · F</span>
+              <span className="text-meta text-muted-foreground">Phone</span>
+              <span>+91 98401 22310</span>
+              <span className="text-meta text-muted-foreground">Attachment</span>
+              <span>2.4 MB</span>
+            </div>
+          </div>
+        </div>
+      </Section>
+
       <Section title="Calendar (arrow keys move focus)">
         <div className="w-fit">
           <Calendar

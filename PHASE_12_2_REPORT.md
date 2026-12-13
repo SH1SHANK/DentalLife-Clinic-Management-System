@@ -69,8 +69,35 @@ motion tokens unchanged. See DESIGN.md "Phase 12.2 revision".
 - Verified: `typecheck` + `arch:check` pass; production origin signed-in
   inspection via Ardia (overview render, clean console).
 
-## Commit
+## Fixed-connection cutover — completed (same day, follow-up commit)
 
-Implementation: `288b73c` on `feat/post-phase-11-work`
-("feat(phase12.2): fixed-Google-ready edge, Tremor palette, Pages production deploy").
-Frontend is deployed from this branch; not merged.
+Operator registered the exact redirect URI in Google Cloud Console and
+completed consent with the clinic account in Ardia. Then:
+
+1. Exported the stored refresh token to the `GOOGLE_REFRESH_TOKEN` secret
+   via a temporary admin-only Edge Function (value never printed; function
+   deleted immediately after). Required a one-line guard fix first
+   (`20261213190432_google_disconnect_guard_fix`: the disconnect RPC's
+   unconditional DELETE is rejected by a hosted safety guard).
+2. Migration `20261213190522_fixed_google_connection`: dropped
+   `internal.google_calendar_connections` + `internal.google_calendar_oauth_states`
+   and their RPCs; `begin_google_invitation` no longer consults any
+   connection row or returns credential material; the invalidation trigger
+   no longer reads connection status. **Tables: 11 → 9.**
+3. Edge `google-calendar` reduced to `status` + `invite` actions on the
+   fixed secret token; `google-calendar-callback` deleted (repo + live).
+   **Edge Functions: 4 → 3**, all JWT-verified.
+4. Settings is status-only (Connected), no connect/disconnect anywhere.
+5. Frontend redeployed to Pages production; verified on the production
+   origin: Settings shows Connected, and a real invitation send against
+   the fixed connection succeeded (event created, `invitation_status=sent`,
+   `invitation_account` = clinic account). Database types regenerated.
+
+Current counts: **9 tables, 3 Edge Functions, 0 cron jobs, 0 telemetry.**
+
+## Commits
+
+- `288b73c` — fixed-Google-ready edge, Tremor palette, Pages production deploy
+- `cc9f22b` — fixed Google connection cutover (this section)
+
+Frontend is deployed from `feat/post-phase-11-work`; not merged.

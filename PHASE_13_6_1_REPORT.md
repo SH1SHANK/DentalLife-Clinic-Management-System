@@ -1,0 +1,89 @@
+# Phase 13.6.1 Report — Today workspace visual refinement & interaction polish
+
+Visual/composition refinement only. No workflow, data, or backend changes.
+
+## Actual visual improvements
+
+- **Canvas + panels:** the page no longer paints white edge-to-edge. Content
+  sits on the existing grey canvas (`--color-surface-canvas`) in a
+  max-w-6xl column; Quick Actions, the clinical workspace, Upcoming, and
+  Recent Patients are restrained white surfaces (`border-border`,
+  `--shadow-elev-1`) with natural, content-driven heights.
+- **Daily context:** the date is now a 22px semibold heading with the
+  remaining/completed summary beneath it; the updated timestamp + refresh
+  are secondary text at the right. Appointment counts are no longer repeated
+  in the schedule heading.
+- **Quick Actions workspace:** compact panel, inner column capped at 760px.
+  Search is now h-12 on white (no longer muted/disabled-looking) with
+  stronger placeholder contrast, a `shadow-elev-1`, and a `⌘K`/`Ctrl+K`
+  chip that opens the command palette. The two actions are h-14 with
+  size-6 icons, 16px titles and 11px supporting text; New Patient drops
+  from elev-2 to elev-1 shadow. Heights/widths align across the three controls.
+- **Needs attention:** neutral white surface with a single 3px amber left
+  edge and amber icon (no full-section warning tint), an explicit item
+  count, compact rows (patient · issue · time), and quiet ghost resolution
+  links so the section does not compete with the row's primary action.
+  Still hidden entirely when nothing is actionable.
+- **Today's appointments:** grouped with Needs attention into one clinical
+  panel. Rows use intentional columns — 15px tabular start time with
+  duration (`45 min`) as 11px metadata, identity capped at `24rem`
+  (14px medium name, 11px OP, 13px reason, 11px invitation metadata),
+  compact status chip, one state-driven primary action, and an overflow
+  menu for secondary actions. Primary actions now follow state exactly:
+  Start visit (now/next), **Resolve** (past-due), **View appointment**
+  (future scheduled), Record visit (completed, undocumented), View visit
+  (completed, documented), **Book again** (cancelled), Reschedule (no-show).
+  Documented completions are de-emphasized (muted identity) but remain listed.
+- **Supporting panels:** Upcoming Appointments and **Recent Patients** are
+  independent panels at natural heights (no equal-height stretching).
+  Recent Patients prioritizes session-accessed records (labelled
+  "Accessed"); recently registered patients appear only as a clearly
+  labelled fallback when no session history exists, with an "All patients"
+  link to the directory.
+- **Typography:** decorative accent rules removed from `SectionHeading`
+  (Dashboard-only component); sentence-case 17px semibold section headings,
+  22px daily heading, 14px patient names, 13px supporting text, 11px
+  metadata — using existing tokens, no new fonts.
+
+## Removed implementations
+
+- `accent` prop/rendering in `SectionHeading` and all Dashboard usages.
+- Unused `DayTrack` and `Figure` dashboard components (traced: no consumers
+  after earlier phases) and their index exports.
+- Full-width white section stack, duplicate count in schedule heading,
+  "Recently Added" mixed labelling, and the muted search surface.
+
+## Interaction notes
+
+- Existing Motion/button primitives carry hover/press feedback; no new
+  animations, entrances, or layout-property animation were added.
+  Resolving an item refetches the snapshot (server-confirmed) and the panel
+  reorganizes naturally; no optimistic clinical state is presented as settled.
+- Overflow menus use the existing shared `Menu` composite with ≥40px items.
+
+## Ardia inspection findings & corrections
+
+- First pass: search icon was painted beneath the input's background
+  (absolute icon vs `relative` input) — fixed with `z-10`, verified by crop.
+- Verified live: hero composition, search dropdown (`Ravi` → correct
+  result), Needs attention for the one undocumented completion, tight
+  appointment row with duration + overflow menu (View patient / Open in
+  Calendar / Book follow-up), naturally sized Upcoming vs Recent panels,
+  and the labelled "Recently registered" fallback state.
+- No clinical records were created or mutated during inspection.
+
+## Remaining limitations
+
+- Mobile/tablet viewport screenshots remain unavailable in this Ardia
+  build; responsive behaviour follows the existing stacked/flex-wrap
+  patterns (panels stack, actions wrap full-width reachable) but was not
+  visually exercised at 360px/834px.
+- Appointment volume is currently one row; row density at high volume was
+  reasoned from the column system, not observed with many appointments.
+- Not deployed (per directive — deployment requires explicit authorization).
+
+## Commit
+
+Implementation: `f75b4aa` ("style(phase13.6.1): Today workspace visual
+refinement") on `feat/post-phase-11-work`; this report + DESIGN.md +
+roadmap follow in the next commit. Not merged, not deployed.

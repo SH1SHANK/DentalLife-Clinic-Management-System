@@ -465,3 +465,29 @@ Do:
   visit / reschedule / complete-without-visit / no-show / cancel; completed
   → record or view visit + follow-up; cancelled → book again). Invitation
   copy stays truthful and never claims guaranteed delivery.
+
+## Phase 13.6.1 revision (Today workspace composition)
+
+- **Canvas & grouping:** Today composes on the grey application canvas in a
+  max-w-6xl column — restrained white panels (border + elev-1), never a
+  full-bleed white stack. Four regions: daily context (22px date heading,
+  secondary updated/refresh), Quick Actions, clinical workspace, supporting
+  panels. Panels size to content; no equal-height stretching.
+- **Quick Actions:** one compact panel; inner column ≤760px. Search is a
+  white h-12 control with strong placeholder contrast and a shortcut chip;
+  New Patient / New Appointment are h-14 aligned controls (primary at
+  elev-1, not elev-2). Search is the most recognizable interactive element.
+- **Needs attention:** neutral surface, 3px amber edge + amber icon only,
+  explicit item count, compact patient · issue · time rows, quiet ghost
+  resolution actions. Hidden when empty; never a full warning-tinted band.
+- **Appointment rows:** intentional columns — tabular start time with
+  duration as minor metadata, identity capped (~24rem), muted OP/reason/
+  invitation metadata, compact status chip, exactly one state-driven
+  primary action (Start visit / Resolve / View appointment / Record visit /
+  View visit / Book again), overflow menu for secondary actions. Documented
+  completions de-emphasize but stay listed.
+- **Supporting panels:** Upcoming Appointments (date-grouped) and Recent
+  Patients (session-accessed first; registered patients only as a labelled
+  fallback) at natural heights.
+- **Headings:** sentence-case 17px semibold via typography alone — the
+  decorative accent rule above section headings is removed.

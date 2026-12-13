@@ -16,6 +16,8 @@ export interface StagedFilesController {
   update: (localId: string, patch: Partial<StagedPatientFile>) => void
   applyProgress: (update: PatientFileUploadProgress) => void
   reset: () => void
+  signalFor: (localId: string) => AbortSignal
+  cancel: (localId: string) => void
 }
 
 /**
@@ -26,6 +28,19 @@ export interface StagedFilesController {
 export function useStagedPatientFiles(): StagedFilesController {
   const [files, setFiles] = React.useState<StagedPatientFile[]>([])
   const filesRef = React.useRef(files)
+  const controllersRef = React.useRef(new Map<string, AbortController>())
+
+  const signalFor = React.useCallback((localId: string) => {
+    const existing = controllersRef.current.get(localId)
+    if (existing && !existing.signal.aborted) return existing.signal
+    const controller = new AbortController()
+    controllersRef.current.set(localId, controller)
+    return controller.signal
+  }, [])
+
+  const cancel = React.useCallback((localId: string) => {
+    controllersRef.current.get(localId)?.abort()
+  }, [])
 
   React.useEffect(() => {
     filesRef.current = files
@@ -43,6 +58,7 @@ export function useStagedPatientFiles(): StagedFilesController {
   }, [])
 
   const remove = React.useCallback((item: StagedPatientFile) => {
+    controllersRef.current.delete(item.localId)
     revokeStagedPreview(item)
     setFiles((prev) => prev.filter((f) => f.localId !== item.localId))
   }, [])
@@ -67,6 +83,7 @@ export function useStagedPatientFiles(): StagedFilesController {
   const applyProgress = React.useCallback(
     (update_: PatientFileUploadProgress) => {
       if (update_.status === "uploaded") {
+        controllersRef.current.delete(update_.localId)
         setFiles((prev) => {
           const uploaded = prev.find((f) => f.localId === update_.localId)
           if (uploaded) revokeStagedPreview(uploaded)
@@ -109,5 +126,7 @@ export function useStagedPatientFiles(): StagedFilesController {
     update,
     applyProgress,
     reset,
+    signalFor,
+    cancel,
   }
 }

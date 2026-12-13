@@ -86,6 +86,7 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 8.1 | Scheduling concurrency, async state and timezone correctness | Complete; reviewed in PR #3 |
 | 8.2 | Status model consolidation, dashboard metrics and Google Calendar sync verification | Complete; reviewed in PR #3 |
 | 12 | Single staff identity, transactional clinical saves, direct invitations and private R2 files | [Implementation and cutover](../PHASE_12_REPORT.md); rollout requires approval |
+| 12.1 | Hardening: local from-scratch migration replay, invitation/file lifecycle polish, upload cancellation | Complete (implementation); [report](../PHASE_12_1_REPORT.md); rollout requires approval |
 
 ## Single-clinic backend
 

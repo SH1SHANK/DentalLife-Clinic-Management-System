@@ -1,4 +1,4 @@
-import { FileText, Image as ImageIcon, RefreshCw, Trash2 } from "lucide-react"
+import { FileText, Image as ImageIcon, RefreshCw, Trash2, X } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Progress } from "@/shared/ui/primitives/progress"
 import { Field, FieldLabel } from "@/shared/ui/primitives/field"
@@ -42,7 +42,9 @@ export function StagedPatientFileRow({
       ? item.phase === "uploaded" ? "Verifying file…" : `Uploading ${item.progress}%`
       : item.status === "failed"
         ? "Failed"
-        : "Ready"
+        : item.phase === "reserved" || item.phase === "uploaded"
+          ? "Waiting to upload"
+          : "Ready to upload"
 
   const open = () => {
     if (item.isPdf) onOpen(item)
@@ -107,13 +109,16 @@ export function StagedPatientFileRow({
           <Button
             type="button"
             variant="secondary"
-            disabled={item.status === "uploading"}
-            aria-label={`Remove ${item.isPdf ? "document" : "photo"} ${item.file.name}`}
+            aria-label={item.status === "uploading"
+              ? `Cancel upload of ${item.file.name}`
+              : `Remove ${item.isPdf ? "document" : "photo"} ${item.file.name}`}
             className="h-11 min-h-[44px] gap-1 px-2.5 text-base font-medium text-(--shell-danger)"
             onClick={() => onRemove(item)}
           >
-            <Trash2 className="size-4" aria-hidden="true" />
-            <span>Remove</span>
+            {item.status === "uploading"
+              ? <X className="size-4" aria-hidden="true" />
+              : <Trash2 className="size-4" aria-hidden="true" />}
+            <span>{item.status === "uploading" ? "Cancel" : "Remove"}</span>
           </Button>
         </div>
       </div>

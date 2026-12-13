@@ -21,7 +21,7 @@ export async function loadPatientFiles(patientId: string): Promise<SavedPatientF
     .from("patient_files")
     .select("id, category, original_file_name, mime_type, file_size, description, visit_id, upload_status, uploaded_by")
     .eq("patient_id", patientId)
-    .in("upload_status", ["finalized", "archived", "deletion_pending"])
+    .in("upload_status", ["reserved", "finalized", "archived", "deletion_pending"])
     .order("created_at", { ascending: false })
   if (error) throw new Error("Could not load patient files. Try again.")
   return data as SavedPatientFile[]
@@ -68,15 +68,26 @@ export async function downloadPatientFile(file: SavedPatientFile) {
   const blob = await fetchPatientFile(file.id, "attachment")
   const link = document.createElement("a")
   const extension = file.mime_type === "application/pdf" ? "pdf" : file.mime_type === "image/jpeg" ? "jpg" : file.mime_type.slice(6)
-  link.download = `${file.original_file_name.replace(/\.[^.]+$/, "")}.${extension}`
+  const safeBase = file.original_file_name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[/\\]/g, "_")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .replace(/^\.+|\.+$/g, "") || "file"
+  link.download = `${safeBase}.${extension}`
   link.href = URL.createObjectURL(blob)
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-function putFile(url: string, item: StagedPatientFile, progress: (percent: number) => void) {
+function putFile(url: string, item: StagedPatientFile, progress: (percent: number) => void, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new FileRequestError("Upload cancelled.", 0))
+      return
+    }
     const xhr = new XMLHttpRequest()
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true })
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.floor(100 * event.loaded / event.total))
     }
@@ -106,6 +117,7 @@ export async function uploadPatientFileBatch(
   patientId: string,
   items: StagedPatientFile[],
   onProgress: (update: PatientFileUploadProgress) => void,
+  signalFor?: (localId: string) => AbortSignal | undefined,
 ): Promise<{ succeeded: number; failed: number }> {
   let succeeded = 0
   let failed = 0
@@ -118,6 +130,7 @@ export async function uploadPatientFileBatch(
     }
     report(phase === "uploaded" ? 100 : 0)
     return limitUpload(async () => {
+      const signal = signalFor?.(item.localId)
       for (let attempt = 0; ; attempt++) {
         try {
           if (phase !== "uploaded" || !fileId) {
@@ -136,7 +149,7 @@ export async function uploadPatientFileBatch(
             if (reservation.status === "reserved") {
               phase = "reserved"
               report(0)
-              await putFile(reservation.uploadUrl, item, report)
+              await putFile(reservation.uploadUrl, item, report, signal)
               phase = "uploaded"
             } else {
               phase = "finalized"
@@ -152,6 +165,11 @@ export async function uploadPatientFileBatch(
           report(100, "uploaded")
           return
         } catch (error) {
+          if (signal?.aborted) {
+            failed++
+            report(progress, "failed", "Upload cancelled.")
+            return
+          }
           const missing = error instanceof FileRequestError && error.code === "missing"
           if (missing) phase = "reserved"
           if ((missing && attempt < 2) || shouldRetry(attempt, error)) {

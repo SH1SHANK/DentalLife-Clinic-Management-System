@@ -12,7 +12,7 @@ export interface SavedPatientFile {
   file_size: number
   description: string | null
   visit_id: string | null
-  upload_status: "finalized" | "archived" | "deletion_pending"
+  upload_status: "reserved" | "finalized" | "archived" | "deletion_pending"
   uploaded_by: string | null
 }
 

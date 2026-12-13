@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/shared/ui/primitives/dialog"
 import {
+  isValidInviteEmail,
   positionAppointments,
   type AppointmentStatus,
   type NormalizedAppointment as CalendarAppointment,
@@ -483,22 +484,39 @@ export function AppointmentDetailsDialog({
                   </dd>
                   <dt className="text-muted-foreground">Invitation</dt>
                   <dd className="space-y-1">
-                    <span className="font-medium">
-                      {retryingInvitation ? "Sending…" :
-                        appointment.invitation_status === "failed" ? "Request failed" :
-                        appointment.invitation_status === "pending" ? "Awaiting confirmation" :
-                        appointment.invitation_status === "cancelled" ? "Cancellation requested" :
+                    {(() => {
+                      const validEmail = isValidInviteEmail(appointment.patient_email)
+                      const label = retryingInvitation ? "Sending…" :
+                        appointment.invitation_status === "sent" ? "Invitation requested" :
+                        appointment.invitation_status === "cancelled" ? "Cancellation requested successfully" :
                         !appointment.patient_email ? "No email address" :
-                        appointment.invitation_status === "sent" ? "Invitation requested" : "Not sent"}
-                    </span>
-                    {appointment.invitation_error && <p className="text-sm text-destructive">{appointment.invitation_error}</p>}
-                    {appointment.invitation_status === "sent" && appointment.invitation_sent_at &&
-                      <p className="text-sm text-muted-foreground">{formatKolkataDateTime(appointment.invitation_sent_at)} · Delivery unconfirmed</p>}
-                    {(appointment.invitation_status === "failed" || appointment.invitation_status === "pending" ||
-                      (appointment.status === "scheduled" && appointment.patient_email && appointment.invitation_status === "not_sent")) &&
-                      <Button variant="outline" size="sm" disabled={retryingInvitation} onClick={onRetryInvitation}>
-                        {appointment.status === "cancelled" ? "Retry cancellation" : appointment.invitation_status === "not_sent" ? "Send invitation" : "Retry invitation"}
-                      </Button>}
+                        !validEmail ? "Email address invalid" :
+                        appointment.invitation_status === "failed" ? "Request failed" :
+                        appointment.invitation_status === "pending" ? "Sending…" : "Not sent"
+                      const canRetry = validEmail &&
+                        (appointment.status === "scheduled" || appointment.status === "cancelled") &&
+                        (appointment.invitation_status === "failed" || appointment.invitation_status === "pending")
+                      const canSend = validEmail && appointment.status === "scheduled" &&
+                        appointment.invitation_status === "not_sent"
+                      return (
+                        <>
+                          <span className="font-medium">{label}</span>
+                          {!appointment.patient_email && appointment.invitation_status !== "sent" && appointment.invitation_status !== "cancelled" && (
+                            <p className="text-sm text-muted-foreground">Add an email address to send invitations.</p>
+                          )}
+                          {appointment.patient_email && !validEmail && appointment.invitation_status !== "sent" && appointment.invitation_status !== "cancelled" && (
+                            <p className="text-sm text-muted-foreground">Correct the patient's email address to send invitations.</p>
+                          )}
+                          {appointment.invitation_error && <p className="text-sm text-destructive">{appointment.invitation_error}</p>}
+                          {appointment.invitation_status === "sent" && appointment.invitation_sent_at &&
+                            <p className="text-sm text-muted-foreground">{formatKolkataDateTime(appointment.invitation_sent_at)} · Delivery unconfirmed</p>}
+                          {(canRetry || canSend) &&
+                            <Button variant="outline" size="sm" disabled={retryingInvitation} onClick={onRetryInvitation}>
+                              {appointment.status === "cancelled" ? "Retry cancellation" : appointment.invitation_status === "not_sent" ? "Send invitation" : "Retry invitation"}
+                            </Button>}
+                        </>
+                      )
+                    })()}
                   </dd>
                 </dl>
                 <div className="flex flex-wrap gap-2 border-t border-border pt-3">

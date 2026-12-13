@@ -107,8 +107,8 @@ export function CalendarPage() {
   const [dialogTime, setDialogTime] = React.useState<string | undefined>()
   const [editingAppointment, setEditingAppointment] =
     React.useState<CalendarAppointment | null>(null)
-  const [selectedAppointment, setSelectedAppointment] =
-    React.useState<CalendarAppointment | null>(null)
+  const [selectedAppointmentId, setSelectedAppointmentId] =
+    React.useState<string | null>(null)
   const [savingStatus, setSavingStatus] = React.useState(false)
   const [retryingInvitation, setRetryingInvitation] = React.useState(false)
   const [search, setSearch] = React.useState("")
@@ -144,6 +144,10 @@ export function CalendarPage() {
     ...appointmentsPolicy,
   })
   const appointments = appointmentsQuery.data ?? EMPTY_APPOINTMENTS
+  // Derived from the query data so the details dialog always shows the
+  // latest invitation status after a retry or refresh.
+  const selectedAppointment =
+    appointments.find((appointment) => appointment.id === selectedAppointmentId) ?? null
   const loading = appointmentsQuery.isPending
   const error = appointmentsQuery.isError
     ? appointmentsQuery.error instanceof Error
@@ -207,7 +211,7 @@ export function CalendarPage() {
   }
 
   const openEdit = (appointment: CalendarAppointment) => {
-    setSelectedAppointment(null)
+    setSelectedAppointmentId(null)
     setEditingAppointment(appointment)
     setDialogDate(appointment.date)
     setDialogTime(undefined)
@@ -298,7 +302,7 @@ export function CalendarPage() {
         rollback()
         if (result.stale) {
           notifyError("Appointment changed. Reopen it to see the latest details.")
-          setSelectedAppointment(null)
+          setSelectedAppointmentId(null)
           refreshCalendar()
         } else {
           notifyError("Could not update appointment status.", {
@@ -314,7 +318,7 @@ export function CalendarPage() {
       } else {
         notifySuccess(`Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`)
       }
-      setSelectedAppointment(null)
+      setSelectedAppointmentId(null)
     } catch {
       rollback()
       refreshCalendar()
@@ -335,14 +339,13 @@ export function CalendarPage() {
       const status = await retryInvitation(selectedAppointment)
       if (status === "sent") notifySuccess("Google accepted the invitation request. Delivery is unconfirmed.")
       else if (status === "cancelled") notifySuccess("The Google Calendar event is cancelled.")
-      else if (status === "not_sent") notifySuccess("No active invitation. Check the patient email before inviting.")
+      else if (status === "not_sent") notifyError("No invitation was sent. Check the patient's email address.")
       else if (status === "busy") notifyError("A request is already in progress. Retry in a minute.")
       else if (status === "stale") notifyError("Appointment changed. Reopen it to see the latest details.")
       else notifyError("Request failed. Check the Google Calendar connection and retry.")
     } catch {
       notifyError("Google did not confirm the request. Reopen the appointment to retry.")
     } finally {
-      setSelectedAppointment((current) => current?.id === selectedAppointment.id ? null : current)
       refreshCalendar()
       setRetryingInvitation(false)
     }
@@ -563,7 +566,7 @@ export function CalendarPage() {
                 setView("day")
               }}
               onCreate={openCreate}
-              onSelect={setSelectedAppointment}
+              onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
             />
           ) : (
             <TimeGrid
@@ -573,7 +576,7 @@ export function CalendarPage() {
               todayStr={todayStr}
               appointmentsByDate={filteredByDate}
               onCreate={openCreate}
-              onSelect={setSelectedAppointment}
+              onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
             />
           )}
           {view === "week" && (
@@ -596,7 +599,7 @@ export function CalendarPage() {
       <AppointmentDetailsDialog
         appointment={selectedAppointment}
         saving={savingStatus}
-        onOpenChange={(open) => !open && setSelectedAppointment(null)}
+        onOpenChange={(open) => !open && setSelectedAppointmentId(null)}
         onEdit={openEdit}
         onStatusChange={changeStatus}
         onRetryInvitation={handleRetryInvitation}

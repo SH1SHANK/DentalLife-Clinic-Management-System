@@ -284,7 +284,7 @@ export function PatientFormPage() {
       if (stagedSnapshot.length > 0) {
         const uploads = await trackCriticalOperation(
           "clinical-file-upload",
-          () => uploadPatientFileBatch(patientId, stagedSnapshot, applyProgress),
+          () => uploadPatientFileBatch(patientId, stagedSnapshot, applyProgress, (localId) => staged.signalFor(localId)),
         )
         uploadFailed = uploads.failed
       }
@@ -497,7 +497,7 @@ export function PatientFormPage() {
   const uploadStagedBatch = React.useCallback(
     async (targetPatientId: string, items: StagedPatientFile[]) => {
       const result = await trackCriticalOperation("clinical-file-upload", () =>
-        uploadPatientFileBatch(targetPatientId, items, applyProgress),
+        uploadPatientFileBatch(targetPatientId, items, applyProgress, (localId) => staged.signalFor(localId)),
       )
       if (result.succeeded > 0) await refreshFiles()
       return result

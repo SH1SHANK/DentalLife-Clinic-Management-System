@@ -43,9 +43,10 @@ export function SavedPatientFileRow({
   const previewRef = React.useRef<HTMLButtonElement>(null)
   const saved = file.upload_status === "finalized"
   const pending = file.upload_status === "deletion_pending"
+  const reserved = file.upload_status === "reserved"
   const pdf = file.mime_type === "application/pdf"
   const visit = file.visit_id ? visits.find((item) => item.id === file.visit_id) : undefined
-  const action = saved ? "Archive" : pending ? "Retry deletion" : "Delete permanently"
+  const action = saved ? "Archive" : pending ? "Retry deletion" : reserved ? "Remove" : "Delete permanently"
 
   React.useEffect(() => {
     const button = previewRef.current
@@ -77,7 +78,9 @@ export function SavedPatientFileRow({
         className="flex min-h-11 min-w-32 flex-1 items-center gap-2.5 text-left enabled:cursor-pointer"
       >
         <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted">
-          {!saved ? <Archive className="size-5" aria-hidden="true" />
+          {pending ? <Trash2 className="size-5 text-muted-foreground" aria-hidden="true" />
+            : reserved ? (pdf ? <FileText className="size-5 text-muted-foreground" aria-hidden="true" /> : <ImageIcon className="size-5 text-muted-foreground" aria-hidden="true" />)
+            : !saved ? <Archive className="size-5" aria-hidden="true" />
             : pdf ? <FileText className="size-5 text-primary" aria-hidden="true" />
             : visible ? <Thumbnail fileId={file.id} />
             : <ImageIcon className="size-5 text-muted-foreground" aria-hidden="true" />}
@@ -90,7 +93,8 @@ export function SavedPatientFileRow({
               <span className="inline-flex items-center gap-1 font-medium text-[var(--color-success)]">
                 <Check className="size-4" aria-hidden="true" />Saved
               </span>
-            ) : <span>{pending ? "Deletion pending" : "Archived"}</span>}
+            ) : reserved ? <span>Uploading…</span>
+            : <span>{pending ? "Deletion pending" : "Archived"}{!canRemove && " · Administrator action required"}</span>}
           </span>
           {file.description && <span className="block truncate text-sm text-[var(--pf-fg-muted)]">{file.description}</span>}
           {file.visit_id && (

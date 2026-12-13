@@ -67,6 +67,7 @@ function PhotosDocumentsSectionContent({
   const [changingFileId, setChangingFileId] = React.useState<string | null>(null)
   const archiving = deleteTarget?.upload_status === "finalized"
   const retryingDelete = deleteTarget?.upload_status === "deletion_pending"
+  const removingIncomplete = deleteTarget?.upload_status === "reserved"
 
   const previewableImages = React.useMemo(
     () => buildPreviewItems(savedFiles, staged.files),
@@ -103,6 +104,10 @@ function PhotosDocumentsSectionContent({
 
   const handleRemoveStaged = React.useCallback(
     (item: StagedPatientFile) => {
+      if (item.status === "uploading") {
+        staged.cancel(item.localId)
+        return
+      }
       staged.remove(item)
       notifySuccess("File removed.", {
         action: { label: "Undo", onClick: () => staged.restore(item) },
@@ -285,17 +290,19 @@ function PhotosDocumentsSectionContent({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        title={archiving ? "Archive this file?" : retryingDelete ? "Retry permanent deletion?" : "Permanently delete this file?"}
+        title={archiving ? "Archive this file?" : removingIncomplete ? "Remove incomplete upload?" : retryingDelete ? "Retry permanent deletion?" : "Permanently delete this file?"}
         description={
           <span className="break-words">
             {deleteTarget?.original_file_name}.{" "}
             {archiving
               ? "This hides the file from the active record but keeps its contents."
-              : "Only delete if the clinic’s retention requirements have been met. This cannot be undone."}
+              : removingIncomplete
+                ? "This upload never finished, so there is no saved file to keep. The reserved upload will be discarded."
+                : "Only delete if the clinic’s retention requirements have been met. This cannot be undone."}
           </span>
         }
         cancelLabel="Cancel"
-        confirmLabel={archiving ? "Archive" : retryingDelete ? "Retry deletion" : "Delete permanently"}
+        confirmLabel={archiving ? "Archive" : removingIncomplete ? "Remove file" : retryingDelete ? "Retry deletion" : "Delete permanently"}
         tone="danger"
         confirmDisabled={Boolean(changingFileId)}
         onConfirm={async () => {

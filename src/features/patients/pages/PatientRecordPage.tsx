@@ -38,6 +38,7 @@ import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
+import { useShellHeader } from "@/shared/ui/shell"
 import { loadPatient, setPatientArchived, type PatientRow } from "../api/patients"
 import { patientsKeys, patientRecordPolicy } from "../api/query-keys"
 import { patientAgeLabel } from "../model/demographics"
@@ -313,6 +314,15 @@ export function PatientRecordPage() {
   const previewItems = React.useMemo(() => buildPreviewItems(savedFiles, []), [savedFiles])
   const ageLabel = patient ? patientAgeLabel(patient, getTodayInKolkata()) : null
   const archived = Boolean(patient?.archived_at)
+
+  const headerConfig = React.useMemo(
+    () => ({
+      title: patient?.full_name ?? "Patient record",
+      breadcrumbs: [{ label: "Patients", href: "/patients" }],
+    }),
+    [patient?.full_name],
+  )
+  useShellHeader(headerConfig)
 
   const now = React.useMemo(() => new Date().toISOString(), [])
   const upcoming = appointments.filter(

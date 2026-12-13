@@ -86,13 +86,47 @@ function rangeLabel(view: CalendarView, days: Date[]) {
 export function CalendarPage() {
   const todayStr = getTodayInKolkata()
   const today = React.useMemo(() => localDate(todayStr), [todayStr])
-  const [cursorDate, setCursorDate] = React.useState<Date>(today)
-  const [miniMonth, setMiniMonth] = React.useState<Date>(today)
-  const [view, setView] = React.useState<CalendarView>(() =>
-    window.matchMedia("(max-width: 639px)").matches ? "day" : "week",
-  )
-  const [sidebarOpen, setSidebarOpen] = React.useState(false)
   const { state: authState } = useAuth()
+  const userId = authState.status === "ready" ? authState.userId : "anonymous"
+  // Workspace state (13.4): view mode is a non-sensitive persistent
+  // preference; the cursor date is session-scoped per signed-in user.
+  const [cursorDate, setCursorDate] = React.useState<Date>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(`dentallife:calendar-date:${userId}`)
+      if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) return localDate(raw)
+    } catch {
+      // Ignore storage access errors.
+    }
+    return today
+  })
+  const [miniMonth, setMiniMonth] = React.useState<Date>(cursorDate)
+  const [view, setView] = React.useState<CalendarView>(() => {
+    try {
+      const stored = window.localStorage.getItem("dentallife:calendar-view")
+      if (stored === "day" || stored === "week" || stored === "month") return stored
+    } catch {
+      // Ignore storage access errors.
+    }
+    return window.matchMedia("(max-width: 639px)").matches ? "day" : "week"
+  })
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem("dentallife:calendar-view", view)
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, [view])
+  React.useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        `dentallife:calendar-date:${userId}`,
+        dateKey(cursorDate),
+      )
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, [cursorDate, userId])
+  const [sidebarOpen, setSidebarOpen] = React.useState(false)
   const queryClient = useQueryClient()
   const identity = React.useMemo(
     () =>

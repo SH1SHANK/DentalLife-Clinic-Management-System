@@ -289,7 +289,9 @@ export function AppShell({
       <div
         key={contentKey}
         ref={contentRef}
-        className="app-shell-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-auto motion-safe:animate-in motion-safe:fade-in duration-[var(--motion-route)] ease-[var(--ease-out)]"
+        id="main-content"
+        tabIndex={-1}
+        className="app-shell-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-auto outline-none motion-safe:animate-in motion-safe:fade-in duration-[var(--motion-route)] ease-[var(--ease-out)]"
       >
         {children}
       </div>
@@ -299,6 +301,12 @@ export function AppShell({
   return (
     <ScopedDarkContext.Provider value={isDark}>
       <ShellLinkContext.Provider value={linkComponent}>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[var(--z-toast)] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-elev-4 focus:outline-none focus:ring-2 focus:ring-primary/40"
+        >
+          Skip to content
+        </a>
         <div
           ref={rootRef}
           {...props}

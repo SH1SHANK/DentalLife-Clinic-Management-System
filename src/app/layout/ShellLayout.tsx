@@ -28,7 +28,7 @@ import {
 } from "@/shared/ui/composites"
 import { Button } from "@/shared/ui/primitives/button"
 import { motion } from "motion/react"
-import { easeOut } from "@/shared/lib/motion"
+import { springs } from "@/shared/lib/motion"
 import { ConnectivityBanner } from "../ConnectivityBanner"
 import {
   AppShell,
@@ -39,6 +39,7 @@ import {
 import { cn } from "@/shared/lib/utils"
 import { hasCapability } from "@/features/auth"
 import { PatientCommandPalette } from "@/features/patients"
+import { prefetchRouteChunk } from "../RoutePages"
 import {
   Dialog,
   DialogContent,
@@ -206,19 +207,30 @@ export function ShellLayout({
   )
   const shortcutLabel = isMac ? "⌘K" : "Ctrl+K"
 
-  // Global Cmd/Ctrl+K shortcut for quick navigation and patient search.
+  const sidebarCollapsedRef = React.useRef(sidebarCollapsed)
+  sidebarCollapsedRef.current = sidebarCollapsed
+
+  // Global shortcuts: Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar toggle.
+  // Modifier combos never interfere with text entry or composition.
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (e.repeat || !(e.metaKey || e.ctrlKey)) return
+      if (e.key.toLowerCase() === "k") {
         e.preventDefault()
         setCommandOpen((prev) => !prev)
+      } else if (e.key === "\\") {
+        e.preventDefault()
+        const next = !sidebarCollapsedRef.current
+        setSidebarCollapsed(next)
+        writeStoredSidebarCollapsed(next)
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  // Track scroll position on the shell content scroller for Patients list.
+  // Scroll ownership (13.4): remember the content scroller's position per
+  // pathname in memory only; restore it on Back/Forward (POP) navigation.
   React.useEffect(() => {
     const wrapper = shellWrapperRef.current
     if (!wrapper) return
@@ -228,16 +240,13 @@ export function ShellLayout({
     if (!scroller) return
 
     const onScroll = () => {
-      if (location.pathname === "/patients") {
-        scrollPositionsRef.current["/patients"] = scroller.scrollTop
-      }
+      scrollPositionsRef.current[location.pathname] = scroller.scrollTop
     }
 
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
   }, [location.pathname])
 
-  // Scroll restoration on route change: restore on Back to /patients, reset to top otherwise.
   React.useLayoutEffect(() => {
     const wrapper = shellWrapperRef.current
     if (!wrapper) return
@@ -246,12 +255,9 @@ export function ShellLayout({
     )
     if (!scroller) return
 
-    if (
-      navigationType === "POP" &&
-      location.pathname === "/patients" &&
-      scrollPositionsRef.current["/patients"] !== undefined
-    ) {
-      scroller.scrollTop = scrollPositionsRef.current["/patients"]
+    if (navigationType === "POP") {
+      const saved = scrollPositionsRef.current[location.pathname]
+      scroller.scrollTop = saved ?? 0
     } else {
       scroller.scrollTop = 0
     }
@@ -263,9 +269,23 @@ export function ShellLayout({
     [openPatientSearch],
   )
 
+  const prefetchedRef = React.useRef(new Set<string>())
+  const handleNavIntent = (e: React.PointerEvent | React.FocusEvent) => {
+    const navId = (e.target as HTMLElement).closest<HTMLElement>("[data-nav-id]")?.dataset.navId
+    if (!navId || prefetchedRef.current.has(navId)) return
+    prefetchedRef.current.add(navId)
+    prefetchRouteChunk(navId)
+  }
+  const roleLabel = userRole === "super_admin" ? "Super Admin" : userRole === "admin" ? "Admin" : "Staff"
+
   return (
     <ShellHeaderProvider value={contextValue}>
-      <div ref={shellWrapperRef} className="h-dvh @container/app-shell">
+      <div
+        ref={shellWrapperRef}
+        onPointerOver={handleNavIntent}
+        onFocusCapture={handleNavIntent}
+        className="h-dvh @container/app-shell"
+      >
         <AppShell
           contentKey={location.pathname}
           brand={{
@@ -342,11 +362,8 @@ export function ShellLayout({
                       <span className="max-w-full truncate text-sm font-medium text-gray-900 leading-tight">
                         {userName ?? "Doctor"}
                       </span>
-                      <span
-                        className="max-w-full truncate text-xs text-gray-500"
-                        title={userEmail ?? undefined}
-                      >
-                        {userEmail ?? ""}
+                      <span className="max-w-full truncate text-xs text-gray-500">
+                        {roleLabel}
                       </span>
                     </span>
                   )}
@@ -382,14 +399,7 @@ export function ShellLayout({
           )}
         >
           <ConnectivityBanner />
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: easeOut }}
-          >
-            <Outlet />
-          </motion.div>
+          <Outlet />
         </AppShell>
         <MobileBottomNav
           pathname={location.pathname}
@@ -499,13 +509,16 @@ function MobileBottomNav({
                 : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
             )}
           >
-            <span
-              className={cn(
-                "flex items-center justify-center rounded-full px-3.5 py-0.5",
-                item.active && "bg-(--shell-accent-soft)",
+            <span className="relative flex items-center justify-center rounded-full px-3.5 py-0.5">
+              {item.active && (
+                <motion.span
+                  layoutId="mobile-nav-pill"
+                  transition={springs.responsive}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-(--shell-accent-soft)"
+                />
               )}
-            >
-              <item.icon aria-hidden="true" className="size-5" />
+              <item.icon aria-hidden="true" className="relative size-5" />
             </span>
             {item.label}
           </Link>
@@ -533,8 +546,18 @@ function MobileBottomNav({
               : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
           )}
         >
-          <span className="flex items-center justify-center rounded-full px-3.5 py-0.5">
-            <Ellipsis aria-hidden="true" className="size-5" />
+          <span className="relative flex items-center justify-center rounded-full px-3.5 py-0.5">
+            {(pathname.startsWith("/profile") ||
+              pathname.startsWith("/team") ||
+              pathname.startsWith("/settings")) && (
+              <motion.span
+                layoutId="mobile-nav-pill"
+                transition={springs.responsive}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full bg-(--shell-accent-soft)"
+              />
+            )}
+            <Ellipsis aria-hidden="true" className="relative size-5" />
           </span>
           More
         </button>

@@ -255,6 +255,7 @@ function NavItem({
 
   const shared = {
     "data-active": isActive,
+    "data-nav-id": item.id,
     "aria-current": isActive ? ("page" as const) : undefined,
     onClick: () => onSelect(item.id),
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {

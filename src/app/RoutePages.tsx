@@ -67,6 +67,20 @@ export const SettingsPage = lazy(() =>
 )
 export { HomePage, PrivacyPage, TermsPage } from "@/features/public"
 
+const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
+  overview: () => import("@/features/dashboard/pages/DashboardPage"),
+  patients: () => import("@/features/patients/pages/PatientsPage"),
+  calendar: () => import("@/features/appointments/pages/CalendarPage"),
+  profile: () => import("@/features/profile/pages/ProfilePage"),
+  team: () => import("@/features/team/pages/TeamPage"),
+  settings: () => import("@/features/settings/pages/SettingsPage"),
+}
+
+/** Intent-based route-chunk prefetch (hover/focus on primary navigation). */
+export function prefetchRouteChunk(id: string): void {
+  void ROUTE_CHUNKS[id]?.().catch(() => undefined)
+}
+
 export function AccountSetupRoute() {
   const { state, email, refreshAccess, signOut } = useAuth()
   const access = state.status === "ready" ? state.access : null

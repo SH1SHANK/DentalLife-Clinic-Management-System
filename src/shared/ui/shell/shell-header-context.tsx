@@ -38,6 +38,9 @@ export function useShellHeader(config: ShellHeaderConfig) {
   React.useLayoutEffect(() => {
     if (!setConfig) return
     setConfig(config)
+    // Clear on unmount so a page's title/actions can never leak into the
+    // next workspace (stale contextual actions, §13.4).
+    return () => setConfig({ title: "DentalLife" })
   }, [config, setConfig])
 }
 

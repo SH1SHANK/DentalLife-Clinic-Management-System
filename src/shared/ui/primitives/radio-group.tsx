@@ -1,3 +1,5 @@
+// Tremor RadioGroup [v1.0.0]
+
 import * as React from "react"
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group"
 import { cn } from "@/shared/lib/utils"
@@ -9,6 +11,7 @@ function RadioGroup({
   return (
     <RadioGroupPrimitive.Root
       data-slot="radio-group"
+      tremor-id="tremor-raw"
       className={cn("grid w-full gap-2", className)}
       {...props}
     />
@@ -23,12 +26,13 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        "peer size-4 pointer-coarse:size-5 shrink-0 rounded-full border border-(--color-border-standard) bg-[#f6f8fb] outline-none transition-[background-color,border-color,box-shadow,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:border-(--color-border-strong) active:scale-[0.94] motion-reduce:active:scale-100",
-        "focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/15",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[state=checked]:border-primary data-[state=checked]:bg-primary",
-        "aria-invalid:border-destructive",
-        className
+        "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-full shadow-xs outline-hidden ring-1 ring-inset transition duration-100 enabled:cursor-pointer",
+        "bg-white text-white ring-gray-300 dark:bg-gray-950 dark:ring-gray-800",
+        "disabled:bg-gray-100 disabled:ring-gray-300",
+        "data-[state=checked]:bg-blue-500 data-[state=checked]:ring-0",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-offset-1",
+        "aria-invalid:ring-red-500",
+        className,
       )}
       {...props}
     >
@@ -36,7 +40,7 @@ function RadioGroupItem({
         data-slot="radio-group-indicator"
         className="flex size-full items-center justify-center"
       >
-        <span className="size-1.5 rounded-full bg-primary-foreground animate-in zoom-in-50 duration-[var(--motion-select)] ease-[var(--ease-out)]" />
+        <span className="size-1.5 rounded-full bg-white" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   )

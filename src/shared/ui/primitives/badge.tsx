@@ -1,47 +1,48 @@
+// Tremor Badge [v1.0.0]
+
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/shared/lib/utils"
 
-// Adapted from Tremor Badge [v1.0.0] with DentalLife semantic status tokens
 const badgeVariants = cva(
-  "inline-flex items-center gap-x-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-meta font-medium ring-1 ring-inset w-fit shrink-0 [&>svg]:size-3 [&>svg]:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-[background-color,color,box-shadow] duration-150 overflow-hidden",
+  "inline-flex items-center gap-x-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset w-fit shrink-0 [&>svg]:size-3 [&>svg]:pointer-events-none",
   {
     variants: {
       variant: {
         default:
-          "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] ring-[var(--color-primary)]/30",
+          "bg-blue-50 text-blue-900 ring-blue-500/30 dark:bg-blue-400/10 dark:text-blue-400 dark:ring-blue-400/30",
         secondary:
-          "bg-gray-50 text-gray-800 ring-gray-500/25 dark:bg-gray-400/10 dark:text-gray-300 dark:ring-gray-400/20",
-        destructive:
-          "bg-[var(--color-danger-soft)] text-[var(--color-danger-text)] ring-[var(--color-danger)]/25",
-        outline:
-          "bg-white text-foreground ring-gray-300 dark:bg-transparent dark:ring-gray-700",
-        scheduled:
-          "bg-[var(--status-scheduled-bg)] text-[var(--status-scheduled-fg)] ring-[var(--status-scheduled-fg)]/20",
-        "checked-in":
-          "bg-[var(--status-checked-in-bg)] text-[var(--status-checked-in-fg)] ring-[var(--status-checked-in-fg)]/25",
-        "in-chair":
-          "bg-[var(--status-in-chair-bg)] text-[var(--status-in-chair-fg)] ring-[var(--status-in-chair-fg)]/20",
-        completed:
-          "bg-[var(--status-completed-bg)] text-[var(--status-completed-fg)] ring-[var(--status-completed-fg)]/25",
-        pending:
-          "bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)] ring-gray-500/20",
-        "follow-up-due":
-          "bg-[var(--status-follow-up-due-bg)] text-[var(--status-follow-up-due-fg)] ring-[var(--status-follow-up-due-fg)]/25",
-        cancelled:
-          "bg-[var(--status-cancelled-bg)] text-[var(--status-cancelled-fg)] ring-[var(--status-cancelled-fg)]/20",
-        "no-show":
-          "bg-[var(--status-no-show-bg)] text-[var(--status-no-show-fg)] ring-gray-500/20",
-        success:
-          "bg-[var(--color-success-soft)] text-[var(--color-success-text)] ring-[var(--color-success)]/25",
-        warning:
-          "bg-[var(--color-warning-soft)] text-[var(--color-warning-text)] ring-[var(--color-warning)]/25",
-        danger:
-          "bg-[var(--color-danger-soft)] text-[var(--color-danger-text)] ring-[var(--color-danger)]/25",
+          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
         neutral:
-          "bg-gray-50 text-gray-700 ring-gray-500/25",
+          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
+        success:
+          "bg-emerald-50 text-emerald-900 ring-emerald-600/30 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20",
+        warning:
+          "bg-yellow-50 text-yellow-900 ring-yellow-600/30 dark:bg-yellow-400/10 dark:text-yellow-500 dark:ring-yellow-400/20",
+        destructive:
+          "bg-red-50 text-red-900 ring-red-600/20 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
+        danger:
+          "bg-red-50 text-red-900 ring-red-600/20 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
+        outline:
+          "bg-white text-gray-900 ring-gray-300 dark:bg-gray-950 dark:text-gray-100 dark:ring-gray-700",
+        scheduled:
+          "bg-blue-50 text-blue-900 ring-blue-500/30 dark:bg-blue-400/10 dark:text-blue-400",
+        "checked-in":
+          "bg-yellow-50 text-yellow-900 ring-yellow-600/30 dark:bg-yellow-400/10 dark:text-yellow-500",
+        "in-chair":
+          "bg-purple-50 text-purple-900 ring-purple-600/30 dark:bg-purple-400/10 dark:text-purple-400",
+        completed:
+          "bg-emerald-50 text-emerald-900 ring-emerald-600/30 dark:bg-emerald-400/10 dark:text-emerald-400",
+        pending:
+          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400",
+        "follow-up-due":
+          "bg-yellow-50 text-yellow-900 ring-yellow-600/30 dark:bg-yellow-400/10 dark:text-yellow-500",
+        cancelled:
+          "bg-red-50 text-red-900 ring-red-600/20 dark:bg-red-400/10 dark:text-red-400",
+        "no-show":
+          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400",
       },
     },
     defaultVariants: {
@@ -64,6 +65,7 @@ function Badge({
   return (
     <Comp
       data-slot="badge"
+      tremor-id="tremor-raw"
       className={cn(badgeVariants({ variant }), className)}
       {...props}
     >

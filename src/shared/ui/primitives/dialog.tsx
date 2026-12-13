@@ -1,4 +1,4 @@
-"use client"
+// Tremor Dialog [v1.0.0]
 
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
@@ -38,7 +38,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "data-[state=open]:animate-dialog-overlay-show data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)] fixed inset-0 z-[var(--z-dialog)] bg-black/55",
+        "fixed inset-0 z-50 overflow-y-auto bg-black/70 data-[state=open]:animate-dialog-overlay-show",
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "app-shell-layer bg-surface data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 fixed inset-0 z-[var(--z-dialog)] m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain gap-4 rounded-xl border border-black/[0.08] p-6 shadow-[0_0_0_1px_rgb(15_23_42/0.05),0_16px_40px_-10px_rgb(15_23_42/0.18)] duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)] sm:max-w-lg",
+          "fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-[95vw] max-w-lg overflow-y-auto overscroll-contain gap-4 rounded-md border border-gray-200 bg-white p-6 shadow-lg data-[state=open]:animate-dialog-content-show dark:border-gray-900 dark:bg-[#090E1A]",
           mobileSheet &&
             "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[88dvh] max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom-8 data-[state=closed]:slide-out-to-bottom-8",
           className,

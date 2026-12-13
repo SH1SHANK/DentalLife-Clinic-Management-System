@@ -1,9 +1,10 @@
+// Tremor Card [v1.0.0]
+
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 
 import { cn } from "@/shared/lib/utils"
 
-// Adapted from Tremor Card [v1.0.0]
 function Card({
   className,
   asChild = false,
@@ -13,8 +14,9 @@ function Card({
   return (
     <Comp
       data-slot="card"
+      tremor-id="tremor-raw"
       className={cn(
-        "relative flex min-w-0 flex-col gap-5 rounded-lg border border-gray-200 bg-white py-5 text-left text-card-foreground shadow-xs dark:border-gray-900 dark:bg-[#090E1A]",
+        "relative flex min-w-0 flex-col gap-5 rounded-lg border border-gray-200 bg-white py-5 text-left shadow-xs dark:border-gray-900 dark:bg-[#090E1A]",
         className,
       )}
       {...props}
@@ -40,7 +42,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "font-heading text-section leading-none font-semibold tracking-[-0.01em] text-gray-900 dark:text-gray-50",
+        "font-semibold text-gray-900 dark:text-gray-50",
         className,
       )}
       {...props}
@@ -52,7 +54,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-gray-500 dark:text-gray-400", className)}
+      className={cn("text-sm text-gray-600 dark:text-gray-400", className)}
       {...props}
     />
   )

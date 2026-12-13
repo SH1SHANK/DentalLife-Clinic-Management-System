@@ -1,5 +1,7 @@
 "use client"
 
+// Tremor Select [v1.0.0]
+
 import * as React from "react"
 import * as SelectPrimitive from "@radix-ui/react-select"
 import {
@@ -42,7 +44,16 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "group/trigger flex w-fit select-none items-center justify-between gap-2 truncate rounded-md border border-gray-300 bg-[#f6f8fb] px-3 py-2 text-sm text-gray-900 shadow-xs outline-hidden transition-[background-color,border-color,box-shadow] duration-150 hover:bg-[#f1f5f9] hover:border-gray-400 data-[placeholder]:text-gray-500 focus-visible:bg-white focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 aria-invalid:border-destructive/75 focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-2 focus-visible:aria-invalid:ring-destructive/15 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 data-[size=default]:h-10 data-[size=default]:pointer-coarse:h-11 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/trigger flex w-fit select-none items-center justify-between gap-2 truncate rounded-md border px-3 py-2 shadow-xs outline-hidden transition sm:text-sm",
+        "border-gray-300 dark:border-gray-800",
+        "text-gray-900 dark:text-gray-50",
+        "data-placeholder:text-gray-500 dark:data-placeholder:text-gray-500",
+        "bg-[#f6f8fb] dark:bg-gray-950",
+        "hover:bg-gray-100/70 dark:hover:bg-gray-950/50",
+        "data-disabled:bg-gray-100 data-disabled:text-gray-400",
+        "focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-200 dark:focus:border-blue-700 dark:focus:ring-blue-700/30",
+        "aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-200",
+        "data-[size=default]:h-10 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

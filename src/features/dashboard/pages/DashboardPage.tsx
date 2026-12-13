@@ -1,6 +1,14 @@
 import * as React from "react"
 import { Link, useNavigate } from "react-router"
-import { AlertCircle, CalendarPlus, RefreshCw, Search, UserPlus } from "lucide-react"
+import {
+  AlertCircle,
+  CalendarPlus,
+  Ellipsis,
+  RefreshCw,
+  Search,
+  UserPlus,
+} from "lucide-react"
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
 import { Button } from "@/shared/ui/primitives/button"
 import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
@@ -172,6 +180,11 @@ export function DashboardPage() {
   const completedWithoutVisit = (snapshot?.today ?? []).filter(
     (appt) => appt.status === "completed" && !visitAppointmentIdSet.has(appt.id),
   )
+  const attentionCount =
+    pastDueToday.length +
+    completedWithoutVisit.length +
+    failedInvitations.length +
+    (canViewAccessRequests ? (snapshot?.pendingAccessCount ?? 0) : 0)
   const hasAttention =
     pastDueToday.length > 0 ||
     completedWithoutVisit.length > 0 ||
@@ -212,49 +225,74 @@ export function DashboardPage() {
     navigate(`/patients/${patient.id}`)
   }
 
-  // "Recently added": patients accessed this session first, then the most
-  // recently registered patients, deduped by id and capped at five.
-  const recentlyAdded = React.useMemo(() => {
-    const merged = new Map<string, { id: string; full_name: string; op_number: string; right: string }>()
-    for (const patient of recentPatients) {
-      merged.set(patient.id, {
-        id: patient.id,
-        full_name: patient.full_name,
-        op_number: patient.op_number,
-        right: "Accessed",
-      })
-    }
-    for (const patient of snapshot?.recentRegistrations ?? []) {
-      if (!merged.has(patient.id)) {
-        merged.set(patient.id, {
-          id: patient.id,
-          full_name: patient.full_name,
-          op_number: patient.op_number,
-          right: formatDateIN(patient.created_at),
-        })
-      }
-    }
-    return [...merged.values()].slice(0, 5)
-  }, [recentPatients, snapshot?.recentRegistrations])
+  // Recent Patients (13.6.1): session-accessed records first; recently
+  // registered patients are a clearly labelled fallback only when no
+  // session history exists yet. Never label registrations as accessed.
+  const recentPatientRows = recentPatients.slice(0, 5)
+  const registeredFallback = snapshot?.recentRegistrations ?? []
 
+  const shortcutLabel = React.useMemo(
+    () =>
+      typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+        ? "⌘K"
+        : "Ctrl+K",
+    [],
+  )
+
+  const bookAgainFor = (appt: NormalizedAppointment) => {
+    setFollowUpPatient(consultationPatient(appt))
+    setBookOpen(true)
+  }
+
+  /**
+   * One primary action per row, following the appointment's actual state.
+   * Secondary actions live in the row overflow menu (see `rowMenu`).
+   */
   const primaryAction = (appt: NormalizedAppointment) => {
-    if (!canManagePatients) return null
     if (appt.status === "completed") {
-      return visitAppointmentIdSet.has(appt.id) ? (
-        <Button asChild variant="secondary" size="sm">
-          <Link to={`/patients/${appt.patient_id}`}>View visit</Link>
-        </Button>
-      ) : (
+      if (visitAppointmentIdSet.has(appt.id)) {
+        return (
+          <Button asChild variant="secondary" size="sm">
+            <Link to={`/patients/${appt.patient_id}`}>View visit</Link>
+          </Button>
+        )
+      }
+      if (!canManagePatients) return null
+      return (
         <Button size="sm" onClick={() => setConsultationAppt(appt)}>
           Record visit
         </Button>
       )
     }
-    if (appt.status !== "scheduled") return null
+    if (appt.status === "cancelled") {
+      if (!can("appointments.view")) return null
+      return (
+        <Button size="sm" onClick={() => bookAgainFor(appt)}>
+          Book again
+        </Button>
+      )
+    }
+    if (appt.status === "no_show") {
+      if (!can("appointments.view")) return null
+      return (
+        <Button size="sm" onClick={() => bookAgainFor(appt)}>
+          Reschedule
+        </Button>
+      )
+    }
+    // scheduled
+    if (!canManagePatients) {
+      return (
+        <Button asChild variant="secondary" size="sm">
+          <Link to="/calendar">View appointment</Link>
+        </Button>
+      )
+    }
     if (isPastDue(appt)) {
       return (
         <Button size="sm" onClick={() => setConsultationAppt(appt)}>
-          Resolve — start visit
+          Resolve
         </Button>
       )
     }
@@ -266,38 +304,99 @@ export function DashboardPage() {
       )
     }
     return (
-      <Button variant="secondary" size="sm" onClick={() => setConsultationAppt(appt)}>
-        Start visit
+      <Button asChild variant="secondary" size="sm">
+        <Link to="/calendar">View appointment</Link>
       </Button>
     )
   }
 
-  return (
-    <div className="flex flex-col bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="font-medium text-gray-900">{todayLabel}</span>
-          {snapshot && (
-            <span className="text-gray-500 tabular-nums">
-              {snapshot.today.length === 0
-                ? "No appointments booked today."
-                : `${remainingToday} remaining · ${completedToday} completed`}
-            </span>
-          )}
-        </div>
-        <span className="inline-flex items-center gap-2 text-xs text-gray-500">
-          <span className="tabular-nums">Updated {nowTime}</span>
-          <Button variant="ghost" size="icon-sm" onClick={load} aria-label="Refresh today">
-            <RefreshCw aria-hidden="true" className="size-3.5" />
+  /** Quieter resolution link used inside Needs attention (no duplicate primary). */
+  const attentionAction = (appt: NormalizedAppointment) => {
+    if (!canManagePatients) return null
+    const label = appt.status === "completed" ? "Record visit" : "Resolve"
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="shrink-0 font-semibold text-primary"
+        onClick={() => setConsultationAppt(appt)}
+      >
+        {label}
+      </Button>
+    )
+  }
+
+  const rowMenu = (appt: NormalizedAppointment) => {
+    const isFutureScheduled =
+      appt.status === "scheduled" && !isPastDue(appt) && appt.id !== nextAppointment?.id && !isNow(appt)
+    return (
+      <Menu>
+        <MenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`More actions for ${appt.patient_name}`}
+            className="text-text-muted"
+          >
+            <Ellipsis aria-hidden="true" className="size-4" />
           </Button>
-        </span>
-      </div>
+        </MenuTrigger>
+        <MenuContent align="end" className="w-52">
+          {canManagePatients && isFutureScheduled && (
+              <MenuItem className="min-h-10" onSelect={() => setConsultationAppt(appt)}>
+                Start visit
+              </MenuItem>
+            )}
+          <MenuItem className="min-h-10" asChild>
+            <Link to={`/patients/${appt.patient_id}`}>View patient</Link>
+          </MenuItem>
+          {appt.status !== "scheduled" && (
+            <MenuItem className="min-h-10" asChild>
+              <Link to="/calendar">Open in Calendar</Link>
+            </MenuItem>
+          )}
+          {appt.status === "completed" && can("appointments.view") && (
+            <MenuItem className="min-h-10" onSelect={() => bookAgainFor(appt)}>
+              Book follow-up
+            </MenuItem>
+          )}
+        </MenuContent>
+      </Menu>
+    )
+  }
+
+  return (
+    <div>
+      <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+        {/* Daily context */}
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
+          <div>
+            <p className="font-heading text-[22px] leading-7 font-semibold tracking-[-0.015em] text-foreground">
+              {todayLabel}
+            </p>
+            {snapshot && (
+              <p className="mt-0.5 text-sm text-text-muted tabular-nums">
+                {snapshot.today.length === 0
+                  ? "No appointments booked today."
+                  : `${remainingToday} remaining · ${completedToday} completed`}
+              </p>
+            )}
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+            <span className="tabular-nums">Updated {nowTime}</span>
+            <Button variant="ghost" size="icon-sm" onClick={load} aria-label="Refresh today">
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+            </Button>
+          </span>
+        </div>
 
       <section
         aria-label="Quick actions"
-        className="border-b border-border bg-[var(--color-surface)] px-4 py-6 sm:px-6"
+        className="rounded-xl border border-border bg-white px-4 py-5 shadow-(--shadow-elev-1) sm:px-6"
       >
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-[760px]">
           {can("patients.view") && (
             <form
               className="relative"
@@ -321,13 +420,25 @@ export function DashboardPage() {
                 }}
                 placeholder="Search patients by name, phone, or OP number…"
                 aria-label="Search patients by name, phone, or OP number"
-                className="h-14 rounded-xl pl-12 pr-12 text-base shadow-sm"
+                className="h-12 rounded-lg bg-white pl-11 pr-20 text-base shadow-elev-1 placeholder:text-text-muted sm:text-base"
               />
-              {heroSearchQuery.isFetching && (
+              {heroSearchQuery.isFetching ? (
                 <Spinner
                   aria-hidden="true"
                   className="absolute right-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(new CustomEvent("dentallife:open-command-palette"))
+                  }
+                  aria-label={`Open command palette (${shortcutLabel})`}
+                  title={`Open command palette (${shortcutLabel})`}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium text-text-muted transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {shortcutLabel}
+                </button>
               )}
               {debouncedHeroSearch && (
                 <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl border border-border bg-white shadow-lg">
@@ -377,14 +488,14 @@ export function DashboardPage() {
             </form>
           )}
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {can("patients.manage") && (
-              <Button asChild variant="primary" className="h-[4.5rem] justify-start gap-4 rounded-xl px-5">
+              <Button asChild variant="primary" className="h-14 justify-start gap-3.5 rounded-lg px-4 shadow-elev-1">
                 <Link to="/patients/new">
-                  <UserPlus aria-hidden="true" className="size-7 shrink-0" />
+                  <UserPlus aria-hidden="true" className="size-6 shrink-0" />
                   <span className="flex flex-col items-start gap-0.5">
-                    <span className="text-lg leading-5 font-semibold">New Patient</span>
-                    <span className="text-xs font-normal opacity-80">
+                    <span className="text-base leading-5 font-semibold">New Patient</span>
+                    <span className="text-[11px] leading-4 font-normal opacity-75">
                       Register &amp; start consultation
                     </span>
                   </span>
@@ -395,16 +506,16 @@ export function DashboardPage() {
               <Button
                 type="button"
                 variant="secondary"
-                className="h-[4.5rem] justify-start gap-4 rounded-xl px-5"
+                className="h-14 justify-start gap-3.5 rounded-lg px-4"
                 onClick={() => {
                   setFollowUpPatient(null)
                   setBookOpen(true)
                 }}
               >
-                <CalendarPlus aria-hidden="true" className="size-7 shrink-0" />
+                <CalendarPlus aria-hidden="true" className="size-6 shrink-0" />
                 <span className="flex flex-col items-start gap-0.5">
-                  <span className="text-lg leading-5 font-semibold">New Appointment</span>
-                  <span className="text-xs font-normal opacity-80">
+                  <span className="text-base leading-5 font-semibold">New Appointment</span>
+                  <span className="text-[11px] leading-4 font-normal opacity-75">
                     Book a visit for a patient
                   </span>
                 </span>
@@ -415,7 +526,7 @@ export function DashboardPage() {
       </section>
 
       {error && (
-        <div className="border-b border-border px-4 py-3 lg:px-6">
+        <div>
           <Alert variant="destructive">
             <AlertCircle aria-hidden="true" />
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -429,201 +540,203 @@ export function DashboardPage() {
       )}
 
       {loading && !snapshot ? (
-        <div className="flex flex-col gap-2 p-4 lg:p-6">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <Skeleton key={idx} className="h-12 w-full" />
-          ))}
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-36 w-full rounded-xl" />
+          <Skeleton className="h-56 w-full rounded-xl" />
         </div>
       ) : snapshot ? (
         <>
-          {hasAttention && (
-            <section
-              aria-labelledby="attention-title"
-              className="border-b border-warning/40 bg-warning-soft/50 px-4 py-4 lg:px-6"
-            >
-              <SectionHeading
-                id="attention-title"
-                title="Needs attention"
-                accent="bg-[var(--color-warning)]"
-              />
-              <ul className="mt-2 divide-y divide-warning/25">
-                {pastDueToday.map((appt) => (
-                  <li
-                    key={`pastdue-${appt.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
+          <div className="overflow-hidden rounded-xl border border-border bg-white shadow-(--shadow-elev-1)">
+            {hasAttention && (
+              <section
+                aria-labelledby="attention-title"
+                className="border-b border-border border-l-[3px] border-l-[var(--color-warning)] px-4 py-3.5 sm:px-5"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-[var(--color-warning)]"
+                  />
+                  <h2
+                    id="attention-title"
+                    className="font-heading text-[17px] leading-6 font-semibold tracking-[-0.01em] text-foreground"
                   >
-                    <span className="text-sm font-semibold">{appt.patient_name}</span>
-                    <span className="text-sm text-text-muted tabular-nums">
-                      {appt.timeLabel} · Past due
-                    </span>
-                    <span className="ml-auto">{primaryAction(appt)}</span>
-                  </li>
-                ))}
-                {completedWithoutVisit.map((appt) => (
-                  <li
-                    key={`nodoc-${appt.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
-                  >
-                    <span className="text-sm font-semibold">{appt.patient_name}</span>
-                    <span className="text-sm text-text-muted tabular-nums">
-                      {appt.timeLabel} · Completed without documentation
-                    </span>
-                    <span className="ml-auto">{primaryAction(appt)}</span>
-                  </li>
-                ))}
-                {failedInvitations.map((appt) => (
-                  <li
-                    key={`invite-${appt.id}`}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2"
-                  >
-                    <Link
-                      to={`/patients/${appt.patient_id}`}
-                      className="text-sm font-semibold underline-offset-4 hover:underline"
-                    >
-                      {appt.patient_name}
-                    </Link>
-                    <span className="text-sm text-text-muted tabular-nums">
-                      {formatDateIN(appt.date)} · {appt.timeLabel}
-                    </span>
-                    <span className="text-sm text-danger-text">
-                      {appt.invitation_error ?? "Invitation request failed"}
-                    </span>
+                    Needs attention
+                  </h2>
+                  <span className="text-xs text-text-muted tabular-nums">
+                    {attentionCount} item{attentionCount === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <ul className="mt-1.5 divide-y divide-border">
+                  {pastDueToday.map((appt) => (
+                    <li key={`pastdue-${appt.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                      <span className="text-sm font-medium">{appt.patient_name}</span>
+                      <span className="text-[13px] text-text-muted">
+                        Past due · <span className="tabular-nums">{appt.timeLabel}</span>
+                      </span>
+                      <span className="ml-auto">{attentionAction(appt)}</span>
+                    </li>
+                  ))}
+                  {completedWithoutVisit.map((appt) => (
+                    <li key={`nodoc-${appt.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                      <span className="text-sm font-medium">{appt.patient_name}</span>
+                      <span className="text-[13px] text-text-muted">
+                        Completed without documentation ·{" "}
+                        <span className="tabular-nums">{appt.timeLabel}</span>
+                      </span>
+                      <span className="ml-auto">{attentionAction(appt)}</span>
+                    </li>
+                  ))}
+                  {failedInvitations.map((appt) => (
+                    <li key={`invite-${appt.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                      <Link
+                        to={`/patients/${appt.patient_id}`}
+                        className="text-sm font-medium underline-offset-4 hover:underline"
+                      >
+                        {appt.patient_name}
+                      </Link>
+                      <span className="text-[13px] text-text-muted">
+                        Invitation failed ·{" "}
+                        <span className="tabular-nums">
+                          {formatDateIN(appt.date)} {appt.timeLabel}
+                        </span>
+                      </span>
+                      <span className="max-w-full truncate text-[13px] text-danger-text">
+                        {appt.invitation_error ?? "Request failed"}
+                      </span>
+                      <Link
+                        to="/calendar"
+                        className="ml-auto shrink-0 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
+                      >
+                        Retry invitation
+                      </Link>
+                    </li>
+                  ))}
+                  {canViewAccessRequests && snapshot.pendingAccessCount > 0 && (
+                    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                      <span className="text-sm font-medium">
+                        {snapshot.pendingAccessCount} staff access request
+                        {snapshot.pendingAccessCount === 1 ? "" : "s"} awaiting review
+                      </span>
+                      <Link
+                        to="/team"
+                        className="ml-auto shrink-0 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
+                      >
+                        Review requests
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </section>
+            )}
+
+            <section aria-labelledby="schedule-title" className="min-w-0 px-4 py-4 sm:px-5">
+              <SectionHeading id="schedule-title" title="Today's appointments" />
+              {snapshot.today.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Nothing on the books today.{" "}
+                  {can("appointments.view") && (
                     <Link
                       to="/calendar"
-                      className="ml-auto text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                      className="font-semibold text-primary underline-offset-4 hover:underline"
                     >
-                      Retry from Calendar
+                      Book the first appointment
                     </Link>
-                  </li>
-                ))}
-                {canViewAccessRequests && snapshot.pendingAccessCount > 0 && (
-                  <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
-                    <span className="text-sm font-semibold">
-                      {snapshot.pendingAccessCount} staff access request
-                      {snapshot.pendingAccessCount === 1 ? "" : "s"} awaiting review
-                    </span>
-                    <Link
-                      to="/team"
-                      className="ml-auto text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                    >
-                      Review in Team &amp; Access
-                    </Link>
-                  </li>
-                )}
-              </ul>
-            </section>
-          )}
-
-          <section
-            aria-labelledby="schedule-title"
-            className="min-w-0 px-4 py-4 lg:px-6"
-          >
-            <SectionHeading
-              id="schedule-title"
-              title="Today's appointments"
-              meta={
-                snapshot.today.length === 0
-                  ? undefined
-                  : `${remainingToday} remaining · ${completedToday} completed`
-              }
-              accent="bg-[var(--color-primary)]"
-            />
-            {snapshot.today.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">
-                Nothing on the books today.{" "}
-                {can("appointments.view") && (
-                  <Link
-                    to="/calendar"
-                    className="font-semibold text-primary underline-offset-4 hover:underline"
-                  >
-                    Book the first appointment
-                  </Link>
-                )}
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y divide-border">
-                {snapshot.today.map((appt) => {
-                  const start = isoToKolkataParts(appt.start_at)
-                  const end = isoToKolkataParts(appt.end_at)
-                  const now = isNow(appt)
-                  const pastDue = isPastDue(appt)
-                  const isNext = appt.id === nextAppointment?.id
-                  return (
-                    <li
-                      key={appt.id}
-                      className={cn(
-                        "flex flex-wrap items-center gap-x-4 gap-y-2 py-3",
-                        now && "-mx-2 rounded-md bg-primary-soft/70 px-2",
-                      )}
-                    >
-                      <span className="flex w-[4.5rem] shrink-0 flex-col tabular-nums">
-                        <span
-                          className={cn(
-                            "text-sm font-semibold",
-                            now ? "text-primary-hover" : "text-foreground",
-                          )}
-                        >
-                          {start.timeLabel}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {end.timeLabel}
-                        </span>
-                      </span>
-                      <span className="min-w-0 flex-1 basis-48">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <Link
-                            to={`/patients/${appt.patient_id}`}
-                            className="truncate text-section font-semibold underline-offset-4 hover:underline"
+                  )}
+                </p>
+              ) : (
+                <ul className="mt-1 divide-y divide-border">
+                  {snapshot.today.map((appt) => {
+                    const start = isoToKolkataParts(appt.start_at)
+                    const end = isoToKolkataParts(appt.end_at)
+                    const now = isNow(appt)
+                    const pastDue = isPastDue(appt)
+                    const isNext = appt.id === nextAppointment?.id
+                    const durationMins = endOf(appt) - startOf(appt)
+                    const documentedCompleted =
+                      appt.status === "completed" && visitAppointmentIdSet.has(appt.id)
+                    return (
+                      <li
+                        key={appt.id}
+                        className={cn(
+                          "flex flex-wrap items-center gap-x-4 gap-y-2 py-3",
+                          now && "-mx-2 rounded-lg bg-primary-soft/60 px-2",
+                        )}
+                      >
+                        <span className="flex w-20 shrink-0 flex-col tabular-nums">
+                          <span
+                            className={cn(
+                              "text-[15px] leading-5 font-semibold",
+                              now ? "text-primary-hover" : "text-foreground",
+                              documentedCompleted && "text-text-muted",
+                            )}
                           >
-                            {appt.patient_name}
-                          </Link>
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {appt.patient_op}
+                            {start.timeLabel}
                           </span>
-                          {isNext && !now && (
-                            <Badge variant="default" className="align-middle">
-                              Next
-                            </Badge>
-                          )}
-                          {now && (
-                            <Badge variant="checked-in" className="align-middle">
-                              Now
-                            </Badge>
-                          )}
-                          {pastDue && (
-                            <Badge variant="warning" className="align-middle">
-                              Past due
-                            </Badge>
-                          )}
+                          <span className="text-[11px] leading-4 text-text-muted">
+                            {durationMins > 0 ? `${durationMins} min` : end.timeLabel}
+                          </span>
                         </span>
-                        <span className="block truncate text-sm text-muted-foreground">
-                          {appt.reason ?? "Appointment"}
-                          {appt.invitation_status === "failed" && (
-                            <span className="text-danger-text"> · Invitation failed</span>
-                          )}
-                          {appt.invitation_status === "sent" && (
-                            <span> · Invitation requested</span>
-                          )}
+                        <span className="min-w-0 flex-[1_1_240px] max-w-[24rem]">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <Link
+                              to={`/patients/${appt.patient_id}`}
+                              className={cn(
+                                "truncate text-sm font-medium underline-offset-4 hover:underline",
+                                documentedCompleted ? "text-text-muted" : "text-foreground",
+                              )}
+                            >
+                              {appt.patient_name}
+                            </Link>
+                            <span className="text-[11px] tabular-nums text-text-muted">
+                              {appt.patient_op}
+                            </span>
+                            {isNext && !now && (
+                              <Badge variant="default" className="align-middle">
+                                Next
+                              </Badge>
+                            )}
+                            {now && (
+                              <Badge variant="checked-in" className="align-middle">
+                                Now
+                              </Badge>
+                            )}
+                            {pastDue && (
+                              <Badge variant="warning" className="align-middle">
+                                Past due
+                              </Badge>
+                            )}
+                          </span>
+                          <span className="block truncate text-[13px] text-text-muted">
+                            {appt.reason ?? "Appointment"}
+                            {appt.invitation_status === "failed" && (
+                              <span className="text-[11px] text-danger-text">
+                                {" "}
+                                · Invitation failed
+                              </span>
+                            )}
+                            {appt.invitation_status === "sent" && (
+                              <span className="text-[11px]"> · Invitation requested</span>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                      <StatusChip status={appt.status} />
-                      {primaryAction(appt)}
-                      {appt.status !== "scheduled" && (
-                        <Button asChild variant="ghost" size="sm">
-                          <Link to="/calendar">Details</Link>
-                        </Button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
+                        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                          <StatusChip status={appt.status} />
+                          {primaryAction(appt)}
+                          {rowMenu(appt)}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
 
-          <div className="grid grid-cols-1 items-start border-t border-border lg:grid-cols-12">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
             <section
               aria-labelledby="upcoming-title"
-              className="min-w-0 px-4 py-4 lg:col-span-7 lg:border-r lg:border-border lg:px-6"
+              className="min-w-0 rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-5 lg:col-span-7"
             >
               <SectionHeading
                 id="upcoming-title"
@@ -633,7 +746,6 @@ export function DashboardPage() {
                     ? `${snapshot.upcomingCount} scheduled`
                     : undefined
                 }
-                accent="bg-[var(--color-primary)]"
                 action={
                   <Link
                     to="/calendar"
@@ -650,7 +762,7 @@ export function DashboardPage() {
               ) : (
                 upcomingByDate.map(([date, items]) => (
                   <div key={date} className="mt-3">
-                    <h3 className="text-xs font-semibold tracking-wide text-text-muted uppercase">
+                    <h3 className="text-xs font-medium text-text-muted tabular-nums">
                       {formatDateIN(date)}
                     </h3>
                     <ul className="mt-1 divide-y divide-border">
@@ -672,35 +784,60 @@ export function DashboardPage() {
 
             <aside
               aria-labelledby="recent-title"
-              className="min-w-0 px-4 py-4 lg:col-span-5 lg:px-6"
+              className="min-w-0 rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-5 lg:col-span-5"
             >
               <SectionHeading
                 id="recent-title"
-                title="Recently Added"
-                accent="bg-[var(--color-success)]"
+                title="Recent Patients"
+                action={
+                  <Link
+                    to="/patients"
+                    className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    All patients
+                  </Link>
+                }
               />
-              {recentlyAdded.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Newly registered and recently opened patients will appear here.
-                </p>
-              ) : (
+              {recentPatientRows.length > 0 ? (
                 <ul className="mt-1 divide-y divide-border">
-                  {recentlyAdded.map((patient) => (
+                  {recentPatientRows.map((patient) => (
                     <RailItem
                       key={patient.id}
                       to={`/patients/${patient.id}`}
                       dot="bg-[var(--color-success)]"
                       title={patient.full_name}
                       sub={patient.op_number}
-                      right={patient.right}
+                      right="Accessed"
                     />
                   ))}
                 </ul>
+              ) : registeredFallback.length > 0 ? (
+                <>
+                  <p className="mt-2 text-xs text-text-muted">Recently registered</p>
+                  <ul className="mt-1 divide-y divide-border">
+                    {registeredFallback.map((patient) => (
+                      <RailItem
+                        key={patient.id}
+                        to={`/patients/${patient.id}`}
+                        dot="bg-[var(--color-success)]"
+                        title={patient.full_name}
+                        sub={patient.op_number}
+                        right={formatDateIN(patient.created_at)}
+                      />
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Patients you open in this session will appear here.
+                </p>
               )}
             </aside>
           </div>
         </>
       ) : null}
+
+      </div>
 
       {consultationAppt && (
         <ClinicalVisitDialog

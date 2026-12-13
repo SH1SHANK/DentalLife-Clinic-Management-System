@@ -175,7 +175,7 @@ function VisitEntry({
         {formatKolkataDateTime(visit.visited_at)}
       </p>
       {visible.length > 0 && (
-        <dl className="mt-3 grid gap-x-6 gap-y-2.5 rounded-lg bg-surface-low/60 px-4 py-3 sm:grid-cols-2">
+        <dl className="mt-3 grid gap-x-6 gap-y-2.5 rounded-lg border border-border-subtle bg-surface px-4 py-3 shadow-elev-1 sm:grid-cols-2">
           {visible.map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs font-medium tracking-[0.08em] text-text-muted uppercase">{label}</dt>

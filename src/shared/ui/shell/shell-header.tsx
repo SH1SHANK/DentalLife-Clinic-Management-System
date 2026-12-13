@@ -59,7 +59,7 @@ export function ShellHeader({
   const linkComponent = useContext(ShellLinkContext)
 
   return (
-    <header className="sticky top-0 z-10 shrink-0 border-b border-(--shell-border) bg-(--shell-background)">
+    <header className="sticky top-0 z-10 shrink-0 bg-surface shadow-elev-3">
       <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <Button
@@ -82,7 +82,7 @@ export function ShellHeader({
                 aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                 aria-expanded={!sidebarCollapsed}
                 aria-controls={sidebarId}
-                className="hidden size-8 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 @2xl/app-shell:inline-flex"
+                className="hidden size-8 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 @2xl/app-shell:inline-flex"
               >
                 <PanelLeft className="size-[18px] shrink-0" aria-hidden="true" />
               </button>

@@ -39,10 +39,6 @@
   --color-brand-tertiary-soft: #f5f3ff; /* violet-50 */
   --color-on-brand-tertiary: #ffffff;
 
-  /* ---------- Brand: gold (decorative only) ---------- */
-  --color-brand-gold: #f59e0b; /* amber-500 */
-  --color-brand-gold-soft: #fffbeb; /* amber-50 */
-
   /* ---------- Semantic status (Tremor emerald/amber/red ramps) ---------- */
   --color-success: #059669; /* emerald-600 */
   --color-success-soft: #ecfdf5; /* emerald-50 */
@@ -82,15 +78,15 @@
      Cooler, perceptually-stepped ladder: canvas sits a clear step below the
      white workspace surface so cards lift tonally, not only by shadow.
      Contrast measured in PHASE_11_11_REPORT.md (all text pairs >= prior). */
-  --color-background: #f9fafb; /* gray-50 */
+  --color-background: #f3f4f6; /* gray-100 canvas (Phase 13.2: content surfaces lift off a deeper canvas) */
   --color-surface: #ffffff;
   --color-surface-low: #f3f4f6; /* gray-100 */
   --color-surface-high: #e5e7eb; /* gray-200 */
   --color-surface-divider: #e5e7eb; /* gray-200 */
   --color-border-strong: #9ca3af; /* gray-400 */
   /* Semantic surface roles (canonical names; values alias the ladder above) */
-  --color-surface-canvas: #f9fafb; /* gray-50 */
-  --color-surface-nav: #f3f4f6; /* gray-100 */
+  --color-surface-canvas: #f3f4f6; /* gray-100 */
+  --color-surface-nav: #f9fafb; /* gray-50: navigation sits between canvas and content */
   --color-surface-recessed: #f3f4f6; /* gray-100 */
   --color-surface-selected: #eff6ff; /* blue-50 */
   --color-surface-disabled: #f3f4f6; /* gray-100 */
@@ -104,7 +100,6 @@
   --color-text-muted: #6b7280; /* gray-500 */
   --color-outline: #9ca3af; /* gray-400 */
   --color-outline-light: #e5e7eb; /* gray-200 */
-  --color-input-border-hover: #6b7280; /* gray-500 */
 
   /* ---------- Patient form high-contrast accessibility tokens ---------- */
   --color-pf-fg: #161b22;
@@ -142,20 +137,19 @@
      Layered contact + ambient shadows, one light direction (from above),
      neutral slate tint. Elevation is conceptual; z-index lives separately
      in the --z-* tokens below. Legacy names remain as aliases. */
-  --shadow-elev-recessed: inset 0 1px 2px rgb(39 45 53 / 0.07), inset 0 -1px 0 rgb(255 255 255 / 0.5);
-  --shadow-elev-1: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 1px rgb(39 45 53 / 0.05), 0 6px 16px -6px rgb(39 45 53 / 0.1);
-  --shadow-elev-2: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(39 45 53 / 0.1), 0 4px 10px -2px rgb(39 45 53 / 0.1);
-  --shadow-elev-3: 0 2px 4px rgb(39 45 53 / 0.06), 0 12px 24px -8px rgb(39 45 53 / 0.12);
-  --shadow-elev-3-up: 0 -1px 3px rgb(39 45 53 / 0.06), 0 -12px 24px -8px rgb(39 45 53 / 0.12);
-  --shadow-elev-4: 0 0 0 1px rgb(39 45 53 / 0.08), 0 2px 6px rgb(39 45 53 / 0.06), 0 16px 40px -8px rgb(39 45 53 / 0.18);
-  --shadow-elev-5: 0 0 0 1px rgb(39 45 53 / 0.1), 0 4px 12px rgb(39 45 53 / 0.08), 0 32px 72px -16px rgb(39 45 53 / 0.3);
-  --shadow-elev-6: 0 0 0 1px rgb(39 45 53 / 0.12), 0 8px 16px rgb(39 45 53 / 0.1), 0 40px 80px -16px rgb(39 45 53 / 0.34);
+  --shadow-elev-recessed: inset 0 1px 2px rgb(17 24 39 / 0.08), inset 0 -1px 0 rgb(255 255 255 / 0.5);
+  --shadow-elev-1: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(17 24 39 / 0.06), 0 8px 20px -8px rgb(17 24 39 / 0.12);
+  --shadow-elev-2: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 2px rgb(17 24 39 / 0.12), 0 6px 14px -4px rgb(17 24 39 / 0.14);
+  --shadow-elev-3: 0 2px 6px rgb(17 24 39 / 0.08), 0 16px 32px -12px rgb(17 24 39 / 0.16);
+  --shadow-elev-3-up: 0 -1px 3px rgb(17 24 39 / 0.06), 0 -12px 24px -8px rgb(17 24 39 / 0.12);
+  --shadow-elev-4: 0 0 0 1px rgb(17 24 39 / 0.06), 0 4px 10px rgb(17 24 39 / 0.08), 0 20px 48px -12px rgb(17 24 39 / 0.22);
+  --shadow-elev-5: 0 0 0 1px rgb(17 24 39 / 0.08), 0 8px 20px rgb(17 24 39 / 0.12), 0 36px 80px -16px rgb(17 24 39 / 0.32);
+  --shadow-elev-6: 0 0 0 1px rgb(17 24 39 / 0.08), 0 12px 28px rgb(17 24 39 / 0.14), 0 44px 96px -16px rgb(17 24 39 / 0.36);
   --shadow-xs: var(--shadow-elev-1);
   --shadow-sm: var(--shadow-elev-1);
   --shadow-md: var(--shadow-elev-3);
   --shadow-lg: var(--shadow-elev-5);
-  --shadow-focus: 0 0 0 0.22rem rgba(57, 141, 187, 0.22);
-  --shadow-overlay: var(--shadow-elev-4);
+  --shadow-focus: 0 0 0 0.22rem rgb(37 99 235 / 0.25);
 
   /* ---------- Tremor Raw motion keyframes ---------- */
   --animate-hide: hide 110ms cubic-bezier(0.16, 1, 0.3, 1);

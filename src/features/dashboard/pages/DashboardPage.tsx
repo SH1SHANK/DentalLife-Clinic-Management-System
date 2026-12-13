@@ -379,7 +379,7 @@ export function DashboardPage() {
                 <div className="hidden md:block">
                 <Table>
                   <caption className="sr-only">Today's appointments</caption>
-                  <TableHeader className="bg-gray-50">
+                  <TableHeader className="bg-surface-low">
                     <TableRow className="hover:bg-transparent">
                       <TableHead
                         scope="col"

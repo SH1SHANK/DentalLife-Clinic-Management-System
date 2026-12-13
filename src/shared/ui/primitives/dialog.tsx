@@ -38,7 +38,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 overflow-y-auto bg-black/70 data-[state=open]:animate-dialog-overlay-show data-[state=closed]:animate-hide",
+        "fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 data-[state=open]:animate-dialog-overlay-show data-[state=closed]:animate-hide",
         className,
       )}
       {...props}

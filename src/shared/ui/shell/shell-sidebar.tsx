@@ -65,7 +65,7 @@ export const SidebarContent = memo(function SidebarContent({
         {brand.logo && (
           <span
             title={collapsed ? brand.name : undefined}
-            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-1.5 shadow-xs ring-1 ring-gray-200"
+            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface p-1.5 shadow-elev-1 ring-1 ring-border-subtle"
           >
             {brand.logo}
           </span>
@@ -90,7 +90,7 @@ export const SidebarContent = memo(function SidebarContent({
             variant="ghost"
             size="compact-icon"
             className={cn(
-              "size-8 shrink-0 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900",
+              "size-8 shrink-0 text-gray-500 hover:bg-surface-high/70 hover:text-text",
               collapsed && "mx-auto",
             )}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -110,7 +110,7 @@ export const SidebarContent = memo(function SidebarContent({
             ref={closeButtonRef}
             variant="ghost"
             size="compact-icon"
-            className="size-8 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900"
+            className="size-8 text-gray-500 hover:bg-surface-high/70 hover:text-text"
             aria-label="Close navigation"
             onClick={onClose}
           >
@@ -260,7 +260,7 @@ function NavItem({
     title: collapsed ? item.label : undefined,
     className: cn(
       "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm font-medium leading-none outline-none",
-      "transition-[color,background-color,box-shadow] duration-150 hover:bg-gray-200/50 hover:text-gray-900 active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-blue-500/30 data-[active=true]:bg-white data-[active=true]:font-semibold data-[active=true]:text-blue-600 data-[active=true]:shadow-xs data-[active=true]:ring-1 data-[active=true]:ring-gray-200/80",
+      "transition-[color,background-color,box-shadow] duration-150 hover:bg-surface-high/70 hover:text-text active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-primary/30 data-[active=true]:bg-surface data-[active=true]:font-semibold data-[active=true]:text-primary data-[active=true]:shadow-elev-1 data-[active=true]:ring-1 data-[active=true]:ring-border-subtle",
       collapsed && "mx-auto w-10 justify-center px-0",
       isQuiet ? "text-gray-500" : "text-gray-700",
     ),

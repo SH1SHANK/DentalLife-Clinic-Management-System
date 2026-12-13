@@ -181,5 +181,7 @@ only — no tenant logic exists.
 
 ## Commit
 
-Implementation commit: `PENDING_BASE_SHA` on `feat/post-phase-11-work`
-(this report is finalized in the following documentation commit).
+Implementation commit: `b4d4da9` on `feat/post-phase-11-work`
+("feat(phase12): radical backend simplification, single-clinic staff, R2 storage");
+this report is finalized in the following documentation commit. Not merged,
+not deployed.

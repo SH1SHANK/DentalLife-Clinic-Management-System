@@ -116,6 +116,32 @@ export function DashboardPage() {
       appt.status === "scheduled" &&
       parseTimeToMinutes(isoToKolkataParts(appt.start_at).time24) >= nowMinutes,
   )
+  const currentAppointment = snapshot?.today.find(
+    (appt) =>
+      appt.status === "scheduled" &&
+      parseTimeToMinutes(isoToKolkataParts(appt.start_at).time24) <= nowMinutes &&
+      nowMinutes < parseTimeToMinutes(isoToKolkataParts(appt.end_at).time24),
+  )
+  const heroAppointment = currentAppointment ?? nextAppointment ?? snapshot?.upcoming[0]
+  const heroLabel = currentAppointment ? "Now" : nextAppointment ? "Next up" : "Coming up"
+  const failedInvitations = snapshot
+    ? [...snapshot.today, ...snapshot.week].filter(
+        (appt) => appt.invitation_status === "failed",
+      )
+    : []
+  const weekDayKeys = Array.from({ length: 7 }, (_, i) => {
+    const [y, m, d] = isoToKolkataParts(updatedAt.toISOString()).date.split("-").map(Number)
+    return new Date(Date.UTC(y, m - 1, d + i, 12)).toISOString().slice(0, 10)
+  })
+  const appointmentsByDay = new Map<string, NonNullable<typeof snapshot>["today"]>()
+  if (snapshot) {
+    for (const appt of [...snapshot.today, ...snapshot.week]) {
+      if (appt.status !== "scheduled") continue
+      const list = appointmentsByDay.get(appt.date) ?? []
+      list.push(appt)
+      appointmentsByDay.set(appt.date, list)
+    }
+  }
   const completedToday =
     snapshot?.today.filter((appt) => appt.status === "completed").length ?? 0
   const daySummary = snapshot
@@ -264,6 +290,45 @@ export function DashboardPage() {
             </ol>
           </section>
 
+          {heroAppointment && (
+            <section
+              aria-label="Next appointment"
+              className="border-b border-border px-4 py-4 lg:px-6"
+            >
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-primary-soft px-4 py-3.5">
+                <div>
+                  <p className="text-xs font-semibold tracking-[0.14em] text-primary-hover uppercase">
+                    {heroLabel}
+                  </p>
+                  <p className="mt-0.5 font-heading text-xl leading-6 font-semibold tracking-[-0.015em] tabular-nums">
+                    {heroAppointment.timeLabel}
+                    <span className="text-base font-normal text-text-muted"> – {heroAppointment.endLabel}</span>
+                  </p>
+                </div>
+                <div className="min-w-0">
+                  <Link
+                    to={`/patients/${heroAppointment.patient_id}`}
+                    className="font-heading text-lg leading-6 font-semibold tracking-[-0.015em] underline-offset-4 hover:underline"
+                  >
+                    {heroAppointment.patient_name}
+                  </Link>
+                  <p className="truncate text-sm text-text-muted">
+                    {heroAppointment.reason || "Appointment"}
+                    {heroAppointment.invitation_status === "sent" && " · Invitation requested"}
+                    {heroAppointment.invitation_status === "failed" && (
+                      <span className="text-danger-text"> · Invitation failed</span>
+                    )}
+                  </p>
+                </div>
+                <div className="ml-auto">
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to="/calendar">Open calendar</Link>
+                  </Button>
+                </div>
+              </div>
+            </section>
+          )}
+
           <section
             aria-labelledby="day-track-title"
             className="border-b border-border bg-[var(--color-surface)] px-4 py-4 lg:px-6"
@@ -336,6 +401,12 @@ export function DashboardPage() {
                       </TableHead>
                       <TableHead
                         scope="col"
+                        className="hidden w-32 text-xs font-semibold text-gray-600 lg:table-cell"
+                      >
+                        Invitation
+                      </TableHead>
+                      <TableHead
+                        scope="col"
                         className="w-28 pr-4 text-right text-xs font-semibold text-gray-600 lg:pr-6"
                       >
                         Status
@@ -402,6 +473,17 @@ export function DashboardPage() {
                               {appt.reason ?? "—"}
                             </span>
                           </TableCell>
+                          <TableCell className="hidden py-2 text-sm text-muted-foreground lg:table-cell">
+                            {appt.invitation_status === "sent" ? (
+                              "Requested"
+                            ) : appt.invitation_status === "failed" ? (
+                              <span className="text-danger-text">Failed</span>
+                            ) : appt.invitation_status === "pending" ? (
+                              "Sending…"
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
                           <TableCell className="py-2 pr-4 text-right lg:pr-6">
                             <StatusChip status={appt.status} />
                           </TableCell>
@@ -410,6 +492,18 @@ export function DashboardPage() {
                     })}
                   </TableBody>
                 </Table>
+                <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground tabular-nums lg:px-6">
+                  {completedToday} completed ·{" "}
+                  {snapshot.today.filter((appt) => appt.status === "scheduled").length} remaining
+                  {failedInvitations.length > 0 && (
+                    <>
+                      {" · "}
+                      <span className="text-danger-text">
+                        {failedInvitations.length} invitation{failedInvitations.length === 1 ? "" : "s"} failed
+                      </span>
+                    </>
+                  )}
+                </p>
                 </div>
                 {/* Compact schedule rows (11.5): no clipped STATUS column. */}
                 <ul className="divide-y divide-border px-4 pb-2 md:hidden">
@@ -472,7 +566,7 @@ export function DashboardPage() {
                         to={`/patients/${appt.patient_id}`}
                         dot="bg-[var(--status-scheduled-fg)]"
                         title={appt.patient_name}
-                        sub={appt.patient_op}
+                        sub={`${appt.patient_op}${appt.reason ? ` · ${appt.reason}` : ""}`}
                         right={
                           <span className="flex flex-col items-end">
                             <span className="font-semibold text-foreground">
@@ -555,6 +649,105 @@ export function DashboardPage() {
               </div>
             </aside>
           </div>
+
+          {failedInvitations.length > 0 && (
+            <section
+              aria-labelledby="attention-title"
+              className="border-t border-warning/40 bg-warning-soft/50 px-4 py-4 lg:px-6"
+            >
+              <SectionHeading
+                id="attention-title"
+                title="Needs attention"
+                meta={`${failedInvitations.length} failed invitation${failedInvitations.length === 1 ? "" : "s"}`}
+                accent="bg-[var(--color-warning)]"
+              />
+              <ul className="mt-2 divide-y divide-warning/25">
+                {failedInvitations.map((appt) => (
+                  <li key={appt.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+                    <Link
+                      to={`/patients/${appt.patient_id}`}
+                      className="text-sm font-semibold underline-offset-4 hover:underline"
+                    >
+                      {appt.patient_name}
+                    </Link>
+                    <span className="text-sm text-text-muted tabular-nums">
+                      {formatDateIN(appt.date)} · {appt.timeLabel}
+                    </span>
+                    <span className="text-sm text-danger-text">
+                      {appt.invitation_error ?? "Invitation request failed"}
+                    </span>
+                    <Link
+                      to="/calendar"
+                      className="ml-auto text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                    >
+                      Retry from Calendar
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section
+            aria-labelledby="week-ahead-title"
+            className="border-t border-border px-4 py-5 lg:px-6"
+          >
+            <SectionHeading
+              id="week-ahead-title"
+              title="Week ahead"
+              meta={`${snapshot.upcomingCount} scheduled in the next 7 days`}
+              accent="bg-[var(--color-primary)]"
+              action={
+                <Link
+                  to="/calendar"
+                  className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Open calendar
+                </Link>
+              }
+            />
+            <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4 lg:grid-cols-7">
+              {weekDayKeys.map((key, index) => {
+                const dayAppointments = appointmentsByDay.get(key) ?? []
+                const first = dayAppointments[0]
+                const weekday = new Intl.DateTimeFormat("en-IN", {
+                  timeZone: CLINIC_TIMEZONE,
+                  weekday: "short",
+                }).format(new Date(`${key}T12:00:00+05:30`))
+                return (
+                  <Link
+                    key={key}
+                    to="/calendar"
+                    className={cn(
+                      "block bg-surface p-3 transition-colors hover:bg-hover-subtle",
+                      index === 0 && "bg-primary-soft/70",
+                    )}
+                  >
+                    <p className="text-xs font-semibold tracking-[0.14em] text-text-muted uppercase">
+                      {index === 0 ? "Today" : weekday}
+                    </p>
+                    <p className="mt-1 font-heading text-xl leading-6 font-semibold tabular-nums">
+                      {Number(key.slice(8, 10))}
+                    </p>
+                    {first ? (
+                      <>
+                        <p className="mt-1 truncate text-xs text-text-muted tabular-nums">
+                          {first.timeLabel} · {first.patient_name}
+                        </p>
+                        {dayAppointments.length > 1 && (
+                          <p className="text-xs text-text-muted">
+                            +{dayAppointments.length - 1} more
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-1 text-xs text-text-muted">No appointments</p>
+                    )}
+                  </Link>
+                )
+              })}
+            </div>
+          </section>
         </>
       ) : null}
     </div>

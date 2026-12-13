@@ -14,6 +14,7 @@ import {
 export interface DashboardSnapshot {
   today: NormalizedAppointment[]
   upcoming: NormalizedAppointment[]
+  week: NormalizedAppointment[]
   upcomingCount: number
   activePatients: number
   registeredThisWeek: number
@@ -29,6 +30,7 @@ type DashboardAppointmentRow = CalendarApptRow
 type DashboardRows = {
   todayRows: DashboardAppointmentRow[]
   upcomingRows: DashboardAppointmentRow[]
+  weekRows?: DashboardAppointmentRow[]
   upcomingCount?: number
   activePatients: number
   registeredThisWeek: number
@@ -49,6 +51,7 @@ export function assembleDashboardSnapshot(params: DashboardRows): DashboardSnaps
   return {
     today: params.todayRows.map(normalizeDashboardAppointment),
     upcoming: upcomingNormalized.slice(0, UPCOMING_DISPLAY_LIMIT),
+    week: (params.weekRows ?? []).map(normalizeDashboardAppointment),
     upcomingCount: params.upcomingCount ?? upcomingNormalized.length,
     activePatients: params.activePatients,
     registeredThisWeek: params.registeredThisWeek,
@@ -76,7 +79,7 @@ export async function loadDashboardSnapshot(options: {
   const appointmentSelect =
     "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)"
 
-  const [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult] =
+  const [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult, weekResult] =
     await Promise.all([
       supabase
         .from("appointments")
@@ -116,6 +119,15 @@ export async function loadDashboardSnapshot(options: {
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(5),
+      supabase
+        .from("appointments")
+        .select(appointmentSelect)
+        .gte("start_at", tomorrowStart)
+        .lt("start_at", weekEnd)
+        .eq("status", "scheduled")
+        .order("start_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(50),
     ])
 
   let pendingAccess: PendingAccessRequest[] | null = null
@@ -140,13 +152,14 @@ export async function loadDashboardSnapshot(options: {
     pendingAccessCount = pendingCountResult.count ?? 0
   }
 
-  for (const result of [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult]) {
+  for (const result of [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult, weekResult]) {
     if (result.error) throw new Error(result.error.message)
   }
 
   return assembleDashboardSnapshot({
     todayRows: (todayResult.data ?? []) as unknown as DashboardAppointmentRow[],
     upcomingRows: (upcomingResult.data ?? []) as unknown as DashboardAppointmentRow[],
+    weekRows: (weekResult.data ?? []) as unknown as DashboardAppointmentRow[],
     upcomingCount: upcomingCountResult.count ?? 0,
     activePatients: activeResult.count ?? 0,
     registeredThisWeek: registeredResult.count ?? 0,

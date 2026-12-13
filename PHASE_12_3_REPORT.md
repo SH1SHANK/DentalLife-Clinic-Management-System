@@ -64,8 +64,19 @@ free tier that left accepted applicants unable to sign in. Now:
   added back as the single public endpoint). No schema migration.
 - Test mocks updated to the new contracts (not run per phase rules).
 
+## UI redesign (follow-up, same phase)
+
+The record page was then significantly redesigned (presentation only):
+identity masthead, medical-alert banner, ranked-figures glance strip
+(next appointment / last visit / treatments / files), highlighted
+next-appointment band, visit timeline with amendment callouts, treatment
+rows with tooth chips and session history, sticky details rail with
+click-to-call/email actions, and icon empty states. Verified in Ardia
+with both a history-rich patient (visit timeline, treatment) and an
+empty-history patient (empty states + next-appointment band); deployed
+to Pages production and re-verified on the production origin.
+
 ## Commit
 
-Implementation: `cf9cd5f` on `feat/post-phase-11-work`
-("feat(phase12.3): patient record view and password-at-request access");
-this report follows. Deployed to Cloudflare Pages production; not merged.
+Implementation: `cf9cd5f`; UI redesign: `17f03db` on
+`feat/post-phase-11-work`. Deployed to Cloudflare Pages production; not merged.

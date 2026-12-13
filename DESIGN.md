@@ -424,3 +424,22 @@ Do:
 - **Reduced motion:** `MotionConfig reducedMotion="user"` disables transform
   and layout animation while opacity feedback remains; the global CSS guard
   caps transitions at 60ms. Count-ups render the final value instantly.
+
+## Phase 13.4.1 revision (core workspace composition)
+
+- **Header:** structural separation is a hairline border only — no shadow
+  (the 13.2 elevation-3 header shadow was traced as the source of the heavy
+  diffuse band and removed at the shared shell source).
+- **Directory:** ~52px rows; identity cell (name + OP) is the anchor;
+  demographics render compactly on one line — calculated age plain
+  ("34 yrs · M"), historical age marked "(rec)" with the full label in
+  `title`. Last-visit/next-appointment come from two batch queries.
+  Section headings are sentence-case semibold, not tracked uppercase.
+- **Record:** clinical-first composition (next/last/active-treatment
+  operational strip, visit timeline, active treatments first); demographics
+  are supporting rail content. Past-due scheduled appointments are labelled,
+  never silently restated.
+- **Dashboard:** one authoritative next-appointment presentation (hero band);
+  hourly track only at busy volumes (≥3 appointments); empty administrative
+  surfaces (awaiting access) render only when actionable; schedule heights
+  are content-driven (no equal-height stretching).

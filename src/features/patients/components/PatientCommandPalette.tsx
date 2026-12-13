@@ -447,8 +447,8 @@ export function PatientCommandPalette({
                 }}
               >
                 <Stethoscope className="mr-2 size-4 text-text-muted" aria-hidden={true} />
-                <span>Start visit</span>
-                <span className="ml-auto text-xs text-text-muted">Consultation</span>
+                <span>New visit</span>
+                <span className="ml-auto text-xs text-text-muted">Independent consultation</span>
               </CommandItem>
             )}
             {can("patients.manage") && (

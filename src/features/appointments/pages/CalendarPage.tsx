@@ -26,6 +26,7 @@ import {
   AppointmentDialog,
   type AppointmentPatientOption,
 } from "@/features/appointments/components/AppointmentDialog"
+import { AppointmentResolveDialog } from "@/features/appointments/components/AppointmentResolveDialog"
 import {
   ClinicalVisitDialog,
   loadVisitAppointmentIds,
@@ -153,6 +154,8 @@ export function CalendarPage() {
   const [selectedAppointmentId, setSelectedAppointmentId] =
     React.useState<string | null>(null)
   const [consultationAppt, setConsultationAppt] =
+    React.useState<CalendarAppointment | null>(null)
+  const [resolveAppt, setResolveAppt] =
     React.useState<CalendarAppointment | null>(null)
   const [prefillPatient, setPrefillPatient] =
     React.useState<AppointmentPatientOption | null>(null)
@@ -702,12 +705,31 @@ export function CalendarPage() {
         retryingInvitation={retryingInvitation}
         onStartVisit={openStartVisit}
         onBookFollowUp={openBookFollowUp}
+        onResolve={setResolveAppt}
         canStartVisit={canStartVisit}
         hasVisit={
           selectedAppointment
             ? visitIdsQuery.data?.includes(selectedAppointment.id)
             : undefined
         }
+      />
+
+      <AppointmentResolveDialog
+        appointment={resolveAppt}
+        saving={savingStatus}
+        onOpenChange={(open) => !open && setResolveAppt(null)}
+        onRecordPastVisit={(appt) => {
+          setResolveAppt(null)
+          openStartVisit(appt)
+        }}
+        onReschedule={(appt) => {
+          setResolveAppt(null)
+          openEdit(appt)
+        }}
+        onStatusChange={(status) => {
+          setResolveAppt(null)
+          void changeStatus(status)
+        }}
       />
 
       {consultationAppt && (

@@ -18,7 +18,10 @@ import {
 import { useAuth, hasCapability } from "@/features/auth"
 import {
   AppointmentDialog,
+  AppointmentResolveDialog,
   listAppointmentsForPatient,
+  transitionAppointmentStatus,
+  type AppointmentStatus,
   type NormalizedAppointment,
 } from "@/features/appointments"
 import { ClinicalVisitDialog } from "@/features/clinical-records"
@@ -240,6 +243,11 @@ export function PatientRecordPage() {
   const [visitOpen, setVisitOpen] = React.useState(false)
   const [visitAppointment, setVisitAppointment] =
     React.useState<NormalizedAppointment | null>(null)
+  const [resolveAppt, setResolveAppt] =
+    React.useState<NormalizedAppointment | null>(null)
+  const [resolving, setResolving] = React.useState(false)
+  const [editingAppt, setEditingAppt] =
+    React.useState<NormalizedAppointment | null>(null)
   const [archiveOpen, setArchiveOpen] = React.useState(false)
   const [archiving, setArchiving] = React.useState(false)
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
@@ -365,6 +373,48 @@ export function PatientRecordPage() {
     (a, b) => Number(a.status === "completed") - Number(b.status === "completed"),
   )
 
+  // Earliest still-scheduled appointment from before today — offered in
+  // the New visit dialog as an optional, explicit association only.
+  const unresolvedPastAppointment =
+    [...appointments]
+      .filter((a) => a.status === "scheduled" && a.start_at < now)
+      .sort((a, b) => a.start_at.localeCompare(b.start_at))[0] ?? null
+
+  const handleResolveStatus = async (status: AppointmentStatus) => {
+    if (!resolveAppt || resolving) return
+    setResolving(true)
+    try {
+      const result = await transitionAppointmentStatus(resolveAppt, status)
+      if (!result.ok) {
+        notifyError(
+          result.stale
+            ? "Appointment changed elsewhere. Reload to see the latest details."
+            : "Could not update this appointment.",
+          result.stale ? undefined : { description: result.message },
+        )
+        void queryClient.invalidateQueries({
+          queryKey: [...recordKey, "appointments"],
+        })
+        return
+      }
+      notifySuccess(
+        status === "completed"
+          ? "Appointment completed without a visit."
+          : status === "no_show"
+            ? "Appointment marked no-show."
+            : "Appointment cancelled.",
+      )
+      setResolveAppt(null)
+      void queryClient.invalidateQueries({
+        queryKey: [...recordKey, "appointments"],
+      })
+    } catch {
+      notifyError("Could not update this appointment. Check your connection and try again.")
+    } finally {
+      setResolving(false)
+    }
+  }
+
   const handleArchiveToggle = async () => {
     if (!patient || archiving) return
     setArchiving(true)
@@ -470,7 +520,7 @@ export function PatientRecordPage() {
           {canManage && !archived && (
             <Button variant="primary" onClick={() => openVisit(null)}>
               <Stethoscope data-icon="inline-start" aria-hidden="true" />
-              Start visit
+              New visit
             </Button>
           )}
           <Button variant="outline" onClick={() => setBookOpen(true)}>
@@ -479,10 +529,10 @@ export function PatientRecordPage() {
           </Button>
           {canManage && (
             <>
-              <Button asChild variant="primary">
+              <Button asChild variant="secondary">
                 <Link to={`/patients/${patient.id}/edit`}>
                   <Pencil data-icon="inline-start" aria-hidden="true" />
-                  Edit record
+                  Edit patient
                 </Link>
               </Button>
               <Menu>
@@ -620,16 +670,28 @@ export function PatientRecordPage() {
                         {appointment.invitation_status === "failed" && (
                           <span className="text-xs text-danger-text">Invitation failed</span>
                         )}
-                        {canManage && !archived && appointment.status === "scheduled" && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            className="ml-auto"
-                            onClick={() => openVisit(appointment)}
-                          >
-                            Start visit
-                          </Button>
-                        )}
+                        {canManage &&
+                          !archived &&
+                          appointment.status === "scheduled" &&
+                          (appointment.start_at < now ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="ml-auto"
+                              onClick={() => setResolveAppt(appointment)}
+                            >
+                              Resolve
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="ml-auto"
+                              onClick={() => openVisit(appointment)}
+                            >
+                              Start visit
+                            </Button>
+                          ))}
                         {appointment.status === "completed" &&
                           (visits.some((v) => v.appointment_id === appointment.id) ? (
                             <a
@@ -670,7 +732,7 @@ export function PatientRecordPage() {
                 action={
                   canManage && !archived ? (
                     <Button variant="outline" size="sm" className="mt-2" onClick={() => openVisit(null)}>
-                      Record walk-in visit
+                      New visit
                     </Button>
                   ) : undefined
                 }
@@ -860,6 +922,16 @@ export function PatientRecordPage() {
             ? `${activeTreatment.treatment_type.replaceAll("_", " ")} (${activeTreatment.status.replaceAll("_", " ")})`
             : null
         }
+        unresolvedAppointment={
+          !visitAppointment && unresolvedPastAppointment
+            ? {
+                id: unresolvedPastAppointment.id,
+                start_at: unresolvedPastAppointment.start_at,
+                reason: unresolvedPastAppointment.reason,
+                status: unresolvedPastAppointment.status,
+              }
+            : null
+        }
         onSaved={() => {
           void queryClient.invalidateQueries({
             queryKey: visitsKeys.patient(identity, patient.id),
@@ -871,9 +943,29 @@ export function PatientRecordPage() {
         onBookFollowUp={() => setBookOpen(true)}
       />
 
+      <AppointmentResolveDialog
+        appointment={resolveAppt}
+        saving={resolving}
+        onOpenChange={(open) => !open && setResolveAppt(null)}
+        onRecordPastVisit={(appt) => {
+          setResolveAppt(null)
+          openVisit(appt)
+        }}
+        onReschedule={(appt) => {
+          setResolveAppt(null)
+          setEditingAppt(appt)
+          setBookOpen(true)
+        }}
+        onStatusChange={(status) => void handleResolveStatus(status)}
+      />
+
       <AppointmentDialog
         open={bookOpen}
-        onOpenChange={setBookOpen}
+        onOpenChange={(open) => {
+          setBookOpen(open)
+          if (!open) setEditingAppt(null)
+        }}
+        editingAppointment={editingAppt}
         prefillPatient={{
           id: patient.id,
           full_name: patient.full_name,

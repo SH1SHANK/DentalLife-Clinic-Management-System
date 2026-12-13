@@ -15,7 +15,11 @@ import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { notifySuccess } from "@/shared/lib/toast"
-import { formatKolkataDateTime } from "@/shared/lib/date"
+import {
+  formatKolkataDateTime,
+  getTodayInKolkata,
+  isoToKolkataParts,
+} from "@/shared/lib/date"
 import {
   completeAppointmentWithVisit,
   createVisitRecord,
@@ -49,11 +53,33 @@ interface ClinicalVisitDialogProps {
   onBookFollowUp?: (patient: ConsultationPatient) => void
   /** Active-treatment context shown quietly under the patient alerts. */
   treatmentSummary?: string | null
+  /**
+   * Independent-visit mode only: an unresolved earlier appointment that
+   * the doctor may explicitly choose to associate with this visit.
+   * Never associated automatically.
+   */
+  unresolvedAppointment?: ConsultationAppointment | null
 }
 
 function nowLocalInputValue(): string {
   const shifted = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
   return shifted.toISOString().slice(0, 16)
+}
+
+function toLocalInputValue(iso: string): string {
+  const shifted = new Date(
+    new Date(iso).getTime() - new Date(iso).getTimezoneOffset() * 60_000,
+  )
+  return shifted.toISOString().slice(0, 16)
+}
+
+/** Retrospective = documenting an encounter scheduled/held on an earlier day. */
+function isRetrospectiveAppointment(
+  appointment: ConsultationAppointment | null | undefined,
+): boolean {
+  if (!appointment) return false
+  if (appointment.status === "completed") return true
+  return isoToKolkataParts(appointment.start_at).date < getTodayInKolkata()
 }
 
 function mapSaveError(error: unknown): string {
@@ -85,6 +111,7 @@ export function ClinicalVisitDialog({
   onSaved,
   onBookFollowUp,
   treatmentSummary,
+  unresolvedAppointment = null,
 }: ClinicalVisitDialogProps) {
   const [chiefComplaint, setChiefComplaint] = React.useState("")
   const [diagnosis, setDiagnosis] = React.useState("")
@@ -96,6 +123,8 @@ export function ClinicalVisitDialog({
   const [finalize, setFinalize] = React.useState(true)
   const [saving, setSaving] = React.useState<"save" | "followup" | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const [associateUnresolved, setAssociateUnresolved] = React.useState(false)
+  const retrospective = isRetrospectiveAppointment(appointment)
 
   React.useEffect(() => {
     if (!open) return
@@ -105,17 +134,25 @@ export function ClinicalVisitDialog({
     setProcedures("")
     setNotes("")
     setConsent("")
-    setVisitedAt(nowLocalInputValue())
+    // Appointment-based visits today default the encounter to now;
+    // retrospective documentation defaults to the scheduled encounter
+    // time (still explicitly editable below) — never silently today.
+    setVisitedAt(
+      appointment && isRetrospectiveAppointment(appointment)
+        ? toLocalInputValue(appointment.start_at)
+        : nowLocalInputValue(),
+    )
     setFinalize(true)
     setError(null)
     setSaving(null)
+    setAssociateUnresolved(false)
   }, [open, appointment?.id, patient.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = appointment
-    ? appointment.status === "completed"
-      ? "Record visit documentation"
+    ? retrospective
+      ? "Record past visit"
       : "Start visit"
-    : "Record walk-in visit"
+    : "New visit"
 
   const save = async (mode: "save" | "followup") => {
     if (saving) return
@@ -143,7 +180,16 @@ export function ClinicalVisitDialog({
               appointmentId: appointment.id,
               ...payload,
             })
-        : await createVisitRecord({ patientId: patient.id, ...payload })
+        : associateUnresolved && unresolvedAppointment
+          ? // Explicit doctor choice: create today's encounter against the
+            // earlier appointment (the RPC completes that appointment).
+            await createVisitRecord({
+              patientId: patient.id,
+              appointmentId: unresolvedAppointment.id,
+              ...payload,
+            })
+          : // Independent visit: no appointment is read or modified.
+            await createVisitRecord({ patientId: patient.id, ...payload })
       onSaved?.(visit)
       onOpenChange(false)
       if (mode === "followup" && onBookFollowUp) {
@@ -167,10 +213,42 @@ export function ClinicalVisitDialog({
           <DialogDescription>
             {patient.full_name} · OP {patient.op_number}
             {appointment
-              ? ` · ${formatKolkataDateTime(appointment.start_at)}${appointment.reason ? ` · ${appointment.reason}` : ""}`
-              : " · Walk-in consultation"}
+              ? ` · Associated appointment ${formatKolkataDateTime(appointment.start_at)}${appointment.reason ? ` · ${appointment.reason}` : ""}`
+              : " · Independent consultation — no appointment will be changed"}
           </DialogDescription>
         </DialogHeader>
+
+        {retrospective && (
+          <p className="rounded-md border border-warning/50 bg-warning-soft px-3 py-2 text-sm">
+            <span className="font-semibold">Retrospective documentation:</span>{" "}
+            the encounter date below is when the consultation actually
+            occurred; this record is being entered now.
+          </p>
+        )}
+
+        {!appointment && unresolvedAppointment && (
+          <div className="rounded-md border border-border bg-surface-low px-3 py-2.5">
+            <p className="text-sm">
+              <span className="font-semibold">Unresolved appointment:</span>{" "}
+              {formatKolkataDateTime(unresolvedAppointment.start_at)}
+              {unresolvedAppointment.reason
+                ? ` · ${unresolvedAppointment.reason}`
+                : ""}{" "}
+              is still scheduled from earlier. It will not be changed unless
+              you associate this visit with it.
+            </p>
+            <label className="mt-2 flex cursor-pointer items-center gap-2.5 text-sm">
+              <Checkbox
+                checked={associateUnresolved}
+                onCheckedChange={(checked) =>
+                  setAssociateUnresolved(checked === true)
+                }
+                disabled={Boolean(saving)}
+              />
+              Associate this visit with that appointment (completes it on save)
+            </label>
+          </div>
+        )}
 
         {patient.medical_alerts && (
           <div className="flex items-start gap-2 rounded-md border border-warning/50 bg-warning-soft px-3 py-2">
@@ -256,7 +334,7 @@ export function ClinicalVisitDialog({
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="visit-at">Visit date &amp; time</FieldLabel>
+              <FieldLabel htmlFor="visit-at">Encounter date &amp; time</FieldLabel>
               <Input
                 id="visit-at"
                 type="datetime-local"

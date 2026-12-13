@@ -39,8 +39,12 @@ import { dashboardKeys, dashboardPolicy } from "@/features/dashboard/api/query-k
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import {
   AppointmentDialog,
+  AppointmentResolveDialog,
+  transitionAppointmentStatus,
+  type AppointmentStatus,
   type NormalizedAppointment,
 } from "@/features/appointments"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import {
   ClinicalVisitDialog,
   type ConsultationPatient,
@@ -79,6 +83,11 @@ export function DashboardPage() {
   const [consultationAppt, setConsultationAppt] =
     React.useState<NormalizedAppointment | null>(null)
   const [selectedApptId, setSelectedApptId] = React.useState<string | null>(null)
+  const [resolveAppt, setResolveAppt] =
+    React.useState<NormalizedAppointment | null>(null)
+  const [resolving, setResolving] = React.useState(false)
+  const [editingAppt, setEditingAppt] =
+    React.useState<NormalizedAppointment | null>(null)
   const [walkInPickerOpen, setWalkInPickerOpen] = React.useState(false)
   const [walkInSearch, setWalkInSearch] = React.useState("")
   const [debouncedWalkInSearch, setDebouncedWalkInSearch] = React.useState("")
@@ -321,6 +330,37 @@ export function DashboardPage() {
     [],
   )
 
+  const handleResolveStatus = async (status: AppointmentStatus) => {
+    if (!resolveAppt || resolving) return
+    setResolving(true)
+    try {
+      const result = await transitionAppointmentStatus(resolveAppt, status)
+      if (!result.ok) {
+        notifyError(
+          result.stale
+            ? "Appointment changed elsewhere. The day has been refreshed."
+            : "Could not update this appointment.",
+          result.stale ? undefined : { description: result.message },
+        )
+        load()
+        return
+      }
+      notifySuccess(
+        status === "completed"
+          ? "Appointment completed without a visit."
+          : status === "no_show"
+            ? "Appointment marked no-show."
+            : "Appointment cancelled.",
+      )
+      setResolveAppt(null)
+      load()
+    } catch {
+      notifyError("Could not update this appointment. Check your connection and try again.")
+    } finally {
+      setResolving(false)
+    }
+  }
+
   const bookAgainFor = (appt: NormalizedAppointment) => {
     setFollowUpPatient(consultationPatient(appt))
     setBookOpen(true)
@@ -372,7 +412,7 @@ export function DashboardPage() {
     }
     if (isPastDue(appt)) {
       return (
-        <Button size="sm" onClick={() => setConsultationAppt(appt)}>
+        <Button size="sm" onClick={() => setResolveAppt(appt)}>
           Resolve
         </Button>
       )
@@ -573,6 +613,7 @@ export function DashboardPage() {
                 className="h-14 justify-start gap-3.5 rounded-lg px-4"
                 onClick={() => {
                   setFollowUpPatient(null)
+                  setEditingAppt(null)
                   setBookOpen(true)
                 }}
               >
@@ -594,7 +635,7 @@ export function DashboardPage() {
               >
                 <Stethoscope aria-hidden="true" className="size-6 shrink-0" />
                 <span className="flex flex-col items-start gap-0.5">
-                  <span className="text-base leading-5 font-semibold">Record Walk-in Visit</span>
+                  <span className="text-base leading-5 font-semibold">New Visit</span>
                   <span className="text-[11px] leading-4 font-normal opacity-75">
                     Existing patient · no appointment needed
                   </span>
@@ -956,10 +997,10 @@ export function DashboardPage() {
       >
         <DialogContent mobileSheet className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Record walk-in visit</DialogTitle>
+            <DialogTitle>New visit</DialogTitle>
             <DialogDescription>
-              Choose an existing patient. No appointment is needed — the visit
-              is recorded directly.
+              Choose an existing patient for an independent consultation
+              today. No appointment is needed or changed.
             </DialogDescription>
           </DialogHeader>
           <div className="relative">
@@ -1051,12 +1092,33 @@ export function DashboardPage() {
         />
       )}
 
+      <AppointmentResolveDialog
+        appointment={resolveAppt}
+        saving={resolving}
+        onOpenChange={(open) => !open && setResolveAppt(null)}
+        onRecordPastVisit={(appt) => {
+          setResolveAppt(null)
+          setConsultationAppt(appt)
+        }}
+        onReschedule={(appt) => {
+          setResolveAppt(null)
+          setFollowUpPatient(null)
+          setEditingAppt(appt)
+          setBookOpen(true)
+        }}
+        onStatusChange={(status) => void handleResolveStatus(status)}
+      />
+
       <AppointmentDialog
         open={bookOpen}
         onOpenChange={(open) => {
           setBookOpen(open)
-          if (!open) setFollowUpPatient(null)
+          if (!open) {
+            setFollowUpPatient(null)
+            setEditingAppt(null)
+          }
         }}
+        editingAppointment={editingAppt}
         prefillPatient={
           followUpPatient
             ? {

@@ -138,6 +138,69 @@ panels, calendar popover rendering with selection updating the field
 (14 → 20 Dec 2026), and the corrected OP error copy in both the summary
 banner and the field.
 
+## Follow-up 3 — Visit initiation & appointment association correction (blocking)
+
+Root cause (traced in code): the patient record's past-appointment row
+offered **Start visit**, which opened the consultation bound to that older
+appointment while defaulting the encounter time to *now* — so today's
+documentation silently completed/re-dated an earlier intended encounter.
+Today's past-due "Resolve" likewise opened a bound consultation directly,
+and Calendar offered Start visit for any scheduled date. The record header
+action was already independent (`openVisit(null)`) but mislabelled.
+
+Corrected modes everywhere (record, Today, Calendar, palette, registration
+handoff — one shared consultation dialog, no new forms/tables):
+
+- **Independent New visit** (patient-level): patient prefilled, encounter
+  defaults to current clinic-local time, no appointment read or modified.
+  An unresolved earlier appointment is shown as optional context with an
+  explicit opt-in checkbox to associate (which completes it on save via
+  the existing `create_visit` RPC). Save paths: independent →
+  `create_visit` without appointment; explicitly associated →
+  `create_visit` with that appointment id.
+- **Appointment-based Start visit** (only from an explicit appointment —
+  today's/next on record & Today, today's on Calendar): carries the exact
+  appointment id, shows "Associated appointment …" separately from the
+  editable **Encounter date & time** (defaults to now), completes via the
+  existing transactional RPC.
+- **Retrospective Record past visit** (completed undocumented or past-due
+  via Resolve): banner states documentation is retrospective, encounter
+  defaults to the scheduled date/time and stays editable; `visits.visited_at`
+  (encounter) remains distinct from `created_at` (entered now). Completed
+  appointments keep working via `create_visit`.
+- **Resolve** (new shared `AppointmentResolveDialog`, appointments feature):
+  Record past visit · Reschedule (existing booking dialog in edit mode) ·
+  Complete without visit · Mark no-show · Cancel (confirm). Hosts apply
+  status via the existing `transitionAppointmentStatus` (now exported from
+  the feature index) and invalidate/refetch — no status is ever inferred
+  from elapsed time, and no new statuses were introduced.
+- **Record hierarchy:** New visit (only filled primary) · Book appointment
+  (outline) · Edit patient (secondary, renamed from Edit record) · ⋯ (Archive).
+- **Calendar:** past-due → Resolve primary (direct complete/no-show/cancel
+  row hidden, options live in Resolve); today → Start visit; future →
+  Reschedule/edit primary with Start visit secondary.
+- **Today:** past-due primary (Next Up + detail bar) opens Resolve;
+  walk-in quick action renamed **New Visit** ("no appointment is needed
+  or changed"); palette current-patient command renamed **New visit**.
+
+Persistence: no schema change. `create_visit` already enforces
+patient↔appointment consistency, rejects cancelled/archived, and completes
+a scheduled appointment only when explicitly passed; independent saves
+touch no appointment rows. Dialogs remain disabled during save (no
+duplicate submissions), errors stay in-dialog without losing text, and
+finalized records remain server-confirmed/amendable.
+
+Ardia (fresh tab; pre-existing session tabs untouched): record hierarchy
+with the Dec 12 past-due appointment now showing **Resolve**; New visit
+dialog independent with today's encounter default, medical alerts, active
+RCT treatment, unresolved-appointment notice + unchecked opt-in; Resolve
+dialog with all five options; Record past visit opening retrospective
+mode with encounter prefilled 12 Dec 09:30. All dialogs cancelled — no
+clinical rows created or modified. Calendar's past-due branch shares the
+same dialog and was not separately exercised (Dec 12 falls outside the
+visible week); Today has no past-due appointment today to exercise its
+Resolve entry visually.
+
 ## Commit
 
 Implementation: `f75b4aa` ("style(phase13.6.1): Today workspace visual

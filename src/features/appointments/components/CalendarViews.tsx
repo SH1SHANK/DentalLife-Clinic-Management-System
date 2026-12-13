@@ -6,6 +6,7 @@ import {
   formatKolkataDateTime,
   formatMinutes12h,
   getCurrentTimeInKolkata,
+  getTodayInKolkata,
   isSameMonth,
   parseTimeToMinutes,
 } from "@/shared/lib/date"
@@ -434,6 +435,7 @@ export function AppointmentDetailsDialog({
   retryingInvitation,
   onStartVisit,
   onBookFollowUp,
+  onResolve,
   canStartVisit = false,
   hasVisit,
 }: {
@@ -448,12 +450,20 @@ export function AppointmentDetailsDialog({
   onStartVisit?: (appointment: CalendarAppointment) => void
   /** Opens a prefilled booking dialog for a follow-up / rebooking. */
   onBookFollowUp?: (appointment: CalendarAppointment) => void
+  /** Opens past-due resolution options (no implicit visit binding). */
+  onResolve?: (appointment: CalendarAppointment) => void
   canStartVisit?: boolean
   /** Whether a visit is already linked; undefined = not loaded yet. */
   hasVisit?: boolean
 }) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
   const status = appointment ? getStatusMeta(appointment.status) : null
+  const todayKey = getTodayInKolkata()
+  const isTodayAppt = Boolean(appointment) && appointment!.date === todayKey
+  const isPastDueAppt =
+    Boolean(appointment) &&
+    appointment!.status === "scheduled" &&
+    new Date(appointment!.end_at).getTime() <= Date.now()
 
   return (
     <>
@@ -531,11 +541,20 @@ export function AppointmentDetailsDialog({
                   </dd>
                 </dl>
                 <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                  {appointment.status === "scheduled" && canStartVisit && onStartVisit && (
-                    <Button size="sm" onClick={() => onStartVisit(appointment)}>
-                      Start visit
+                  {appointment.status === "scheduled" && isPastDueAppt && onResolve && (
+                    <Button size="sm" onClick={() => onResolve(appointment)}>
+                      Resolve
                     </Button>
                   )}
+                  {appointment.status === "scheduled" &&
+                    !isPastDueAppt &&
+                    isTodayAppt &&
+                    canStartVisit &&
+                    onStartVisit && (
+                      <Button size="sm" onClick={() => onStartVisit(appointment)}>
+                        Start visit
+                      </Button>
+                    )}
                   {appointment.status === "completed" &&
                     (hasVisit === false && canStartVisit && onStartVisit ? (
                       <Button size="sm" onClick={() => onStartVisit(appointment)}>
@@ -575,15 +594,28 @@ export function AppointmentDetailsDialog({
                   </Button>
                   {appointment.status === "scheduled" && (
                     <Button
-                      variant="secondary"
+                      variant={!isPastDueAppt && !isTodayAppt ? "primary" : "secondary"}
                       size="sm"
                       onClick={() => onEdit(appointment)}
                     >
                       Reschedule / edit
                     </Button>
                   )}
+                  {appointment.status === "scheduled" &&
+                    !isPastDueAppt &&
+                    !isTodayAppt &&
+                    canStartVisit &&
+                    onStartVisit && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onStartVisit(appointment)}
+                      >
+                        Start visit
+                      </Button>
+                    )}
                 </div>
-                {appointment.status === "scheduled" && (
+                {appointment.status === "scheduled" && !isPastDueAppt && (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant="secondary"

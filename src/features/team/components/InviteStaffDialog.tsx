@@ -42,7 +42,7 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
         <DialogHeader>
           <DialogTitle>Invite Staff Member</DialogTitle>
           <DialogDescription>
-            Send an account setup invitation with the Staff role.
+            Verified accounts get staff access immediately. To resend an expired invitation, enter the same email.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleInviteStaff}>
@@ -51,6 +51,7 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
               <FieldLabel htmlFor="inv-name">Full name</FieldLabel>
               <Input
                 id="inv-name"
+                maxLength={120}
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="Priya Sharma"
@@ -61,6 +62,7 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
               <FieldLabel htmlFor="inv-email">Email</FieldLabel>
               <Input
                 id="inv-email"
+                maxLength={254}
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
@@ -74,6 +76,7 @@ export function InviteStaffDialog({ inviteOpen, inviting, onClose, onInvite }: {
               </FieldLabel>
               <Input
                 id="inv-desig"
+                maxLength={100}
                 value={inviteDesignation}
                 onChange={(e) => setInviteDesignation(e.target.value)}
                 placeholder="Receptionist"

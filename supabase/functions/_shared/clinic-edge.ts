@@ -1,8 +1,6 @@
 import { createClient, type User } from "@supabase/supabase-js"
-import { authenticateWorker, type WorkerCredentials } from "./workers/auth.ts"
 
 export const CLINIC_GOOGLE_EMAIL = "cloud.dentallife@gmail.com"
-export const SINGLE_CLINIC_ID = "00000000-0000-0000-0000-000000000001"
 
 export function configuredClinicGoogleEmail(): string {
   return (
@@ -86,14 +84,15 @@ export function corsHeaders(request: Request): HeadersInit {
         ? origin
         : (allowed[0] ?? ""),
     "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-request-id, x-retry-count, traceparent, tracestate, baggage, x-worker-secret",
+      "authorization, x-client-info, apikey, content-type, x-request-id, x-retry-count, traceparent, tracestate, baggage",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     Vary: "Origin",
   }
 }
 
 export function getRequestId(request: Request): string {
-  return request.headers.get("x-request-id") ?? crypto.randomUUID()
+  const id = request.headers.get("x-request-id")
+  return id && /^[a-f0-9-]{36}$/i.test(id) ? id : crypto.randomUUID()
 }
 
 export function json(
@@ -108,6 +107,7 @@ export function json(
     headers: {
       ...corsHeaders(request),
       "Content-Type": "application/json",
+      "Cache-Control": "private, no-store",
       "X-Request-ID": id,
     },
   })
@@ -152,38 +152,8 @@ export function sanitizeErrorClass(error: unknown): string {
     return "permanent_auth"
   }
   if (message.includes("storage")) return "storage_error"
-  if (message.includes("queue unavailable")) return "queue_unavailable"
   if (message.includes("google") || message.includes("fetch")) return "transient_external"
   return "internal_error"
-}
-
-export async function recordTelemetry(
-  admin: ReturnType<typeof serviceClient>,
-  entry: {
-    component: string
-    event: string
-    severity: "info" | "warn" | "error"
-    requestId?: string
-    outcome?: string
-    durationMs?: number
-    errorClass?: string
-    metrics?: Record<string, unknown>
-  },
-): Promise<void> {
-  try {
-    await admin.rpc("record_worker_telemetry", {
-      p_component: entry.component,
-      p_event: entry.event,
-      p_severity: entry.severity,
-      p_request_id: entry.requestId ?? null,
-      p_outcome: entry.outcome ?? null,
-      p_duration_ms: entry.durationMs ?? null,
-      p_error_class: entry.errorClass ?? null,
-      p_metrics: entry.metrics ?? {},
-    })
-  } catch {
-    // Telemetry is best-effort and must never fail primary operations.
-  }
 }
 
 export function logEvent(
@@ -231,7 +201,6 @@ export async function requireClinicMember(
 ): Promise<{
   user: User
   role: ClinicRole
-  clinicId: string
   admin: ReturnType<typeof serviceClient>
 }> {
   const authorization = request.headers.get("authorization")
@@ -243,28 +212,26 @@ export async function requireClinicMember(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_ANON_KEY"),
     {
+      global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     },
   )
   const { data, error } = await client.auth.getUser(token)
-  if (error || !data.user) {
+  if (error || !data.user?.email_confirmed_at) {
     throw new ClinicAuthError("Authentication required", 401)
   }
 
-  const admin = serviceClient()
-  const { data: member, error: memberError } = await admin
-    .from("clinic_members")
-    .select("user_id, role, status")
-    .eq("user_id", data.user.id)
-    .eq("clinic_id", SINGLE_CLINIC_ID)
+  // Use the caller's RLS context so bans and staff deactivations take effect
+  // even for an access token issued before the restriction.
+  const { data: member, error: memberError } = await client
+    .from("staff")
+    .select("role")
+    .eq("id", data.user.id)
+    .eq("status", "active")
     .maybeSingle()
 
-  if (memberError || !member) {
-    throw new ClinicAuthError("Authorized clinic membership required", 403)
-  }
-  if (member.status !== "active") {
-    throw new ClinicAuthError("Account has been deactivated", 403)
-  }
+  if (memberError) throw memberError
+  if (!member) throw new ClinicAuthError("Active staff account required", 403)
   if (requiredRoles && !requiredRoles.includes(member.role as ClinicRole)) {
     throw new ClinicAuthError(
       requiredRoles.length === 1 && requiredRoles[0] === "super_admin"
@@ -277,8 +244,7 @@ export async function requireClinicMember(
   return {
     user: data.user,
     role: member.role as ClinicRole,
-    clinicId: SINGLE_CLINIC_ID,
-    admin,
+    admin: serviceClient(),
   }
 }
 
@@ -324,58 +290,3 @@ export async function withEdgeHandler(
   }
 }
 
-/**
- * Shared worker request envelope: enforces POST, constant-time worker secret
- * authentication, service-role client setup, and failure telemetry.
- */
-export async function withWorkerHandler(
-  request: Request,
-  options: {
-    credentials: WorkerCredentials
-    component: string
-    failedEvent: string
-    failedMessage: string
-  },
-  handler: (
-    ctx: EdgeRequestContext & { admin: ReturnType<typeof serviceClient> },
-  ) => Promise<Response>,
-): Promise<Response> {
-  return withEdgeHandler(request, { methods: ["POST"] }, async ({ requestId, startedAt }) => {
-    if (!authenticateWorker(request, options.credentials)) {
-      let path = "/"
-      try {
-        path = new URL(request.url).pathname
-      } catch {
-        path = "/"
-      }
-      logEvent("warn", "worker_unauthorized", {
-        outcome: "unauthorized",
-        path,
-      }, requestId)
-      return json(request, { error: "Unauthorized" }, 401, requestId)
-    }
-
-    const admin = serviceClient()
-    try {
-      return await handler({ request, requestId, startedAt, admin })
-    } catch (error) {
-      const durationMs = elapsedMs(startedAt)
-      const errorClass = sanitizeErrorClass(error)
-      logEvent("error", options.failedEvent, {
-        outcome: "failed",
-        error_class: errorClass,
-        duration_ms: durationMs,
-      }, requestId)
-      await recordTelemetry(admin, {
-        component: options.component,
-        event: options.failedEvent,
-        severity: "error",
-        requestId,
-        outcome: "failed",
-        durationMs,
-        errorClass,
-      })
-      return json(request, { error: options.failedMessage }, 500, requestId)
-    }
-  })
-}

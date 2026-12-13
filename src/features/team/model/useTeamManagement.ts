@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 import type { MemberAction, UseAuthResult } from "@/features/auth"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { classifyError } from "@/shared/lib/errors"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import {
   approveAccessRequest,
@@ -41,7 +42,7 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
   const identity = useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -56,14 +57,12 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
     directoryQuery.data ?? emptyDirectory
   const { members, requests } = directory
 
-  const refresh = useCallback(async () => {
-    if (!canLoad) return
-    await directoryQuery.refetch()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canLoad])
+  async function refresh() {
+    if (canLoad) await directoryQuery.refetch()
+  }
 
   function canManageMember(target: UserDirectoryRecord, memberAction: StaffMemberAction) {
-    return !busy && canManage(target, memberActions[memberAction])
+    return !busy && !directoryQuery.isError && canManage(target, memberActions[memberAction])
   }
 
   async function mutate(kind: "action" | "invite", operation: () => Promise<string>, failure: string) {
@@ -76,8 +75,15 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
       selectAction(null)
       await refresh()
       return true
-    } catch {
-      toast.error(failure)
+    } catch (error) {
+      const { kind: reason, message, code } = classifyError(error)
+      if (code === "PT409" && action?.type === "reactivate") {
+        toast.error("Resolve the separate sign-in restriction before reactivating this account.")
+      } else if (code === "PT409" && action?.type === "promote_to_admin") {
+        toast.error("Staff must be active and have a verified email before promotion.")
+      } else {
+        toast.error(reason === "conflict" || reason === "unexpected" ? failure : message)
+      }
       await refresh()
       return false
     } finally {
@@ -97,19 +103,21 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
       }
       await mutate("action", async () => {
         if (action.type === "approve") {
-          await approveAccessRequest(request.id)
-          return `Approved ${request.full_name} and sent staff invitation.`
+          const { outcome } = await approveAccessRequest(request.id)
+          return outcome === "invited"
+            ? `Approved ${request.full_name} and requested an invitation.`
+            : `Approved access for ${request.full_name}.`
         }
         await rejectAccessRequest(request.id)
         return `Rejected access request for ${request.full_name}.`
-      }, "Action failed. Please try again.")
+      }, "Could not confirm this request. Review its status, then retry if still pending.")
       return
     }
 
     const member = members.find(({ id }) => id === action.user.id)
     if (!member || !canManageMember(member, action.type)) {
       selectAction(null)
-      toast.error("This membership has changed. Review the current directory.")
+      toast.error("This account has changed. Review the current directory.")
       return
     }
     await mutate("action", async () => {
@@ -126,9 +134,11 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
 
   function invite(params: Parameters<typeof createStaffMember>[0]) {
     return mutate("invite", async () => {
-      await createStaffMember(params)
-      return `Staff invitation sent to ${params.email}.`
-    }, "Could not invite staff member. Check if the email already exists.")
+      const { outcome } = await createStaffMember(params)
+      if (outcome === "existing") return `${params.email} already has staff access.`
+      if (outcome === "authorized") return `Granted staff access to ${params.email}.`
+      return `Invitation requested for ${params.email}.`
+    }, "Could not confirm the invitation. Check the account status, then retry with the same email.")
   }
 
   return {

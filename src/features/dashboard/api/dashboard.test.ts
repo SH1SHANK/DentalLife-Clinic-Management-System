@@ -11,7 +11,12 @@ function makeRow(overrides: Partial<DashboardAppointmentRow> = {}): DashboardApp
     end_at: "2026-12-10T10:30:00+05:30",
     status: "scheduled",
     reason: "Checkup",
-    patients: { full_name: "Test Patient", op_number: "OP-001" },
+    notes: null,
+    updated_at: "2026-12-10T10:00:00+05:30",
+    invitation_status: "not_sent",
+    invitation_sent_at: null,
+    invitation_error: null,
+    patients: { full_name: "Test Patient", op_number: "OP-001", email: null },
     ...overrides,
   }
 }

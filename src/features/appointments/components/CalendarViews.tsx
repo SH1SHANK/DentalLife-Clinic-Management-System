@@ -429,16 +429,16 @@ export function AppointmentDetailsDialog({
   onOpenChange,
   onEdit,
   onStatusChange,
-  onRetryGoogleSync,
-  retryingGoogleSync,
+  onRetryInvitation,
+  retryingInvitation,
 }: {
   appointment: CalendarAppointment | null
   saving: boolean
   onOpenChange: (open: boolean) => void
   onEdit: (appointment: CalendarAppointment) => void
   onStatusChange: (status: AppointmentStatus) => void
-  onRetryGoogleSync: () => void
-  retryingGoogleSync: boolean
+  onRetryInvitation: () => void
+  retryingInvitation: boolean
 }) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
   const status = appointment ? getStatusMeta(appointment.status) : null
@@ -481,57 +481,24 @@ export function AppointmentDetailsDialog({
                   <dd className="whitespace-pre-wrap">
                     {appointment.notes || "No notes"}
                   </dd>
-                  <dt className="text-muted-foreground">Calendar sync</dt>
+                  <dt className="text-muted-foreground">Invitation</dt>
                   <dd className="space-y-1">
                     <span className="font-medium">
-                      {appointment.google_sync_status === "synced"
-                        ? "Synced"
-                        : appointment.google_sync_status === "failed"
-                          ? "Failed"
-                          : appointment.google_sync_status === "cancelled"
-                            ? "Cancelled"
-                            : appointment.google_sync_status === "pending"
-                              ? "Waiting to sync"
-                              : "Not synced"}
+                      {retryingInvitation ? "Sending…" :
+                        appointment.invitation_status === "failed" ? "Request failed" :
+                        appointment.invitation_status === "pending" ? "Awaiting confirmation" :
+                        appointment.invitation_status === "cancelled" ? "Cancellation requested" :
+                        !appointment.patient_email ? "No email address" :
+                        appointment.invitation_status === "sent" ? "Invitation requested" : "Not sent"}
                     </span>
-                    {appointment.google_sync_status === "failed" && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-destructive">
-                          {appointment.google_sync_error ||
-                            "Synchronization failed."}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={retryingGoogleSync}
-                          onClick={onRetryGoogleSync}
-                        >
-                          {retryingGoogleSync ? "Queuing…" : "Retry"}
-                        </Button>
-                      </div>
-                    )}
-                    {appointment.google_sync_status === "synced" &&
-                    appointment.google_sync_error ? (
-                      <p className="text-xs text-muted-foreground">
-                        {appointment.google_sync_error}
-                      </p>
-                    ) : appointment.google_sync_status === "synced" &&
-                      appointment.patient_email ? (
-                      <p className="text-xs text-muted-foreground">
-                        Invitation addressed to {appointment.patient_email}
-                      </p>
-                    ) : appointment.google_sync_status === "synced" ? (
-                      <p className="text-xs text-muted-foreground">
-                        No patient email; invitation skipped.
-                      </p>
-                    ) : null}
-                    {appointment.google_sync_status === "synced" &&
-                      appointment.google_synced_at && (
-                        <p className="text-xs text-muted-foreground">
-                          Last synced{" "}
-                          {formatKolkataDateTime(appointment.google_synced_at)}
-                        </p>
-                      )}
+                    {appointment.invitation_error && <p className="text-sm text-destructive">{appointment.invitation_error}</p>}
+                    {appointment.invitation_status === "sent" && appointment.invitation_sent_at &&
+                      <p className="text-sm text-muted-foreground">{formatKolkataDateTime(appointment.invitation_sent_at)} · Delivery unconfirmed</p>}
+                    {(appointment.invitation_status === "failed" || appointment.invitation_status === "pending" ||
+                      (appointment.status === "scheduled" && appointment.patient_email && appointment.invitation_status === "not_sent")) &&
+                      <Button variant="outline" size="sm" disabled={retryingInvitation} onClick={onRetryInvitation}>
+                        {appointment.status === "cancelled" ? "Retry cancellation" : appointment.invitation_status === "not_sent" ? "Send invitation" : "Retry invitation"}
+                      </Button>}
                   </dd>
                 </dl>
                 <div className="flex flex-wrap gap-2 border-t border-border pt-3">

@@ -59,16 +59,16 @@ export function PrivacyPage() {
             </p>
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
               <li>
-                <strong className="font-medium text-gray-900">Google Calendar Synchronization:</strong>{" "}
-                When enabled by a clinic administrator in Settings, DentalLife
-                creates, updates, and cancels appointment events on the
-                designated clinic Google Calendar and sends event invitations
-                when a patient&apos;s email address is on file.
+                <strong className="font-medium text-gray-900">Google Calendar invitations:</strong>{" "}
+                When enabled, DentalLife shares the patient&apos;s email address,
+                clinic details and appointment time with Google to request
+                invitations, updates and cancellations. It does not include
+                clinical notes, diagnoses or patient record numbers.
               </li>
               <li>
                 <strong className="font-medium text-gray-900">Google Sign-In (when enabled):</strong>{" "}
                 Used solely to verify staff identity (email address and basic
-                profile) against an approved clinic membership. Google Sign-In
+                profile) against an approved staff account. Google Sign-In
                 does not grant access without administrator approval.
               </li>
               <li>
@@ -88,9 +88,8 @@ export function PrivacyPage() {
             <p className="mt-2">
               All clinical and administrative data is used exclusively to operate
               the dental clinic&apos;s scheduling, patient charting, and staff
-              access workflows. Patient files are stored in private,
-              access-controlled storage buckets and served only via short-lived
-              signed URLs to authenticated, authorized staff.
+              access workflows. Patient files are stored privately in Cloudflare
+              R2. Only authorized staff can request short-lived access links.
             </p>
           </section>
 
@@ -101,8 +100,8 @@ export function PrivacyPage() {
             <p className="mt-2">
               DentalLife does not sell or rent personal or clinical data to third
               parties. Data is processed only by infrastructure providers
-              required to host the database, authentication, and optional
-              calendar synchronization. Clinic administrators may deactivate
+              required for the database, authentication, file storage and optional
+              appointment invitations. Clinic administrators may deactivate
               staff accounts, archive patient records, or disconnect Google
               Calendar at any time.
             </p>

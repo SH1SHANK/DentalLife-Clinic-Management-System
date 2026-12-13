@@ -49,7 +49,6 @@ export function DashboardPage() {
     () =>
       authState.status === "ready"
         ? {
-            clinicId: authState.access.clinicId,
             userId: authState.userId,
             role: authState.access.role,
           }

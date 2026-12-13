@@ -1,4 +1,3 @@
-import * as React from "react"
 import { AlertTriangle } from "lucide-react"
 import {
   Dialog,
@@ -9,67 +8,52 @@ import {
   DialogTitle,
 } from "@/shared/ui/primitives/dialog"
 import { Button } from "@/shared/ui/primitives/button"
-import type { FieldConflict } from "../hooks/useConflictResolution"
+import type { ConflictResolution, FieldConflict } from "../hooks/useConflictResolution"
 
 interface ConflictResolutionDialogProps {
   open: boolean
-  onOpenChange: (open: boolean) => void
   conflicts: FieldConflict[]
-  onResolve: (field: keyof import("../model/patient-form").PatientFormValues, value: string) => void
-  onResolveAll: (strategy: "keep_local" | "keep_current") => void
+  resolutions: ConflictResolution["resolutions"]
+  onResolve: ConflictResolution["resolve"]
+  onResolveAll: ConflictResolution["resolveAll"]
   onConfirm: () => void
   onCancel: () => void
 }
 
 export function ConflictResolutionDialog({
   open,
-  onOpenChange,
   conflicts,
+  resolutions,
   onResolve,
   onResolveAll,
   onConfirm,
   onCancel,
 }: ConflictResolutionDialogProps) {
-  const [resolvedFields, setResolvedFields] = React.useState<Set<string>>(
-    new Set(),
-  )
-
-  const allResolved = conflicts.every((c) => resolvedFields.has(c.field))
-
-  const handleResolve = (
-    field: keyof import("../model/patient-form").PatientFormValues,
-    value: string,
-  ) => {
-    onResolve(field, value)
-    setResolvedFields((prev) => new Set(prev).add(field))
-  }
-
-  const handleResolveAll = (strategy: "keep_local" | "keep_current") => {
-    onResolveAll(strategy)
-    setResolvedFields(new Set(conflicts.map((c) => c.field)))
-  }
+  const allResolved = conflicts.every((c) => resolutions[c.field] !== undefined)
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="size-5 text-warning" />
-            Resolve Conflicting Changes
+            {conflicts.length ? "Resolve conflicting changes" : "Review changes"}
           </DialogTitle>
           <DialogDescription>
-            Another user saved changes to this patient while you were editing.
-            Review the conflicts below and choose which values to keep.
+            Another staff member updated this patient.{" "}
+            {conflicts.length
+              ? "Choose which values to keep. Other changes will be combined."
+              : "Your edits don’t overlap. Save to combine both sets of changes."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
+        {conflicts.length > 0 && <div className="space-y-4 py-4">
           <div className="flex gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => handleResolveAll("keep_local")}
+              onClick={() => onResolveAll("keep_local")}
             >
               Keep all my changes
             </Button>
@@ -77,7 +61,7 @@ export function ConflictResolutionDialog({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => handleResolveAll("keep_current")}
+              onClick={() => onResolveAll("keep_current")}
             >
               Keep all their changes
             </Button>
@@ -117,23 +101,19 @@ export function ConflictResolutionDialog({
                 <div className="mt-3 flex gap-2">
                   <Button
                     type="button"
-                    variant={
-                      resolvedFields.has(conflict.field) ? "default" : "outline"
-                    }
+                    variant={resolutions[conflict.field] === conflict.local ? "default" : "outline"}
+                    aria-pressed={resolutions[conflict.field] === conflict.local}
                     size="sm"
-                    onClick={() => handleResolve(conflict.field, conflict.local)}
+                    onClick={() => onResolve(conflict.field, conflict.local)}
                   >
                     Keep mine
                   </Button>
                   <Button
                     type="button"
-                    variant={
-                      resolvedFields.has(conflict.field) ? "default" : "outline"
-                    }
+                    variant={resolutions[conflict.field] === conflict.current ? "default" : "outline"}
+                    aria-pressed={resolutions[conflict.field] === conflict.current}
                     size="sm"
-                    onClick={() =>
-                      handleResolve(conflict.field, conflict.current)
-                    }
+                    onClick={() => onResolve(conflict.field, conflict.current)}
                   >
                     Keep theirs
                   </Button>
@@ -141,7 +121,7 @@ export function ConflictResolutionDialog({
               </div>
             ))}
           </div>
-        </div>
+        </div>}
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>
@@ -152,7 +132,7 @@ export function ConflictResolutionDialog({
             onClick={onConfirm}
             disabled={!allResolved}
           >
-            {allResolved ? "Save with resolved changes" : "Resolve all conflicts first"}
+            {allResolved ? "Save changes" : "Resolve all conflicts first"}
           </Button>
         </DialogFooter>
       </DialogContent>

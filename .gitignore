@@ -18,6 +18,9 @@ dist-ssr
 !.env.example
 supabase/.temp/
 supabase/.branches/
+.cloudflare/output/
+.wrangler/
+.agents/skills/ardia
 .gemini/
 .impeccable/
 *.tmp

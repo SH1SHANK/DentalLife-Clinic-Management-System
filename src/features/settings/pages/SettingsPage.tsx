@@ -15,7 +15,6 @@ import {
   startGoogleCalendarConnect,
 } from "../api/settings.ts"
 import { settingsKeys, settingsPolicy } from "../api/query-keys.ts"
-import { formatKolkataDateTime as formatSyncTime } from "@/shared/lib/date"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { useAuth } from "@/features/auth"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -44,7 +43,7 @@ export function SettingsPage() {
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -120,7 +119,7 @@ export function SettingsPage() {
       <SettingsSection
         id="google-calendar"
         title="Google Calendar"
-        description="Sync clinic appointments and send calendar invitations to patients."
+        description="Send calendar invitations to patients."
         badge={
           !loading ? (
             connection?.connected ? (
@@ -128,8 +127,6 @@ export function SettingsPage() {
                 <CheckCircle2 aria-hidden="true" />
                 Connected
               </Badge>
-            ) : connection?.status === "expired" ? (
-              <Badge variant="destructive">Authorization expired</Badge>
             ) : (
               <Badge variant="secondary">Not connected</Badge>
             )
@@ -150,27 +147,6 @@ export function SettingsPage() {
           </div>
         ) : connection?.connected ? (
           <div className="space-y-4">
-            <dl className="grid gap-4 border-y border-gray-200 py-4 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs font-medium text-gray-500">Google account</dt>
-                <dd className="mt-1 font-medium text-gray-900">
-                  {connection.account_email}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-gray-500">Last successful sync</dt>
-                <dd className="mt-1 font-medium tabular-nums text-gray-900">
-                  {connection.last_synced_at
-                    ? formatSyncTime(connection.last_synced_at)
-                    : "No appointments synced yet"}
-                </dd>
-              </div>
-            </dl>
-            {connection.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{connection.error}</AlertDescription>
-              </Alert>
-            )}
             <Button
               variant="outline"
               className="w-full sm:w-auto"
@@ -183,42 +159,20 @@ export function SettingsPage() {
             </div>
           ) : (
             <div className="space-y-4">
-              {connection?.status === "expired" && (
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    Google authorization expired or was revoked. Reconnect to
-                    resume synchronization.
-                  </AlertDescription>
-                </Alert>
-              )}
               <p className="text-sm text-muted-foreground">
-                Connect the clinic calendar owned by cloud.dentallife@gmail.com.
-                DentalLife remains the source of truth for appointments.
+                Connect the clinic's Google Calendar to send appointment
+                invitations. DentalLife remains the source of truth for
+                appointments.
               </p>
               <Button loading={connecting} className="w-full sm:w-auto" onClick={() => void connect()}>
                 {!connecting && <ExternalLink aria-hidden="true" />}
-                {connection?.status === "expired"
-                  ? "Reconnect Google Calendar"
-                  : "Connect Google Calendar"}
+                Connect Google Calendar
               </Button>
             </div>
           )}
           <div className="border-t border-gray-200 pt-4">
-            <h3 className="text-sm font-semibold text-gray-900">How sync works</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-gray-500">
-              <li>
-                Appointment changes are synchronized in the background, usually
-                within a minute.
-              </li>
-              <li>
-                Google sends event invitations when patient email addresses
-                are available.
-              </li>
-              <li>
-                Calendar reminder settings do not guarantee that every guest
-                receives reminder emails at those exact times.
-              </li>
-            </ul>
+            <h3 className="text-sm font-semibold text-gray-900">Appointment invitations</h3>
+            <p className="mt-2 text-sm text-muted-foreground">After an appointment is saved, Google can notify the patient by email. If a request fails, open the appointment to retry. Google acceptance does not confirm email delivery.</p>
           </div>
       </SettingsSection>
 

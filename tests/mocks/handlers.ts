@@ -2,17 +2,6 @@ import { HttpResponse, http } from "msw"
 
 export const TEST_SUPABASE_URL = "http://127.0.0.1:28744"
 
-export const EMPTY_DASHBOARD = {
-  todayRows: [],
-  upcomingRows: [],
-  upcomingCount: 0,
-  activePatients: 0,
-  registeredThisWeek: 0,
-  recentRegistrations: [],
-  pendingAccess: null,
-  pendingAccessCount: 0,
-}
-
 export const defaultHandlers = [
   http.get(`${TEST_SUPABASE_URL}/auth/v1/user`, () =>
     HttpResponse.json({
@@ -27,10 +16,9 @@ export const defaultHandlers = [
   http.post(`${TEST_SUPABASE_URL}/auth/v1/logout`, () =>
     new HttpResponse(null, { status: 204 }),
   ),
-  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
     HttpResponse.json([
       {
-        clinic_id: "00000000-0000-0000-0000-000000000001",
         role: "staff",
         member_status: "active",
         full_name: "Dr. Asha Rao",
@@ -39,8 +27,6 @@ export const defaultHandlers = [
       },
     ]),
   ),
-  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/record_login_activity`, () => HttpResponse.json(null)),
-  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () => HttpResponse.json(EMPTY_DASHBOARD)),
   http.head(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
     new HttpResponse(null, { status: 200, headers: { "content-range": "0-0/0" } }),
   ),
@@ -65,10 +51,7 @@ export const defaultHandlers = [
   http.get(`${TEST_SUPABASE_URL}/rest/v1/access_requests`, () =>
     HttpResponse.json([]),
   ),
-  http.get(`${TEST_SUPABASE_URL}/rest/v1/clinic_members`, () =>
+  http.get(`${TEST_SUPABASE_URL}/rest/v1/staff`, () =>
     HttpResponse.json([]),
-  ),
-  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () =>
-    HttpResponse.json({ requests: [], members: [] }),
   ),
 ]

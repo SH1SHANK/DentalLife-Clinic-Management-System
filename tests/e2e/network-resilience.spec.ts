@@ -78,7 +78,7 @@ test.describe("Phase 11.7 network resilience (real local backend)", () => {
     await signIn(page, staff)
     await expect(page.getByText("Today's appointments").first()).toBeVisible()
 
-    await page.route(`**/rpc/get_dashboard_snapshot`, (route) =>
+    await page.route(`**/rest/v1/appointments*`, (route) =>
       route.abort("internetdisconnected"),
     )
     await page.goto("/")
@@ -93,7 +93,7 @@ test.describe("Phase 11.7 network resilience (real local backend)", () => {
   test("slow dashboard response keeps loading state then resolves", async ({ page }) => {
     const staff = accounts.get("staff")!
     await signIn(page, staff)
-    await page.route(`**/rpc/get_dashboard_snapshot`, async (route) => {
+    await page.route(`**/rest/v1/appointments*`, async (route) => {
       await new Promise((r) => setTimeout(r, 2500))
       await route.continue()
     })
@@ -108,7 +108,7 @@ test.describe("Phase 11.7 network resilience (real local backend)", () => {
     await signIn(page, staff)
     await expect(page.getByText("Today's appointments").first()).toBeVisible()
 
-    await page.route(`**/rpc/current_clinic_access`, (route) =>
+    await page.route(`**/rpc/current_staff_access`, (route) =>
       route.fulfill({
         status: 401,
         contentType: "application/json",

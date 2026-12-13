@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Deploy every edge function with the current repo source (origin-aware CORS).
-# Requires a Supabase CLI session that owns project ivuxbezewdyteqzeizvx.
-# The CLI version is pinned for reproducible deploys (override with SUPABASE_CLI_VERSION):
-#   supabase login && supabase link --project-ref ivuxbezewdyteqzeizvx
+# Use only during an approved cutover. Never default to the linked project.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PROJECT_REF="${SUPABASE_PROJECT_REF:-ivuxbezewdyteqzeizvx}"
+PROJECT_REF="${SUPABASE_PROJECT_REF:?Set the approved Supabase project reference}"
 CLI_VERSION="${SUPABASE_CLI_VERSION:-3.5.0}"
 
 deploy() {
@@ -16,17 +13,9 @@ deploy() {
 }
 
 # JWT verification stays on for user-facing functions.
-deploy google-calendar-connect
-deploy google-calendar-disconnect
-deploy approve-access-request
 deploy manage-staff
+deploy google-calendar
+deploy patient-files-r2
 
-# These authenticate themselves: OAuth callback, worker secret, public access request.
+# Google redirects without a Supabase JWT. The callback consumes one-use state.
 deploy google-calendar-callback --no-verify-jwt
-deploy google-calendar-worker --no-verify-jwt
-deploy patient-file-cleanup --no-verify-jwt
-deploy patient-file-reconciliation --no-verify-jwt
-
-echo "Done. Verify CORS with:"
-echo "  curl -si -X OPTIONS https://${PROJECT_REF}.supabase.co/functions/v1/google-calendar-connect \\"
-echo "    -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: POST' | grep -i access-control"

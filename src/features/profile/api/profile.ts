@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/infrastructure/supabase/functions"
 import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
 import { supabase } from "../../../infrastructure/supabase/client.ts"
 
@@ -31,6 +32,7 @@ export interface ProfileAdapter {
   ) => Promise<void>
   createAvatarSignedUrl: (path: string, expiresInSeconds: number) => Promise<string | null>
   uploadAvatarObject: (path: string, file: File) => Promise<void>
+  confirmAvatarObject: (path: string, file: File) => Promise<void>
   removeAvatarObjects: (paths: string[]) => Promise<void>
 }
 
@@ -43,55 +45,31 @@ export const supabaseProfileAdapter: ProfileAdapter = {
 
   async fetchUserProfile(userId) {
     if (!supabase) throw new Error("Supabase is not configured.")
-    const [userRes, memberRes, authRes] = await Promise.all([
-      supabase
-        .from("users")
-        .select("id, full_name, phone, designation, avatar_url, created_at, last_login_at")
-        .eq("id", userId)
-        .single(),
-      supabase
-        .from("clinic_members")
-        .select("role, status")
-        .eq("user_id", userId)
-        .single(),
-      supabase.auth.getUser(),
-    ])
-    if (userRes.error || !userRes.data || memberRes.error || !memberRes.data) {
-      return null
-    }
-    return {
-      ...userRes.data,
-      email: authRes.data.user?.email ?? "",
-      role: memberRes.data.role as ClinicRole,
-      status: memberRes.data.status as "active" | "deactivated",
-    }
+    const { data, error } = await supabase.from("staff").select("*").eq("id", userId).single()
+    if (error) throw error
+    return data as UserProfileRecord
   },
 
   async updateUserRow(userId, fields) {
     if (!supabase) throw new Error("Supabase is not configured.")
-    const { error } = await supabase.from("users").update(fields).eq("id", userId).select("id").single()
+    const { error } = await supabase.from("staff").update(fields).eq("id", userId).select("id").single()
     if (error) throw error
   },
 
-  async createAvatarSignedUrl(path, expiresInSeconds) {
-    if (!supabase) return null
-    const { data } = await supabase.storage
-      .from("user-avatars")
-      .createSignedUrl(path, expiresInSeconds)
-    return data?.signedUrl ?? null
+  async createAvatarSignedUrl(path) {
+    const { url } = await invokeFunction<{ url: string }>("patient-files-r2", {body:{action:"avatar_read",path}})
+    return url
   },
-
   async uploadAvatarObject(path, file) {
-    if (!supabase) throw new Error("Supabase is not configured.")
-    const { error } = await supabase.storage
-      .from("user-avatars")
-      .upload(path, file, { contentType: file.type, upsert: false })
-    if (error) throw error
+    const { url } = await invokeFunction<{ url:string }>("patient-files-r2", {body:{action:"avatar_upload",path,mimeType:file.type,size:file.size}})
+    const result = await fetch(url,{method:"PUT",body:file,headers:{"Content-Type":file.type,"If-None-Match":"*"}})
+    if (!result.ok) throw new Error("Photo upload failed.")
   },
-
+  async confirmAvatarObject(path, file) {
+    await invokeFunction("patient-files-r2", {body:{action:"avatar_confirm",path,mimeType:file.type,size:file.size}})
+  },
   async removeAvatarObjects(paths) {
-    if (!supabase || paths.length === 0) return
-    await supabase.storage.from("user-avatars").remove(paths)
+    for (const path of paths) await invokeFunction("patient-files-r2",{body:{action:"avatar_remove",path}})
   },
 
 }
@@ -140,6 +118,7 @@ export async function uploadUserAvatar(
   await adapter.uploadAvatarObject(nextPath, file)
 
   try {
+    await adapter.confirmAvatarObject(nextPath, file)
     await adapter.updateUserRow(userId, { avatar_url: nextPath })
   } catch (err) {
     await adapter.removeAvatarObjects([nextPath]).catch(() => undefined)

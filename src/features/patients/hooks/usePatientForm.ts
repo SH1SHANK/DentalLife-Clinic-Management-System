@@ -5,21 +5,20 @@ import { useBlocker } from "react-router"
 import {
   DEFAULT_PHONE_COUNTRY,
   getCountryForPhone,
-  getPhoneForForm,
 } from "@/shared/lib/phone"
 import { getTodayInKolkata } from "@/shared/lib/date"
 import {
   checkOpAvailability,
   type OpConflict,
   type PatientConflictSnapshot,
-  type PatientRow,
+  type PatientRpcInput,
 } from "../api/patients"
 import {
   PATIENT_FORM_DEFAULTS,
   patientSchema,
   type PatientFormValues,
 } from "../model/patient-form"
-import { useConflictResolution } from "./useConflictResolution"
+import { patientRowToFormValues, useConflictResolution } from "./useConflictResolution"
 import type { PatientRecordState } from "./usePatientRecord"
 
 /**
@@ -53,7 +52,7 @@ export function usePatientForm(options: {
   const [revision, setRevision] = React.useState<number | null>(null)
   const [opConflict, setOpConflict] = React.useState<OpConflict | null>(null)
   const [originalPatient, setOriginalPatient] = React.useState<
-    PatientRow | PatientConflictSnapshot | null
+    PatientConflictSnapshot | null
   >(null)
   const [currentPatient, setCurrentPatient] =
     React.useState<PatientConflictSnapshot | null>(null)
@@ -92,28 +91,15 @@ export function usePatientForm(options: {
     if (initializedIdentityRef.current === identity) return
     initializedIdentityRef.current = identity
 
-    const phone = getPhoneForForm(patient.phone)
-    const phoneSecondary = getPhoneForForm(patient.phone_secondary)
-    form.reset({
-      op_number: patient.op_number ?? "",
-      full_name: patient.full_name ?? "",
-      age_years: patient.age_years !== null ? String(patient.age_years) : "",
-      sex: patient.sex ?? "",
-      phone,
-      phone_secondary: phoneSecondary,
-      email: patient.email ?? "",
-      address: patient.address ?? "",
-      blood_group: patient.blood_group ?? "",
-      medical_alerts: patient.medical_alerts ?? "",
-      general_notes: patient.general_notes ?? "",
-    })
+    const values = patientRowToFormValues(patient)
+    form.reset(values)
     setRegistrationDate(registered)
     setInitialRegistrationDate(registered)
     setRevision(patient.revision ?? 1)
     setOriginalPatient(patient)
-    setPhoneCountry(getCountryForPhone(phone, DEFAULT_PHONE_COUNTRY))
+    setPhoneCountry(getCountryForPhone(values.phone, DEFAULT_PHONE_COUNTRY))
     setSecondaryPhoneCountry(
-      getCountryForPhone(phoneSecondary, DEFAULT_PHONE_COUNTRY),
+      getCountryForPhone(values.phone_secondary, DEFAULT_PHONE_COUNTRY),
     )
     setInitialized(true)
   }, [record, form])
@@ -166,29 +152,16 @@ export function usePatientForm(options: {
     local: form.getValues(),
   })
 
+  const { clearResolutions } = conflictResolution
   const beginConflict = React.useCallback(
     (current: PatientConflictSnapshot, currentRev: number) => {
+      clearResolutions()
       setCurrentPatient(current)
       setConflictRevision(currentRev)
       setConflictOpen(true)
     },
-    [],
+    [clearResolutions],
   )
-
-  const confirmConflict = React.useCallback((): PatientFormValues => {
-    const resolvedValues = conflictResolution.getResolvedValues()
-    form.reset(resolvedValues)
-    if (conflictRevision !== null) {
-      setRevision(conflictRevision)
-    }
-    if (currentPatient) {
-      setOriginalPatient(currentPatient)
-    }
-    setConflictOpen(false)
-    setCurrentPatient(null)
-    setConflictRevision(null)
-    return resolvedValues
-  }, [conflictResolution, conflictRevision, currentPatient, form])
 
   const cancelConflict = React.useCallback(() => {
     setConflictOpen(false)
@@ -196,10 +169,23 @@ export function usePatientForm(options: {
     setConflictRevision(null)
   }, [])
 
-  const markSaved = React.useCallback(() => {
+  const confirmConflict = () => {
+    if (!currentPatient || conflictRevision === null) return
+    const values = conflictResolution.getResolvedValues()
+    form.reset(patientRowToFormValues(currentPatient))
+    form.reset(values, { keepDefaultValues: true })
+    setRevision(conflictRevision)
+    setOriginalPatient(currentPatient)
+    cancelConflict()
+    // React state won't be committed until after the retry is dispatched.
+    return { revision: conflictRevision, opNumber: currentPatient.op_number }
+  }
+
+  const markSaved = (input: PatientRpcInput) => {
     setInitialRegistrationDate(registrationDate)
     setOpConflict(null)
-  }, [registrationDate])
+    setOriginalPatient((previous) => previous && { ...previous, ...input })
+  }
 
   return {
     form,
@@ -231,7 +217,6 @@ export function usePatientForm(options: {
     blocker,
     allowLeave,
     conflictOpen,
-    setConflictOpen,
     conflictResolution,
     beginConflict,
     confirmConflict,

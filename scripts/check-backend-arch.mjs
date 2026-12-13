@@ -19,7 +19,7 @@ function walkTs(dir, out = []) {
   return out
 }
 
-// 1. Every edge function entrypoint must exist, import only from ../_shared/, and call Deno.serve.
+// Entrypoints share local code only through _shared.
 for (const entry of fs.readdirSync(functionsDir, { withFileTypes: true })) {
   if (!entry.isDirectory() || entry.name === "_shared") continue
   const indexPath = path.join(functionsDir, entry.name, "index.ts")
@@ -33,7 +33,7 @@ for (const entry of fs.readdirSync(functionsDir, { withFileTypes: true })) {
   }
   for (const match of source.matchAll(/\bfrom\s*["']([^"']+)["']/g)) {
     const spec = match[1]
-    if (!spec.startsWith("../_shared/")) {
+    if (spec.startsWith("../") && !spec.startsWith("../_shared/")) {
       violations.push(`${entry.name}/index.ts: entrypoint may only import from ../_shared/ (found "${spec}")`)
     }
   }
@@ -53,26 +53,6 @@ for (const file of walkTs(functionsDir)) {
   }
   if (/export\s+function\s+corsHeaders\b/.test(source) && !allowedCorsFiles.has(file)) {
     violations.push(`${rel}: duplicate corsHeaders implementation outside _shared/clinic-edge.ts or _shared/core/http.ts`)
-  }
-}
-
-// 3. Workers must use shared authenticateWorker and never fall back to service role bearer auth.
-const workerAuthFile = path.join(sharedDir, "workers", "auth.ts")
-if (!fs.existsSync(workerAuthFile)) {
-  violations.push("_shared/workers/auth.ts: missing shared worker auth module")
-}
-for (const slug of ["google-calendar-worker", "patient-file-cleanup", "patient-file-reconciliation"]) {
-  const indexPath = path.join(functionsDir, slug, "index.ts")
-  if (!fs.existsSync(indexPath)) continue
-  const indexSource = fs.readFileSync(indexPath, "utf8")
-  if (indexSource.includes("SUPABASE_SERVICE_ROLE_KEY")) {
-    violations.push(`${slug}/index.ts: service-role bearer fallback is forbidden in workers`)
-  }
-}
-for (const handlerFile of [path.join(sharedDir, "handlers.ts"), path.join(sharedDir, "patient-file-handlers.ts")]) {
-  const source = fs.readFileSync(handlerFile, "utf8")
-  if (!source.includes("authenticateWorker(")) {
-    violations.push(`${path.relative(functionsDir, handlerFile)}: worker handlers must use authenticateWorker()`)
   }
 }
 

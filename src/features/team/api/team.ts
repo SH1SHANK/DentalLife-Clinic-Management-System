@@ -10,7 +10,6 @@ export interface AccessRequestRecord {
   status: "pending" | "approved" | "rejected"
   requested_at: string
   reviewed_at: string | null
-  rejection_reason: string | null
 }
 
 export interface UserDirectoryRecord {
@@ -19,10 +18,9 @@ export interface UserDirectoryRecord {
   email: string
   phone: string | null
   designation: string | null
-  avatar_url: string | null
   role: ClinicRole
   status: "active" | "deactivated"
-  created_at: string
+  joined_at: string
   last_login_at: string | null
 }
 
@@ -33,24 +31,38 @@ export type StaffMemberAction =
   | "demote_to_staff"
 
 type TeamDirectory = { requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }
+type InvitationResult = { outcome: "authorized" | "existing" | "invited" }
 
 export async function loadTeamDirectory(): Promise<TeamDirectory> {
   if (!supabase) throw new Error("Database client is not configured.")
-  const { data, error } = await supabase.rpc("get_team_directory")
-  if (error) throw new Error(error.message)
-  return data as unknown as TeamDirectory
+  const [members, requests] = await Promise.all([
+    supabase.from("staff")
+      .select("id,full_name,email,phone,designation,role,status,joined_at,last_login_at")
+      .order("joined_at"),
+    supabase.from("access_requests")
+      .select("id,full_name,email,designation,status,requested_at,reviewed_at")
+      .order("reviewed_at", { ascending: false, nullsFirst: true })
+      .order("requested_at")
+      .limit(200),
+  ])
+  if (members.error) throw members.error
+  if (requests.error) throw requests.error
+  return {
+    members: members.data as UserDirectoryRecord[],
+    requests: requests.data as AccessRequestRecord[],
+  }
 }
 
-export async function approveAccessRequest(requestId: string): Promise<void> {
-  await invokeFunction("approve-access-request", {
-    body: { request_id: requestId },
+export function approveAccessRequest(requestId: string): Promise<InvitationResult> {
+  return invokeFunction<InvitationResult>("manage-staff", {
+    body: { action: "approve", request_id: requestId },
   })
 }
 
 export async function rejectAccessRequest(requestId: string): Promise<void> {
   if (!supabase) throw new Error("Database client is not configured.")
-  const { error } = await supabase.rpc("reject_clinic_access_request", { p_request_id: requestId })
-  if (error) throw new Error(error.message)
+  const { error } = await supabase.rpc("reject_access_request", { p_request_id: requestId })
+  if (error) throw error
 }
 
 export async function manageStaffMember(
@@ -58,17 +70,17 @@ export async function manageStaffMember(
   memberId: string,
 ): Promise<void> {
   if (!supabase) throw new Error("Database client is not configured.")
-  const { error } = await supabase.rpc("change_clinic_staff", {
+  const { error } = await supabase.rpc("change_staff", {
     p_target_id: memberId,
     p_action: action,
   })
-  if (error) throw new Error(error.message)
+  if (error) throw error
 }
 
-export async function createStaffMember(
+export function createStaffMember(
   params: { fullName: string; email: string; designation?: string },
-): Promise<void> {
-  await invokeFunction("manage-staff", {
+): Promise<InvitationResult> {
+  return invokeFunction<InvitationResult>("manage-staff", {
     body: {
       action: "create_staff",
       full_name: params.fullName.trim(),
@@ -82,12 +94,12 @@ export async function submitAccessRequest(
   params: { fullName: string; email: string; designation?: string },
 ): Promise<string> {
   if (!supabase) throw new Error("Database client is not configured.")
-  const { data, error } = await supabase.rpc("submit_clinic_access_request", {
+  const { data, error } = await supabase.rpc("submit_access_request", {
     p_full_name: params.fullName.trim(),
     p_email: params.email.trim().toLowerCase(),
     p_designation: params.designation?.trim() || undefined,
   })
-  if (error) throw new Error(error.message)
+  if (error) throw error
   const res = data as { outcome?: string; message?: string } | null
   if (res?.outcome === "validation" || res?.outcome === "rate_limited") {
     throw new Error(res.message || "Could not submit access request.")

@@ -5,9 +5,8 @@ import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { cn } from "@/shared/lib/utils"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { ConfirmDialog } from "@/shared/ui/composites"
-import { getPatientFileUrl } from "../api/patient-files"
 import type { StagedFilesController } from "../hooks/useStagedPatientFiles"
-import { isPdfFile, type SavedPatientFile } from "../model/patient-file"
+import type { SavedPatientFile } from "../model/patient-file"
 import {
   buildPreviewItems,
   previewIndexForSaved,
@@ -40,7 +39,6 @@ interface PhotosDocumentsSectionProps {
 
 function PhotosDocumentsSectionContent({
   patientId,
-  isNew,
   visits,
   savedFiles,
   staged,
@@ -66,6 +64,9 @@ function PhotosDocumentsSectionContent({
   const [deleteTarget, setDeleteTarget] =
     React.useState<SavedPatientFile | null>(null)
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
+  const [changingFileId, setChangingFileId] = React.useState<string | null>(null)
+  const archiving = deleteTarget?.upload_status === "finalized"
+  const retryingDelete = deleteTarget?.upload_status === "deletion_pending"
 
   const previewableImages = React.useMemo(
     () => buildPreviewItems(savedFiles, staged.files),
@@ -93,15 +94,6 @@ function PhotosDocumentsSectionContent({
     },
     [staged],
   )
-
-  const handleOpenSavedPdf = React.useCallback(async (file: SavedPatientFile) => {
-    const signedUrl = await getPatientFileUrl(file.storage_path, 300)
-    if (!signedUrl) {
-      notifyError(`Could not open ${file.original_file_name}. Please try again.`)
-      return
-    }
-    window.open(signedUrl, "_blank", "noopener,noreferrer")
-  }, [])
 
   const handleOpenStagedPdf = React.useCallback((item: StagedPatientFile) => {
     const url = URL.createObjectURL(item.processedBlob)
@@ -144,8 +136,10 @@ function PhotosDocumentsSectionContent({
 
   const canRemovePreview = React.useCallback(
     (item: PreviewItem) =>
-      item.kind === "staged" || canDeleteSavedFile(item.savedFile),
-    [canDeleteSavedFile],
+      item.kind === "staged"
+        ? item.stagedFile.status !== "uploading"
+        : !changingFileId && canDeleteSavedFile(item.savedFile),
+    [canDeleteSavedFile, changingFileId],
   )
 
   const totalCount = savedFiles.length + staged.files.length
@@ -241,10 +235,9 @@ function PhotosDocumentsSectionContent({
                 key={file.id}
                 file={file}
                 visits={visits}
-                pdf={isPdfFile(file.original_file_name, file.mime_type)}
+                busy={changingFileId === file.id}
                 previewIndex={previewIndexForSaved(previewableImages, file.id)}
-                canRemove={canDeleteSavedFile(file)}
-                onOpen={handleOpenSavedPdf}
+                canRemove={(!changingFileId || changingFileId === file.id) && canDeleteSavedFile(file)}
                 onPreview={setPreviewIndex}
                 onRequestDelete={setDeleteTarget}
               />
@@ -259,7 +252,7 @@ function PhotosDocumentsSectionContent({
                   previewableImages,
                   item.localId,
                 )}
-                canRetry={!isNew && Boolean(patientId)}
+                canRetry={Boolean(patientId)}
                 onOpen={handleOpenStagedPdf}
                 onPreview={setPreviewIndex}
                 onRetry={handleRetryStaged}
@@ -292,16 +285,27 @@ function PhotosDocumentsSectionContent({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        title="Remove this photo?"
-        description="Remove this photo? This cannot be undone."
-        cancelLabel="Keep it"
-        confirmLabel="Remove"
+        title={archiving ? "Archive this file?" : retryingDelete ? "Retry permanent deletion?" : "Permanently delete this file?"}
+        description={
+          <span className="break-words">
+            {deleteTarget?.original_file_name}.{" "}
+            {archiving
+              ? "This hides the file from the active record but keeps its contents."
+              : "Only delete if the clinic’s retention requirements have been met. This cannot be undone."}
+          </span>
+        }
+        cancelLabel="Cancel"
+        confirmLabel={archiving ? "Archive" : retryingDelete ? "Retry deletion" : "Delete permanently"}
         tone="danger"
+        confirmDisabled={Boolean(changingFileId)}
         onConfirm={async () => {
-          if (!deleteTarget || !canDeleteSavedFile(deleteTarget)) return
-          const target = deleteTarget
-          setDeleteTarget(null)
-          await onDeleteSavedFile(target)
+          if (changingFileId || !deleteTarget || !canDeleteSavedFile(deleteTarget)) return
+          setChangingFileId(deleteTarget.id)
+          try {
+            await onDeleteSavedFile(deleteTarget)
+          } finally {
+            setChangingFileId(null)
+          }
         }}
       />
     </div>

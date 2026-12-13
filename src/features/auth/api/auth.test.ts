@@ -69,7 +69,7 @@ test("account setup does not change credentials after the invitation identity sw
   }, {
     ...supabaseAuthAdapter,
     async getSessionEmail() {
-      return { hasSession: true, email: "other@example.com" }
+      return { userId: "other-user", email: "other@example.com" }
     },
     async updateAuthUser() {
       updated = true

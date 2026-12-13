@@ -83,7 +83,6 @@ export function useStagedPatientFiles(): StagedFilesController {
                 progress: update_.progress,
                 phase: update_.phase,
                 fileId: update_.fileId ?? f.fileId,
-                storagePath: update_.storagePath ?? f.storagePath,
                 error: update_.error,
               }
             : f,

@@ -45,7 +45,7 @@ import { useShellHeader } from "@/shared/ui/shell"
 import {
   listAppointmentsInRange,
   listMonthAppointmentDates,
-  retryCalendarSync,
+  retryInvitation,
   transitionAppointmentStatus,
   type AppointmentStatus,
   type NormalizedAppointment as CalendarAppointment,
@@ -97,7 +97,7 @@ export function CalendarPage() {
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -110,7 +110,7 @@ export function CalendarPage() {
   const [selectedAppointment, setSelectedAppointment] =
     React.useState<CalendarAppointment | null>(null)
   const [savingStatus, setSavingStatus] = React.useState(false)
-  const [retryingGoogleSync, setRetryingGoogleSync] = React.useState(false)
+  const [retryingInvitation, setRetryingInvitation] = React.useState(false)
   const [search, setSearch] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState<
     "all" | AppointmentStatus
@@ -283,13 +283,8 @@ export function CalendarPage() {
       return
     savingStatusRef.current = true
     setSavingStatus(true)
-    // Optimistic-with-rollback (Phase 11.9 safety matrix): the server guard
-    // (`status = 'scheduled'`) makes the transition check-and-set atomic, so
-    // the calendar can reflect the new status immediately; any rejection,
-    // stale outcome, or network failure restores the snapshot (and a network
-    // failure additionally reconciles by refetch, since the write may have
-    // committed). Success needs no refetch — the atomic guard's confirmation
-    // plus the patched cache are authoritative for status.
+    // Only the local status is provisional; refresh the invitation and
+    // appointment version from the server after a successful transition.
     const patch = patchAppointmentStatus(selectedAppointment.id, status)
     const rollback = () => {
       patch.rollback()
@@ -297,14 +292,12 @@ export function CalendarPage() {
     }
     try {
       const result = await trackCriticalOperation("appointment-status", () =>
-        transitionAppointmentStatus(selectedAppointment.id, status),
+        transitionAppointmentStatus(selectedAppointment, status),
       )
       if (!result.ok) {
         rollback()
         if (result.stale) {
-          notifyError("Appointment status has changed.", {
-            description: "The calendar has been refreshed with the latest status.",
-          })
+          notifyError("Appointment changed. Reopen it to see the latest details.")
           setSelectedAppointment(null)
           refreshCalendar()
         } else {
@@ -315,9 +308,12 @@ export function CalendarPage() {
         return
       }
       patch.release()
-      notifySuccess(
-        `Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`,
-      )
+      refreshCalendar()
+      if (result.invitationFailed) {
+        notifyError("Appointment cancelled. Reopen it to retry the Google cancellation.")
+      } else {
+        notifySuccess(`Appointment marked ${getStatusMeta(status).label.toLowerCase()}.`)
+      }
       setSelectedAppointment(null)
     } catch {
       rollback()
@@ -332,22 +328,23 @@ export function CalendarPage() {
     }
   }
 
-  const retryGoogleSync = async () => {
-    if (!isSupabaseConfigured || !selectedAppointment || retryingGoogleSync)
-      return
-    setRetryingGoogleSync(true)
+  const handleRetryInvitation = async () => {
+    if (!isSupabaseConfigured || !selectedAppointment || retryingInvitation || savingStatusRef.current) return
+    setRetryingInvitation(true)
     try {
-      await retryCalendarSync(selectedAppointment.id)
-      notifySuccess("Google Calendar synchronization queued.")
-      setSelectedAppointment({
-        ...selectedAppointment,
-        google_sync_status: "pending",
-      })
-      refreshCalendar()
+      const status = await retryInvitation(selectedAppointment)
+      if (status === "sent") notifySuccess("Google accepted the invitation request. Delivery is unconfirmed.")
+      else if (status === "cancelled") notifySuccess("The Google Calendar event is cancelled.")
+      else if (status === "not_sent") notifySuccess("No active invitation. Check the patient email before inviting.")
+      else if (status === "busy") notifyError("A request is already in progress. Retry in a minute.")
+      else if (status === "stale") notifyError("Appointment changed. Reopen it to see the latest details.")
+      else notifyError("Request failed. Check the Google Calendar connection and retry.")
     } catch {
-      notifyError("Could not queue synchronization retry.")
+      notifyError("Google did not confirm the request. Reopen the appointment to retry.")
     } finally {
-      setRetryingGoogleSync(false)
+      setSelectedAppointment((current) => current?.id === selectedAppointment.id ? null : current)
+      refreshCalendar()
+      setRetryingInvitation(false)
     }
   }
 
@@ -602,8 +599,8 @@ export function CalendarPage() {
         onOpenChange={(open) => !open && setSelectedAppointment(null)}
         onEdit={openEdit}
         onStatusChange={changeStatus}
-        onRetryGoogleSync={retryGoogleSync}
-        retryingGoogleSync={retryingGoogleSync}
+        onRetryInvitation={handleRetryInvitation}
+        retryingInvitation={retryingInvitation}
       />
     </div>
   )

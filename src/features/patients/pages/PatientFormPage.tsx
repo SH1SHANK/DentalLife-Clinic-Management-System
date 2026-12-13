@@ -18,6 +18,7 @@ import {
 import { isSupabaseConfigured } from "@/shared/config/env"
 import {
   formatCurrentTime12hInKolkata,
+  getTodayInKolkata,
 } from "@/shared/lib/date"
 import { getPhoneForForm } from "@/shared/lib/phone"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
@@ -31,6 +32,7 @@ import {
   patientSaveDigest,
   savePatient,
   setPatientArchived,
+  toPatientRpcInput,
   type PatientSaveOutcome,
 } from "../api/patients"
 import { classifyNewPatientPrefill } from "../api/patient-search"
@@ -58,6 +60,7 @@ import { classifyMutationError } from "@/shared/lib/mutation-safety"
 import { usePatientForm } from "../hooks/usePatientForm"
 import { usePatientRecord } from "../hooks/usePatientRecord"
 import { FIELD_DOM_ID, type PatientFormValues } from "../model/patient-form"
+import { patientAgeLabel } from "../model/demographics"
 
 export function PatientFormPage() {
   const { id } = useParams<{ id: string }>()
@@ -67,7 +70,7 @@ export function PatientFormPage() {
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -113,7 +116,6 @@ export function PatientFormPage() {
     blocker,
     allowLeave,
     conflictOpen,
-    setConflictOpen,
     conflictResolution,
     beginConflict,
     confirmConflict,
@@ -129,6 +131,7 @@ export function PatientFormPage() {
   const [cancelOpen, setCancelOpen] = React.useState(false)
   const errorSummaryRef = React.useRef<HTMLDivElement>(null)
   const submittingRef = React.useRef(false)
+  const conflictRevisionRef = React.useRef<number | null>(null)
   const operationIdRef = React.useRef<string>(crypto.randomUUID())
   const operationDigestRef = React.useRef<string | null>(null)
 
@@ -215,7 +218,7 @@ export function PatientFormPage() {
       const digest = patientSaveDigest({
         operationId: operationIdRef.current,
         patientId: id,
-        expectedRevision: revision ?? undefined,
+        expectedRevision: conflictRevisionRef.current ?? revision ?? undefined,
         input,
         treatments,
       })
@@ -227,7 +230,7 @@ export function PatientFormPage() {
       const outcome: PatientSaveOutcome = await savePatient({
         operationId: operationIdRef.current,
         patientId: id,
-        expectedRevision: revision ?? undefined,
+        expectedRevision: conflictRevisionRef.current ?? revision ?? undefined,
         input,
         treatments,
       })
@@ -306,7 +309,7 @@ export function PatientFormPage() {
       setLastSavedText(`Saved ${formatCurrentTime12hInKolkata()}`)
       notifySuccess("Patient saved")
       form.reset(values)
-      markSaved()
+      markSaved(toPatientRpcInput(input))
 
       if (isNew) {
         allowLeave()
@@ -347,8 +350,17 @@ export function PatientFormPage() {
   }
 
   const handleConflictResolutionConfirm = async () => {
-    const resolvedValues = confirmConflict()
-    await onSubmit(resolvedValues)
+    // confirmConflict applies the resolved values to the form and closes
+    // the dialog; its returned revision is the one the retry must use,
+    // because the revision state update has not committed yet.
+    const confirmed = confirmConflict()
+    if (!confirmed) return
+    conflictRevisionRef.current = confirmed.revision
+    try {
+      await onSubmit(form.getValues())
+    } finally {
+      conflictRevisionRef.current = null
+    }
   }
 
   const handleConflictResolutionCancel = () => {
@@ -469,14 +481,14 @@ export function PatientFormPage() {
     async (file: SavedPatientFile) => {
       if (!isSupabaseConfigured || !canDeletePatientFile(file)) return false
       const result = await trackCriticalOperation("clinical-file-upload", () =>
-        requestPatientFileDeletion(file.id, null),
+        requestPatientFileDeletion(file),
       )
       if (!result.ok) {
         notifyError(result.message)
         return false
       }
       dropFile(file.id)
-      notifySuccess("Deletion scheduled. The file will be removed shortly.")
+      notifySuccess(result.status === "archived" ? "File archived." : "File deleted.")
       return true
     },
     [canDeletePatientFile, dropFile],
@@ -529,6 +541,10 @@ export function PatientFormPage() {
     record.state.status === "ready" ? record.state.record.visits : []
   const savedFiles =
     record.state.status === "ready" ? record.state.record.files : []
+  const ageLabel =
+    record.state.status === "ready"
+      ? patientAgeLabel(record.state.record.patient, getTodayInKolkata())
+      : null
 
   const formErrors: FormErrorEntry[] = []
   const errorEntries = Object.entries(form.formState.errors) as [
@@ -593,9 +609,7 @@ export function PatientFormPage() {
                   {archived && <Badge variant="warning">Archived</Badge>}
                 </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
-                  {record.state.record.patient.age_years !== null && (
-                    <span>{record.state.record.patient.age_years} yrs</span>
-                  )}
+                  {ageLabel && <span>{ageLabel}</span>}
                   {record.state.record.patient.sex && (
                     <span>{record.state.record.patient.sex}</span>
                   )}
@@ -780,8 +794,8 @@ export function PatientFormPage() {
       {/* Conflict resolution dialog */}
       <ConflictResolutionDialog
         open={conflictOpen}
-        onOpenChange={setConflictOpen}
         conflicts={conflictResolution.conflicts}
+        resolutions={conflictResolution.resolutions}
         onResolve={conflictResolution.resolve}
         onResolveAll={conflictResolution.resolveAll}
         onConfirm={handleConflictResolutionConfirm}

@@ -8,7 +8,7 @@ import { loadTeamDirectory, submitAccessRequest } from "./team.ts"
 
 test("submitAccessRequest trims inputs and returns confirmation copy", async () => {
   let capturedBody: Record<string, unknown> | undefined
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_clinic_access_request`, async ({ request }) => {
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_access_request`, async ({ request }) => {
     capturedBody = (await request.json()) as Record<string, unknown>
     return HttpResponse.json({ outcome: "ok", submitted: true, message: "Submitted" })
   }))
@@ -22,14 +22,20 @@ test("submitAccessRequest trims inputs and returns confirmation copy", async () 
   })
 })
 
-test("loadTeamDirectory fetches access requests and staff members in one request", async () => {
+test("loadTeamDirectory fetches access requests and staff members", async () => {
   let calls = 0
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () => {
-    calls++
-    return HttpResponse.json({ requests: [{ id: "r1" }], members: [{ id: "u1" }] })
-  }))
+  server.use(
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/staff`, () => {
+      calls++
+      return HttpResponse.json([{ id: "u1" }])
+    }),
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/access_requests`, () => {
+      calls++
+      return HttpResponse.json([{ id: "r1" }])
+    }),
+  )
   const dir = await loadTeamDirectory()
-  assert.equal(calls, 1)
+  assert.equal(calls, 2)
   assert.equal(dir.requests.length, 1)
   assert.equal(dir.members.length, 1)
   assert.equal(formatRoleLabel("super_admin"), "Super Admin")

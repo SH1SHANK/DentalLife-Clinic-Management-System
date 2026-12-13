@@ -1,14 +1,14 @@
 import { AlertCircle } from "lucide-react"
-import type { UseFormReturn } from "react-hook-form"
+import { useWatch, type UseFormReturn } from "react-hook-form"
 import { Link } from "react-router"
-import { formatDateIN } from "@/shared/lib/date"
+import { formatDateIN, getTodayInKolkata, isValidDateKey } from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
 import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group"
 import { FormSection } from "@/shared/ui/composites"
 import type { OpConflict } from "../api/patients"
-import { SEX_OPTIONS } from "../model/demographics"
+import { ageInYears, SEX_OPTIONS } from "../model/demographics"
 import type { PatientFormValues } from "../model/patient-form"
 import { DateInputWithPicker } from "./DateInputWithPicker"
 
@@ -37,6 +37,11 @@ export function PatientIdentitySection({
     onBlur: (event) => onCheckOpNumber(event.target.value),
   })
   const opInvalid = Boolean(form.formState.errors.op_number || opConflict)
+  const birthDate = useWatch({ control: form.control, name: "date_of_birth" })
+  const today = getTodayInKolkata()
+  const age = isValidDateKey(birthDate) && birthDate >= "1900-01-01" && birthDate <= today
+    ? ageInYears(birthDate, today)
+    : null
 
   return (
     <FormSection
@@ -128,6 +133,7 @@ export function PatientIdentitySection({
             name="patient_registration_date"
             value={registrationDate}
             onChange={onRegistrationDateChange}
+            disabled={!isNew}
           />
         </Field>
       </div>
@@ -168,36 +174,30 @@ export function PatientIdentitySection({
         )}
       </Field>
 
-      {/* Age | Sex chips (label aligned) */}
-      <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-3">
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
         <Field
-          className="gap-0"
-          data-invalid={Boolean(form.formState.errors.age_years) || undefined}
+          className="gap-1.5"
+          data-invalid={Boolean(form.formState.errors.date_of_birth) || undefined}
         >
-          <FieldLabel htmlFor="age-years" className="pf-label">
-            Age
+          <FieldLabel htmlFor="date-of-birth" className="pf-label">
+            Date of birth
+            {age !== null && <span className="tabular-nums text-gray-500"> · {age} yrs</span>}
           </FieldLabel>
           <Input
-            id="age-years"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
+            id="date-of-birth"
+            type="date"
+            min="1900-01-01"
+            max={today}
             autoComplete="off"
-            enterKeyHint="next"
-            placeholder="45"
-            className="tabular-nums"
-            aria-invalid={
-              Boolean(form.formState.errors.age_years) || undefined
-            }
-            aria-describedby={
-              form.formState.errors.age_years ? "age-error" : undefined
-            }
-            {...form.register("age_years")}
+            className="h-11 min-w-0 tabular-nums"
+            aria-invalid={Boolean(form.formState.errors.date_of_birth) || undefined}
+            aria-describedby={form.formState.errors.date_of_birth ? "birth-date-error" : undefined}
+            {...form.register("date_of_birth")}
           />
-          {form.formState.errors.age_years && (
-            <FieldError id="age-error" className="pf-error flex items-center gap-1">
+          {form.formState.errors.date_of_birth && (
+            <FieldError id="birth-date-error" className="pf-error flex items-center gap-1">
               <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-              <span>{form.formState.errors.age_years.message}</span>
+              <span>{form.formState.errors.date_of_birth.message}</span>
             </FieldError>
           )}
         </Field>

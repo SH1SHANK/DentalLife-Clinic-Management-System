@@ -4,9 +4,10 @@ Internal single-clinic practice management application for DentalLife (React 19,
 
 ## Architecture & Security
 
-- **Authentication & RBAC**: Single-clinic (`DentalLife Clinic`) three-role hierarchy (`super_admin`, `admin`, and `staff`). `auth.users` owns identity and verified email, `public.users` owns profile metadata, and `public.clinic_members` is the single authoritative source for role and activation status. See [docs/SECURITY.md](docs/SECURITY.md).
+- **Staff access**: Supabase Auth identifies the user. `public.staff` owns the profile, role and account status. See [security](docs/SECURITY.md).
 - **Database & Migrations**: PostgreSQL schema, `internal` non-exposed schema, RLS policies, column-level grants, audit logging, and pgTAP tests live in `supabase/`. Generated types live in `src/infrastructure/supabase/database.types.ts`. See [docs/DATABASE.md](docs/DATABASE.md).
-- **Google Calendar Sync**: Outbox-backed appointment synchronization with worker lease fencing and OAuth 2.0 setup are documented in [docs/GOOGLE_CALENDAR.md](docs/GOOGLE_CALENDAR.md).
+- **Appointments**: PostgreSQL owns the schedule. [Google Calendar](docs/GOOGLE_CALENDAR.md) only handles optional invitations.
+- **Files**: Private Cloudflare R2 objects, with authorization and lifecycle state in PostgreSQL. See [Edge configuration](docs/EDGE_FUNCTIONS.md).
 - **Edge Functions**: CORS, structured redacted logging, and deployment are documented in [docs/EDGE_FUNCTIONS.md](docs/EDGE_FUNCTIONS.md).
 - **Design System & Shell**: Application-owned primitives (`src/shared/ui/primitives/`), composites (`src/shared/ui/composites/`), modular shell (`src/shared/ui/shell/`), and semantic shell tokens (`src/shared/styles/shell.css`) are documented in [DESIGN.md](DESIGN.md).
 
@@ -42,7 +43,6 @@ Feature ownership, public APIs, and the enforced dependency rules are documented
 ```bash
 npm ci
 supabase start          # requires Docker; local Auth site_url is http://localhost:5173
-supabase db reset       # applies all migrations + supabase/seed/mock-data.sql
 npm run dev             # starts Vite at http://localhost:5173
 ```
 
@@ -50,7 +50,7 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.
 
 ## Authentication and team access
 
-The auth provider restores the Supabase session and checks clinic membership before the workspace opens. Team controls follow the clinic role and target membership. Staff work with patients and appointments, admins also manage the team and calendar connection, and super-admin can change staff roles. [Architecture](docs/ARCHITECTURE.md) · [Security model](docs/SECURITY.md) · [Phase 6 report](PHASE_06_REPORT.md)
+The workspace requires an active staff account. Admins manage staff and the Google connection; only the super-admin manages admin roles. Local migrations do not seed users. Use an authorized development stack with an existing verified administrator for staff workflows. See [Phase 12](PHASE_12_REPORT.md) before changing environments.
 
 ## Verification & Database Types
 

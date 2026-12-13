@@ -24,9 +24,7 @@ export interface DashboardSnapshot {
 
 export const UPCOMING_DISPLAY_LIMIT = 5
 
-type DashboardAppointmentRow = Pick<CalendarApptRow, "id" | "patient_id" | "start_at" | "end_at" | "status" | "reason"> & {
-  patients: { full_name: string; op_number: string } | null
-}
+type DashboardAppointmentRow = CalendarApptRow
 
 type DashboardRows = {
   todayRows: DashboardAppointmentRow[]
@@ -40,14 +38,7 @@ type DashboardRows = {
 }
 
 function normalizeDashboardAppointment(row: DashboardAppointmentRow): NormalizedAppointment {
-  return normalizeAppointmentRow({
-    ...row,
-    patients: row.patients && { ...row.patients, email: null },
-    notes: null,
-    google_sync_status: null,
-    google_synced_at: null,
-    google_sync_error: null,
-  })
+  return normalizeAppointmentRow(row)
 }
 
 export function assembleDashboardSnapshot(params: DashboardRows): DashboardSnapshot {
@@ -82,13 +73,85 @@ export async function loadDashboardSnapshot(options: {
   const weekEnd = kolkataDateTimeToIso(addDaysToKey(todayKey, 8), "00:00")
   const weekStart = kolkataDateTimeToIso(addDaysToKey(todayKey, -7), "00:00")
 
-  const { data, error } = await supabase.rpc("get_dashboard_snapshot", {
-    p_today_start: todayStart,
-    p_tomorrow_start: tomorrowStart,
-    p_week_end: weekEnd,
-    p_registered_since: weekStart,
-    p_include_access_requests: options.includeAccessRequests,
+  const appointmentSelect =
+    "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)"
+
+  const [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult] =
+    await Promise.all([
+      supabase
+        .from("appointments")
+        .select(appointmentSelect)
+        .gte("start_at", todayStart)
+        .lt("start_at", tomorrowStart)
+        .order("start_at", { ascending: true })
+        .order("id", { ascending: true }),
+      supabase
+        .from("appointments")
+        .select(appointmentSelect)
+        .gte("start_at", tomorrowStart)
+        .lt("start_at", weekEnd)
+        .eq("status", "scheduled")
+        .order("start_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(UPCOMING_DISPLAY_LIMIT),
+      supabase
+        .from("appointments")
+        .select("id", { count: "exact", head: true })
+        .gte("start_at", tomorrowStart)
+        .lt("start_at", weekEnd)
+        .eq("status", "scheduled"),
+      supabase
+        .from("patients")
+        .select("id", { count: "exact", head: true })
+        .is("archived_at", null),
+      supabase
+        .from("patients")
+        .select("id", { count: "exact", head: true })
+        .is("archived_at", null)
+        .gte("created_at", weekStart),
+      supabase
+        .from("patients")
+        .select("id, full_name, op_number, created_at")
+        .is("archived_at", null)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(5),
+    ])
+
+  let pendingAccess: PendingAccessRequest[] | null = null
+  let pendingAccessCount = 0
+  if (options.includeAccessRequests) {
+    const [pendingResult, pendingCountResult] = await Promise.all([
+      supabase
+        .from("access_requests")
+        .select("id, full_name, designation, requested_at")
+        .eq("status", "pending")
+        .order("requested_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(3),
+      supabase
+        .from("access_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending"),
+    ])
+    if (pendingResult.error) throw new Error(pendingResult.error.message)
+    if (pendingCountResult.error) throw new Error(pendingCountResult.error.message)
+    pendingAccess = (pendingResult.data ?? []) as PendingAccessRequest[]
+    pendingAccessCount = pendingCountResult.count ?? 0
+  }
+
+  for (const result of [todayResult, upcomingResult, upcomingCountResult, activeResult, registeredResult, recentResult]) {
+    if (result.error) throw new Error(result.error.message)
+  }
+
+  return assembleDashboardSnapshot({
+    todayRows: (todayResult.data ?? []) as unknown as DashboardAppointmentRow[],
+    upcomingRows: (upcomingResult.data ?? []) as unknown as DashboardAppointmentRow[],
+    upcomingCount: upcomingCountResult.count ?? 0,
+    activePatients: activeResult.count ?? 0,
+    registeredThisWeek: registeredResult.count ?? 0,
+    recentRegistrations: (recentResult.data ?? []) as RecentPatientRegistration[],
+    pendingAccess,
+    pendingAccessCount,
   })
-  if (error) throw new Error(error.message)
-  return assembleDashboardSnapshot(data as unknown as DashboardRows)
 }

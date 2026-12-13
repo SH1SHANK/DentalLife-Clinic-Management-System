@@ -7,8 +7,8 @@ function confirmationCopy(confirmAction: PendingAction) {
     case "approve":
       return {
         title: "Approve access request?",
-        description: `This will invite ${confirmAction.request.full_name} (${confirmAction.request.email}) as a Staff member with clinic receptionist access.`,
-        confirmLabel: "Approve & Invite",
+        description: `${confirmAction.request.full_name} (${confirmAction.request.email}) will receive staff access. If they need to set up an account, they will be invited by email.`,
+        confirmLabel: "Approve access",
         destructive: false,
       }
     case "reject":
@@ -21,7 +21,7 @@ function confirmationCopy(confirmAction: PendingAction) {
     case "deactivate":
       return {
         title: "Deactivate user account?",
-        description: `${confirmAction.user.full_name} will immediately lose access to DentalLife records, appointments, and Edge Functions.`,
+        description: `${confirmAction.user.full_name} will no longer be able to sign in or access DentalLife records and appointments.`,
         confirmLabel: "Deactivate",
         destructive: true,
       }

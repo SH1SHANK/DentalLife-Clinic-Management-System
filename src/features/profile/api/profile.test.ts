@@ -16,6 +16,7 @@ test("uploadUserAvatar validates MIME and size and rolls back only the new objec
     async uploadAvatarObject(path: string) {
       uploaded.push(path)
     },
+    async confirmAvatarObject() {},
     async removeAvatarObjects(paths: string[]) {
       removed.push(...paths)
     },
@@ -46,7 +47,7 @@ test("profile persistence trims values and clears optional fields", async () => 
 
 test("avatar storage rolls back when the profile update matches no rows", async () => {
   const removed: string[] = []
-  server.use(http.patch(`${TEST_SUPABASE_URL}/rest/v1/users`, () =>
+  server.use(http.patch(`${TEST_SUPABASE_URL}/rest/v1/staff`, () =>
     HttpResponse.json({ code: "PGRST116", message: "No matching profile" }, { status: 406 }),
   ))
   await assert.rejects(uploadUserAvatar("u-1", "u-1/old.png", new File(["img"], "avatar.png", {
@@ -54,6 +55,7 @@ test("avatar storage rolls back when the profile update matches no rows", async 
   }), {
     ...supabaseProfileAdapter,
     async uploadAvatarObject() {},
+    async confirmAvatarObject() {},
     async removeAvatarObjects(paths) {
       removed.push(...paths)
     },

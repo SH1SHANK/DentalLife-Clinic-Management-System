@@ -26,7 +26,7 @@ export interface PatientSearchAdapter {
 }
 
 const DEFAULT_SELECT =
-  "id, op_number, full_name, age_years, sex, phone, phone_secondary, created_at, updated_at"
+  "id, op_number, full_name, date_of_birth, legacy_age_years, legacy_age_recorded_at, sex, phone, phone_secondary, created_at, updated_at"
 
 function escapeSearchTerm(value: string): string {
   return value
@@ -81,29 +81,27 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
     if (!supabase) {
       throw new Error("Database client is not configured.")
     }
+    let query = supabase.from("patients").select(select).is("archived_at", null)
     if (patterns) {
-      const { data, error } = await supabase
-        .rpc("search_active_patients", {
-          p_name_pattern: patterns.name,
-          p_code_pattern: patterns.code,
-          p_limit: limit,
-        })
-        .select(select)
-      if (error) throw new Error(error.message)
-      return data as T[]
+      // PostgREST's .or() takes raw filter syntax. Quote values separately
+      // from SQL pattern escaping so commas, quotes and parentheses are data.
+      const name = JSON.stringify(patterns.name)
+      const code = JSON.stringify(patterns.code)
+      const filters = [
+        `full_name.ilike.${name}`,
+        `op_number.ilike.${code}`,
+        `phone.ilike.${code}`,
+        `phone_secondary.ilike.${code}`,
+      ]
+      if (code !== name) filters.push(`op_number.ilike.${name}`)
+      query = query.or(filters.join(","))
     }
-
-    const { data, error } = await supabase
-      .from("patients")
-      .select(select)
-      .is("archived_at", null)
+    const { data, error } = await query
       .order("updated_at", { ascending: false })
+      .order("id")
       .limit(limit)
-
-    if (error) {
-      throw new Error(error.message)
-    }
-    return (data ?? []) as T[]
+    if (error) throw error
+    return data as T[]
   },
 }
 

@@ -39,7 +39,7 @@ export function StagedPatientFileRow({
 }: StagedPatientFileRowProps) {
   const statusLabel =
     item.status === "uploading"
-      ? `Uploading ${item.progress}%`
+      ? item.phase === "uploaded" ? "Verifying file…" : `Uploading ${item.progress}%`
       : item.status === "failed"
         ? "Failed"
         : "Ready"
@@ -143,7 +143,8 @@ export function StagedPatientFileRow({
             onChange={(event) =>
               onUpdate(item.localId, { description: event.target.value })
             }
-            disabled={item.status === "uploading"}
+            maxLength={500}
+            disabled={item.status !== "queued"}
           />
         </Field>
         {visits.length > 0 && (
@@ -156,6 +157,7 @@ export function StagedPatientFileRow({
             </FieldLabel>
             <Select
               value={item.visitId || "none"}
+              disabled={item.status !== "queued"}
               onValueChange={(value) =>
                 onUpdate(item.localId, {
                   visitId: value === "none" ? "" : value,

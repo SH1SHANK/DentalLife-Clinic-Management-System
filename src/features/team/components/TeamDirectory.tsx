@@ -184,7 +184,7 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
                           </Badge>
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
-                          {formatKolkataDate(u.created_at)}
+                          {formatKolkataDate(u.joined_at)}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex flex-wrap justify-end gap-1.5">
@@ -356,7 +356,7 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
               <dt className="text-muted-foreground">Designation</dt>
               <dd>{selectedUser.designation || "—"}</dd>
               <dt className="text-muted-foreground">Joined</dt>
-              <dd>{formatKolkataDate(selectedUser.created_at)}</dd>
+              <dd>{formatKolkataDate(selectedUser.joined_at)}</dd>
               <dt className="text-muted-foreground">Last login</dt>
               <dd>{formatKolkataDate(selectedUser.last_login_at)}</dd>
             </dl>

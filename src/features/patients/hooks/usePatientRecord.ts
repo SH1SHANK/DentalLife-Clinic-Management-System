@@ -9,7 +9,7 @@ import {
 } from "@/features/clinical-records"
 import {
   loadPatientFiles,
-  type SavedPatientFileRecord,
+  type SavedPatientFile,
 } from "@/features/patient-files"
 import { visitsKeys, visitsPolicy } from "@/features/clinical-records"
 import { patientFilesKeys, patientFilesPolicy } from "@/features/patient-files"
@@ -21,7 +21,7 @@ export interface LoadedPatientRecord {
   patient: PatientRow
   registrationDate: string
   visits: VisitSummary[]
-  files: SavedPatientFileRecord[]
+  files: SavedPatientFile[]
 }
 
 export type PatientRecordState =
@@ -35,9 +35,8 @@ export type PatientRecordState =
  * (Phase 11.7: three TanStack queries under feature-owned keys).
  *
  * The query layer never writes form state, so a background refresh cannot
- * clobber edits in progress. `patchPatient`/`dropFile` update the cached
- * record in place after confirmed mutations, exactly as the previous
- * hand-rolled state did.
+ * clobber edits in progress. File lifecycle changes are always refreshed
+ * from the server, including a failed deletion awaiting a retry.
  */
 export function usePatientRecord(options: {
   patientId?: string
@@ -49,7 +48,7 @@ export function usePatientRecord(options: {
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -129,9 +128,10 @@ export function usePatientRecord(options: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patientId])
 
+  /** Removes one confirmed-deleted file from the cached list. */
   const dropFile = React.useCallback(
     (fileId: string) => {
-      queryClient.setQueryData<SavedPatientFileRecord[]>(
+      queryClient.setQueryData<SavedPatientFile[]>(
         patientFilesKeys.patient(identity, patientId ?? ""),
         (previous) => previous?.filter((file) => file.id !== fileId),
       )

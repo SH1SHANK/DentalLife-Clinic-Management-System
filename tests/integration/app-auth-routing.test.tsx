@@ -20,7 +20,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     restoreSession(makeSession("staff"))
 
     server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
         HttpResponse.json([makeClinicAccess({ role: "staff" })]),
       ),
     )
@@ -38,14 +38,11 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     restoreSession(makeSession("admin"))
 
     server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
         HttpResponse.json([makeClinicAccess({ role: "admin" })]),
       ),
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/clinic_members`, () =>
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/staff`, () =>
         HttpResponse.json([]),
-      ),
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () =>
-        HttpResponse.json({ requests: [], members: [] }),
       ),
     )
 
@@ -67,7 +64,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     })
 
     server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
         HttpResponse.json([
           makeClinicAccess({
             role: "staff",
@@ -134,7 +131,7 @@ test("session ending without sign-out explains expiry on the sign-in screen", as
     }
   })
   server.use(
-    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
       HttpResponse.json([makeClinicAccess({ role: "staff" })]),
     ),
   )

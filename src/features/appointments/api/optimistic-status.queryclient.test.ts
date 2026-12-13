@@ -19,16 +19,17 @@ function appt(id: string, status: NormalizedAppointment["status"]): NormalizedAp
     reason: null,
     notes: null,
     status,
-    google_sync_status: null,
-    google_synced_at: null,
-    google_sync_error: null,
+    updated_at: "2026-12-12T09:00:00+05:30",
+    invitation_status: "not_sent",
+    invitation_sent_at: null,
+    invitation_error: null,
     date: "2026-12-12",
     timeLabel: "9:00 AM",
     endLabel: "9:30 AM",
   }
 }
 
-const KEY = ["appointments", "clinic-1", "user-a", "staff", "range", "2026-12-12", "2026-12-13"] as const
+const KEY = ["appointments", "user-a", "staff", "range", "2026-12-12", "2026-12-13"] as const
 
 /**
  * Simulates CalendarPage's patch/rollback contract against a real

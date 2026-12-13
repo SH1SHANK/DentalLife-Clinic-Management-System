@@ -2,13 +2,11 @@ import type { Session } from "@supabase/supabase-js"
 import type { ClinicRole } from "@/features/auth"
 import type { ClinicAccessState } from "@/features/auth/api/types"
 
-export const SYNTHETIC_CLINIC_ID = "00000000-0000-0000-0000-000000000001"
-
 export function makeClinicAccess(
   overrides: Partial<ClinicAccessState> = {},
 ): ClinicAccessState {
   return {
-    clinic_id: SYNTHETIC_CLINIC_ID,
+    haptics_enabled: true,
     role: "staff",
     member_status: "active",
     full_name: "Dr. Asha Rao",

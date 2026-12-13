@@ -64,7 +64,10 @@ describe("PhotosDocumentsSection staging & deletion", () => {
       id: "file-1",
       category: "xray",
       original_file_name: "molar-xray.jpg",
-      storage_path: "p1/molar-xray.jpg",
+      upload_status: "finalized",
+      uploaded_by: null,
+      description: null,
+      visit_id: null,
       mime_type: "image/jpeg",
       file_size: 2048,
     }
@@ -73,11 +76,11 @@ describe("PhotosDocumentsSection staging & deletion", () => {
 
     expect(screen.getByText("molar-xray.jpg")).toBeInTheDocument()
     await user.click(
-      screen.getByRole("button", { name: /remove photo molar-xray\.jpg/i }),
+      screen.getByRole("button", { name: /archive molar-xray\.jpg/i }),
     )
 
-    expect(await screen.findByText("Remove this photo?")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: /^remove$/i }))
+    expect(await screen.findByText("Archive this file?")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /^archive$/i }))
     await waitFor(() => {
       expect(onDelete).toHaveBeenCalledWith(saved)
     })
@@ -88,13 +91,17 @@ describe("PhotosDocumentsSection staging & deletion", () => {
       id: "restricted-file",
       category: "document",
       original_file_name: "synthetic-attachment.pdf",
-      storage_path: "synthetic/attachment.pdf",
+      upload_status: "finalized",
+      file_size: 2048,
+      uploaded_by: null,
+      description: null,
+      visit_id: null,
       mime_type: "application/pdf",
     }
     render(<Harness initialSaved={[file]} canDeleteSavedFile={() => false} />, { wrapper: TestProviders })
     expect(screen.getByText(file.original_file_name)).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: /remove document/i }),
+      screen.queryByRole("button", { name: /archive|delete/i }),
     ).toBeNull()
   })
 })

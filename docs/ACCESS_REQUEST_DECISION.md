@@ -1,10 +1,8 @@
 # Access-Request Abuse & Retention — Operator Decision Package (Phase 11.8)
 
-Status: **decision required — no implementation in 11.8.** Current behavior
-is unchanged from Phase 10.2; this document records the residual risk and
-the concrete options for the operator.
+Status: **decision required.** No automatic purge of staff applications.
 
-## Current state (verified in `submit_clinic_access_request`, migration 20261210230000)
+## Current state (`submit_access_request`, migration 20261213172846)
 
 - Anonymous RPC (`anon` execute granted), atomic under
   `pg_advisory_xact_lock`; per-call payloads are size-capped before

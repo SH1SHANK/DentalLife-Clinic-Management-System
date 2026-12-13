@@ -1,18 +1,15 @@
 import { isValidPhoneNumber } from "libphonenumber-js/min"
 import { z } from "zod"
 import { isValidEmail } from "@/shared/lib/email"
+import { getTodayInKolkata, isValidDateKey } from "@/shared/lib/date"
 
 export const patientSchema = z.object({
-  op_number: z.string().trim().min(1, "Enter OP number, e.g. 2026-0418."),
-  full_name: z.string().trim().min(1, "Enter patient name."),
-  age_years: z
-    .string()
-    .trim()
-    .refine(
-      (v) =>
-        v === "" || (/^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 125),
-      "Enter age between 0 and 125.",
-    ),
+  op_number: z.string().trim().min(1, "Enter OP number, e.g. 2026-0418.").max(40),
+  full_name: z.string().trim().min(1, "Enter patient name.").max(120),
+  date_of_birth: z.string().refine(
+    (v) => !v || (isValidDateKey(v) && v >= "1900-01-01" && v <= getTodayInKolkata()),
+    "Enter a valid date of birth, no later than today.",
+  ),
   sex: z.string().optional(),
   phone: z
     .string()
@@ -42,7 +39,7 @@ export type PatientFormValues = z.infer<typeof patientSchema>
 export const PATIENT_FORM_DEFAULTS: PatientFormValues = {
   op_number: "",
   full_name: "",
-  age_years: "",
+  date_of_birth: "",
   sex: "",
   phone: "",
   phone_secondary: "",
@@ -56,7 +53,7 @@ export const PATIENT_FORM_DEFAULTS: PatientFormValues = {
 export const FIELD_DOM_ID: Record<keyof PatientFormValues, string> = {
   op_number: "op-number",
   full_name: "full-name",
-  age_years: "age-years",
+  date_of_birth: "date-of-birth",
   sex: "sex-group",
   phone: "phone",
   phone_secondary: "phone-secondary",

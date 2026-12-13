@@ -1,25 +1,21 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js"
 import { mapAuthError } from "../model/errors.ts"
-import { supabase } from "../../../infrastructure/supabase/client.ts"
-export { authCallbackError } from "../../../infrastructure/supabase/client.ts"
+import { authCallbackError, supabase } from "../../../infrastructure/supabase/client.ts"
+import { updateUserProfile } from "../../profile/index.ts"
 import type { AuthActionError, ClinicAccessState } from "./types.ts"
+
+export { authCallbackError }
 
 export interface AuthAdapter {
   rpcClinicAccess: (accessToken?: string) => Promise<ClinicAccessState | null>
-  completeAccountSetup: (profile: { fullName: string; phone?: string; designation?: string }) => Promise<void>
   signInWithPassword: (email: string, password: string) => Promise<AuthActionError | null>
   resetPasswordForEmail: (email: string, redirectTo: string) => Promise<AuthActionError | null>
   updateAuthUser: (attrs: {
     email?: string
     password?: string
-    data?: Record<string, unknown>
   }) => Promise<AuthActionError | null>
-  verifyOtp: (
-    tokenHash: string,
-    type: "invite" | "recovery" | "email"
-  ) => Promise<{ email: string | null } | null>
-  getSessionEmail: () => Promise<{ hasSession: boolean; email: string | null }>
-  recordLoginActivity: (accessToken: string) => Promise<void>
+  verifyOtp: (tokenHash: string) => Promise<{ email: string | null } | null>
+  getSessionEmail: () => Promise<{ userId: string; email: string } | null>
   onAuthChange: (
     callback: (event: AuthChangeEvent, session: Session | null) => void
   ) => () => void
@@ -30,13 +26,10 @@ export interface AuthAdapter {
 export const supabaseAuthAdapter: AuthAdapter = {
   async rpcClinicAccess(accessToken) {
     if (!supabase) throw new Error("Supabase is not configured.")
-    const query = supabase.rpc("current_clinic_access")
+    const query = supabase.rpc("current_staff_access")
     if (accessToken) query.setHeader("Authorization", `Bearer ${accessToken}`)
     const { data, error } = await query
-    // Backend/RPC failures must NOT collapse into "no membership": throwing
-    // preserves the distinction between authorization denied and
-    // authorization unverifiable (Phase 11.8). Zero rows still means the
-    // token had no identity attached.
+    // An unverifiable session is not the same as a denied one.
     if (error) {
       const numericCode = /^\d{3}$/.test(error.code ?? "") ? Number(error.code) : undefined
       throw Object.assign(new Error(error.message), {
@@ -48,16 +41,6 @@ export const supabaseAuthAdapter: AuthAdapter = {
       return null
     }
     return data[0] as ClinicAccessState
-  },
-
-  async completeAccountSetup(profile) {
-    if (!supabase) throw new Error("Authentication is not configured.")
-    const { error } = await supabase.rpc("complete_my_account_setup", {
-      p_full_name: profile.fullName.trim(),
-      p_phone: profile.phone?.trim() ?? "",
-      p_designation: profile.designation?.trim() ?? "",
-    })
-    if (error) throw new Error(error.message)
   },
 
   async signInWithPassword(email, password) {
@@ -78,11 +61,11 @@ export const supabaseAuthAdapter: AuthAdapter = {
     return error ? { message: error.message, status: error.status } : null
   },
 
-  async verifyOtp(tokenHash, type) {
+  async verifyOtp(tokenHash) {
     if (!supabase) throw new Error("Authentication is not configured.")
     const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
-      type,
+      type: "invite",
     })
     if (error || !data.session) return null
     return { email: data.session.user.email ?? null }
@@ -90,15 +73,9 @@ export const supabaseAuthAdapter: AuthAdapter = {
 
   async getSessionEmail() {
     if (!supabase) throw new Error("Authentication is not configured.")
-    const { data } = await supabase.auth.getSession()
-    return {
-      hasSession: Boolean(data.session),
-      email: data.session?.user.email ?? null,
-    }
-  },
-
-  async recordLoginActivity(accessToken) {
-    await supabase?.rpc("record_login_activity").setHeader("Authorization", `Bearer ${accessToken}`)
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user?.invited_at || !user.email_confirmed_at || !user.email) return null
+    return { userId: user.id, email: user.email }
   },
 
   onAuthChange(callback) {
@@ -135,6 +112,9 @@ export async function requestPasswordReset(
   if (err && (err.status === 429 || err.message.toLowerCase().includes("rate"))) {
     return { ok: false, message: "Too many requests. Wait a moment and try again." }
   }
+  if (err && (!err.status || err.status >= 500)) {
+    return { ok: false, message: "Could not request a password reset. Check your connection and try again." }
+  }
   return {
     ok: true,
     message: "If an account matches that email, a password reset link has been sent.",
@@ -157,40 +137,24 @@ export async function verifyInviteLink(
 ): Promise<{ ok: true; email: string | null } | { ok: false; message: string }> {
   const search = new URLSearchParams(searchStr)
   const hash = new URLSearchParams(hashStr.replace(/^#/, ""))
-  const errDesc = hash.get("error_description") || search.get("error_description")
-  if (errDesc || hash.get("error") || search.get("error")) {
-    return {
-      ok: false,
-      message:
-        errDesc ||
-        "This invitation link is invalid or has expired. Ask the clinic administrator for a new invitation.",
-    }
-  }
+  const invalid = {
+    ok: false,
+    message: "This invitation is invalid or has expired. Ask the administrator to invite the same email again.",
+  } as const
+  if (authCallbackError || hash.has("error_description") || search.has("error_description") ||
+      hash.has("error") || search.has("error")) return invalid
 
   const tokenHash = search.get("token_hash")
-  const type = search.get("type")
   if (tokenHash) {
-    const verified = type === "invite" || type === "recovery" || type === "email"
-      ? await adapter.verifyOtp(tokenHash, type)
-      : null
-    if (!verified) {
-      return {
-        ok: false,
-        message:
-          "This invitation link is invalid or has expired. Ask the clinic administrator for a new invitation.",
-      }
-    }
-    return { ok: true, email: verified.email }
+    if (search.get("type") !== "invite") return invalid
+    const verified = await adapter.verifyOtp(tokenHash)
+    return verified ? { ok: true, email: verified.email } : invalid
   }
 
+  // With Supabase's standard email template the SDK has already exchanged
+  // the link and removed the fragment by the time this page mounts.
   const session = await adapter.getSessionEmail()
-  if (!session.hasSession) {
-    return {
-      ok: false,
-      message: "A valid clinic invitation link is required to create an account.",
-    }
-  }
-  return { ok: true, email: session.email }
+  return session ? { ok: true, email: session.email } : invalid
 }
 
 export async function completeInvitedAccountSetup(
@@ -204,35 +168,25 @@ export async function completeInvitedAccountSetup(
   adapter: AuthAdapter = supabaseAuthAdapter
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const session = await adapter.getSessionEmail()
-  if (!session.hasSession || session.email !== params.invitedEmail) {
+  if (!session || session.email !== params.invitedEmail) {
     return { ok: false, message: "Your invitation session has changed. Reopen your invitation link." }
   }
 
-  const pwdErr = await adapter.updateAuthUser({
-    password: params.password,
-    data: { full_name: params.fullName.trim() },
-  })
-  if (pwdErr) {
-    return { ok: false, message: pwdErr.message || "Could not set your password." }
-  }
-
   try {
-    await completeAccountSetup(
-      {
-        fullName: params.fullName,
-        phone: params.phone,
-        designation: params.designation,
-      },
-      adapter
-    )
-    return { ok: true }
+    await updateUserProfile(session.userId, params)
   } catch {
     return {
       ok: false,
-      message:
-        "Your password was saved, but your clinic membership could not be verified. Contact the administrator.",
+      message: "Could not save your staff profile. Retry, or ask the administrator to finish approving your account.",
     }
   }
+  // A different account may have signed in on another tab during the save.
+  if ((await adapter.getSessionEmail())?.userId !== session.userId) {
+    return { ok: false, message: "Your invitation session has changed. Reopen your invitation link." }
+  }
+  const error = await adapter.updateAuthUser({ password: params.password })
+  if (error) return { ok: false, message: "Could not set your password. Try a different password or use Forgot password at sign in." }
+  return { ok: true }
 }
 
 export async function resolveClinicAccess(
@@ -241,10 +195,7 @@ export async function resolveClinicAccess(
 ): Promise<ClinicAccessState> {
   const row = await adapter.rpcClinicAccess(access_token)
   if (row) return row
-  // No rows: authenticated identity without a membership record. Backend
-  // errors propagate from the adapter instead of reaching this fallback.
   return {
-    clinic_id: null,
     role: null,
     member_status: null,
     full_name: null,
@@ -253,21 +204,8 @@ export async function resolveClinicAccess(
     designation: null,
     avatar_url: null,
     access_request_status: "none",
+    haptics_enabled: null,
   }
-}
-
-export async function completeAccountSetup(
-  params: { fullName: string; phone?: string; designation?: string },
-  adapter: AuthAdapter = supabaseAuthAdapter
-): Promise<void> {
-  await adapter.completeAccountSetup(params)
-}
-
-export async function recordLoginActivity(
-  accessToken: string,
-  adapter: AuthAdapter = supabaseAuthAdapter
-): Promise<void> {
-  await adapter.recordLoginActivity(accessToken)
 }
 
 export function subscribeAuthState(

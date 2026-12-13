@@ -42,7 +42,7 @@ const STATUS_COPY: Record<
   unauthorized: {
     title: "Clinic access required",
     description:
-      "This account does not have an active DentalLife clinic membership.",
+      "This account does not have an active DentalLife staff access.",
     detail:
       "Sign out and submit an access request, or contact the clinic administrator. If your access was just granted, check again below.",
     kicker: "Clinic access",

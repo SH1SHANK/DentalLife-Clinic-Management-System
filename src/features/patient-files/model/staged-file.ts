@@ -13,7 +13,6 @@ export type StagedUploadPhase =
   | "pending"
   | "reserved"
   | "uploaded"
-  | "staged"
   | "finalized"
 
 export interface StagedPatientFile {
@@ -33,7 +32,6 @@ export interface StagedPatientFile {
   error?: string
   operationId: string
   fileId?: string
-  storagePath?: string
   phase: StagedUploadPhase
 }
 
@@ -68,6 +66,10 @@ export async function prepareStagedFiles(
   const prepared: StagedPatientFile[] = []
 
   for (const file of batch) {
+    if (!file.size) {
+      errors.push(`${file.name}: Choose a file that isn’t empty.`)
+      continue
+    }
     if (isPdfFile(file.name, file.type)) {
       if (file.size > MAX_FILE_BYTES) {
         errors.push(
@@ -78,7 +80,7 @@ export async function prepareStagedFiles(
       prepared.push({
         localId: crypto.randomUUID(),
         file,
-        processedBlob: file,
+        processedBlob: file.type ? file : file.slice(0, file.size, "application/pdf"),
         processedExt: "pdf",
         processedMime: "application/pdf",
         previewUrl: null,

@@ -144,7 +144,6 @@ Deno.test("sanitizeErrorClass categorizes failures without leaking raw messages"
   assertEquals(sanitizeErrorClass(new Error("Request timeout aborted")), "timeout")
   assertEquals(sanitizeErrorClass(new Error("Google authorization expired or was revoked")), "permanent_auth")
   assertEquals(sanitizeErrorClass(new Error("Storage bucket unavailable")), "storage_error")
-  assertEquals(sanitizeErrorClass(new Error("Queue unavailable")), "queue_unavailable")
   assertEquals(sanitizeErrorClass(new Error("Google API 503")), "transient_external")
   assertEquals(sanitizeErrorClass(new Error("Unexpected crash")), "internal_error")
 })

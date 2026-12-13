@@ -1,5 +1,4 @@
 import { supabase } from "@/infrastructure/supabase/client"
-import type { Json } from "@/infrastructure/supabase/database.types"
 import {
   isoToKolkataParts,
   kolkataDateTimeToIso,
@@ -9,7 +8,9 @@ export interface PatientRow {
   id: string
   op_number: string
   full_name: string
-  age_years: number | null
+  date_of_birth: string | null
+  legacy_age_years: number | null
+  legacy_age_recorded_at: string | null
   sex: string | null
   phone: string | null
   phone_secondary: string | null
@@ -32,7 +33,7 @@ export interface OpConflict {
 export interface PatientSaveInput {
   op_number: string
   full_name: string
-  age_years: string
+  date_of_birth: string
   sex?: string
   phone: string
   phone_secondary: string
@@ -45,11 +46,11 @@ export interface PatientSaveInput {
 }
 
 /** The shape `public.save_patient_tx` consumes as `p_input`. */
-export interface PatientRpcInput {
+export type PatientRpcInput = {
   created_at: string
   op_number: string
   full_name: string
-  age_years: number | null
+  date_of_birth: string | null
   sex: string | null
   phone: string
   phone_secondary: string | null
@@ -60,28 +61,14 @@ export interface PatientRpcInput {
   general_notes: string | null
 }
 
-export interface PatientSaveTreatment {
+export type PatientSaveTreatment = {
   treatment_type: string
   description: string | null
   status: "planned" | "in_progress" | "completed"
   treatment_date: string
 }
 
-export interface PatientConflictSnapshot {
-  op_number: string
-  full_name: string
-  age_years: number | null
-  sex: string | null
-  phone: string | null
-  phone_secondary: string | null
-  email: string | null
-  address: string | null
-  blood_group: string | null
-  medical_alerts: string | null
-  general_notes: string | null
-  archived_at: string | null
-  created_at: string
-}
+export type PatientConflictSnapshot = Omit<PatientRow, "id" | "revision">
 
 export type PatientSaveOutcome =
   | { outcome: "ok"; patientId: string; revision: number; treatments: number }
@@ -128,10 +115,7 @@ export interface PatientAdapter {
 }
 
 const PATIENT_COLUMNS =
-  "id, op_number, full_name, age_years, sex, phone, phone_secondary, email, address, blood_group, medical_alerts, general_notes, archived_at, created_at, revision"
-
-const UNIQUE_OP_VIOLATION =
-  /duplicate key value violates unique constraint "patients_(lower_op_number_idx|op_number_key)"/
+  "id, op_number, full_name, date_of_birth, legacy_age_years, legacy_age_recorded_at, sex, phone, phone_secondary, email, address, blood_group, medical_alerts, general_notes, archived_at, created_at, revision"
 
 export const supabasePatientAdapter: PatientAdapter = {
   async fetchPatient(patientId) {
@@ -141,9 +125,8 @@ export const supabasePatientAdapter: PatientAdapter = {
       .select(PATIENT_COLUMNS)
       .eq("id", patientId)
       .maybeSingle()
-    if (error) throw new Error(error.message)
-    if (!data) return null
-    return data as PatientRow
+    if (error) throw error
+    return data
   },
 
   async findOpConflict(opNumber, excludePatientId) {
@@ -151,15 +134,13 @@ export const supabasePatientAdapter: PatientAdapter = {
     let query = supabase
       .from("patients")
       .select("id, full_name, archived_at")
-      .ilike("op_number", opNumber)
+      .filter("op_number", "imatch", `^${opNumber.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)
       .limit(1)
     if (excludePatientId) {
       query = query.neq("id", excludePatientId)
     }
-    const { data } = await query
-    const match = (data ?? [])[0] as
-      | { id: string; full_name: string; archived_at: string | null }
-      | undefined
+    const { data: match, error } = await query.maybeSingle()
+    if (error) throw error
     if (!match) return null
     return {
       id: match.id,
@@ -172,12 +153,12 @@ export const supabasePatientAdapter: PatientAdapter = {
     if (!supabase) throw new Error("Database client is not configured.")
     const { data, error } = await supabase.rpc("save_patient_tx", {
       p_operation_id: request.operationId,
-      p_input: rpcInput as unknown as Json,
-      p_patient_id: (request.patientId ?? null) as unknown as string,
-      p_expected_revision: (request.expectedRevision ?? null) as unknown as number,
-      p_treatments: request.treatments as unknown as Json,
+      p_input: rpcInput,
+      p_patient_id: request.patientId,
+      p_expected_revision: request.expectedRevision,
+      p_treatments: request.treatments,
     })
-    if (error) throw new Error(error.message)
+    if (error) throw error
     return (data ?? {}) as Record<string, unknown>
   },
 
@@ -188,7 +169,7 @@ export const supabasePatientAdapter: PatientAdapter = {
       p_expected_revision: expectedRevision,
       p_archived: archived,
     })
-    if (error) throw new Error(error.message)
+    if (error) throw error
     return (data ?? {}) as Record<string, unknown>
   },
 }
@@ -198,12 +179,11 @@ export function toPatientRpcInput(input: PatientSaveInput): PatientRpcInput {
     created_at: kolkataDateTimeToIso(input.registrationDate, "00:00"),
     op_number: input.op_number.trim(),
     full_name: input.full_name.trim(),
-    age_years:
-      input.age_years.trim() === "" ? null : Number(input.age_years),
+    date_of_birth: input.date_of_birth || null,
     sex: input.sex || null,
     phone: input.phone,
     phone_secondary: input.phone_secondary || null,
-    email: input.email.trim() || null,
+    email: input.email.trim().toLowerCase() || null,
     address: input.address.trim() || null,
     blood_group: input.blood_group || null,
     medical_alerts: input.medical_alerts.trim() || null,
@@ -242,7 +222,9 @@ function mapConflictSnapshot(value: unknown): PatientConflictSnapshot {
   return {
     op_number: asString(raw.op_number),
     full_name: asString(raw.full_name),
-    age_years: raw.age_years === null ? null : asNumber(raw.age_years),
+    date_of_birth: asString(raw.date_of_birth) || null,
+    legacy_age_years: raw.legacy_age_years == null ? null : asNumber(raw.legacy_age_years),
+    legacy_age_recorded_at: asString(raw.legacy_age_recorded_at) || null,
     sex: raw.sex === null ? null : asString(raw.sex),
     phone: raw.phone === null ? null : asString(raw.phone),
     phone_secondary:
@@ -379,4 +361,3 @@ export interface RecentPatientRegistration {
   created_at: string
 }
 
-export { UNIQUE_OP_VIOLATION }

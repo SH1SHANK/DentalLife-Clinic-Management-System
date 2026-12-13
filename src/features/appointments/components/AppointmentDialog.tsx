@@ -1,6 +1,6 @@
 import * as React from "react"
 import { AlertCircle, Check, ChevronsUpDown } from "lucide-react"
-import { notifySuccess } from "@/shared/lib/toast"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import {
   ConfirmDialog,
   Popover,
@@ -47,7 +47,8 @@ import {
 import { searchPatients } from "@/features/patients"
 import { patientsKeys, patientsListPolicy } from "@/features/patients"
 import { useAuth } from "@/features/auth"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { appointmentsKeys } from "@/features/appointments/api/query-keys"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { isSupabaseConfigured } from "@/shared/config/env"
@@ -63,6 +64,7 @@ export interface AppointmentPatientOption {
 
 export interface EditableAppointment {
   id: string
+  updated_at: string
   patient_id: string
   patient_name: string
   patient_op: string
@@ -97,10 +99,11 @@ export function AppointmentDialog({
   const [patientSearch, setPatientSearch] = React.useState("")
   const [debouncedPatientSearch, setDebouncedPatientSearch] = React.useState("")
   const { state: authState } = useAuth()
+  const queryClient = useQueryClient()
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -204,18 +207,21 @@ export function AppointmentDialog({
           endTime24,
           reason,
           notes,
-          editingId: editingAppointment?.id,
+          editing: editingAppointment,
         }),
       )
 
       if (!result.ok) {
+        if (result.stale) void queryClient.invalidateQueries({ queryKey: appointmentsKeys.all(identity) })
         setFormError(result.message)
         return
       }
 
-      notifySuccess(
-        editingAppointment ? "Appointment updated." : "Appointment added.",
-      )
+      if (result.invitationFailed) {
+        notifyError("Appointment saved. Open it in Calendar to retry the invitation.")
+      } else {
+        notifySuccess(editingAppointment ? "Appointment updated." : "Appointment added.")
+      }
       onSaved()
       onOpenChange(false)
     } catch {
@@ -235,13 +241,18 @@ export function AppointmentDialog({
     setSaving(true)
     try {
       const result = await trackCriticalOperation("appointment-status", () =>
-        transitionAppointmentStatus(editingAppointment.id, "cancelled"),
+        transitionAppointmentStatus(editingAppointment, "cancelled"),
       )
       if (!result.ok) {
+        if (result.stale) void queryClient.invalidateQueries({ queryKey: appointmentsKeys.all(identity) })
         setFormError(result.message)
         return
       }
-      notifySuccess("Appointment cancelled.")
+      if (result.invitationFailed) {
+        notifyError("Appointment cancelled. Open it in Calendar to retry the Google cancellation.")
+      } else {
+        notifySuccess("Appointment cancelled.")
+      }
       onSaved()
       onOpenChange(false)
     } catch {
@@ -368,8 +379,8 @@ export function AppointmentDialog({
                     const hasValidEmail = isValidInviteEmail(email)
                     if (hasValidEmail) {
                       return (
-                        <p className="text-xs text-muted-foreground">
-                          Google Calendar invitation will be sent to {email}.
+                        <p className="wrap-anywhere text-xs text-muted-foreground">
+                          If Google Calendar is connected, it can invite {email}.
                         </p>
                       )
                     }

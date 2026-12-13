@@ -1,5 +1,7 @@
 # Mock data: markers, removal, and re-seeding
 
+> Historical, pre-Phase 12 instructions. Seeding is disabled. Do not run the old seed or removal SQL on the consolidated schema.
+
 This project's Supabase database is seeded with a synthetic Chennai / Tamil Nadu clinic dataset for local development and demos. This file is the contract future agents must follow before inserting or deleting rows.
 
 - Seed script: [`supabase/seed/mock-data.sql`](../supabase/seed/mock-data.sql) (configured as the canonical local seed in `supabase/config.jsonc` `db.seed.sql_paths` for `supabase db reset`)

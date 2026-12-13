@@ -1,53 +1,10 @@
-import { supabase } from "@/infrastructure/supabase/client"
-import { isRetryableError } from "@/shared/lib/query-client"
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js"
 import pLimit from "p-limit"
-import type { PatientFileCategory } from "../model/patient-file"
-
-export type PatientFileUploadStatus =
-  | "reserved"
-  | "staged"
-  | "finalized"
-  | "archived"
-  | "deletion_pending"
-
-export interface SavedPatientFileRecord {
-  id: string
-  category: PatientFileCategory
-  original_file_name: string
-  storage_path: string
-  mime_type: string
-  file_size: number
-  description: string | null
-  visit_id: string | null
-  upload_status: PatientFileUploadStatus
-  uploaded_by: string | null
-  operation_id: string | null
-  thumbnailUrl?: string
-}
-
-export type StagedUploadPhase =
-  | "pending"
-  | "reserved"
-  | "uploaded"
-  | "staged"
-  | "finalized"
-
-export interface StagedPatientFileInput {
-  localId: string
-  file: File
-  processedBlob: Blob | null
-  processedExt: string | null
-  processedMime: string | null
-  previewUrl: string | null
-  category: PatientFileCategory
-  description: string
-  visitId: string
-  status: "queued" | "uploading" | "uploaded" | "failed"
-  operationId: string
-  fileId?: string
-  storagePath?: string
-  phase: StagedUploadPhase
-}
+import { supabase } from "@/infrastructure/supabase/client"
+import { invokeFunction } from "@/infrastructure/supabase/functions"
+import { retryDelay, shouldRetry } from "@/shared/lib/query-client"
+import type { SavedPatientFile } from "../model/patient-file"
+import type { StagedPatientFile, StagedUploadPhase } from "../model/staged-file"
 
 export interface PatientFileUploadProgress {
   localId: string
@@ -55,370 +12,179 @@ export interface PatientFileUploadProgress {
   progress: number
   phase: StagedUploadPhase
   fileId?: string
-  storagePath?: string
   error?: string
 }
 
-export type DeletePatientFileResult =
-  | { ok: true; status: "deletion_pending" }
-  | { ok: false; message: string }
-
-export interface PatientFilesAdapter {
-  listFiles: (patientId: string) => Promise<SavedPatientFileRecord[]>
-  reserve: (input: {
-    operationId: string
-    patientId: string
-    category: PatientFileCategory
-    originalFileName: string
-    mimeType: string
-    declaredSize: number
-    description: string | null
-    visitId: string | null
-  }) => Promise<Record<string, unknown>>
-  upload: (
-    storagePath: string,
-    blob: Blob,
-    contentType: string,
-  ) => Promise<void>
-  markStaged: (fileId: string) => Promise<Record<string, unknown>>
-  finalize: (fileId: string) => Promise<Record<string, unknown>>
-  requestDeletion: (
-    fileId: string,
-    reason?: string,
-  ) => Promise<Record<string, unknown>>
-  signFileUrls: (
-    storagePaths: string[],
-    expiresInSeconds: number,
-  ) => Promise<Array<string | undefined>>
+export async function loadPatientFiles(patientId: string): Promise<SavedPatientFile[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase
+    .from("patient_files")
+    .select("id, category, original_file_name, mime_type, file_size, description, visit_id, upload_status, uploaded_by")
+    .eq("patient_id", patientId)
+    .in("upload_status", ["finalized", "archived", "deletion_pending"])
+    .order("created_at", { ascending: false })
+  if (error) throw new Error("Could not load patient files. Try again.")
+  return data as SavedPatientFile[]
 }
 
-const FILE_COLUMNS =
-  "id, category, original_file_name, storage_path, mime_type, file_size, description, visit_id, upload_status, uploaded_by, operation_id"
+class FileRequestError extends Error {
+  readonly status: number
+  readonly code?: string
 
-const ALREADY_EXISTS_PATTERN = /already exists|duplicate/i
-
-export const supabasePatientFilesAdapter: PatientFilesAdapter = {
-  async listFiles(patientId) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase
-      .from("patient_files")
-      .select(FILE_COLUMNS)
-      .eq("patient_id", patientId)
-      .order("created_at", { ascending: false })
-    if (error) throw new Error(error.message)
-    return (data ?? []) as SavedPatientFileRecord[]
-  },
-
-  async reserve(input) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase.rpc("reserve_patient_file", {
-      p_operation_id: input.operationId,
-      p_patient_id: input.patientId,
-      p_category: input.category,
-      p_original_file_name: input.originalFileName,
-      p_mime_type: input.mimeType,
-      p_declared_size: input.declaredSize,
-      p_description: input.description ?? undefined,
-      p_visit_id: input.visitId ?? undefined,
-    })
-    if (error) throw new Error(error.message)
-    return (data ?? {}) as Record<string, unknown>
-  },
-
-  async upload(storagePath, blob, contentType) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { error } = await supabase.storage
-      .from("patient-files")
-      .upload(storagePath, blob, { contentType, upsert: false })
-    if (error) throw new Error(error.message)
-  },
-
-  async markStaged(fileId) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase.rpc("mark_patient_file_staged", {
-      p_file_id: fileId,
-    })
-    if (error) throw new Error(error.message)
-    return (data ?? {}) as Record<string, unknown>
-  },
-
-  async finalize(fileId) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase.rpc("finalize_patient_file", {
-      p_file_id: fileId,
-    })
-    if (error) throw new Error(error.message)
-    return (data ?? {}) as Record<string, unknown>
-  },
-
-  async requestDeletion(fileId, reason) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase.rpc(
-      "request_patient_file_deletion",
-      {
-        p_file_id: fileId,
-        p_reason: reason ?? undefined,
-      },
-    )
-    if (error) throw new Error(error.message)
-    return (data ?? {}) as Record<string, unknown>
-  },
-
-  async signFileUrls(storagePaths, expiresInSeconds) {
-    if (!supabase || storagePaths.length === 0) return []
-    if (storagePaths.length === 1) {
-      const { data, error } = await supabase.storage
-        .from("patient-files")
-        .createSignedUrl(storagePaths[0], expiresInSeconds)
-      return [error || !data?.signedUrl ? undefined : data.signedUrl]
-    }
-    const { data, error } = await supabase.storage
-      .from("patient-files")
-      .createSignedUrls(storagePaths, expiresInSeconds)
-    if (error || !data) return storagePaths.map(() => undefined)
-    return storagePaths.map((_, idx) => data[idx]?.signedUrl ?? undefined)
-  },
-}
-
-function asString(value: unknown): string {
-  return typeof value === "string" ? value : ""
-}
-
-function mapRpcOutcome(
-  raw: Record<string, unknown>,
-): Record<string, unknown> {
-  return raw
-}
-
-export async function loadPatientFiles(
-  patientId: string,
-  adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
-): Promise<SavedPatientFileRecord[]> {
-  const files = await adapter.listFiles(patientId)
-  if (files.length === 0) return files
-  const signedUrls = await adapter.signFileUrls(
-    files.map((f) => f.storage_path),
-    3600,
-  )
-  return files.map((file, idx) => ({
-    ...file,
-    thumbnailUrl: signedUrls[idx],
-  }))
-}
-
-function isAlreadyExistsError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false
-  return ALREADY_EXISTS_PATTERN.test(err.message)
-}
-
-function mapOutcomeField(
-  raw: Record<string, unknown>,
-): { field: string; message: string } {
-  return {
-    field: asString(raw.field),
-    message: asString(raw.message),
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
   }
 }
 
-/**
- * Uploads a batch of staged files through the reservation → upload → staged →
- * finalized lifecycle. Each step is idempotent: the item carries its phase,
- * file id and storage path across retries so a lost response resumes from the
- * last committed state rather than starting over.
- */
+async function fileRequest<T>(body: Record<string, unknown>): Promise<T> {
+  if (!navigator.onLine) throw new FileRequestError("You’re offline. Reconnect and try again.", 0)
+  try {
+    return await invokeFunction<T>("patient-files-r2", { body })
+  } catch (error) {
+    if (error instanceof FunctionsHttpError) {
+      const response: Response = error.context
+      const details = await response.json().catch(() => null)
+      throw new FileRequestError(details?.error ?? "File request failed. Try again.", response.status, details?.code)
+    }
+    if (error instanceof FunctionsFetchError || error instanceof FunctionsRelayError) {
+      throw new FileRequestError("Check your connection and try again.", 503)
+    }
+    throw error
+  }
+}
+
+export async function fetchPatientFile(fileId: string, disposition: "inline" | "attachment", signal?: AbortSignal) {
+  const { url } = await fileRequest<{ url: string }>({ action: "get_download_url", fileId, disposition })
+  const response = await fetch(url, {
+    cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal,
+  })
+  if (!response.ok) throw new FileRequestError("Could not retrieve the file. Try again.", response.status)
+  return response.blob()
+}
+
+export async function downloadPatientFile(file: SavedPatientFile) {
+  const blob = await fetchPatientFile(file.id, "attachment")
+  const link = document.createElement("a")
+  const extension = file.mime_type === "application/pdf" ? "pdf" : file.mime_type === "image/jpeg" ? "jpg" : file.mime_type.slice(6)
+  link.download = `${file.original_file_name.replace(/\.[^.]+$/, "")}.${extension}`
+  link.href = URL.createObjectURL(blob)
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+function putFile(url: string, item: StagedPatientFile, progress: (percent: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) progress(Math.floor(100 * event.loaded / event.total))
+    }
+    xhr.onload = () => {
+      // A previous PUT may have succeeded without its response reaching us.
+      // Only confirmation against the reservation can declare the file saved.
+      if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 412) resolve()
+      else reject(new FileRequestError("Upload failed. Try again.", xhr.status))
+    }
+    xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new FileRequestError("Upload interrupted. Check your connection and try again.", 503))
+    xhr.open("PUT", url)
+    xhr.timeout = 120_000
+    xhr.setRequestHeader("Content-Type", item.processedMime)
+    xhr.setRequestHeader("If-None-Match", "*")
+    xhr.send(item.processedBlob)
+  })
+}
+
+type Reservation = { fileId: string } & (
+  | { status: "reserved"; uploadUrl: string }
+  | { status: "finalized" }
+)
+
+const limitUpload = pLimit(3)
+
 export async function uploadPatientFileBatch(
   patientId: string,
-  items: StagedPatientFileInput[],
-  onProgress?: (update: PatientFileUploadProgress) => void,
-  adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
+  items: StagedPatientFile[],
+  onProgress: (update: PatientFileUploadProgress) => void,
 ): Promise<{ succeeded: number; failed: number }> {
-  const queue = items.filter((i) => i.phase !== "finalized")
-  if (queue.length === 0) return { succeeded: 0, failed: 0 }
-
   let succeeded = 0
   let failed = 0
-  const limit = pLimit(3)
-
-  await Promise.all(
-    queue.map((item) =>
-      limit(async () => {
-
-      let { fileId, storagePath, phase } = item
-      const blob = item.processedBlob ?? item.file
-      const mimeType = item.processedMime ?? item.file.type ?? "image/jpeg"
-
-      // Bounded same-operation retry (Phase 11.7 §11): each attempt resumes
-      // from the last committed phase with the SAME operationId/fileId, so a
-      // transient network failure cannot orphan or duplicate the upload.
-      // Non-transient (validation/auth) failures surface immediately.
-      for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        if (phase === "pending") {
-          const raw = await adapter.reserve({
-            operationId: item.operationId,
-            patientId,
-            category: item.category,
-            originalFileName: item.file.name,
-            mimeType,
-            declaredSize: blob.size,
-            description: item.description.trim() || null,
-            visitId: item.visitId || null,
-          })
-          const result = mapRpcOutcome(raw)
-          if (result.outcome !== "ok") {
-            throw new Error(asString(result.message) || "Could not reserve the upload.")
-          }
-          fileId = asString(result.file_id)
-          storagePath = asString(result.storage_path)
-          phase = "reserved"
-          onProgress?.({
-            localId: item.localId,
-            status: "uploading",
-            progress: 25,
-            phase: "reserved",
-            fileId,
-            storagePath,
-          })
-        }
-
-        if (phase === "reserved") {
-          try {
-            await adapter.upload(storagePath!, blob, mimeType)
-          } catch (err) {
-            if (!isAlreadyExistsError(err)) throw err
-          }
-          phase = "uploaded"
-          onProgress?.({
-            localId: item.localId,
-            status: "uploading",
-            progress: 55,
-            phase: "uploaded",
-            fileId,
-            storagePath,
-          })
-        }
-
-        if (phase === "uploaded") {
-          const raw = await adapter.markStaged(fileId!)
-          const result = mapRpcOutcome(raw)
-          if (result.outcome !== "ok") {
-            if (asString(result.field) === "upload") {
+  await Promise.all(items.map((item) => {
+    if (item.status === "uploading" || item.status === "uploaded") return
+    let { fileId, phase, progress } = item
+    const report = (percent: number, status: PatientFileUploadProgress["status"] = "uploading", error?: string) => {
+      progress = percent
+      onProgress({ localId: item.localId, fileId, phase, status, progress, error })
+    }
+    report(phase === "uploaded" ? 100 : 0)
+    return limitUpload(async () => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          if (phase !== "uploaded" || !fileId) {
+            const reservation = await fileRequest<Reservation>({
+              action: "create_upload_url",
+              operationId: item.operationId,
+              patientId,
+              category: item.category,
+              originalFileName: item.file.name,
+              mimeType: item.processedMime,
+              fileSize: item.processedBlob.size,
+              description: item.description.trim() || null,
+              visitId: item.visitId || null,
+            })
+            fileId = reservation.fileId
+            if (reservation.status === "reserved") {
               phase = "reserved"
-              onProgress?.({
-                localId: item.localId,
-                status: "uploading",
-                progress: 25,
-                phase: "reserved",
-                fileId,
-                storagePath,
-              })
-              throw new Error("Uploaded object was not found; retrying the upload.")
+              report(0)
+              await putFile(reservation.uploadUrl, item, report)
+              phase = "uploaded"
+            } else {
+              phase = "finalized"
             }
-            throw new Error(asString(result.message) || "Could not stage the upload.")
           }
-          phase = "staged"
-          onProgress?.({
-            localId: item.localId,
-            status: "uploading",
-            progress: 75,
-            phase: "staged",
-            fileId,
-            storagePath,
-          })
-        }
-
-        if (phase === "staged") {
-          const raw = await adapter.finalize(fileId!)
-          const result = mapRpcOutcome(raw)
-          if (result.outcome !== "ok") {
-            if (asString(result.field) === "upload") {
-              phase = "reserved"
-              onProgress?.({
-                localId: item.localId,
-                status: "uploading",
-                progress: 25,
-                phase: "reserved",
-                fileId,
-                storagePath,
-              })
-              throw new Error("Uploaded object was not found; retrying the upload.")
-            }
-            throw new Error(asString(result.message) || "Could not finalize the upload.")
+          if (phase === "uploaded") {
+            report(100)
+            const confirmed = await fileRequest<{ status: string }>({ action: "confirm_upload", fileId })
+            if (confirmed.status !== "finalized") throw new Error("Could not confirm the upload. Try again.")
+            phase = "finalized"
           }
-          phase = "finalized"
+          succeeded++
+          report(100, "uploaded")
+          return
+        } catch (error) {
+          const missing = error instanceof FileRequestError && error.code === "missing"
+          if (missing) phase = "reserved"
+          if ((missing && attempt < 2) || shouldRetry(attempt, error)) {
+            await new Promise((resolve) => window.setTimeout(resolve, retryDelay(attempt, error)))
+            continue
+          }
+          failed++
+          report(progress, "failed", error instanceof Error ? error.message : "Upload failed. Try again.")
+          return
         }
-
-        succeeded++
-        onProgress?.({
-          localId: item.localId,
-          status: "uploaded",
-          progress: 100,
-          phase: "finalized",
-          fileId,
-          storagePath,
-        })
-        break
-      } catch (err) {
-        const objectMissing =
-          err instanceof Error &&
-          err.message.startsWith("Uploaded object was not found")
-        if (attempt < 2 && (objectMissing || isRetryableError(err))) {
-          continue
-        }
-        failed++
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "Upload failed. Check your connection and try again."
-        onProgress?.({
-          localId: item.localId,
-          status: "failed",
-          progress: phase === "pending" ? 0 : 25,
-          phase,
-          fileId,
-          storagePath,
-          error: msg,
-        })
       }
-      }
-      }),
-    ),
-  )
-
+    })
+  }))
   return { succeeded, failed }
 }
 
-/**
- * Requests durable deletion of a patient file. The metadata row transitions to
- * `deletion_pending`; a service-side worker removes the Storage object. The
- * caller removes the row from the UI immediately and surfaces a scheduling
- * message rather than a per-call success/failure on the Storage object.
- */
-export async function requestPatientFileDeletion(
-  fileId: string,
-  reason: string | null,
-  adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
-): Promise<DeletePatientFileResult> {
+export async function requestPatientFileDeletion(file: SavedPatientFile): Promise<
+  | { ok: true; status: "archived" | "deleted" }
+  | { ok: false; message: string }
+> {
+  const archive = file.upload_status === "finalized"
   try {
-    const raw = await adapter.requestDeletion(fileId, reason ?? undefined)
-    const result = mapRpcOutcome(raw)
-    if (result.outcome === "ok") {
-      return { ok: true, status: "deletion_pending" }
+    const result = await fileRequest<{ status: string }>({
+      action: archive ? "archive_file" : "delete_file",
+      fileId: file.id,
+    })
+    const status = archive ? "archived" : "deleted"
+    if (result.status !== status) throw new Error("File change not confirmed. Refresh and try again.")
+    return { ok: true, status }
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "File change not confirmed. Refresh and try again.",
     }
-    return { ok: false, message: asString(result.message) || "Could not delete the file." }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "File delete failed"
-    return { ok: false, message: msg }
   }
 }
-
-export async function getPatientFileUrl(
-  storagePath: string,
-  expiresInSeconds = 300,
-  adapter: PatientFilesAdapter = supabasePatientFilesAdapter,
-): Promise<string | null> {
-  const [url] = await adapter.signFileUrls([storagePath], expiresInSeconds)
-  return url ?? null
-}
-
-export { mapOutcomeField }

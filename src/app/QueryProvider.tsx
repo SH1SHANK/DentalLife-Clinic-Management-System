@@ -6,7 +6,7 @@ import { resetConnectivity } from "@/shared/lib/connectivity"
 
 /**
  * Privacy fence (Phase 11.7 §5): whenever the authenticated identity
- * (user + clinic + role) changes — sign-out, account switch, session
+ * (user + role) changes — sign-out, account switch, session
  * invalidation, role change — cancel in-flight queries and clear the whole
  * in-memory cache. Late responses for cancelled/removed queries cannot
  * repopulate state. Keys also embed the identity as a second fence.
@@ -16,7 +16,7 @@ function AuthCacheFence() {
   const client = getAppQueryClient()
   const identity =
     state.status === "ready"
-      ? `${state.userId}:${state.access.clinicId}:${state.access.role}`
+      ? `${state.userId}:${state.access.role}`
       : "signed-out"
   const previousRef = React.useRef(identity)
 

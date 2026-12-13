@@ -13,9 +13,9 @@ const CAPABILITIES = [
   },
   {
     icon: CalendarDays,
-    title: "Operatory scheduling & calendar sync",
+    title: "Scheduling & appointment invitations",
     description:
-      "Manage daily, weekly, and monthly chairside appointments with status tracking and optional Google Calendar synchronization.",
+      "Manage daily, weekly, and monthly chairside appointments with status tracking and optional Google Calendar invitations.",
   },
   {
     icon: FileText,

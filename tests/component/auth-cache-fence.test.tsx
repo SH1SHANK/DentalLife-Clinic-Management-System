@@ -12,7 +12,6 @@ function readyState(userId: string, role: "staff" | "admin"): AuthState {
     status: "ready",
     userId,
     access: {
-      clinicId: "clinic-1",
       role,
       fullName: "Test User",
       email: "user@dentallife.test",

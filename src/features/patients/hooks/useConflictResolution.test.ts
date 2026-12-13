@@ -9,7 +9,9 @@ function makePatientRow(overrides: Partial<PatientRow> = {}): PatientRow {
     id: "p-1",
     op_number: "OP-01",
     full_name: "Original Name",
-    age_years: 30,
+    date_of_birth: null,
+    legacy_age_years: 30,
+    legacy_age_recorded_at: null,
     sex: "Female",
     phone: "+919800000001",
     phone_secondary: null,
@@ -29,7 +31,9 @@ function makeCurrentSnapshot(overrides: Partial<PatientConflictSnapshot> = {}): 
   return {
     op_number: "OP-01",
     full_name: "Original Name",
-    age_years: 30,
+    date_of_birth: null,
+    legacy_age_years: 30,
+    legacy_age_recorded_at: null,
     sex: "Female",
     phone: "+919800000001",
     phone_secondary: null,
@@ -48,7 +52,7 @@ function makeLocalValues(overrides: Partial<PatientFormValues> = {}): PatientFor
   return {
     op_number: "OP-01",
     full_name: "Original Name",
-    age_years: "30",
+    date_of_birth: "",
     sex: "Female",
     phone: "+919800000001",
     phone_secondary: "",
@@ -249,7 +253,7 @@ describe("useConflictResolution", () => {
     )
 
     const resolved = result.current.getResolvedValues()
-    expect(resolved.phone).toBe("+919800000001")
+    expect(resolved.phone).toBe("+919800000002")
     expect(resolved.email).toBe("local@example.com")
     expect(resolved.full_name).toBe("New Name")
   })

@@ -90,6 +90,9 @@ export function CreateAccountPage({
         invitation.current ??= verifyInviteLink(window.location.search, window.location.hash)
         const res = await invitation.current
         if (!mounted.current) return
+        if (new URLSearchParams(window.location.search).has("token_hash")) {
+          window.history.replaceState(window.history.state, "", window.location.pathname)
+        }
         if (!res.ok) {
           setLinkError(res.message)
         } else {
@@ -131,9 +134,6 @@ export function CreateAccountPage({
       }
 
       setSuccess(true)
-      // Hand off on the next frame after the success state paints; the
-      // security-relevant ordering (password -> setup RPC -> navigation)
-      // is already complete, so no timed delay is needed.
       completionTimer.current = window.requestAnimationFrame(() => {
         onCompleted()
       })
@@ -190,7 +190,7 @@ export function CreateAccountPage({
                 </span>
                 <Badge variant="secondary">
                   <ShieldCheck aria-hidden="true" />
-                  {assignedRole === "admin" ? "Admin" : "Staff"}
+                  {assignedRole === "super_admin" ? "Super Admin" : assignedRole === "admin" ? "Admin" : "Staff"}
                 </Badge>
               </div>
 
@@ -256,6 +256,9 @@ export function CreateAccountPage({
                     disabled={form.formState.isSubmitting}
                     {...form.register("designation")}
                   />
+                  {form.formState.errors.designation && (
+                    <FieldError>{form.formState.errors.designation.message}</FieldError>
+                  )}
                 </Field>
 
                 <Field

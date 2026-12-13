@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "cloudflare-alt": {
+        "type": "remote",
+        "url": "https://mcp.cloudflare.com/mcp"
+      },
+      "supabase-alt": {
+        "type": "remote",
+        "url": "https://mcp.supabase.com/mcp"
+      }
+    }
+  }
+}

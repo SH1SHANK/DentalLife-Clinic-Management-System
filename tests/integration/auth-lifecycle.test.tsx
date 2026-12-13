@@ -20,7 +20,7 @@ test("a recovery event invalidates access already in flight and survives token u
   const session = makeSession("admin")
   const started = deferred()
   const release = deferred()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, async () => {
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, async () => {
     started.resolve()
     await release.promise
     return HttpResponse.json([makeClinicAccess({ role: "admin" })])
@@ -45,7 +45,7 @@ test("switching users immediately withdraws the previous account's capabilities"
   const session = makeSession("admin")
   const release = deferred()
   let requests = 0
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, async () => {
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, async () => {
     if (++requests === 1) return HttpResponse.json([makeClinicAccess({ role: "admin" })])
     await release.promise
     return HttpResponse.json([makeClinicAccess({ role: "staff" })])
@@ -82,7 +82,7 @@ test.each([
   ["deactivated", "deactivated", null],
 ] as const)("%s memberships grant no capabilities", async (_, member_status, access_request_status) => {
   const { subscriptions } = observeSession()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
     HttpResponse.json([makeClinicAccess({ member_status, access_request_status, role: "admin" })]),
   ))
   render(<AuthProvider><Probe /></AuthProvider>)
@@ -99,7 +99,7 @@ test("a stale initial access response cannot restore authorization after a newer
   const finished = deferred()
   let loginToken: string | null = null
   server.use(
-    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, async ({ request }) => {
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, async ({ request }) => {
       if (request.headers.get("Authorization") === "Bearer admin-session") {
         started.resolve()
         await release.promise
@@ -142,7 +142,7 @@ test("focus rechecks the confirmed identity and revokes access when membership c
   const { subscriptions } = observeSession()
   let active = true
   let accessRequests = 0
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () => {
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () => {
     accessRequests++
     return HttpResponse.json([makeClinicAccess({ role: "admin", member_status: active ? "active" : "deactivated" })])
   }))
@@ -180,7 +180,7 @@ function ReasonProbe() {
 
 test("backend failure during initial access resolution blocks as unavailable, not unauthorized", async () => {
   const { subscriptions } = observeSession()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
     HttpResponse.json({ message: "502 Bad Gateway" }, { status: 502 }),
   ))
   render(<AuthProvider><ReasonProbe /></AuthProvider>)
@@ -190,7 +190,7 @@ test("backend failure during initial access resolution blocks as unavailable, no
 
 test("401 during access resolution ends the session as expired", async () => {
   const { subscriptions } = observeSession()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
     HttpResponse.json(
       { code: "PGRST301", message: "JWT expired" },
       { status: 401 },
@@ -204,7 +204,7 @@ test("401 during access resolution ends the session as expired", async () => {
 test("TOKEN_REFRESHED rotates credentials without re-resolving membership", async () => {
   const { subscriptions } = observeSession()
   let accessRequests = 0
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () => {
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () => {
     accessRequests++
     return HttpResponse.json([makeClinicAccess({ role: "admin" })])
   }))
@@ -224,7 +224,7 @@ test("TOKEN_REFRESHED rotates credentials without re-resolving membership", asyn
 test("transient backend failure on stale-focus recheck keeps the authorized session", async () => {
   const { subscriptions } = observeSession()
   let fail = false
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
     fail
       ? HttpResponse.json({ message: "503 unavailable" }, { status: 503 })
       : HttpResponse.json([makeClinicAccess({ role: "admin" })]),
@@ -246,7 +246,7 @@ test("transient backend failure on stale-focus recheck keeps the authorized sess
 
 test("session ending without user sign-out is reported as expired", async () => {
   const { subscriptions } = observeSession()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
     HttpResponse.json([makeClinicAccess({ role: "staff" })]),
   ))
   render(<AuthProvider><ReasonProbe /></AuthProvider>)

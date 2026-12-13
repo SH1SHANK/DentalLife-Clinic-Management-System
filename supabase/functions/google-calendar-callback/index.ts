@@ -1,2 +1,3 @@
-import { callback } from "../_shared/handlers.ts";
-Deno.serve(callback);
+import { callback } from "../_shared/google-calendar.ts"
+
+Deno.serve(callback)

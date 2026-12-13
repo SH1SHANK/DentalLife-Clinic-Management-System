@@ -40,13 +40,13 @@ test("member eligibility enforces target role, ownership, and status", () => {
 })
 
 test("clinical file deletion follows staged ownership and admin restrictions", () => {
-  const staged = { upload_status: "staged", uploaded_by: "actor" } as const
+  const staged = { upload_status: "reserved", uploaded_by: "actor" } as const
   const finalized = { upload_status: "finalized", uploaded_by: "actor" } as const
   expect(canDeletePatientFile("staff", "actor", staged)).toBe(true)
   expect(canDeletePatientFile("staff", "other", staged)).toBe(false)
   expect(canDeletePatientFile("admin", "other", staged)).toBe(false)
   expect(canDeletePatientFile("staff", "actor", finalized)).toBe(false)
   expect(canDeletePatientFile("admin", "other", finalized)).toBe(true)
-  expect(canDeletePatientFile("super_admin", "other", {})).toBe(true)
+  expect(canDeletePatientFile("super_admin", "other", { upload_status: "finalized", uploaded_by: "other" } as const)).toBe(true)
   expect(canDeletePatientFile(null, null, staged)).toBe(false)
 })

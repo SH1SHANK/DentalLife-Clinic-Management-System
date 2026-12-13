@@ -1,3 +1,4 @@
+import { invokeFunction } from "@/infrastructure/supabase/functions"
 import type { TablesInsert, TablesUpdate } from "../../../infrastructure/supabase/database.types.ts"
 import { isValidEmail } from "../../../shared/lib/email.ts"
 import {
@@ -15,19 +16,21 @@ import {
 import { supabase } from "../../../infrastructure/supabase/client.ts"
 
 export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show"
-export type GoogleSyncStatus = "pending" | "synced" | "failed" | "cancelled" | null
+export type InvitationStatus = "not_sent" | "pending" | "sent" | "failed" | "cancelled"
+type InvitationOutcome = Exclude<InvitationStatus, "pending"> | "busy" | "stale"
 
 export interface CalendarApptRow {
   id: string
+  updated_at: string
   patient_id: string
   start_at: string
   end_at: string
   status: AppointmentStatus
   reason: string | null
   notes: string | null
-  google_sync_status: GoogleSyncStatus
-  google_synced_at: string | null
-  google_sync_error: string | null
+  invitation_status: InvitationStatus
+  invitation_sent_at: string | null
+  invitation_error: string | null
   patients:
     | { full_name: string; op_number: string; email: string | null }
     | { full_name: string; op_number: string; email: string | null }[]
@@ -36,6 +39,7 @@ export interface CalendarApptRow {
 
 export interface NormalizedAppointment {
   id: string
+  updated_at: string
   patient_id: string
   patient_name: string
   patient_op: string
@@ -45,9 +49,9 @@ export interface NormalizedAppointment {
   reason: string | null
   notes: string | null
   status: AppointmentStatus
-  google_sync_status: GoogleSyncStatus
-  google_synced_at: string | null
-  google_sync_error: string | null
+  invitation_status: InvitationStatus
+  invitation_sent_at: string | null
+  invitation_error: string | null
   date: string
   timeLabel: string
   endLabel: string
@@ -67,16 +71,19 @@ export interface AppointmentSaveDraft {
   endTime24: string
   reason: string
   notes: string
-  editingId?: string
+  editing?: AppointmentVersion | null
+}
+
+type AppointmentVersion = Pick<CalendarApptRow, "id" | "updated_at">
+type SavedAppointment = Pick<CalendarApptRow, "id" | "updated_at" | "invitation_status">
+type AppointmentWrite = {
+  data: SavedAppointment | null
+  error: { code?: string; message: string } | null
 }
 
 export type SaveAppointmentResult =
-  | { ok: true }
+  | { ok: true; invitationFailed: boolean }
   | { ok: false; message: string; stale?: boolean }
-
-export type TransitionStatusResult =
-  | { ok: true }
-  | { ok: false; stale?: boolean; message: string }
 
 export interface AppointmentAdapter {
   listInRange: (startIso: string, endIso: string) => Promise<CalendarApptRow[]>
@@ -86,14 +93,12 @@ export interface AppointmentAdapter {
     endIso: string,
     excludeId?: string
   ) => Promise<OverlapConflictRow[]>
-  insertAppointment: (
-    payload: TablesInsert<"appointments">
-  ) => Promise<{ data: { id: string } | null; error: { code?: string; message: string } | null }>
+  insertAppointment: (payload: TablesInsert<"appointments">) => Promise<AppointmentWrite>
   updateScheduledAppointment: (
-    id: string,
+    appointment: AppointmentVersion,
     payload: TablesUpdate<"appointments">
-  ) => Promise<{ data: { id: string } | null; error: { code?: string; message: string } | null }>
-  invokeCalendarRetry: (appointmentId: string) => Promise<void>
+  ) => Promise<AppointmentWrite>
+  invokeCalendarRetry: (appointment: AppointmentVersion) => Promise<InvitationOutcome>
 }
 
 export const supabaseAppointmentAdapter: AppointmentAdapter = {
@@ -102,7 +107,7 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
     const { data, error } = await supabase
       .from("appointments")
       .select(
-        "id, patient_id, start_at, end_at, status, reason, notes, google_sync_status, google_synced_at, google_sync_error, patients(full_name, op_number, email)"
+        "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)"
       )
       .gte("start_at", startIso)
       .lt("start_at", endIso)
@@ -143,35 +148,29 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
     const { data, error } = await supabase
       .from("appointments")
       .insert(payload)
-      .select("id")
+      .select("id, updated_at, invitation_status")
       .maybeSingle()
-    return {
-      data: data as { id: string } | null,
-      error: error ? { code: error.code, message: error.message } : null,
-    }
+    return { data: data as SavedAppointment | null, error }
   },
 
-  async updateScheduledAppointment(id, payload) {
+  async updateScheduledAppointment(appointment, payload) {
     if (!supabase) throw new Error("Database client is not configured.")
     const { data, error } = await supabase
       .from("appointments")
       .update(payload)
-      .eq("id", id)
+      .eq("id", appointment.id)
+      .eq("updated_at", appointment.updated_at)
       .eq("status", "scheduled")
-      .select("id")
+      .select("id, updated_at, invitation_status")
       .maybeSingle()
-    return {
-      data: data as { id: string } | null,
-      error: error ? { code: error.code, message: error.message } : null,
-    }
+    return { data: data as SavedAppointment | null, error }
   },
 
-  async invokeCalendarRetry(appointmentId) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { error } = await supabase.rpc("retry_google_calendar_sync", {
-      p_appointment_id: appointmentId,
+  async invokeCalendarRetry({ id, updated_at }) {
+    const { status } = await invokeFunction<{ status: InvitationOutcome }>("google-calendar", {
+      body: { action: "invite", appointmentId: id, updatedAt: updated_at },
     })
-    if (error) throw new Error(error.message)
+    return status
   },
 }
 
@@ -303,6 +302,7 @@ export function normalizeAppointmentRow(row: CalendarApptRow): NormalizedAppoint
   const end = isoToKolkataParts(row.end_at)
   return {
     id: row.id,
+    updated_at: row.updated_at,
     patient_id: row.patient_id,
     patient_name: patient?.full_name ?? "Patient",
     patient_op: patient?.op_number ?? "",
@@ -312,9 +312,9 @@ export function normalizeAppointmentRow(row: CalendarApptRow): NormalizedAppoint
     reason: row.reason,
     notes: row.notes,
     status: row.status,
-    google_sync_status: row.google_sync_status,
-    google_synced_at: row.google_synced_at,
-    google_sync_error: row.google_sync_error,
+    invitation_status: row.invitation_status,
+    invitation_sent_at: row.invitation_sent_at,
+    invitation_error: row.invitation_error,
     date: start.date,
     timeLabel: start.timeLabel,
     endLabel: end.timeLabel,
@@ -346,7 +346,19 @@ export async function listMonthAppointmentDates(
 }
 
 const STALE_APPOINTMENT_MSG =
-  "This appointment is no longer scheduled. Close and reopen it to see the latest details."
+  "This appointment changed. Close and reopen it to see the latest details."
+
+// PostgreSQL already committed the booking. Never suggest repeating the
+// appointment write just because the separate invitation request failed.
+async function invitationFailed(appointment: SavedAppointment, adapter: AppointmentAdapter) {
+  if (appointment.invitation_status !== "pending") return appointment.invitation_status === "failed"
+  try {
+    const status = await adapter.invokeCalendarRetry(appointment)
+    return status !== "sent" && status !== "cancelled" && status !== "not_sent"
+  } catch {
+    return true
+  }
+}
 
 export async function saveAppointment(
   draft: AppointmentSaveDraft,
@@ -355,7 +367,7 @@ export async function saveAppointment(
   const startIso = kolkataDateTimeToIso(draft.date, draft.time24)
   const endIso = kolkataDateTimeToIso(draft.date, draft.endTime24)
 
-  const conflicts = await adapter.findOverlaps(startIso, endIso, draft.editingId)
+  const conflicts = await adapter.findOverlaps(startIso, endIso, draft.editing?.id)
   if (conflicts.length > 0) {
     const first = conflicts[0]
     const pName = Array.isArray(first.patients)
@@ -377,8 +389,8 @@ export async function saveAppointment(
     notes: draft.notes.trim() || null,
   }
 
-  const result = draft.editingId
-    ? await adapter.updateScheduledAppointment(draft.editingId, payload)
+  const result = draft.editing
+    ? await adapter.updateScheduledAppointment(draft.editing, payload)
     : await adapter.insertAppointment(payload)
 
   if (result.error) {
@@ -399,17 +411,15 @@ export async function saveAppointment(
     }
   }
 
-  return { ok: true }
+  return { ok: true, invitationFailed: await invitationFailed(result.data, adapter) }
 }
 
 export async function transitionAppointmentStatus(
-  appointmentId: string,
+  appointment: AppointmentVersion,
   status: AppointmentStatus,
   adapter: AppointmentAdapter = supabaseAppointmentAdapter
-): Promise<TransitionStatusResult> {
-  const { data, error } = await adapter.updateScheduledAppointment(appointmentId, {
-    status,
-  })
+): Promise<SaveAppointmentResult> {
+  const { data, error } = await adapter.updateScheduledAppointment(appointment, { status })
   if (error) {
     return { ok: false, message: error.message }
   }
@@ -420,12 +430,9 @@ export async function transitionAppointmentStatus(
       message: STALE_APPOINTMENT_MSG,
     }
   }
-  return { ok: true }
+  return { ok: true, invitationFailed: status === "cancelled" && await invitationFailed(data, adapter) }
 }
 
-export async function retryCalendarSync(
-  appointmentId: string,
-  adapter: AppointmentAdapter = supabaseAppointmentAdapter
-): Promise<void> {
-  await adapter.invokeCalendarRetry(appointmentId)
+export function retryInvitation(appointment: AppointmentVersion) {
+  return supabaseAppointmentAdapter.invokeCalendarRetry(appointment)
 }

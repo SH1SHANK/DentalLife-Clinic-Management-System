@@ -118,7 +118,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "nav-settings",
     label: "Settings",
-    keywords: "google calendar sync integrations settings",
+    keywords: "google calendar invitations settings",
     href: "/settings",
     icon: Settings,
     capability: "settings.manage",
@@ -151,7 +151,6 @@ export function PatientCommandPalette({
     () =>
       authState.status === "ready"
         ? {
-            clinicId: authState.access.clinicId,
             userId: authState.userId,
             role: authState.access.role,
           }

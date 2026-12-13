@@ -21,12 +21,14 @@ function makeFakeAdapter(overrides: Partial<AppointmentAdapter> = {}): Appointme
       return []
     },
     async insertAppointment() {
-      return { data: { id: "appt-1" }, error: null }
+      return { data: null, error: null }
     },
     async updateScheduledAppointment() {
-      return { data: { id: "appt-1" }, error: null }
+      return { data: null, error: null }
     },
-    async invokeCalendarRetry() {},
+    async invokeCalendarRetry() {
+      throw new Error("No appointment was saved.")
+    },
     ...overrides,
   }
 }
@@ -116,7 +118,7 @@ test("saveAppointment translates Postgres 23P01 exclusion error and overlap conf
 
 test("transitionAppointmentStatus flags stale rows when no longer scheduled", async () => {
   const res = await transitionAppointmentStatus(
-    "appt-1",
+    { id: "appt-1", updated_at: "2026-12-09T10:00:00+05:30" },
     "cancelled",
     makeFakeAdapter({
       async updateScheduledAppointment() {

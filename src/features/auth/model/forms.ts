@@ -31,7 +31,7 @@ export const requestAccessSchema = z.object({
     .trim()
     .min(2, "Enter your full name.")
     .max(120, "Full name must be 120 characters or fewer."),
-  email: emailSchema,
+  email: emailSchema.max(254, "Email must be 254 characters or fewer."),
   designation: z
     .string()
     .trim()

@@ -23,7 +23,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/primitives/table"
-import { formatDateIN } from "@/shared/lib/date"
+import { formatDateIN, getTodayInKolkata } from "@/shared/lib/date"
+import { patientAgeLabel } from "../model/demographics"
 import { searchPatients } from "@/features/patients/api/patient-search"
 import { patientsKeys, patientsListPolicy } from "@/features/patients/api/query-keys"
 import { useAuth } from "@/features/auth"
@@ -36,7 +37,9 @@ export interface PatientListRow {
   id: string
   op_number: string
   full_name: string
-  age_years: number | null
+  date_of_birth: string | null
+  legacy_age_years: number | null
+  legacy_age_recorded_at: string | null
   sex: string | null
   phone: string | null
   phone_secondary: string | null
@@ -47,13 +50,8 @@ export interface PatientListRow {
 const DEFAULT_PAGE_SIZE = 20
 const SEARCH_LIMIT = 50
 
-function formatAgeSex(patient: PatientListRow): string {
-  return [
-    patient.age_years !== null ? `${patient.age_years}y` : null,
-    patient.sex,
-  ]
-    .filter(Boolean)
-    .join(" / ")
+function formatAgeSex(patient: PatientListRow, today: string): string {
+  return [patientAgeLabel(patient, today), patient.sex].filter(Boolean).join(" / ")
 }
 
 export function PatientsPage() {
@@ -62,7 +60,7 @@ export function PatientsPage() {
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
-        ? { clinicId: authState.access.clinicId, userId: authState.userId, role: authState.access.role }
+        ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
   )
@@ -119,6 +117,7 @@ export function PatientsPage() {
     ...patientsListPolicy,
   })
   const patients = patientsQuery.data?.rows ?? []
+  const today = getTodayInKolkata()
   const hasMore = patientsQuery.data?.hasMore ?? false
   const loading = patientsQuery.isPending || patientsQuery.isFetching
   const error = patientsQuery.isError
@@ -335,7 +334,7 @@ export function PatientsPage() {
               </TableHeader>
               <TableBody>
                 {patients.map((p) => {
-                  const ageSex = formatAgeSex(p)
+                  const ageSex = formatAgeSex(p, today)
                   return (
                     <TableRow
                       key={p.id}
@@ -362,7 +361,7 @@ export function PatientsPage() {
                         </Link>
                       </TableCell>
                       <TableCell className="py-3 text-gray-500">
-                        <span className="block truncate">
+                        <span className="block whitespace-normal">
                           {ageSex || "—"}
                         </span>
                       </TableCell>
@@ -384,7 +383,7 @@ export function PatientsPage() {
           {/* Mobile stacked list (< md) */}
           <div className="flex flex-col divide-y divide-gray-200 border-t border-gray-200 px-4 md:hidden">
             {patients.map((p) => {
-              const ageSex = formatAgeSex(p)
+              const ageSex = formatAgeSex(p, today)
               return (
                 <Link
                   key={p.id}

@@ -37,7 +37,7 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
         email: values.email,
         designation: values.designation,
       })
-      requestForm.reset()
+      requestForm.reset({ email: values.email })
       setInfoMessage(message)
     } catch (err) {
       // Rate-limit and validation outcomes carry user-safe messages from
@@ -63,7 +63,7 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
             type="button"
             variant="outline"
             className="h-11 md:h-10 w-full"
-            onClick={() => onBack(email)}
+            onClick={() => onBack(requestForm.getValues("email"))}
           >
             <ArrowLeft data-icon="inline-start" aria-hidden="true" />
             Back to sign in

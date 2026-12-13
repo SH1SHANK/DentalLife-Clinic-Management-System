@@ -1,7 +1,6 @@
 import * as React from "react"
 import { isSupabaseConfigured } from "../../../shared/config/env.ts"
 import {
-  recordLoginActivity,
   resolveClinicAccess,
   signOutAuth,
   subscribeAuthState,
@@ -14,19 +13,18 @@ import type {
   ClinicAccessState,
 } from "../api/types.ts"
 import { classifyError } from "../../../shared/lib/errors.ts"
+import { isHapticsEnabled, setHapticsEnabled } from "../../../shared/lib/haptics.ts"
 import { isClinicRole } from "../model/capabilities.ts"
 import { AuthContext, type AuthContextValue } from "./auth-context.ts"
 
 function toActiveAccess(access: ClinicAccessState): ActiveAccess | null {
   if (
     access.member_status !== "active" ||
-    !isClinicRole(access.role) ||
-    !access.clinic_id
+    !isClinicRole(access.role)
   ) {
     return null
   }
   return {
-    clinicId: access.clinic_id,
     role: access.role,
     fullName: access.full_name,
     email: access.email,
@@ -57,23 +55,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let current: AuthState = { status: "initializing" }
     let sawEvent = false
     let signingOut = false
-    let recorded = false
     let lastAccessResolvedAt = 0
-    // Membership is re-verified on focus/visibility-return only when the
-    // last successful resolution is older than this — routine focus must not
-    // hammer the RPC (Phase 11.8 §17), while deactivation/role changes are
-    // picked up promptly on resume.
-    //
-    // Actual authorization-freshness guarantee (corrected Phase 11.10 §16 —
-    // the 11.9 report's "~60s bound" overstated this): re-verification is
-    // *event-triggered*, not timer-bound. After revocation/deactivation,
-    // already-rendered or cached clinical data in an open tab remains
-    // visible until the next focus/visibility return after the freshness
-    // window expires (then the identity fence clears it within one RPC),
-    // while backend RLS denies every new data request immediately. A tab
-    // that is never blurred/backgrounded again can therefore exceed 60s;
-    // that residual is inherent to client caching and is documented rather
-    // than claimed away.
+    // RLS applies immediately. Recheck the visible workspace on resume.
     const FOCUS_RESOLVE_STALE_MS = 60_000
 
     function publish(next: AuthState) {
@@ -103,7 +86,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       lastAccessResolvedAt = Date.now()
       if (classified.kind === "auth") {
         session = null
-        recorded = false
         publish({ status: "signed_out", reason: "expired" })
         return
       }
@@ -145,15 +127,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         lastAccessResolvedAt = Date.now()
         const active = access && toActiveAccess(access)
         if (active) {
+          if (typeof access.haptics_enabled === "boolean" && access.haptics_enabled !== isHapticsEnabled()) {
+            setHapticsEnabled(access.haptics_enabled)
+          }
           publish({
             status: "ready",
             userId: next.user.id,
             access: { ...active, email: active.email ?? email },
           })
-          if (!recorded) {
-            recorded = true
-            void recordLoginActivity(next.access_token).catch(() => undefined)
-          }
         } else {
           publish({
             status: "blocked",
@@ -183,7 +164,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           current.status === "signed_out" && current.reason === "expired"
         invalidate()
         session = null
-        recorded = false
         publish(
           (hadSession || alreadyExpired) && !signingOut
             ? { status: "signed_out", reason: "expired" }
@@ -195,7 +175,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const sameUser = session?.user.id === next.user.id
       const sameToken = session?.access_token === next.access_token
-      if (!sameUser) recorded = false
       if (event === "PASSWORD_RECOVERY") {
         invalidate()
         session = next
@@ -206,14 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session = next
         return
       }
-      if (sameUser && event === "TOKEN_REFRESHED") {
-        // Ordinary credential rotation: identity and authorization are
-        // unchanged, so neither a membership re-resolution nor a query
-        // cache clear is warranted (Phase 11.8 §4).
-        session = next
-        return
-      }
-      if (sameUser && (event === "USER_UPDATED" || sameToken)) {
+      if (sameUser && session?.user.email === next.user.email && (event === "USER_UPDATED" || sameToken)) {
         session = next
         return
       }
@@ -256,14 +228,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (event.newValue === null) {
         invalidate()
         session = null
-        recorded = false
         publish({ status: "signed_out", reason: "expired" })
         return
       }
       const incomingUserId = userIdFromStorageValue(event.newValue)
       if (incomingUserId && incomingUserId !== session.user.id) {
         invalidate()
-        recorded = false
         publish({ status: "initializing" })
         // The SDK's own storage sync (where present) will deliver the new
         // session event; generation fencing discards anything stale.
@@ -295,7 +265,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await signOutAuth()
           if (disposed || generation !== id) return
           session = null
-          recorded = false
           publish({ status: "signed_out" })
         } catch (error) {
           if (!disposed && id === generation) {

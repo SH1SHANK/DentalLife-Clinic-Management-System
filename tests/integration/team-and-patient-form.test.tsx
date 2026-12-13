@@ -18,43 +18,43 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
     let failOnce = true
 
     server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () => {
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/staff`, () => {
         if (failOnce) {
           failOnce = false
           return HttpResponse.json({ message: "Load failed" }, { status: 500 })
         }
-        return HttpResponse.json({
-          requests: [
-            {
-              id: "req-1",
-              full_name: "Dr. Karthik",
-              email: "karthik@example.com",
-              designation: "Endodontist",
-              status: "pending",
-              requested_at: "2026-12-09T05:00:00.000Z",
-              reviewed_at: null,
-              rejection_reason: null,
-            },
-          ],
-          members: [
-            {
-              id: "u-1",
-              full_name: "Dr. Asha Rao",
-              email: "asha@dentallife.test",
-              designation: "Dentist",
-              phone: null,
-              role: "staff",
-              status: "active",
-              last_login_at: null,
-              created_at: "2026-12-09T00:00:00.000Z",
-            },
-          ],
-        })
+        return HttpResponse.json([
+          {
+            id: "u-1",
+            full_name: "Dr. Asha Rao",
+            email: "asha@dentallife.test",
+            designation: "Dentist",
+            phone: null,
+            role: "staff",
+            status: "active",
+            joined_at: "2026-12-09T00:00:00.000Z",
+            last_login_at: null,
+          },
+        ])
       }),
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/access_requests`, () =>
+        HttpResponse.json([
+          {
+            id: "req-1",
+            full_name: "Dr. Karthik",
+            email: "karthik@example.com",
+            designation: "Endodontist",
+            status: "pending",
+            requested_at: "2026-12-09T05:00:00.000Z",
+            reviewed_at: null,
+            rejection_reason: null,
+          },
+        ]),
+      ),
     )
 
     restoreSession(makeSession("admin"))
-    server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
       HttpResponse.json([makeClinicAccess({ role: "admin" })]),
     ))
     await router.navigate("/team", { replace: true })
@@ -92,25 +92,28 @@ test("pending request approval prevents duplicate submission and refreshes the d
   let calls = 0
   let status = "pending"
   server.use(
-    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_clinic_access`, () =>
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
       HttpResponse.json([makeClinicAccess({ role: "admin" })]),
     ),
-    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_team_directory`, () =>
-      HttpResponse.json({ members: [], requests: [{
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/staff`, () => HttpResponse.json([])),
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/access_requests`, () =>
+      HttpResponse.json([{
         id: "req-approval",
         full_name: "Synthetic Queue Applicant",
         email: "queue@example.com",
+        designation: null,
         status,
         requested_at: "2026-12-09T05:00:00.000Z",
-      }] }),
+        reviewed_at: null,
+      }]),
     ),
-    http.post(`${TEST_SUPABASE_URL}/functions/v1/approve-access-request`, async ({ request }) => {
+    http.post(`${TEST_SUPABASE_URL}/functions/v1/manage-staff`, async ({ request }) => {
       calls++
-      expect(await request.json()).toEqual({ request_id: "req-approval" })
+      expect(await request.json()).toEqual({ action: "approve", request_id: "req-approval" })
       started.resolve()
       await release.promise
       status = "approved"
-      return HttpResponse.json({ approved: true })
+      return HttpResponse.json({ outcome: "authorized" })
     }),
   )
   restoreSession(makeSession("admin"))

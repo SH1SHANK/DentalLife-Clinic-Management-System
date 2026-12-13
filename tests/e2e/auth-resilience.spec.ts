@@ -61,7 +61,7 @@ test.describe("Phase 11.8 authentication resilience (real local backend)", () =>
     await signIn(page, staff.email)
     await expect(page.getByText("Today's appointments").first()).toBeVisible()
 
-    await page.route(`**/rpc/current_clinic_access`, (route) =>
+    await page.route(`**/rpc/current_staff_access`, (route) =>
       route.abort("internetdisconnected"),
     )
     await page.reload()
@@ -86,7 +86,7 @@ test.describe("Phase 11.8 authentication resilience (real local backend)", () =>
 
   test("routine window focus does not re-resolve membership inside the freshness window", async ({ page }) => {
     let accessRequests = 0
-    await page.route(`**/rpc/current_clinic_access`, async (route) => {
+    await page.route(`**/rpc/current_staff_access`, async (route) => {
       accessRequests++
       await route.continue()
     })

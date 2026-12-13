@@ -71,9 +71,6 @@ export interface ClinicalRecordAdapter {
   listVisitRevisions: (visitId: string) => Promise<VisitRevision[]>
 }
 
-const VISIT_COLUMNS =
-  "id, patient_id, appointment_id, visited_at, chief_complaint, clinical_findings, diagnosis, clinical_notes, procedures_performed, consent_details, finalized_at, amended_at, amended_by, amendment_reason, created_by, created_at, updated_at"
-
 export const supabaseClinicalRecordAdapter: ClinicalRecordAdapter = {
   async listVisitsForPatient(patientId) {
     if (!supabase) throw new Error("Database client is not configured.")
@@ -126,14 +123,12 @@ export const supabaseClinicalRecordAdapter: ClinicalRecordAdapter = {
   async listVisitRevisions(visitId) {
     if (!supabase) throw new Error("Database client is not configured.")
     const { data, error } = await supabase
-      .from("visit_revisions")
-      .select(
-        "id, visit_id, patient_id, revision_number, previous_data, amendment_reason, amended_by, amended_at",
-      )
+      .from("visit_amendments")
+      .select("id, visit_id, patient_id, revision_number, previous_data, amendment_reason, amended_by, amended_at")
       .eq("visit_id", visitId)
-      .order("revision_number", { ascending: true })
-    if (error) throw new Error(error.message)
-    return (data ?? []) as VisitRevision[]
+      .order("revision_number")
+    if (error) throw error
+    return data as VisitRevision[]
   },
 }
 
@@ -168,4 +163,3 @@ export async function loadVisitRevisions(
   return adapter.listVisitRevisions(visitId)
 }
 
-export { VISIT_COLUMNS as VISIT_SELECT_COLUMNS }

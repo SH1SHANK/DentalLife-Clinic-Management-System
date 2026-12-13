@@ -5,7 +5,6 @@ import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
 export type { ClinicRole }
 
 export interface ClinicAccessState {
-  clinic_id: string | null
   role: ClinicRole | null
   member_status: "active" | "deactivated" | null
   full_name: string | null
@@ -13,6 +12,7 @@ export interface ClinicAccessState {
   phone: string | null
   designation: string | null
   avatar_url: string | null
+  haptics_enabled: boolean | null
   access_request_status: "none" | "pending" | "approved" | "rejected" | null
 }
 
@@ -24,7 +24,6 @@ export interface AuthActionError {
 export type AuthSession = Session
 
 export interface ActiveAccess {
-  clinicId: string
   role: ClinicRole
   fullName: string | null
   email: string | null

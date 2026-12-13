@@ -1,12 +1,10 @@
-import { isPdfFile, type SavedPatientFile } from "./patient-file"
+import type { SavedPatientFile } from "./patient-file"
 import type { StagedPatientFile } from "./staged-file"
 
 export interface SavedPreviewItem {
   kind: "saved"
   id: string
   name: string
-  storagePath: string
-  url: string | null
   savedFile: SavedPatientFile
 }
 
@@ -14,7 +12,6 @@ export interface StagedPreviewItem {
   kind: "staged"
   id: string
   name: string
-  storagePath: null
   url: string
   stagedFile: StagedPatientFile
 }
@@ -26,13 +23,11 @@ export function buildPreviewItems(
   stagedFiles: StagedPatientFile[],
 ): PreviewItem[] {
   const saved: SavedPreviewItem[] = savedFiles
-    .filter((f) => !isPdfFile(f.original_file_name, f.mime_type))
+    .filter((f) => f.upload_status === "finalized")
     .map((f) => ({
       kind: "saved",
       id: f.id,
       name: f.original_file_name,
-      storagePath: f.storage_path,
-      url: f.thumbnailUrl ?? null,
       savedFile: f,
     }))
 
@@ -42,7 +37,6 @@ export function buildPreviewItems(
       kind: "staged",
       id: f.localId,
       name: f.file.name,
-      storagePath: null,
       url: f.previewUrl as string,
       stagedFile: f,
     }))

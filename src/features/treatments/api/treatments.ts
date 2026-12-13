@@ -91,7 +91,9 @@ export const supabaseTreatmentsAdapter: TreatmentsAdapter = {
       .from("treatments")
       .update({ status })
       .eq("id", treatmentId)
-    if (error) throw new Error(error.message)
+      .select("id")
+      .single()
+    if (error) throw error
   },
 
   async listSessionsForTreatment(treatmentId) {
@@ -133,14 +135,7 @@ export function buildTreatmentRows(
   patientId: string,
   draft: TreatmentDraft,
 ): TreatmentWritePayload[] {
-  return draft.selected.map((treatment) => ({
-    patient_id: patientId,
-    treatment_type: treatment,
-    description:
-      treatment === "Other" ? draft.otherDescription.trim() || null : null,
-    status: "completed",
-    treatment_date: draft.date || getTodayInKolkata(),
-  }))
+  return toTreatmentSaveRows(draft).map((row) => ({ patient_id: patientId, ...row }))
 }
 
 /**
@@ -150,12 +145,13 @@ export function buildTreatmentRows(
 export function toTreatmentSaveRows(
   draft: TreatmentDraft,
 ): PatientSaveTreatment[] {
+  const date = draft.date || getTodayInKolkata()
   return draft.selected.map((treatment) => ({
     treatment_type: treatment,
     description:
       treatment === "Other" ? draft.otherDescription.trim() || null : null,
     status: "completed",
-    treatment_date: draft.date || getTodayInKolkata(),
+    treatment_date: date,
   }))
 }
 

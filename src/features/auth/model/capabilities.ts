@@ -5,7 +5,6 @@ export type Capability =
   | "patients.view"
   | "patients.manage"
   | "patients.change_op_number"
-  | "patient-files.delete_own_staged"
   | "patient-files.delete_saved"
   | "appointments.view"
   | "profile.view"
@@ -19,7 +18,6 @@ const STAFF_CAPABILITIES: readonly Capability[] = [
   "dashboard.view",
   "patients.view",
   "patients.manage",
-  "patient-files.delete_own_staged",
   "appointments.view",
   "profile.view",
 ]
@@ -75,7 +73,7 @@ export function canManageMember(
 
   switch (action) {
     case "promote":
-      return target.role === "staff" && hasCapability(actorRole, "team.manage_roles")
+      return target.role === "staff" && target.status === "active" && hasCapability(actorRole, "team.manage_roles")
     case "demote":
       return target.role === "admin" && hasCapability(actorRole, "team.manage_roles")
     case "deactivate":
@@ -88,8 +86,8 @@ export function canManageMember(
 }
 
 export interface PatientFileTarget {
-  upload_status?: "reserved" | "staged" | "finalized" | "archived" | "deletion_pending"
-  uploaded_by?: string | null
+  upload_status: "reserved" | "finalized" | "archived" | "deletion_pending"
+  uploaded_by: string | null
 }
 
 export function canDeletePatientFile(
@@ -97,9 +95,9 @@ export function canDeletePatientFile(
   actorId: string | null,
   target: PatientFileTarget,
 ): boolean {
-  if (target.upload_status === "staged") {
-    return Boolean(actorId && target.uploaded_by === actorId) &&
-      hasCapability(role, "patient-files.delete_own_staged")
-  }
+  if (!actorId) return false
+  // An interrupted (reserved) upload can only be cleared by its owner;
+  // finalized files follow the server-side archive/delete capability.
+  if (target.upload_status === "reserved") return target.uploaded_by === actorId
   return hasCapability(role, "patient-files.delete_saved")
 }

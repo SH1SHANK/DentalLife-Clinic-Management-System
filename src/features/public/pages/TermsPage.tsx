@@ -73,10 +73,9 @@ export function TermsPage() {
               4. Third-Party Integrations
             </h2>
             <p className="mt-2">
-              Optional integrations such as Google Calendar synchronization are
-              controlled by clinic administrators. DentalLife remains the system
-              of record for clinic appointments; synchronization availability
-              depends on external provider uptime and valid authorization.
+              Clinic administrators can enable Google Calendar invitations.
+              DentalLife remains the appointment record even if Google is
+              unavailable or an invitation does not reach the patient.
             </p>
           </section>
 

@@ -9,7 +9,7 @@ import { restoreSession } from "../helpers/auth"
 import { PatientsPage } from "@/features/patients/pages/PatientsPage"
 import { SYNTHETIC_PATIENT } from "../helpers/fixtures.ts"
 import { renderWithMemoryRouter } from "../helpers/render.tsx"
-import { EMPTY_DASHBOARD, TEST_SUPABASE_URL } from "../mocks/handlers.ts"
+import { TEST_SUPABASE_URL } from "../mocks/handlers.ts"
 import { server } from "../mocks/server.ts"
 
 function renderInShell(path: string, element: React.ReactElement) {
@@ -30,6 +30,47 @@ function renderInShell(path: string, element: React.ReactElement) {
   )
 }
 
+function dashboardMocks(options: {
+  today?: Record<string, unknown>[]
+  upcoming?: Record<string, unknown>[]
+  activePatients?: number
+  recent?: unknown[]
+  failTodayTimes?: number
+}) {
+  let todayFailures = 0
+  const upcoming = options.upcoming ?? []
+  return [
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, ({ request }) => {
+      const url = new URL(request.url)
+      const isUpcoming = (url.searchParams.get("status") ?? "").includes("scheduled")
+      if (!isUpcoming && todayFailures < (options.failTodayTimes ?? 0)) {
+        todayFailures++
+        return HttpResponse.json({ message: "Temporary database timeout" }, { status: 500 })
+      }
+      return HttpResponse.json(isUpcoming ? upcoming : (options.today ?? []))
+    }),
+    http.head(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () =>
+      new HttpResponse(null, {
+        status: 200,
+        headers: {
+          "content-range": `0-0/${upcoming.filter((row) => row.status === "scheduled").length}`,
+        },
+      }),
+    ),
+    http.head(`${TEST_SUPABASE_URL}/rest/v1/patients`, ({ request }) => {
+      const url = new URL(request.url)
+      const total = url.searchParams.has("created_at") ? 0 : (options.activePatients ?? 0)
+      return new HttpResponse(null, {
+        status: 200,
+        headers: { "content-range": `0-0/${total}` },
+      })
+    }),
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
+      HttpResponse.json(options.recent ?? []),
+    ),
+  ]
+}
+
 afterEach(() => vi.restoreAllMocks())
 
 describe("DashboardPage & PatientsPage integration (MSW)", () => {
@@ -37,20 +78,7 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
     const user = userEvent.setup()
     // 11.7: reads auto-retry twice on 5xx; fail through automatic retries so
     // the manual Try again path is what recovers.
-    let failures = 0
-
-    server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () => {
-        if (failures < 3) {
-          failures++
-          return HttpResponse.json(
-            { message: "Temporary database timeout" },
-            { status: 500 },
-          )
-        }
-        return HttpResponse.json(EMPTY_DASHBOARD)
-      }),
-    )
+    server.use(...dashboardMocks({ failTodayTimes: 3 }))
 
     restoreSession()
     await router.navigate("/", { replace: true })
@@ -112,19 +140,15 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
         status: "scheduled",
         reason: "Checkup",
         notes: null,
-        google_sync_status: null,
-        google_synced_at: null,
-        google_sync_error: null,
+        updated_at: "2026-12-10T10:00:00+05:30",
+        invitation_status: "not_sent",
+        invitation_sent_at: null,
+        invitation_error: null,
         patients: { full_name: "John Doe", op_number: "OP-001", email: null },
       },
     ]
 
-    server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, async ({ request }) => {
-        expect(await request.json()).toMatchObject({ p_include_access_requests: false })
-        return HttpResponse.json({ ...EMPTY_DASHBOARD, todayRows: mockAppointments, activePatients: 14 })
-      }),
-    )
+    server.use(...dashboardMocks({ today: mockAppointments, activePatients: 14 }))
 
     restoreSession()
     await router.navigate("/", { replace: true })
@@ -144,11 +168,7 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
   })
 
   test("DashboardPage uses server totals and recent active registrations", async () => {
-    server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () =>
-        HttpResponse.json({ ...EMPTY_DASHBOARD, activePatients: 20, recentRegistrations: [SYNTHETIC_PATIENT] }),
-      ),
-    )
+    server.use(...dashboardMocks({ activePatients: 20, recent: [SYNTHETIC_PATIENT] }))
 
     restoreSession()
     await router.navigate("/", { replace: true })
@@ -171,9 +191,10 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
         status: "scheduled",
         reason: "Scheduled",
         notes: null,
-        google_sync_status: null,
-        google_synced_at: null,
-        google_sync_error: null,
+        updated_at: "2026-12-11T10:00:00+05:30",
+        invitation_status: "not_sent",
+        invitation_sent_at: null,
+        invitation_error: null,
         patients: { full_name: "Scheduled Patient", op_number: "OP-001", email: null },
       },
       {
@@ -184,18 +205,15 @@ describe("DashboardPage & PatientsPage integration (MSW)", () => {
         status: "completed",
         reason: "Completed",
         notes: null,
-        google_sync_status: null,
-        google_synced_at: null,
-        google_sync_error: null,
+        updated_at: "2026-12-11T14:00:00+05:30",
+        invitation_status: "not_sent",
+        invitation_sent_at: null,
+        invitation_error: null,
         patients: { full_name: "Completed Patient", op_number: "OP-002", email: null },
       },
     ]
 
-    server.use(
-      http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/get_dashboard_snapshot`, () =>
-        HttpResponse.json({ ...EMPTY_DASHBOARD, upcomingRows: mockAppointments, upcomingCount: 1 }),
-      ),
-    )
+    server.use(...dashboardMocks({ upcoming: mockAppointments }))
 
     restoreSession()
     await router.navigate("/", { replace: true })

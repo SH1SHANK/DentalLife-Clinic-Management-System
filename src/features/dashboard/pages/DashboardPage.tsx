@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
 import { useAuth } from "@/features/auth"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Badge } from "@/shared/ui/primitives/badge"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
   Table,
@@ -175,46 +176,44 @@ export function DashboardPage() {
     : []
 
   return (
-    <div className="flex flex-col">
-      <header className="border-b border-border bg-[var(--color-primary-soft)] px-4 py-5 shadow-(--shadow-elev-1) lg:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex flex-col bg-white">
+      <header className="border-b border-gray-200 bg-white px-4 py-5 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="editorial-kicker editorial-kicker--ink">
+            <p className="text-xs font-medium text-gray-500">
               {todayLabel}
             </p>
-            <h2 className="mt-1.5 font-heading text-2xl font-semibold tracking-[-0.02em] text-[var(--color-primary-hover)]">
+            <h2 className="mt-1 font-heading text-xl font-semibold tracking-[-0.02em] text-gray-900">
               {greeting}, {displayName}
             </h2>
-            <p className="mt-1.5 max-w-[60ch] text-sm text-foreground/80">
+            <p className="mt-1 max-w-[60ch] text-sm text-gray-600">
               {snapshot ? daySummary : "Reading today's clinic record…"}
             </p>
             {snapshot && snapshot.today.length > 0 && nextAppointment && (
-              <div className="mt-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card px-3 py-2 text-sm shadow-(--shadow-elev-1)">
-                <span className="rounded-full bg-primary px-2 py-0.5 text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
-                  Next
-                </span>
+              <div className="mt-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
+                <Badge variant="default">Next</Badge>
                 <span className="min-w-0">
-                  <span className="font-semibold text-[var(--color-primary-hover)]">
+                  <span className="font-semibold text-gray-900">
                     {nextAppointment.patient_name}
                   </span>{" "}
-                  <span className="tabular-nums text-foreground/80">
+                  <span className="tabular-nums text-gray-600">
                     {nextAppointment.timeLabel}
                   </span>
                   {nextAppointment.reason && (
-                    <span className="text-foreground/70">
+                    <span className="text-gray-500">
                       {" "}
                       · {nextAppointment.reason}
                     </span>
                   )}
                 </span>
-                <Button asChild size="sm" variant="primary">
+                <Button asChild size="sm" variant="secondary">
                   <Link to="/calendar">Open in calendar</Link>
                 </Button>
               </div>
             )}
             {snapshot && snapshot.today.length === 0 && (
               <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                <span className="text-foreground/80">
+                <span className="text-gray-600">
                   Nothing booked today yet.
                 </span>
                 <Button asChild size="sm" variant="primary">
@@ -223,7 +222,7 @@ export function DashboardPage() {
               </p>
             )}
           </div>
-          <p className="text-xs tabular-nums text-[var(--color-primary-hover)]">
+          <p className="text-xs tabular-nums text-gray-500">
             Updated {nowTime}
           </p>
         </div>
@@ -330,29 +329,29 @@ export function DashboardPage() {
                 <div className="hidden md:block">
                 <Table>
                   <caption className="sr-only">Today's appointments</caption>
-                  <TableHeader>
+                  <TableHeader className="bg-gray-50">
                     <TableRow className="hover:bg-transparent">
                       <TableHead
                         scope="col"
-                        className="w-20 pl-4 text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pl-6"
+                        className="w-20 pl-4 text-xs font-semibold text-gray-600 lg:pl-6"
                       >
                         Time
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+                        className="text-xs font-semibold text-gray-600"
                       >
                         Patient
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="hidden text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:table-cell"
+                        className="hidden text-xs font-semibold text-gray-600 sm:table-cell"
                       >
                         Reason
                       </TableHead>
                       <TableHead
                         scope="col"
-                        className="w-28 pr-4 text-right text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground lg:pr-6"
+                        className="w-28 pr-4 text-right text-xs font-semibold text-gray-600 lg:pr-6"
                       >
                         Status
                       </TableHead>
@@ -405,9 +404,9 @@ export function DashboardPage() {
                               {appt.patient_name}
                             </Link>
                             {isNext && (
-                              <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
+                              <Badge variant="default" className="ml-2 align-middle">
                                 Next
-                              </span>
+                              </Badge>
                             )}
                             <span className="ml-2 text-xs tabular-nums text-muted-foreground">
                               {appt.patient_op}
@@ -450,9 +449,9 @@ export function DashboardPage() {
                             <span className="block truncate text-section font-semibold">
                               {appt.patient_name}
                               {isNext && (
-                                <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 align-middle text-kicker font-semibold uppercase tracking-wide text-primary-foreground">
+                                <Badge variant="default" className="ml-2 align-middle">
                                   Next
-                                </span>
+                                </Badge>
                               )}
                             </span>
                             <span className="block truncate text-sm text-muted-foreground">

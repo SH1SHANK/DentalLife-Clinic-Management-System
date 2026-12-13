@@ -2,13 +2,13 @@
 .app-shell,
 .app-shell-layer {
   --shell-background: #ffffff;
-  --shell-sidebar: var(--shell-background);
-  --shell-panel: var(--shell-background);
+  --shell-sidebar: #f9fafb;
+  --shell-panel: #f9fafb;
   --shell-control: #ffffff;
-  --shell-muted: #efefef;
-  --shell-muted-hover: #e6e6e6;
-  --shell-border: #e7e7e7;
-  --shell-border-strong: #d6d6d6;
+  --shell-muted: #f3f4f6;
+  --shell-muted-hover: #e5e7eb;
+  --shell-border: #e5e7eb;
+  --shell-border-strong: #d1d5db;
   --shell-foreground: #161616;
   --shell-text-muted: #5c5c5c;
   --shell-text-subtle: #737373;

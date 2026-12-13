@@ -1,13 +1,26 @@
 import { getStatusMeta } from "@/features/appointments"
+import { Badge, type badgeVariants } from "@/shared/ui/primitives/badge"
+import type { VariantProps } from "class-variance-authority"
+
+type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>
+
+const STATUS_VARIANTS: Record<string, BadgeVariant> = {
+  scheduled: "scheduled",
+  checked_in: "checked-in",
+  in_chair: "in-chair",
+  completed: "completed",
+  pending: "pending",
+  follow_up_due: "follow-up-due",
+  cancelled: "cancelled",
+  no_show: "no-show",
+}
 
 export function StatusChip({ status }: { status: string }) {
-  const style = getStatusMeta(status as any)
+  const meta = getStatusMeta(status as Parameters<typeof getStatusMeta>[0])
+  const variant = STATUS_VARIANTS[status] ?? "neutral"
   return (
-    <span
-      className="inline-flex items-center rounded-sm px-2 py-0.5 text-meta font-medium"
-      style={{ backgroundColor: style.bg, color: style.fg }}
-    >
-      {style.label}
-    </span>
+    <Badge variant={variant} dot>
+      {meta.label}
+    </Badge>
   )
 }

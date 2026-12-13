@@ -1,7 +1,7 @@
 import * as React from "react"
 import {
   CalendarDays,
-  ChevronUp,
+  ChevronsUpDown,
   Ellipsis,
   LayoutDashboard,
   LogOut,
@@ -298,16 +298,16 @@ export function ShellLayout({
                   aria-label="Account menu"
                   title={collapsed ? (userName ?? userEmail ?? "Account") : undefined}
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-(--shell-border) bg-(--shell-accent-soft) text-meta font-semibold uppercase tracking-[0.06em] text-(--shell-accent)">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-gray-300 bg-white text-xs font-medium text-gray-700">
                     {accountInitials}
                   </span>
                   {!collapsed && (
                     <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="max-w-full truncate text-body font-semibold leading-tight">
+                      <span className="max-w-full truncate text-sm font-medium text-gray-900 leading-tight">
                         {userName ?? "Doctor"}
                       </span>
                       <span
-                        className="max-w-full truncate text-kicker text-(--shell-text-subtle)"
+                        className="max-w-full truncate text-xs text-gray-500"
                         title={userEmail ?? undefined}
                       >
                         {userEmail ?? ""}
@@ -315,9 +315,9 @@ export function ShellLayout({
                     </span>
                   )}
                   {!collapsed && (
-                    <ChevronUp
+                    <ChevronsUpDown
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 text-(--shell-text-subtle)"
+                      className="size-4 shrink-0 text-gray-500"
                     />
                   )}
                 </Button>

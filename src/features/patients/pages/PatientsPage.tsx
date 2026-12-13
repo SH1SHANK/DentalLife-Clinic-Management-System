@@ -297,8 +297,8 @@ export function PatientsPage() {
                 <div className="lg:[&_[data-slot=table-container]]:overflow-x-clip" onKeyDown={onListKeyDown}>
                   <Table className="lg:table-fixed">
                     <caption className="sr-only">Patients list</caption>
-                    <TableHeader className="lg:sticky lg:top-0 lg:z-10 lg:bg-(--shell-panel)">
-                      <TableRow className="border-b border-border hover:bg-transparent">
+                    <TableHeader className="bg-gray-50 lg:sticky lg:top-0 lg:z-10 lg:bg-gray-50">
+                      <TableRow className="border-b border-gray-200 hover:bg-transparent">
                         <TableHead
                           scope="col"
                           className="w-[110px] text-xs font-medium text-muted-foreground"

@@ -63,7 +63,7 @@ export const SidebarContent = memo(function SidebarContent({
         {brand.logo && (
           <span
             title={collapsed ? brand.name : undefined}
-            className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-(--shell-border) bg-card p-1"
+            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-1.5 shadow-sm ring-1 ring-gray-200"
           >
             {brand.logo}
           </span>
@@ -251,21 +251,15 @@ function NavItem({
     },
     title: collapsed ? item.label : undefined,
     className: cn(
-      "group relative flex h-11 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-3 text-section font-medium leading-none outline-none",
-      "transition-[color,scale,background-color] duration-150 hover:text-(--shell-accent) active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-(--shell-ring) data-[active=true]:bg-(--shell-accent-soft) data-[active=true]:font-semibold data-[active=true]:text-(--shell-accent) before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-transparent data-[active=true]:before:bg-(--shell-accent)",
-      collapsed && "mx-auto w-11 justify-center px-0",
-      isQuiet ? "text-(--shell-text-subtle)" : "text-(--shell-text-muted)",
+      "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm font-medium leading-none outline-none",
+      "transition-[color,background-color,box-shadow] duration-150 hover:bg-gray-200/50 hover:text-gray-900 active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-blue-500/30 data-[active=true]:bg-white data-[active=true]:font-semibold data-[active=true]:text-blue-600 data-[active=true]:shadow-xs data-[active=true]:ring-1 data-[active=true]:ring-gray-200/80",
+      collapsed && "mx-auto w-10 justify-center px-0",
+      isQuiet ? "text-gray-500" : "text-gray-700",
     ),
   }
 
   const content = (
     <>
-      {isActive && (
-        <span
-          aria-hidden
-          className="absolute inset-0 rounded-md bg-(--shell-accent-soft)"
-        />
-      )}
       {Icon ? (
         <Icon
           aria-hidden

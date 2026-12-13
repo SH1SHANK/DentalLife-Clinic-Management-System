@@ -45,17 +45,24 @@ export function AuthShell({
           backgroundSize: "24px 24px",
         }}
       >
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/brand-assets/logo-no-bg.webp"
-            alt="DentalLife"
-            width={28}
-            height={28}
-            className="size-7 shrink-0 rounded-md bg-white/95 p-0.5 object-contain"
-          />
-          <span className="font-heading text-dialog font-semibold tracking-[-0.02em] text-white">
-            DentalLife
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 items-center justify-center rounded-md bg-white p-1.5 shadow-sm ring-1 ring-gray-200">
+            <img
+              src="/brand-assets/logo-no-bg.webp"
+              alt="DentalLife"
+              width={24}
+              height={24}
+              className="size-6 shrink-0 object-contain"
+            />
           </span>
+          <div>
+            <span className="block font-heading text-sm font-semibold text-white">
+              DentalLife
+            </span>
+            <span className="block text-xs text-slate-400">
+              Clinic workspace
+            </span>
+          </div>
         </div>
 
         <div className="my-auto max-w-[440px] py-8">

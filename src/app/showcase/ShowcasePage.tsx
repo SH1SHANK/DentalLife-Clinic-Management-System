@@ -121,7 +121,7 @@ export function ShowcasePage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-5 py-8">
-      <h1 className="font-heading text-2xl font-bold">DentalLife primitive showcase</h1>
+      <h1 className="font-heading text-2xl font-semibold">DentalLife primitive showcase</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Development-only state matrix for Phase 11.2 review. Not part of the
         clinical workspace.

@@ -30,13 +30,12 @@ export function AuthShell({
           height={32}
           className="size-8 shrink-0 rounded-md object-contain"
         />
-        <span className="font-heading text-xl font-bold tracking-[-0.02em] text-foreground">
+        <span className="font-heading text-xl font-semibold tracking-[-0.02em] text-foreground">
           DentalLife
         </span>
       </div>
 
       <main className="w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-card shadow-(--shadow-elev-2)">
-        <div className="h-1 bg-[var(--color-brand-tertiary)]" aria-hidden="true" />
         <div className="px-6 py-7 sm:px-8">
           {kicker ? (
             <p className="editorial-kicker mb-2">{kicker}</p>

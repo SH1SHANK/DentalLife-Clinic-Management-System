@@ -78,7 +78,7 @@ export const SidebarContent = memo(function SidebarContent({
             {brand.name}
           </span>
           {brand.description && (
-            <span className="block truncate text-kicker uppercase leading-none tracking-[0.12em] text-(--shell-text-subtle)">
+            <span className="block truncate text-kicker leading-none text-(--shell-text-subtle)">
               {brand.description}
             </span>
           )}
@@ -197,7 +197,7 @@ function NavSection({
       {title && (
         <span
           id={titleId}
-          className="block py-1 text-kicker font-semibold uppercase leading-none tracking-[0.12em] text-(--shell-text-subtle)"
+          className="block py-1 text-kicker font-medium leading-none text-(--shell-text-subtle)"
         >
           <span className={collapsed ? "sr-only" : undefined}>{title}</span>
         </span>

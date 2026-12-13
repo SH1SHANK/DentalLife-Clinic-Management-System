@@ -105,7 +105,7 @@ export function PatientIdentitySection({
                 Used by{" "}
                 <Link
                   to={`/patients/${opConflict.id}`}
-                  className="font-bold underline"
+                  className="font-semibold underline"
                 >
                   {opConflict.full_name}
                 </Link>

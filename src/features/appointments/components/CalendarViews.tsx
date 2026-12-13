@@ -185,14 +185,18 @@ function AppointmentPill({
       onClick={onClick}
       aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${status.label}`}
       className={cn(
-        "flex min-w-0 items-center gap-1 rounded-sm border-l-[3px] px-1 py-1 text-left text-kicker font-medium hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 sm:text-kicker",
+        "flex min-w-0 items-center gap-1.5 rounded-sm px-1.5 py-1 text-left text-kicker font-medium transition-[filter] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
         status.tone,
       )}
       style={{
-        borderLeftColor: status.fg,
-        boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
+        boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 32%, transparent)`,
       }}
     >
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full"
+        style={{ backgroundColor: status.fg }}
+      />
       <span className="shrink-0 tabular-nums">{appointment.timeLabel}</span>
       <span className="truncate">{appointment.patient_name}</span>
     </button>
@@ -361,7 +365,7 @@ export function TimeGrid({
                           onClick={() => onSelect(appointment)}
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
-                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2",
+                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md px-2 py-1 text-left text-xs leading-tight transition-[filter] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             status.tone,
                           )}
                           style={{
@@ -369,12 +373,16 @@ export function TimeGrid({
                             height,
                             left: `calc(${lane * laneWidth}% + 3px)`,
                             width: `calc(${laneWidth}% - 6px)`,
-                            borderLeftColor: status.fg,
-                            boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 40%, transparent)`,
+                            boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 32%, transparent)`,
                           }}
                         >
-                          <span className="w-full font-semibold leading-snug line-clamp-2">
-                            {appointment.patient_name}
+                          <span className="flex w-full items-center gap-1.5 font-semibold leading-snug">
+                            <span
+                              aria-hidden="true"
+                              className="size-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: status.fg }}
+                            />
+                            <span className="truncate">{appointment.patient_name}</span>
                           </span>
                           {height >= 30 && (
                             <span className="w-full tabular-nums opacity-80 line-clamp-2">

@@ -28,7 +28,7 @@ export function PatientFormAlerts({
       {!isOnline && (
         <Alert variant="destructive" role="status" className="py-2">
           <WifiOff className="size-4" aria-hidden="true" />
-          <AlertTitle className="text-base font-bold">You are offline</AlertTitle>
+          <AlertTitle className="text-base font-semibold">You are offline</AlertTitle>
           <AlertDescription className="text-base">
             Your typed information is safe. Check your internet connection and
             try saving again.
@@ -47,7 +47,7 @@ export function PatientFormAlerts({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span
               id="error-summary-title"
-              className="inline-flex items-center gap-1.5 text-base font-bold"
+              className="inline-flex items-center gap-1.5 text-base font-semibold"
             >
               <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
               Please fix {errors.length}{" "}

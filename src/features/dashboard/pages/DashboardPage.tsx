@@ -28,10 +28,9 @@ import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
   CLINIC_TIMEZONE,
-  OPD_END_HOUR,
-  OPD_START_HOUR,
   formatDateIN,
   getCurrentTimeInKolkata,
+  getTodayInKolkata,
   isoToKolkataParts,
   parseTimeToMinutes,
 } from "@/shared/lib/date"
@@ -42,6 +41,7 @@ import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import {
   AppointmentDialog,
   AppointmentResolveDialog,
+  TimeGrid,
   transitionAppointmentStatus,
   type AppointmentStatus,
   type NormalizedAppointment,
@@ -247,30 +247,26 @@ export function DashboardPage() {
     return [...groups.entries()].slice(0, 3)
   }, [snapshot?.week])
 
-  // Single-row day calendar geometry: time-proportional blocks across
-  // clinic hours, stacking into lanes only when appointments overlap.
-  const DAY_START_MINS = OPD_START_HOUR * 60
-  const DAY_END_MINS = OPD_END_HOUR * 60
-  const dayPct = (mins: number) =>
-    Math.min(100, Math.max(0, ((mins - DAY_START_MINS) / (DAY_END_MINS - DAY_START_MINS)) * 100))
-  const laneAssignments = React.useMemo(() => {
-    const laneEnds: number[] = []
-    const assignments = new Map<string, number>()
-    for (const appt of [...(snapshot?.today ?? [])].sort(
-      (a, b) => startOf(a) - startOf(b),
-    )) {
-      const start = startOf(appt)
-      let lane = laneEnds.findIndex((end) => end <= start)
-      if (lane === -1) {
-        lane = laneEnds.length
-        laneEnds.push(endOf(appt))
-      } else {
-        laneEnds[lane] = endOf(appt)
-      }
-      assignments.set(appt.id, lane)
-    }
-    return { assignments, laneCount: Math.max(1, laneEnds.length) }
-  }, [snapshot?.today]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Proper day timetable: reuse the Calendar feature's TimeGrid (single
+  // day) instead of a bespoke strip, inside a fixed-height scroll region.
+  const todayKeyStr = getTodayInKolkata()
+  const todayDateObj = React.useMemo(() => {
+    const [y, m, d] = todayKeyStr.split("-").map(Number)
+    return new Date(y, m - 1, d, 12)
+  }, [todayKeyStr])
+  const todayAppointmentsByDate = React.useMemo(
+    () => new Map<string, NormalizedAppointment[]>([[todayKeyStr, snapshot?.today ?? []]]),
+    [todayKeyStr, snapshot?.today],
+  )
+  const [dialogDate, setDialogDate] = React.useState(() => getTodayInKolkata())
+  const [dialogTime, setDialogTime] = React.useState<string | undefined>(undefined)
+  const openBookingAt = (date: string, time?: string) => {
+    setEditingAppt(null)
+    setFollowUpPatient(null)
+    setDialogDate(date)
+    setDialogTime(time)
+    setBookOpen(true)
+  }
   const selectedAppt =
     (snapshot?.today ?? []).find((appt) => appt.id === selectedApptId) ??
     heroAppt ??
@@ -287,7 +283,10 @@ export function DashboardPage() {
   })
 
   const openFollowUpBooking = (patient: ConsultationPatient) => {
+    setEditingAppt(null)
     setFollowUpPatient(patient)
+    setDialogDate(getTodayInKolkata())
+    setDialogTime(undefined)
     setBookOpen(true)
   }
 
@@ -620,6 +619,8 @@ export function DashboardPage() {
                 onClick={() => {
                   setFollowUpPatient(null)
                   setEditingAppt(null)
+                  setDialogDate(getTodayInKolkata())
+                  setDialogTime(undefined)
                   setBookOpen(true)
                 }}
               >
@@ -758,98 +759,17 @@ export function DashboardPage() {
                     </p>
                   )}
 
-                  {/* Single-row day calendar */}
-                  <div className="mt-4">
-                    <div
-                      className="relative overflow-hidden rounded-lg bg-[var(--color-surface-low)]"
-                      style={{ height: laneAssignments.laneCount * 44 + 12 }}
-                      role="group"
-                      aria-label="Today's appointments by time"
-                    >
-                      {Array.from({ length: OPD_END_HOUR - OPD_START_HOUR + 1 }, (_, i) => (
-                        <span
-                          key={i}
-                          aria-hidden="true"
-                          className="absolute inset-y-0 w-px bg-border/70"
-                          style={{ left: `${(i / (OPD_END_HOUR - OPD_START_HOUR)) * 100}%` }}
-                        />
-                      ))}
-                      {nowMinutes >= DAY_START_MINS && nowMinutes <= DAY_END_MINS && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-0 z-10 w-[2px] bg-red-500"
-                          style={{ left: `${dayPct(nowMinutes)}%` }}
-                        />
-                      )}
-                      {snapshot.today.map((appt) => {
-                        const lane = laneAssignments.assignments.get(appt.id) ?? 0
-                        const left = dayPct(startOf(appt))
-                        const width = Math.max(4, dayPct(endOf(appt)) - left)
-                        const isSelected = selectedAppt?.id === appt.id
-                        const blockClass =
-                          appt.status === "completed"
-                            ? "border-green-300 bg-green-100 text-green-950 hover:bg-green-200/70"
-                            : appt.status === "cancelled"
-                              ? "border-red-300 bg-red-100 text-red-600 line-through hover:bg-red-200/70"
-                              : appt.status === "no_show"
-                                ? "border-gray-300 bg-gray-200 text-gray-600 hover:bg-gray-300/70"
-                                : "border-blue-300 bg-blue-100 text-blue-950 hover:bg-blue-200/70"
-                        return (
-                          <button
-                            key={appt.id}
-                            type="button"
-                            onClick={() => setSelectedApptId(appt.id)}
-                            aria-pressed={isSelected}
-                            aria-label={`${appt.patient_name}, ${appt.timeLabel} to ${appt.endLabel}, ${appt.status.replace("_", " ")}${appt.reason ? `, ${appt.reason}` : ""}`}
-                            title={`${appt.patient_name} · ${appt.timeLabel}–${appt.endLabel}${appt.reason ? ` · ${appt.reason}` : ""}`}
-                            className={cn(
-                              "absolute flex flex-col justify-center truncate rounded-md border px-2.5 text-left shadow-elev-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                              blockClass,
-                              isSelected && "ring-2 ring-primary ring-offset-1",
-                            )}
-                            style={{
-                              left: `calc(${left}% + 2px)`,
-                              width: `calc(${width}% - 4px)`,
-                              top: lane * 44 + 6,
-                              height: 34,
-                            }}
-                          >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-70" />
-                              <span className="min-w-0 truncate text-xs leading-4 font-semibold">
-                                {width >= 9
-                                  ? appt.patient_name
-                                  : appt.patient_name.split(" ")[0]}
-                              </span>
-                            </span>
-                            <span className="truncate pl-3 text-[10px] leading-3 tabular-nums opacity-75">
-                              {appt.timeLabel}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                    <div className="relative mt-1.5 h-4" aria-hidden="true">
-                      {Array.from({ length: 6 }, (_, i) => OPD_START_HOUR + i * 2).map((hour) => (
-                        <span
-                          key={hour}
-                          className="absolute -translate-x-1/2 text-[10px] whitespace-nowrap text-text-muted tabular-nums"
-                          style={{ left: `${dayPct(hour * 60)}%` }}
-                        >
-                          {new Intl.DateTimeFormat("en-IN", {
-                            hour: "numeric",
-                          }).format(new Date(2026, 0, 1, hour))}
-                        </span>
-                      ))}
-                      <span
-                        className="absolute -translate-x-1/2 text-[10px] whitespace-nowrap text-text-muted tabular-nums"
-                        style={{ left: "100%" }}
-                      >
-                        {new Intl.DateTimeFormat("en-IN", { hour: "numeric" }).format(
-                          new Date(2026, 0, 1, OPD_END_HOUR),
-                        )}
-                      </span>
-                    </div>
+                  {/* Proper day timetable — shared Calendar TimeGrid */}
+                  <div className="mt-3 h-[380px] sm:h-[430px]">
+                    <TimeGrid
+                      days={[todayDateObj]}
+                      view="day"
+                      selectedDateStr={todayKeyStr}
+                      todayStr={todayKeyStr}
+                      appointmentsByDate={todayAppointmentsByDate}
+                      onCreate={openBookingAt}
+                      onSelect={(appt) => setSelectedApptId(appt.id)}
+                    />
                   </div>
 
                   {selectedAppt && (
@@ -1132,6 +1052,8 @@ export function DashboardPage() {
           }
         }}
         editingAppointment={editingAppt}
+        initialDate={dialogDate}
+        initialTime={dialogTime}
         prefillPatient={
           followUpPatient
             ? {

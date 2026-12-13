@@ -249,8 +249,8 @@ export function TimeGrid({
         <div className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}>
           <div
             className={cn(
-              "sticky top-0 z-20 grid grid-cols-[64px_repeat(7,minmax(96px,1fr))] border-b border-border bg-surface",
-              view === "day" && "grid-cols-[64px_minmax(0,1fr)]",
+              "sticky top-0 z-20 grid grid-cols-[84px_repeat(7,minmax(96px,1fr))] border-b border-border bg-surface",
+              view === "day" && "grid-cols-[84px_minmax(0,1fr)]",
             )}
           >
             <div className="sticky left-0 z-30 border-r border-border bg-surface" />
@@ -286,8 +286,8 @@ export function TimeGrid({
           </div>
           <div
             className={cn(
-              "grid grid-cols-[64px_repeat(7,minmax(96px,1fr))]",
-              view === "day" && "grid-cols-[64px_minmax(0,1fr)]",
+              "grid grid-cols-[84px_repeat(7,minmax(96px,1fr))]",
+              view === "day" && "grid-cols-[84px_minmax(0,1fr)]",
             )}
             style={{ height: GRID_MINUTES * PIXELS_PER_MINUTE }}
           >

@@ -406,9 +406,7 @@
     // },
   },
 
-  "functions": {
-    "google-calendar-callback": { "verify_jwt": false }
-  },
+  "functions": {},
 
   "analytics": {
     "enabled": true,

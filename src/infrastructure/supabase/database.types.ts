@@ -637,14 +637,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      consume_google_calendar_oauth_state: {
-        Args: { p_state_hash: string }
-        Returns: boolean
-      }
-      create_google_calendar_oauth_state: {
-        Args: { p_state_hash: string; p_user_id: string }
-        Returns: undefined
-      }
       current_staff_access: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -658,18 +650,6 @@ export type Database = {
           phone: string
           role: string
         }[]
-      }
-      disconnect_google_calendar: {
-        Args: { p_actor_id: string }
-        Returns: Json
-      }
-      get_google_calendar_status: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      mark_google_calendar_connection_expired: {
-        Args: { p_token_iv: string }
-        Returns: undefined
       }
       patient_file_action: {
         Args: {
@@ -705,15 +685,6 @@ export type Database = {
       submit_access_request: {
         Args: { p_designation?: string; p_email: string; p_full_name: string }
         Returns: Json
-      }
-      upsert_google_calendar_connection: {
-        Args: {
-          p_account_email: string
-          p_encrypted_refresh_token: string
-          p_state_hash: string
-          p_token_iv: string
-        }
-        Returns: undefined
       }
     }
     Enums: {

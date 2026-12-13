@@ -1,10 +1,5 @@
 import { assert, assertEquals } from "@std/assert"
 import { corsHeaders, logEvent, sanitizeErrorClass } from "./clinic-edge.ts"
-import {
-  decryptRefreshToken,
-  encryptRefreshToken,
-  hashState,
-} from "./google-calendar.ts"
 
 const PROD_ORIGIN = "https://clinic.example"
 
@@ -65,34 +60,6 @@ Deno.test("cors falls back to empty when no origin is configured", () => {
   } finally {
     if (previous) Deno.env.set("DENTALLIFE_APP_URL", previous)
   }
-})
-
-Deno.test("oauth state hashing is deterministic and collision-free", async () => {
-  const first = await hashState("state-value")
-  assertEquals(first, await hashState("state-value"))
-  assert(first !== await hashState("state-value-2"))
-})
-
-Deno.test("refresh token encryption round-trips and rejects tampering", async () => {
-  const key = new Uint8Array(32).map((_, index) => index + 1)
-  Deno.env.set(
-    "GOOGLE_TOKEN_ENCRYPTION_KEY",
-    btoa(String.fromCharCode(...key)),
-  )
-  const { encrypted, iv } = await encryptRefreshToken("refresh-token-value")
-  assertEquals(
-    await decryptRefreshToken(encrypted, iv),
-    "refresh-token-value",
-  )
-
-  let failed = false
-  try {
-    const tampered = `${encrypted.slice(0, -2)}AA`
-    await decryptRefreshToken(tampered, iv)
-  } catch {
-    failed = true
-  }
-  assert(failed)
 })
 
 Deno.test("structured logs redact sensitive fields", () => {

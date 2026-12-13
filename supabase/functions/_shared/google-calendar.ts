@@ -1,139 +1,40 @@
-import { decodeBase64, encodeBase64 } from "@std/encoding/base64"
 import { OAuth2Client } from "google-auth-library"
-import { z } from "zod"
 import {
   configuredClinicGoogleEmail,
   logEvent,
-  redirect,
   requiredEnv,
   serviceClient,
 } from "./clinic-edge.ts"
 
 type Admin = ReturnType<typeof serviceClient>
-const calendarScope = "https://www.googleapis.com/auth/calendar.events"
 const eventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
-const encoder = new TextEncoder()
 
-export async function hashState(state: string): Promise<string> {
-  return encodeBase64(await crypto.subtle.digest("SHA-256", encoder.encode(state)))
-}
-
-function tokenKey(usage: "encrypt" | "decrypt") {
-  const key = decodeBase64(requiredEnv("GOOGLE_TOKEN_ENCRYPTION_KEY"))
-  if (key.length !== 32) throw new Error("Invalid Google token encryption key.")
-  return crypto.subtle.importKey("raw", key, "AES-GCM", false, [usage])
-}
-
-export async function encryptRefreshToken(token: string) {
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const encrypted = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv }, await tokenKey("encrypt"), encoder.encode(token),
-  )
-  return { encrypted: encodeBase64(encrypted), iv: encodeBase64(iv) }
-}
-
-export async function decryptRefreshToken(encrypted: string, iv: string): Promise<string> {
-  const bytes = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: decodeBase64(iv) }, await tokenKey("decrypt"), decodeBase64(encrypted),
-  )
-  return new TextDecoder().decode(bytes)
-}
-
+/**
+ * Fixed clinic Google connection (Phase 12.2): one refresh token in Edge
+ * secrets (`GOOGLE_REFRESH_TOKEN`) for the single clinic calendar
+ * (`GOOGLE_CALENDAR_ACCOUNT_EMAIL`). No connection table, no OAuth state,
+ * no connect/disconnect endpoints — the credential is deployment
+ * configuration, rotated by replacing the secret. Staff Google sign-in
+ * (Supabase Auth) is a completely separate flow.
+ */
 function oauthClient() {
   return new OAuth2Client({
     clientId: requiredEnv("GOOGLE_CLIENT_ID"),
     clientSecret: requiredEnv("GOOGLE_CLIENT_SECRET"),
-    redirectUri: requiredEnv("GOOGLE_REDIRECT_URI"),
     transporterOptions: { timeout: 15_000 },
   })
 }
 
-export async function connect(admin: Admin, userId: string) {
-  const state = crypto.randomUUID() + crypto.randomUUID()
-  const url = oauthClient().generateAuthUrl({
-    access_type: "offline",
-    scope: [calendarScope, "openid", "email"],
-    prompt: "consent",
-    login_hint: configuredClinicGoogleEmail(),
-    state,
-  })
-  const { error } = await admin.rpc("create_google_calendar_oauth_state", {
-    p_state_hash: await hashState(state), p_user_id: userId,
-  })
-  if (error) throw error
-  return url
+export function googleConnectionStatus() {
+  return { connected: Boolean(Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim()) }
 }
 
-// Keep the token out of URLs, including on best-effort revocation.
-async function revoke(token: string) {
-  const response = await fetch("https://oauth2.googleapis.com/revoke", {
-    method: "POST",
-    body: new URLSearchParams({ token }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null)
-  if (!response?.ok) logEvent("warn", "google_calendar_revocation_failed")
-}
-
-export async function callback(request: Request) {
-  if (request.method !== "GET") return new Response(null, { status: 405 })
-  const params = new URL(request.url).searchParams
-  const state = params.get("state")
-  if (!state) return redirect("/settings?google_calendar=invalid_state")
-  try {
-    const admin = serviceClient()
-    const stateHash = await hashState(state)
-    const { data: valid, error } = await admin.rpc("consume_google_calendar_oauth_state", {
-      p_state_hash: stateHash,
-    })
-    if (error) throw error
-    if (!valid) return redirect("/settings?google_calendar=invalid_state")
-    if (params.has("error")) return redirect("/settings?google_calendar=denied")
-    const code = params.get("code")
-    if (!code) return redirect("/settings?google_calendar=failed")
-
-    const client = oauthClient()
-    const { tokens } = await client.getToken(code)
-    if (!tokens.id_token || !tokens.scope?.split(" ").includes(calendarScope)) {
-      return redirect("/settings?google_calendar=denied")
-    }
-    const ticket = await client.verifyIdToken({
-      idToken: tokens.id_token, audience: requiredEnv("GOOGLE_CLIENT_ID"),
-    })
-    const identity = ticket.getPayload()
-    const email = identity?.email?.toLowerCase()
-    if (!identity?.email_verified || email !== configuredClinicGoogleEmail()) {
-      const token = tokens.refresh_token ?? tokens.access_token
-      if (token) await revoke(token)
-      return redirect("/settings?google_calendar=account_mismatch")
-    }
-    if (!tokens.refresh_token) return redirect("/settings?google_calendar=missing_refresh_token")
-
-    const { encrypted, iv } = await encryptRefreshToken(tokens.refresh_token)
-    const { error: storeError } = await admin.rpc("upsert_google_calendar_connection", {
-      p_state_hash: stateHash,
-      p_account_email: email,
-      p_encrypted_refresh_token: encrypted,
-      p_token_iv: iv,
-    })
-    if (storeError) throw storeError
-    return redirect("/settings?google_calendar=connected")
-  } catch {
-    logEvent("error", "google_calendar_callback_failed")
-    return redirect("/settings?google_calendar=failed")
-  }
-}
-
-export async function disconnect(admin: Admin, userId: string) {
-  const { data, error } = await admin.rpc("disconnect_google_calendar", { p_actor_id: userId })
-  if (error) throw error
-  if (data) {
-    try {
-      await revoke(await decryptRefreshToken(data.encrypted_refresh_token, data.token_iv))
-    } catch {
-      // The local disconnect already committed; do not invite a repeated deletion.
-      logEvent("warn", "google_calendar_revocation_failed")
-    }
-  }
+async function accessToken() {
+  const client = oauthClient()
+  client.setCredentials({ refresh_token: requiredEnv("GOOGLE_REFRESH_TOKEN") })
+  const { token } = await client.getAccessToken()
+  if (!token) throw new Error("No Google access token.")
+  return token
 }
 
 type Invitation = {
@@ -146,42 +47,6 @@ type Invitation = {
   end_at: string
   email: string | null
   sent_at: string | null
-  encrypted_refresh_token: string
-  token_iv: string
-}
-
-const revoked = z.object({ response: z.object({ data: z.object({ error: z.literal("invalid_grant") }) }) })
-
-/** Fixed clinic connection (Phase 12.2): a backend-secret refresh token
- *  replaces the per-connection DB credential when present. No hardcoded
- *  tokens anywhere — the value lives only in Edge secrets. */
-export function fixedGoogleConfigured(): boolean {
-  return Boolean(Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim())
-}
-
-export function googleConnectionStatus() {
-  return { connected: fixedGoogleConfigured() }
-}
-
-async function accessToken(admin: Admin, invitation: Invitation) {
-  const fixedToken = Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim()
-  const client = oauthClient()
-  client.setCredentials({
-    refresh_token: fixedToken || await decryptRefreshToken(invitation.encrypted_refresh_token, invitation.token_iv),
-  })
-  try {
-    const { token } = await client.getAccessToken()
-    if (!token) throw new Error("No Google access token.")
-    return token
-  } catch (error) {
-    if (!fixedToken && revoked.safeParse(error).success) {
-      const { error: updateError } = await admin.rpc("mark_google_calendar_connection_expired", {
-        p_token_iv: invitation.token_iv,
-      })
-      if (updateError) throw updateError
-    }
-    throw error
-  }
 }
 
 export function buildGoogleEvent({ start_at, end_at, email }: Pick<Invitation, "start_at" | "end_at" | "email">) {
@@ -258,7 +123,7 @@ export async function invite(admin: Admin, id: string, updatedAt: string): Promi
   }
 
   try {
-    const authorization = `Bearer ${await accessToken(admin, invitation)}`
+    const authorization = `Bearer ${await accessToken()}`
     let eventId = invitation.event_id
     const url = `${eventsUrl}/${encodeURIComponent(eventId)}`
     let remote = invitation.had_event ? await getEvent(url, authorization) : null

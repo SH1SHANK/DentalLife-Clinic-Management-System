@@ -87,7 +87,7 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 8.2 | Status model consolidation, dashboard metrics and Google Calendar sync verification | Complete; reviewed in PR #3 |
 | 12 | Single staff identity, transactional clinical saves, direct invitations and private R2 files | [Implementation and cutover](../PHASE_12_REPORT.md); rollout requires approval |
 | 12.1 | Hardening: local from-scratch migration replay, invitation/file lifecycle polish, upload cancellation | Complete (implementation); [report](../PHASE_12_1_REPORT.md); rollout requires approval |
-| 12.2 | Integration finalization: deployed-frontend compatibility established (old Pages build fail-closes on the removed clinic-access RPC; coordinated frontend deploy required); fixed Google credentials evaluated, pending operator OAuth consent | Compatibility verified 13.1; [report](../PHASE_13_1_REPORT.md); deployment requires approval |
+| 12.2 | Integration finalization: production deploy to Cloudflare Pages, Tremor palette, fixed Google connection (secret-only credential; OAuth tables/callback retired) | Complete; [report](../PHASE_12_2_REPORT.md) |
 | 13.1 | UI primitive engineering: Tremor primitives tokenized to the DentalLife semantic palette/elevation/motion system | Complete (foundation batch); [report](../PHASE_13_1_REPORT.md) |
 
 ## Single-clinic backend

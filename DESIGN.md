@@ -477,15 +477,17 @@ Do:
   white h-12 control with strong placeholder contrast and a shortcut chip;
   New Patient / New Appointment are h-14 aligned controls (primary at
   elev-1, not elev-2). Search is the most recognizable interactive element.
-- **Needs attention:** neutral surface, 3px amber edge + amber icon only,
-  explicit item count, compact patient · issue · time rows, quiet ghost
-  resolution actions. Hidden when empty; never a full warning-tinted band.
-- **Appointment rows:** intentional columns — tabular start time with
-  duration as minor metadata, identity capped (~24rem), muted OP/reason/
-  invitation metadata, compact status chip, exactly one state-driven
-  primary action (Start visit / Resolve / View appointment / Record visit /
-  View visit / Book again), overflow menu for secondary actions. Documented
-  completions de-emphasize but stay listed.
+- **Needs attention:** superseded — the section was removed; unresolved
+  work surfaces contextually instead (Next Up past-due state, calendar
+  blocks, and the selected-appointment action bar).
+- **Today's schedule:** a single-row, time-proportional day calendar
+  (clinic hours, lanes only on overlap, now-line) under a Next Up banner
+  (past-due → now → next priority, with its contextual primary action).
+  Selecting a block reveals the detail/action bar (status chip, one
+  state-driven primary action — Start visit / Resolve / View appointment /
+  Record visit / View visit / Book again — overflow menu for secondary
+  actions). The workspace is full-width; Quick Actions carries a third
+  action, Record Walk-in Visit (patient picker → walk-in consultation).
 - **Supporting panels:** Upcoming Appointments (date-grouped) and Recent
   Patients (session-accessed first; registered patients only as a labelled
   fallback) at natural heights.

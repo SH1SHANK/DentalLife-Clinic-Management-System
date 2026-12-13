@@ -6,8 +6,16 @@ import {
   Ellipsis,
   RefreshCw,
   Search,
+  Stethoscope,
   UserPlus,
 } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
 import { Button } from "@/shared/ui/primitives/button"
 import { Input } from "@/shared/ui/primitives/input"
@@ -15,10 +23,11 @@ import { Spinner } from "@/shared/ui/primitives/spinner"
 import { useShellHeader } from "@/shared/ui/shell"
 import { useAuth } from "@/features/auth"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
-import { Badge } from "@/shared/ui/primitives/badge"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
   CLINIC_TIMEZONE,
+  OPD_END_HOUR,
+  OPD_START_HOUR,
   formatDateIN,
   getCurrentTimeInKolkata,
   isoToKolkataParts,
@@ -46,6 +55,11 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 import { RailItem, SectionHeading, StatusChip } from "@/features/dashboard/components"
 
+interface WalkInPatientOption extends PalettePatientResult {
+  email: string | null
+  medical_alerts: string | null
+}
+
 /**
  * Today — the daily clinical operations workspace (Phase 13.6, redesigned
  * around big quick actions).
@@ -64,6 +78,19 @@ export function DashboardPage() {
   const [updatedAt, setUpdatedAt] = React.useState(() => new Date())
   const [consultationAppt, setConsultationAppt] =
     React.useState<NormalizedAppointment | null>(null)
+  const [selectedApptId, setSelectedApptId] = React.useState<string | null>(null)
+  const [walkInPickerOpen, setWalkInPickerOpen] = React.useState(false)
+  const [walkInSearch, setWalkInSearch] = React.useState("")
+  const [debouncedWalkInSearch, setDebouncedWalkInSearch] = React.useState("")
+  const [walkInPatient, setWalkInPatient] = React.useState<ConsultationPatient | null>(null)
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebouncedWalkInSearch(walkInSearch.trim()),
+      walkInSearch.trim() ? 180 : 0,
+    )
+    return () => window.clearTimeout(timer)
+  }, [walkInSearch])
   const [followUpPatient, setFollowUpPatient] =
     React.useState<ConsultationPatient | null>(null)
   const [bookOpen, setBookOpen] = React.useState(false)
@@ -112,6 +139,26 @@ export function DashboardPage() {
   const heroSearchResults =
     debouncedHeroSearch === heroSearch.trim()
       ? (heroSearchQuery.data?.rows ?? [])
+      : []
+
+  const walkInSearchQuery = useQuery({
+    queryKey: ["today-walkin-search", identity, debouncedWalkInSearch] as const,
+    queryFn: () =>
+      searchPatients<WalkInPatientOption>({
+        query: debouncedWalkInSearch,
+        limit: 8,
+        select: "id, op_number, full_name, phone, email, medical_alerts",
+      }),
+    enabled:
+      walkInPickerOpen &&
+      can("patients.view") &&
+      isSupabaseConfigured &&
+      debouncedWalkInSearch.length >= 1,
+    ...dashboardPolicy,
+  })
+  const walkInResults =
+    debouncedWalkInSearch === walkInSearch.trim()
+      ? (walkInSearchQuery.data?.rows ?? [])
       : []
 
   const snapshot = snapshotQuery.data ?? null
@@ -167,29 +214,16 @@ export function DashboardPage() {
   const remainingToday =
     snapshot?.today.filter((appt) => appt.status === "scheduled").length ?? 0
 
-  const failedInvitations = React.useMemo(() => {
-    if (!snapshot) return []
-    const byId = new Map<string, NormalizedAppointment>()
-    for (const appt of [...snapshot.today, ...snapshot.week]) {
-      if (appt.invitation_status === "failed") byId.set(appt.id, appt)
-    }
-    return [...byId.values()]
-  }, [snapshot])
-
   const pastDueToday = (snapshot?.today ?? []).filter(isPastDue)
-  const completedWithoutVisit = (snapshot?.today ?? []).filter(
-    (appt) => appt.status === "completed" && !visitAppointmentIdSet.has(appt.id),
-  )
-  const attentionCount =
-    pastDueToday.length +
-    completedWithoutVisit.length +
-    failedInvitations.length +
-    (canViewAccessRequests ? (snapshot?.pendingAccessCount ?? 0) : 0)
-  const hasAttention =
-    pastDueToday.length > 0 ||
-    completedWithoutVisit.length > 0 ||
-    failedInvitations.length > 0 ||
-    (canViewAccessRequests && (snapshot?.pendingAccessCount ?? 0) > 0)
+  const currentAppt = (snapshot?.today ?? []).find(isNow)
+  // Next Up priority: unresolved past-due first, then the appointment in
+  // progress, then the next scheduled today.
+  const heroAppt = pastDueToday[0] ?? currentAppt ?? nextAppointment ?? null
+  const heroLabel = pastDueToday[0]
+    ? "Past due"
+    : currentAppt
+      ? "Now"
+      : "Next up"
 
   const upcomingByDate = React.useMemo(() => {
     const groups = new Map<string, NormalizedAppointment[]>()
@@ -201,6 +235,36 @@ export function DashboardPage() {
     }
     return [...groups.entries()].slice(0, 3)
   }, [snapshot?.week])
+
+  // Single-row day calendar geometry: time-proportional blocks across
+  // clinic hours, stacking into lanes only when appointments overlap.
+  const DAY_START_MINS = OPD_START_HOUR * 60
+  const DAY_END_MINS = OPD_END_HOUR * 60
+  const dayPct = (mins: number) =>
+    Math.min(100, Math.max(0, ((mins - DAY_START_MINS) / (DAY_END_MINS - DAY_START_MINS)) * 100))
+  const laneAssignments = React.useMemo(() => {
+    const laneEnds: number[] = []
+    const assignments = new Map<string, number>()
+    for (const appt of [...(snapshot?.today ?? [])].sort(
+      (a, b) => startOf(a) - startOf(b),
+    )) {
+      const start = startOf(appt)
+      let lane = laneEnds.findIndex((end) => end <= start)
+      if (lane === -1) {
+        lane = laneEnds.length
+        laneEnds.push(endOf(appt))
+      } else {
+        laneEnds[lane] = endOf(appt)
+      }
+      assignments.set(appt.id, lane)
+    }
+    return { assignments, laneCount: Math.max(1, laneEnds.length) }
+  }, [snapshot?.today]) // eslint-disable-line react-hooks/exhaustive-deps
+  const selectedAppt =
+    (snapshot?.today ?? []).find((appt) => appt.id === selectedApptId) ??
+    heroAppt ??
+    (snapshot?.today ?? [])[0] ??
+    null
 
   const consultationPatient = (appt: NormalizedAppointment): ConsultationPatient => ({
     id: appt.patient_id,
@@ -214,6 +278,23 @@ export function DashboardPage() {
   const openFollowUpBooking = (patient: ConsultationPatient) => {
     setFollowUpPatient(patient)
     setBookOpen(true)
+  }
+
+  const selectWalkInPatient = (patient: WalkInPatientOption) => {
+    if (authState.status === "ready") {
+      recordRecentPatient(authState.userId, patient)
+    }
+    setWalkInPatient({
+      id: patient.id,
+      full_name: patient.full_name,
+      op_number: patient.op_number,
+      phone: patient.phone,
+      email: patient.email,
+      medical_alerts: patient.medical_alerts,
+    })
+    setWalkInPickerOpen(false)
+    setWalkInSearch("")
+    setDebouncedWalkInSearch("")
   }
 
   const selectHeroPatient = (patient: PalettePatientResult) => {
@@ -310,23 +391,6 @@ export function DashboardPage() {
     )
   }
 
-  /** Quieter resolution link used inside Needs attention (no duplicate primary). */
-  const attentionAction = (appt: NormalizedAppointment) => {
-    if (!canManagePatients) return null
-    const label = appt.status === "completed" ? "Record visit" : "Resolve"
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="shrink-0 font-semibold text-primary"
-        onClick={() => setConsultationAppt(appt)}
-      >
-        {label}
-      </Button>
-    )
-  }
-
   const rowMenu = (appt: NormalizedAppointment) => {
     const isFutureScheduled =
       appt.status === "scheduled" && !isPastDue(appt) && appt.id !== nextAppointment?.id && !isNow(appt)
@@ -369,7 +433,7 @@ export function DashboardPage() {
 
   return (
     <div>
-      <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         {/* Daily context */}
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
           <div>
@@ -396,7 +460,7 @@ export function DashboardPage() {
         aria-label="Quick actions"
         className="rounded-xl border border-border bg-white px-4 py-5 shadow-(--shadow-elev-1) sm:px-6"
       >
-        <div className="mx-auto w-full max-w-[760px]">
+        <div className="w-full">
           {can("patients.view") && (
             <form
               className="relative"
@@ -488,7 +552,7 @@ export function DashboardPage() {
             </form>
           )}
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {can("patients.manage") && (
               <Button asChild variant="primary" className="h-14 justify-start gap-3.5 rounded-lg px-4 shadow-elev-1">
                 <Link to="/patients/new">
@@ -521,6 +585,22 @@ export function DashboardPage() {
                 </span>
               </Button>
             )}
+            {can("patients.manage") && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-14 justify-start gap-3.5 rounded-lg px-4"
+                onClick={() => setWalkInPickerOpen(true)}
+              >
+                <Stethoscope aria-hidden="true" className="size-6 shrink-0" />
+                <span className="flex flex-col items-start gap-0.5">
+                  <span className="text-base leading-5 font-semibold">Record Walk-in Visit</span>
+                  <span className="text-[11px] leading-4 font-normal opacity-75">
+                    Existing patient · no appointment needed
+                  </span>
+                </span>
+              </Button>
+            )}
           </div>
         </div>
       </section>
@@ -547,91 +627,28 @@ export function DashboardPage() {
       ) : snapshot ? (
         <>
           <div className="overflow-hidden rounded-xl border border-border bg-white shadow-(--shadow-elev-1)">
-            {hasAttention && (
-              <section
-                aria-labelledby="attention-title"
-                className="border-b border-border border-l-[3px] border-l-[var(--color-warning)] px-4 py-3.5 sm:px-5"
-              >
-                <div className="flex items-center gap-2">
-                  <AlertCircle
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-[var(--color-warning)]"
-                  />
-                  <h2
-                    id="attention-title"
-                    className="font-heading text-[17px] leading-6 font-semibold tracking-[-0.01em] text-foreground"
-                  >
-                    Needs attention
-                  </h2>
-                  <span className="text-xs text-text-muted tabular-nums">
-                    {attentionCount} item{attentionCount === 1 ? "" : "s"}
-                  </span>
-                </div>
-                <ul className="mt-1.5 divide-y divide-border">
-                  {pastDueToday.map((appt) => (
-                    <li key={`pastdue-${appt.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                      <span className="text-sm font-medium">{appt.patient_name}</span>
-                      <span className="text-[13px] text-text-muted">
-                        Past due · <span className="tabular-nums">{appt.timeLabel}</span>
-                      </span>
-                      <span className="ml-auto">{attentionAction(appt)}</span>
-                    </li>
-                  ))}
-                  {completedWithoutVisit.map((appt) => (
-                    <li key={`nodoc-${appt.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                      <span className="text-sm font-medium">{appt.patient_name}</span>
-                      <span className="text-[13px] text-text-muted">
-                        Completed without documentation ·{" "}
-                        <span className="tabular-nums">{appt.timeLabel}</span>
-                      </span>
-                      <span className="ml-auto">{attentionAction(appt)}</span>
-                    </li>
-                  ))}
-                  {failedInvitations.map((appt) => (
-                    <li key={`invite-${appt.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                      <Link
-                        to={`/patients/${appt.patient_id}`}
-                        className="text-sm font-medium underline-offset-4 hover:underline"
-                      >
-                        {appt.patient_name}
-                      </Link>
-                      <span className="text-[13px] text-text-muted">
-                        Invitation failed ·{" "}
-                        <span className="tabular-nums">
-                          {formatDateIN(appt.date)} {appt.timeLabel}
-                        </span>
-                      </span>
-                      <span className="max-w-full truncate text-[13px] text-danger-text">
-                        {appt.invitation_error ?? "Request failed"}
-                      </span>
-                      <Link
-                        to="/calendar"
-                        className="ml-auto shrink-0 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
-                      >
-                        Retry invitation
-                      </Link>
-                    </li>
-                  ))}
-                  {canViewAccessRequests && snapshot.pendingAccessCount > 0 && (
-                    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                      <span className="text-sm font-medium">
-                        {snapshot.pendingAccessCount} staff access request
-                        {snapshot.pendingAccessCount === 1 ? "" : "s"} awaiting review
-                      </span>
-                      <Link
-                        to="/team"
-                        className="ml-auto shrink-0 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
-                      >
-                        Review requests
-                      </Link>
-                    </li>
-                  )}
-                </ul>
-              </section>
-            )}
+              <section aria-labelledby="schedule-title" className="min-w-0 px-4 py-4 sm:px-5">
+              <SectionHeading
+                id="schedule-title"
+                title="Today's appointments"
+                action={
+                  <div className="flex items-center gap-3.5 text-[11px] text-text-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className="size-2 rounded-full bg-blue-500" />
+                      Scheduled
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className="size-2 rounded-full bg-green-500" />
+                      Completed
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className="size-2 rounded-full bg-red-400" />
+                      Cancelled
+                    </span>
+                  </div>
+                }
+              />
 
-            <section aria-labelledby="schedule-title" className="min-w-0 px-4 py-4 sm:px-5">
-              <SectionHeading id="schedule-title" title="Today's appointments" />
               {snapshot.today.length === 0 ? (
                 <p className="mt-3 text-sm text-muted-foreground">
                   Nothing on the books today.{" "}
@@ -645,90 +662,178 @@ export function DashboardPage() {
                   )}
                 </p>
               ) : (
-                <ul className="mt-1 divide-y divide-border">
-                  {snapshot.today.map((appt) => {
-                    const start = isoToKolkataParts(appt.start_at)
-                    const end = isoToKolkataParts(appt.end_at)
-                    const now = isNow(appt)
-                    const pastDue = isPastDue(appt)
-                    const isNext = appt.id === nextAppointment?.id
-                    const durationMins = endOf(appt) - startOf(appt)
-                    const documentedCompleted =
-                      appt.status === "completed" && visitAppointmentIdSet.has(appt.id)
-                    return (
-                      <li
-                        key={appt.id}
-                        className={cn(
-                          "flex flex-wrap items-center gap-x-4 gap-y-2 py-3",
-                          now && "-mx-2 rounded-lg bg-primary-soft/60 px-2",
-                        )}
-                      >
-                        <span className="flex w-20 shrink-0 flex-col tabular-nums">
-                          <span
+                <>
+                  {heroAppt ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg bg-primary-soft px-4 py-3.5">
+                      <div className="shrink-0">
+                        <p
+                          className={cn(
+                            "text-[11px] font-semibold tracking-[0.12em] uppercase",
+                            heroLabel === "Past due" ? "text-warning-text" : "text-primary-hover",
+                          )}
+                        >
+                          {heroLabel}
+                        </p>
+                        <p className="mt-0.5 font-heading text-xl leading-6 font-semibold tracking-[-0.015em] tabular-nums">
+                          {heroAppt.timeLabel}
+                          <span className="text-base font-normal text-text-muted">
+                            {" "}
+                            – {heroAppt.endLabel}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="min-w-0 flex-[1_1_220px]">
+                        <Link
+                          to={`/patients/${heroAppt.patient_id}`}
+                          className="truncate font-heading text-lg leading-6 font-semibold tracking-[-0.015em] underline-offset-4 hover:underline"
+                        >
+                          {heroAppt.patient_name}
+                        </Link>
+                        <p className="truncate text-[13px] text-text-muted">
+                          <span className="tabular-nums">{heroAppt.patient_op}</span>
+                          {heroAppt.reason ? ` · ${heroAppt.reason}` : ""}
+                          {heroAppt.invitation_status === "sent" && " · Invitation requested"}
+                          {heroAppt.invitation_status === "failed" && (
+                            <span className="text-danger-text"> · Invitation failed</span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="ml-auto flex items-center gap-1.5">
+                        {primaryAction(heroAppt)}
+                        <Button asChild variant="ghost" size="sm">
+                          <Link to="/calendar">Calendar</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-sm text-text-muted tabular-nums">
+                      No appointments remaining today · {completedToday} completed
+                    </p>
+                  )}
+
+                  {/* Single-row day calendar */}
+                  <div className="mt-4">
+                    <div
+                      className="relative overflow-hidden rounded-lg bg-[var(--color-surface-low)]"
+                      style={{ height: laneAssignments.laneCount * 32 + 8 }}
+                      role="group"
+                      aria-label="Today's appointments by time"
+                    >
+                      {Array.from({ length: OPD_END_HOUR - OPD_START_HOUR + 1 }, (_, i) => (
+                        <span
+                          key={i}
+                          aria-hidden="true"
+                          className="absolute inset-y-0 w-px bg-border/70"
+                          style={{ left: `${(i / (OPD_END_HOUR - OPD_START_HOUR)) * 100}%` }}
+                        />
+                      ))}
+                      {nowMinutes >= DAY_START_MINS && nowMinutes <= DAY_END_MINS && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-0 z-10 w-[2px] bg-red-500"
+                          style={{ left: `${dayPct(nowMinutes)}%` }}
+                        />
+                      )}
+                      {snapshot.today.map((appt) => {
+                        const lane = laneAssignments.assignments.get(appt.id) ?? 0
+                        const left = dayPct(startOf(appt))
+                        const width = Math.max(4, dayPct(endOf(appt)) - left)
+                        const isSelected = selectedAppt?.id === appt.id
+                        const blockClass =
+                          appt.status === "completed"
+                            ? "border-green-200 bg-green-50 text-green-900 hover:bg-green-100"
+                            : appt.status === "cancelled"
+                              ? "border-red-200 bg-red-50 text-red-500 line-through hover:bg-red-100"
+                              : appt.status === "no_show"
+                                ? "border-gray-300 bg-gray-100 text-gray-500 hover:bg-gray-200"
+                                : "border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100"
+                        return (
+                          <button
+                            key={appt.id}
+                            type="button"
+                            onClick={() => setSelectedApptId(appt.id)}
+                            aria-pressed={isSelected}
+                            aria-label={`${appt.patient_name}, ${appt.timeLabel} to ${appt.endLabel}, ${appt.status.replace("_", " ")}${appt.reason ? `, ${appt.reason}` : ""}`}
+                            title={`${appt.patient_name} · ${appt.timeLabel}–${appt.endLabel}${appt.reason ? ` · ${appt.reason}` : ""}`}
                             className={cn(
-                              "text-[15px] leading-5 font-semibold",
-                              now ? "text-primary-hover" : "text-foreground",
-                              documentedCompleted && "text-text-muted",
+                              "absolute flex items-center gap-1.5 truncate rounded-md border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              blockClass,
+                              isSelected && "ring-2 ring-primary ring-offset-1",
                             )}
+                            style={{
+                              left: `calc(${left}% + 2px)`,
+                              width: `calc(${width}% - 4px)`,
+                              top: lane * 32 + 4,
+                              height: 26,
+                            }}
                           >
-                            {start.timeLabel}
-                          </span>
-                          <span className="text-[11px] leading-4 text-text-muted">
-                            {durationMins > 0 ? `${durationMins} min` : end.timeLabel}
-                          </span>
-                        </span>
-                        <span className="min-w-0 flex-[1_1_240px] max-w-[24rem]">
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <Link
-                              to={`/patients/${appt.patient_id}`}
-                              className={cn(
-                                "truncate text-sm font-medium underline-offset-4 hover:underline",
-                                documentedCompleted ? "text-text-muted" : "text-foreground",
-                              )}
-                            >
-                              {appt.patient_name}
-                            </Link>
-                            <span className="text-[11px] tabular-nums text-text-muted">
-                              {appt.patient_op}
+                            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-70" />
+                            <span className="min-w-0 truncate text-[11px] leading-4 font-medium">
+                              {appt.patient_name.split(" ")[0]}
                             </span>
-                            {isNext && !now && (
-                              <Badge variant="default" className="align-middle">
-                                Next
-                              </Badge>
-                            )}
-                            {now && (
-                              <Badge variant="checked-in" className="align-middle">
-                                Now
-                              </Badge>
-                            )}
-                            {pastDue && (
-                              <Badge variant="warning" className="align-middle">
-                                Past due
-                              </Badge>
-                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="relative mt-1.5 h-4" aria-hidden="true">
+                      {Array.from({ length: 6 }, (_, i) => OPD_START_HOUR + i * 2).map((hour) => (
+                        <span
+                          key={hour}
+                          className="absolute -translate-x-1/2 text-[10px] whitespace-nowrap text-text-muted tabular-nums"
+                          style={{ left: `${dayPct(hour * 60)}%` }}
+                        >
+                          {new Intl.DateTimeFormat("en-IN", {
+                            hour: "numeric",
+                          }).format(new Date(2026, 0, 1, hour))}
+                        </span>
+                      ))}
+                      <span
+                        className="absolute -translate-x-1/2 text-[10px] whitespace-nowrap text-text-muted tabular-nums"
+                        style={{ left: "100%" }}
+                      >
+                        {new Intl.DateTimeFormat("en-IN", { hour: "numeric" }).format(
+                          new Date(2026, 0, 1, OPD_END_HOUR),
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedAppt && (
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
+                      <span className="min-w-0 flex-[1_1_240px]">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <Link
+                            to={`/patients/${selectedAppt.patient_id}`}
+                            className="truncate text-sm font-medium underline-offset-4 hover:underline"
+                          >
+                            {selectedAppt.patient_name}
+                          </Link>
+                          <span className="text-[11px] tabular-nums text-text-muted">
+                            {selectedAppt.patient_op}
                           </span>
-                          <span className="block truncate text-[13px] text-text-muted">
-                            {appt.reason ?? "Appointment"}
-                            {appt.invitation_status === "failed" && (
-                              <span className="text-[11px] text-danger-text">
-                                {" "}
-                                · Invitation failed
-                              </span>
-                            )}
-                            {appt.invitation_status === "sent" && (
-                              <span className="text-[11px]"> · Invitation requested</span>
-                            )}
+                          <span className="text-[13px] tabular-nums text-text-muted">
+                            {selectedAppt.timeLabel}–{selectedAppt.endLabel}
                           </span>
                         </span>
-                        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                          <StatusChip status={appt.status} />
-                          {primaryAction(appt)}
-                          {rowMenu(appt)}
+                        <span className="block truncate text-[13px] text-text-muted">
+                          {selectedAppt.reason ?? "Appointment"}
+                          {selectedAppt.invitation_status === "failed" && (
+                            <span className="text-[11px] text-danger-text">
+                              {" "}
+                              · Invitation failed
+                            </span>
+                          )}
+                          {selectedAppt.invitation_status === "sent" && (
+                            <span className="text-[11px]"> · Invitation requested</span>
+                          )}
                         </span>
-                      </li>
-                    )
-                  })}
-                </ul>
+                      </span>
+                      <StatusChip status={selectedAppt.status} />
+                      {primaryAction(selectedAppt)}
+                      {rowMenu(selectedAppt)}
+                    </div>
+                  )}
+                </>
               )}
             </section>
           </div>
@@ -838,6 +943,97 @@ export function DashboardPage() {
       ) : null}
 
       </div>
+
+      <Dialog
+        open={walkInPickerOpen}
+        onOpenChange={(open) => {
+          setWalkInPickerOpen(open)
+          if (!open) {
+            setWalkInSearch("")
+            setDebouncedWalkInSearch("")
+          }
+        }}
+      >
+        <DialogContent mobileSheet className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Record walk-in visit</DialogTitle>
+            <DialogDescription>
+              Choose an existing patient. No appointment is needed — the visit
+              is recorded directly.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={walkInSearch}
+              onChange={(event) => setWalkInSearch(event.target.value)}
+              placeholder="Search by name, phone, or OP number…"
+              aria-label="Search for a patient for a walk-in visit"
+              autoFocus
+              className="h-11 bg-white pl-10 pr-10 shadow-elev-1 placeholder:text-text-muted"
+            />
+            {walkInSearchQuery.isFetching && (
+              <Spinner
+                aria-hidden="true"
+                className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+            )}
+          </div>
+          <div className="max-h-[50dvh] overflow-y-auto">
+            {!debouncedWalkInSearch ? (
+              <p className="py-3 text-sm text-muted-foreground">
+                Start typing to find the patient.
+              </p>
+            ) : walkInResults.length > 0 ? (
+              <ul className="divide-y divide-border" role="listbox" aria-label="Patients">
+                {walkInResults.map((patient) => (
+                  <li key={patient.id}>
+                    <button
+                      type="button"
+                      onClick={() => selectWalkInPatient(patient)}
+                      className="flex w-full items-center gap-3 px-2 py-2.5 text-left hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {patient.full_name}
+                        </span>
+                        {patient.phone && (
+                          <span className="block truncate text-[13px] text-muted-foreground tabular-nums">
+                            {patient.phone}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {patient.op_number}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : walkInSearchQuery.isFetching ? (
+              <p className="py-3 text-sm text-muted-foreground">Searching…</p>
+            ) : (
+              <p className="py-3 text-sm text-muted-foreground">
+                No patients match “{debouncedWalkInSearch}”.
+              </p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {walkInPatient && (
+        <ClinicalVisitDialog
+          open
+          onOpenChange={(next) => !next && setWalkInPatient(null)}
+          patient={walkInPatient}
+          appointment={null}
+          onSaved={() => load()}
+          onBookFollowUp={openFollowUpBooking}
+        />
+      )}
 
       {consultationAppt && (
         <ClinicalVisitDialog

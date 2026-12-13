@@ -82,6 +82,36 @@ Visual/composition refinement only. No workflow, data, or backend changes.
   reasoned from the column system, not observed with many appointments.
 - Not deployed (per directive — deployment requires explicit authorization).
 
+## Follow-up direction — calendar row, full width, walk-in action
+
+Per operator direction after 13.6.1 inspection:
+
+- **Needs Attention section removed** from Today (unresolved work now
+  surfaces via Next Up's past-due state, calendar blocks, and the
+  selected-appointment action bar — including Record visit for completed
+  undocumented appointments, reachable by default selection).
+- **Today's appointments list replaced with a single-row day calendar:**
+  time-proportional blocks across clinic hours (9 AM–8 PM) with hour
+  gridlines/labels, overlap lanes, a now-line, status colours + legend,
+  a **Next Up** banner above it (priority: past-due → now → next, with the
+  contextual primary action), and a selected-appointment detail bar with
+  status, invitation state, primary action, and overflow menu.
+- **Full width:** the max-w-6xl column and 760px hero cap were removed —
+  search bar, all action buttons, panels, and the calendar stretch edge
+  to edge within page padding.
+- **Third primary action — Record Walk-in Visit:** opens a patient picker
+  (bounded live search incl. phone/email/medical alerts) and then the
+  walk-in consultation for the selected existing patient. No appointment
+  is invented.
+
+Verification note: the picker opening was confirmed in Ardia; its
+selection/save steps were not exercised because the shared Ardia session
+tab was taken over by concurrent manual use mid-inspection (another tab
+holds unsaved form work and was left untouched). The Next Up banner was
+not visually exercised either — today's only appointment is already
+completed, so the banner correctly renders its empty state; its logic
+mirrors the previously verified hero. Typecheck + arch check pass.
+
 ## Commit
 
 Implementation: `f75b4aa` ("style(phase13.6.1): Today workspace visual

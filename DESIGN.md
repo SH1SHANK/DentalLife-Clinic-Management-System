@@ -374,6 +374,32 @@ Do:
   over unchanged from 11.13 — refinement, not replacement. No global dark
   mode (scoped dark variants preserved); full mobile pass remains 13.11.
 
+## Phase 13.4 revision (shell & navigation conventions)
+
+- **Workspace composition:** gray-100 canvas → gray-50 navigation →
+  white content; sticky header floats at elevation 3. One scroll owner
+  (`.app-shell-scroll`); per-pathname scroll positions are kept in memory
+  only and restored on Back/Forward (POP) for every route.
+- **Sidebar:** persisted width + collapsed preference (localStorage,
+  non-sensitive) with the Phase 13.3 shared-pill active indicator scoped
+  per sidebar instance; `Cmd/Ctrl+\` toggles collapse. Footer shows role,
+  not email. Resizing already existed and is retained unchanged.
+- **Header:** pages own title/breadcrumbs/actions via `useShellHeader`;
+  config resets on unmount so stale actions never leak across routes.
+  Patient record/edit use `Patients › {name}` breadcrumbs. `Cmd/Ctrl+K`
+  opens the palette; nav hover/focus prefetches route chunks (intent only,
+  never patient data).
+- **State preservation:** calendar view mode persists (localStorage);
+  calendar cursor date persists per signed-in user in sessionStorage;
+  patient search stays in the URL (`?q=`) as before. No clinical data in
+  any storage; query caches remain in-memory and session-isolated.
+- **Mobile:** bottom navigation shares the selection pill motion; patient
+  routes hide it to protect sticky save actions; drawer drag-to-close from
+  13.3 is retained with focus trap and safe-area padding unchanged.
+- **Accessibility:** skip-to-content link first in the shell; single
+  route-fade owner (AppShell's built-in, `motion-safe:` gated) — the
+  duplicate 13.3 wrapper was removed.
+
 ## Phase 13.3 revision (motion system)
 
 - **Stack:** CSS transitions/keyframes still own color, opacity, press and

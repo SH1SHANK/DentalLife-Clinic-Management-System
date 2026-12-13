@@ -91,6 +91,7 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 13.1 | UI primitive engineering: Tremor primitives tokenized to the DentalLife semantic palette/elevation/motion system | Complete (foundation batch); [report](../PHASE_13_1_REPORT.md) |
 | 13.2 | Visual identity & material refinement: canvas/nav/content tonal hierarchy, strengthened elevation, floating header, token cleanup | Complete; [report](../PHASE_13_2_REPORT.md); deployed to Pages production |
 | 13.3 | Motion & interaction engineering: Motion springs, shared selection indicators, drawer drag, route fades, figure count-ups, reduced-motion policy | Complete; [report](../PHASE_13_3_REPORT.md); deployed to Pages production |
+| 13.4 | Shell & navigation engineering: generalized scroll restoration, shortcut set, intent prefetch, state persistence, skip link, mobile pill, header hygiene | Complete; [report](../PHASE_13_4_REPORT.md); deployed to Pages production |
 | 12.3 | Patient record view (history page at `/patients/:id`, form at `/edit`) and password-at-request staff access (public Edge function creates the pre-confirmed account) | Complete; [report](../PHASE_12_3_REPORT.md); deployed to Pages production |
 
 ## Single-clinic backend

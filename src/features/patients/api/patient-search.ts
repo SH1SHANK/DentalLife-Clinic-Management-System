@@ -105,6 +105,57 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
   },
 }
 
+export interface PatientDirectoryExtras {
+  last_visit_at: string | null
+  next_start_at: string | null
+  next_reason: string | null
+}
+
+/**
+ * Batch directory enrichment (Phase 13.4.1): latest visit date and next
+ * scheduled appointment per patient from two set-based queries total —
+ * never per-row requests.
+ */
+export async function loadPatientDirectoryExtras(
+  patientIds: string[],
+): Promise<Map<string, PatientDirectoryExtras>> {
+  const extras = new Map<string, PatientDirectoryExtras>()
+  if (!supabase || patientIds.length === 0) return extras
+  for (const id of patientIds) {
+    extras.set(id, { last_visit_at: null, next_start_at: null, next_reason: null })
+  }
+  const [visitsResult, appointmentsResult] = await Promise.all([
+    supabase
+      .from("visits")
+      .select("patient_id, visited_at")
+      .in("patient_id", patientIds)
+      .order("visited_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("appointments")
+      .select("patient_id, start_at, reason")
+      .in("patient_id", patientIds)
+      .eq("status", "scheduled")
+      .gte("start_at", new Date().toISOString())
+      .order("start_at", { ascending: true })
+      .limit(500),
+  ])
+  if (visitsResult.error) throw visitsResult.error
+  if (appointmentsResult.error) throw appointmentsResult.error
+  for (const row of visitsResult.data ?? []) {
+    const entry = extras.get(row.patient_id)
+    if (entry && entry.last_visit_at === null) entry.last_visit_at = row.visited_at
+  }
+  for (const row of appointmentsResult.data ?? []) {
+    const entry = extras.get(row.patient_id)
+    if (entry && entry.next_start_at === null) {
+      entry.next_start_at = row.start_at
+      entry.next_reason = row.reason
+    }
+  }
+  return extras
+}
+
 /**
  * Queries active (non-archived) patients ordered by most recently updated,
  * handling search normalization and optional `limit + 1` pagination.

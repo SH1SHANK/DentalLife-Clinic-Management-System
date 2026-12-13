@@ -187,7 +187,7 @@ export function DashboardPage() {
           href: "/calendar",
           size: "md",
         },
-        ...(canViewAccessRequests
+        ...(canViewAccessRequests && snapshot.pendingAccessCount > 0
           ? [
               {
                 label: "Awaiting access",
@@ -218,25 +218,9 @@ export function DashboardPage() {
             <span className="text-gray-500">{daySummary}</span>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          {snapshot && nextAppointment && (
-            <div className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs">
-              <Badge variant="default">Next</Badge>
-              <Link
-                to={`/patients/${nextAppointment.patient_id}`}
-                className="font-semibold text-gray-900 hover:underline"
-              >
-                {nextAppointment.patient_name}
-              </Link>
-              <span className="tabular-nums text-gray-500">
-                {nextAppointment.timeLabel}
-              </span>
-            </div>
-          )}
-          <span className="text-xs tabular-nums text-gray-500">
-            Updated {nowTime}
-          </span>
-        </div>
+        <span className="text-xs tabular-nums text-gray-500">
+          Updated {nowTime}
+        </span>
       </div>
 
       {error && (
@@ -283,7 +267,7 @@ export function DashboardPage() {
             aria-label="Clinic at a glance"
             className="border-b border-border px-4 py-5 lg:px-6"
           >
-            <ol className="grid grid-cols-2 items-end gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
+            <ol className="grid grid-cols-2 items-end gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
               {figures.map((figure) => (
                 <Figure key={figure.label} {...figure} />
               ))}
@@ -329,6 +313,7 @@ export function DashboardPage() {
             </section>
           )}
 
+          {snapshot.today.length >= 3 && (
           <section
             aria-labelledby="day-track-title"
             className="border-b border-border bg-[var(--color-surface)] px-4 py-4 lg:px-6"
@@ -355,8 +340,9 @@ export function DashboardPage() {
               <DayTrack appointments={snapshot.today} nowMinutes={nowMinutes} />
             )}
           </section>
+          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12">
+          <div className="grid grid-cols-1 items-start lg:grid-cols-12">
             <section
               aria-labelledby="schedule-title"
               className="min-w-0 lg:col-span-8 lg:border-r lg:border-border"
@@ -583,7 +569,7 @@ export function DashboardPage() {
                 )}
               </div>
 
-              {canViewAccessRequests && snapshot.pendingAccess !== null && (
+              {canViewAccessRequests && snapshot.pendingAccess !== null && snapshot.pendingAccessCount > 0 && (
                 <div className="border-t border-border px-4 py-4 lg:px-6">
                   <SectionHeading
                     title="Awaiting access"
@@ -631,20 +617,30 @@ export function DashboardPage() {
                     No patients registered yet.
                   </p>
                 ) : (
-                  <ul className="mt-1 divide-y divide-border">
-                    {snapshot.recentRegistrations.map(
-                      (patient: RecentPatientRegistration) => (
-                        <RailItem
-                          key={patient.id}
-                          to={`/patients/${patient.id}`}
-                          dot="bg-[var(--color-success)]"
-                          title={patient.full_name}
-                          sub={patient.op_number}
-                          right={formatDateIN(patient.created_at)}
-                        />
-                      ),
+                  <>
+                    <ul className="mt-1 divide-y divide-border">
+                      {snapshot.recentRegistrations.slice(0, 3).map(
+                        (patient: RecentPatientRegistration) => (
+                          <RailItem
+                            key={patient.id}
+                            to={`/patients/${patient.id}`}
+                            dot="bg-[var(--color-success)]"
+                            title={patient.full_name}
+                            sub={patient.op_number}
+                            right={formatDateIN(patient.created_at)}
+                          />
+                        ),
+                      )}
+                    </ul>
+                    {snapshot.recentRegistrations.length > 3 && (
+                      <Link
+                        to="/patients"
+                        className="mt-2 inline-block text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                      >
+                        View all patients
+                      </Link>
                     )}
-                  </ul>
+                  </>
                 )}
               </div>
             </aside>

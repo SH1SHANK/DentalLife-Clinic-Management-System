@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CalendarPlus,
   ClipboardList,
+  Ellipsis,
   FolderOpen,
   History,
   Mail,
@@ -38,6 +39,7 @@ import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
 import { useShellHeader } from "@/shared/ui/shell"
 import { loadPatient, setPatientArchived, type PatientRow } from "../api/patients"
 import { patientsKeys, patientRecordPolicy } from "../api/query-keys"
@@ -55,7 +57,7 @@ function Section({
   return (
     <section>
       <div className="flex items-baseline gap-2 border-b border-border pb-2">
-        <h2 className="text-xs font-semibold tracking-[0.14em] text-text-muted uppercase">
+        <h2 className="font-heading text-base font-semibold tracking-[-0.015em]">
           {title}
         </h2>
         {count !== undefined && (
@@ -105,7 +107,7 @@ function EmptyState({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong/70 px-4 py-8 text-center">
+    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong/70 px-4 py-5 text-center">
       <span className="text-outline">{icon}</span>
       <p className="text-sm font-medium">{title}</p>
       <p className="max-w-sm text-sm text-text-muted">{hint}</p>
@@ -179,7 +181,7 @@ function VisitEntry({
         <dl className="mt-3 grid gap-x-6 gap-y-2.5 rounded-lg border border-border-subtle bg-surface px-4 py-3 shadow-elev-1 sm:grid-cols-2">
           {visible.map(([label, value]) => (
             <div key={label}>
-              <dt className="text-xs font-medium tracking-[0.08em] text-text-muted uppercase">{label}</dt>
+              <dt className="text-xs font-medium text-text-muted">{label}</dt>
               <dd className="mt-0.5 text-sm whitespace-pre-wrap">{value}</dd>
             </div>
           ))}
@@ -331,6 +333,12 @@ export function PatientRecordPage() {
   const nextAppointment = upcoming.length > 0 ? upcoming[upcoming.length - 1] : undefined
   const pastAppointments = appointments.filter((a) => a !== nextAppointment)
   const activeTreatments = treatments.filter((t) => t.status !== "completed").length
+  const activeTreatment =
+    treatments.find((t) => t.status === "in_progress") ??
+    treatments.find((t) => t.status !== "completed")
+  const sortedTreatments = [...treatments].sort(
+    (a, b) => Number(a.status === "completed") - Number(b.status === "completed"),
+  )
 
   const handleArchiveToggle = async () => {
     if (!patient || archiving) return
@@ -378,24 +386,17 @@ export function PatientRecordPage() {
   }
 
   return (
-    <div className="animate-in fade-in-0 mx-auto w-full max-w-6xl px-4 py-6 duration-300 sm:px-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2 text-text-muted">
-        <Link to="/patients">
-          <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-          All patients
-        </Link>
-      </Button>
-
-      <header className="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+    <div className="animate-in fade-in-0 mx-auto w-full max-w-[1400px] px-4 py-5 duration-300 sm:px-6">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-heading text-3xl font-semibold tracking-[-0.02em] sm:text-4xl sm:leading-[2.75rem]">
+            <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] sm:text-[2rem] sm:leading-9">
               {patient.full_name}
             </h1>
             <Badge variant="neutral" className="tabular-nums">OP {patient.op_number}</Badge>
             {archived && <Badge variant="warning">Archived</Badge>}
           </div>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-muted">
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-muted">
             {ageLabel && <span className="font-medium text-text">{ageLabel}</span>}
             {patient.sex && <span>{patient.sex}</span>}
             {patient.blood_group && <span>Blood {patient.blood_group}</span>}
@@ -409,15 +410,30 @@ export function PatientRecordPage() {
           </Button>
           {canManage && (
             <>
-              <Button variant="ghost" onClick={() => setArchiveOpen(true)} className="text-text-muted">
-                {archived ? "Restore" : "Archive"}
-              </Button>
               <Button asChild variant="primary">
                 <Link to={`/patients/${patient.id}/edit`}>
                   <Pencil data-icon="inline-start" aria-hidden="true" />
                   Edit record
                 </Link>
               </Button>
+              <Menu>
+                <MenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="More patient actions"
+                    className="text-text-muted"
+                  >
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </MenuTrigger>
+                <MenuContent align="end" className="w-48">
+                  <MenuItem onSelect={() => setArchiveOpen(true)} className="min-h-10">
+                    {archived ? "Restore patient" : "Archive patient"}
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
             </>
           )}
         </div>
@@ -432,7 +448,11 @@ export function PatientRecordPage() {
         </div>
       )}
 
-      <dl className="mt-6 grid grid-cols-2 divide-x divide-border border-y border-border lg:grid-cols-4">
+      <dl
+        className={`mt-5 grid grid-cols-2 divide-x divide-border border-y border-border ${
+          savedFiles.length > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        }`}
+      >
         <Figure
           lead
           label="Next appointment"
@@ -445,15 +465,21 @@ export function PatientRecordPage() {
           sub={visits[0] ? `${visits.length} visit${visits.length === 1 ? "" : "s"} recorded` : "No visits yet"}
         />
         <Figure
-          label="Treatments"
-          value={String(treatments.length)}
-          sub={treatments.length > 0 ? `${activeTreatments} active` : "None recorded"}
+          label="Active treatment"
+          value={activeTreatment ? activeTreatment.treatment_type.replaceAll("_", " ") : "—"}
+          sub={
+            activeTreatment
+              ? `${activeTreatment.status.replaceAll("_", " ")}${activeTreatments > 1 ? ` · +${activeTreatments - 1} more` : ""}`
+              : "Nothing active"
+          }
         />
-        <Figure
-          label="Files"
-          value={String(savedFiles.length)}
-          sub={savedFiles.length > 0 ? "Photos & documents" : "None yet"}
-        />
+        {savedFiles.length > 0 && (
+          <Figure
+            label="Files"
+            value={String(savedFiles.length)}
+            sub="Photos & documents"
+          />
+        )}
       </dl>
 
       <div className="mt-8 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -507,6 +533,9 @@ export function PatientRecordPage() {
                         <Badge variant={appointment.status === "no_show" ? "no-show" : appointment.status}>
                           {appointment.status.replace("_", " ")}
                         </Badge>
+                        {appointment.status === "scheduled" && appointment.start_at < now && (
+                          <span className="text-xs text-warning-text">past due</span>
+                        )}
                         {appointment.invitation_status === "sent" && (
                           <span className="text-xs text-text-muted">Invitation requested</span>
                         )}
@@ -550,7 +579,7 @@ export function PatientRecordPage() {
               />
             ) : (
               <ul className="divide-y divide-border">
-                {treatments.map((treatment) => {
+                {sortedTreatments.map((treatment) => {
                   const sessions = sessionsQuery.data?.get(treatment.id) ?? []
                   return (
                     <li key={treatment.id} className="py-3.5">
@@ -600,7 +629,7 @@ export function PatientRecordPage() {
 
         <aside className="space-y-10 lg:sticky lg:top-20">
           <section>
-            <h2 className="border-b border-border pb-2 text-xs font-semibold tracking-[0.14em] text-text-muted uppercase">
+            <h2 className="border-b border-border pb-2 font-heading text-base font-semibold tracking-[-0.015em]">
               Patient details
             </h2>
             <dl className="mt-1">

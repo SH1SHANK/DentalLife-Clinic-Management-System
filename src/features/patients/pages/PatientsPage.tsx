@@ -1,10 +1,10 @@
 import * as React from "react"
-import { AlertCircle, ChevronRight, Plus, Search } from "lucide-react"
+import { AlertCircle, ChevronRight, Ellipsis, Pencil, Phone, Plus, Search, X } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
-import { CollectionToolbar } from "@/shared/ui/composites"
+import { CollectionToolbar, Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
 import {
   Empty,
   EmptyContent,
@@ -23,9 +23,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/primitives/table"
-import { formatDateIN, getTodayInKolkata } from "@/shared/lib/date"
-import { patientAgeLabel } from "../model/demographics"
-import { searchPatients } from "@/features/patients/api/patient-search"
+import { formatDateIN, getTodayInKolkata, isoToKolkataParts } from "@/shared/lib/date"
+import { ageInYears, patientAgeLabel } from "../model/demographics"
+import { loadPatientDirectoryExtras, searchPatients } from "@/features/patients/api/patient-search"
 import { patientsKeys, patientsListPolicy } from "@/features/patients/api/query-keys"
 import { useAuth } from "@/features/auth"
 import { useQuery } from "@tanstack/react-query"
@@ -45,13 +45,27 @@ export interface PatientListRow {
   phone_secondary: string | null
   created_at: string
   updated_at: string
+  last_visit_at?: string | null
+  next_start_at?: string | null
+  next_reason?: string | null
 }
 
 const DEFAULT_PAGE_SIZE = 20
 const SEARCH_LIMIT = 50
 
-function formatAgeSex(patient: PatientListRow, today: string): string {
-  return [patientAgeLabel(patient, today), patient.sex].filter(Boolean).join(" / ")
+/** Compact single-line demographics: "58 yrs (rec) · F" / "34 yrs · M". */
+function formatDemographics(patient: PatientListRow, today: string): string {
+  const age = patient.date_of_birth
+    ? `${ageInYears(patient.date_of_birth, today)} yrs`
+    : patient.legacy_age_years != null
+      ? `${patient.legacy_age_years} yrs (rec)`
+      : null
+  const sexShort = patient.sex ? patient.sex.charAt(0).toUpperCase() : null
+  return [age, sexShort].filter(Boolean).join(" · ")
+}
+
+function fullDemographicsLabel(patient: PatientListRow, today: string): string {
+  return [patientAgeLabel(patient, today), patient.sex].filter(Boolean).join(" · ")
 }
 
 export function PatientsPage() {
@@ -104,13 +118,26 @@ export function PatientsPage() {
   const effectiveLimit = debouncedQuery ? SEARCH_LIMIT : limit
   const patientsQuery = useQuery({
     queryKey: patientsKeys.list(identity, debouncedQuery, effectiveLimit),
-    queryFn: () => {
+    queryFn: async () => {
       if (!isSupabaseConfigured) throw new Error("Database client is not configured.")
-      return searchPatients<PatientListRow>({
+      const result = await searchPatients<PatientListRow>({
         query: debouncedQuery,
         limit: effectiveLimit,
         paginate: true,
       })
+      if (result.rows.length === 0) return result
+      const extras = await loadPatientDirectoryExtras(result.rows.map((r) => r.id))
+      return {
+        ...result,
+        rows: result.rows.map((row) => ({
+          ...row,
+          ...(extras.get(row.id) ?? {
+            last_visit_at: null,
+            next_start_at: null,
+            next_reason: null,
+          }),
+        })),
+      }
     },
     enabled: isSupabaseConfigured,
     placeholderData: (previous) => previous,
@@ -188,7 +215,7 @@ export function PatientsPage() {
           : `${patients.length}${debouncedQuery ? " matching" : ""} patient${patients.length === 1 ? "" : "s"} shown.`
 
   return (
-    <div className="flex min-w-0 flex-col bg-white" aria-busy={loading}>
+    <div className="flex min-w-0 flex-col bg-surface" aria-busy={loading}>
       <p role="status" aria-live="polite" className="sr-only">
         {statusText}
       </p>
@@ -196,7 +223,7 @@ export function PatientsPage() {
       <div className="px-4 py-4 sm:px-6">
         <CollectionToolbar
           search={
-            <div className="relative w-full sm:w-80">
+            <div className="relative w-full flex-1 sm:max-w-md">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400"
                 aria-hidden="true"
@@ -211,18 +238,32 @@ export function PatientsPage() {
                 aria-label="Search patients by name, phone, or OP No"
                 className="pl-9 pr-10"
               />
-              <Kbd
-                aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 pointer-coarse:hidden"
-              >
-                /
-              </Kbd>
+              {query ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery("")
+                    searchRef.current?.focus()
+                  }}
+                  className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              ) : (
+                <Kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 pointer-coarse:hidden"
+                >
+                  /
+                </Kbd>
+              )}
               <span className="sr-only">Press slash to focus search</span>
             </div>
           }
           actions={
             patients.length > 0 ? (
-              <span className="text-xs font-medium tabular-nums text-gray-500">
+              <span className="text-xs font-medium tabular-nums text-text-muted">
                 {patients.length}
                 {hasMore ? "+" : ""} {debouncedQuery ? "matches" : "patients"}
               </span>
@@ -250,7 +291,7 @@ export function PatientsPage() {
       )}
 
       {loading && patients.length === 0 ? (
-        <div className="flex flex-col gap-3 border-t border-gray-200 p-4 sm:px-6">
+        <div className="flex flex-col gap-3 border-t border-border-subtle p-4 sm:px-6">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div key={idx} className="flex items-center gap-4 py-1">
               <Skeleton className="h-5 w-24" />
@@ -262,7 +303,7 @@ export function PatientsPage() {
         </div>
       ) : patients.length === 0 ? (
         error ? null : (
-          <div className="border-t border-gray-200 px-4 py-12 sm:px-6">
+          <div className="border-t border-border-subtle px-4 py-12 sm:px-6">
             <Empty>
               <EmptyHeader>
                 <EmptyTitle>
@@ -293,85 +334,150 @@ export function PatientsPage() {
         <>
           {/* Desktop / Tablet Table */}
           <div
-            className="hidden border-t border-gray-200 md:block lg:[&_[data-slot=table-container]]:overflow-x-clip"
+            className="hidden border-t border-border-subtle md:block lg:[&_[data-slot=table-container]]:overflow-x-clip"
             onKeyDown={onListKeyDown}
           >
-            <Table className="lg:table-fixed">
+            <Table>
               <caption className="sr-only">Patients list</caption>
-              <TableHeader className="bg-gray-50 lg:sticky lg:top-0 lg:z-10">
-                <TableRow className="border-b border-gray-200 hover:bg-transparent">
+              <TableHeader className="bg-surface-low lg:sticky lg:top-0 lg:z-10">
+                <TableRow className="border-b border-border-subtle hover:bg-transparent">
                   <TableHead
                     scope="col"
-                    className="w-[120px] pl-4 text-xs font-medium text-gray-500 sm:pl-6"
+                    className="pl-4 text-xs font-medium text-text-muted sm:pl-6"
                   >
-                    OP No
+                    Patient
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="text-xs font-medium text-gray-500"
+                    className="w-[150px] text-xs font-medium text-text-muted"
                   >
-                    Name
+                    Demographics
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="w-[110px] text-xs font-medium text-gray-500"
+                    className="w-[170px] text-xs font-medium text-text-muted"
                   >
-                    Age / Sex
+                    Contact
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="w-[160px] text-xs font-medium text-gray-500"
+                    className="hidden w-[120px] text-xs font-medium text-text-muted lg:table-cell"
                   >
-                    Phone
+                    Last visit
                   </TableHead>
                   <TableHead
                     scope="col"
-                    className="hidden w-[140px] pr-4 text-right text-xs font-medium text-gray-500 sm:pr-6 lg:table-cell"
+                    className="hidden w-[190px] text-xs font-medium text-text-muted xl:table-cell"
+                  >
+                    Next appointment
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="hidden w-[110px] pr-4 text-right text-xs font-medium text-text-muted sm:pr-6 xl:table-cell"
                   >
                     Registered
+                  </TableHead>
+                  <TableHead scope="col" className="w-[44px] pr-2">
+                    <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {patients.map((p) => {
-                  const ageSex = formatAgeSex(p, today)
+                  const demographics = formatDemographics(p, today)
+                  const phone = p.phone ?? p.phone_secondary
+                  const nextParts = p.next_start_at ? isoToKolkataParts(p.next_start_at) : null
                   return (
                     <TableRow
                       key={p.id}
                       onClick={(e) => {
                         // Pointer convenience; the name link carries semantics.
-                        if ((e.target as HTMLElement).closest("a")) return
+                        if ((e.target as HTMLElement).closest("a, button")) return
                         navigate(`/patients/${p.id}`)
                       }}
-                      className="cursor-pointer hover:bg-gray-50/80"
+                      className="cursor-pointer hover:bg-hover-subtle"
                     >
-                      <TableCell className="py-3 pl-4 tabular-nums text-gray-500 sm:pl-6">
-                        <span className="block truncate">
-                          {p.op_number}
-                        </span>
-                      </TableCell>
-                      <TableCell className="py-3 font-medium text-gray-900">
+                      <TableCell className="py-2 pl-4 sm:pl-6">
                         <Link
                           to={`/patients/${p.id}`}
                           data-patient-link=""
                           title={p.full_name}
-                          className="block truncate text-sm font-semibold text-gray-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="block truncate text-[15px] leading-5 font-semibold text-text underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 hover:underline"
                         >
                           {p.full_name}
                         </Link>
-                      </TableCell>
-                      <TableCell className="py-3 text-gray-500">
-                        <span className="block whitespace-normal">
-                          {ageSex || "—"}
+                        <span className="block text-xs leading-4 tabular-nums text-text-muted">
+                          {p.op_number}
                         </span>
                       </TableCell>
-                      <TableCell className="py-3 tabular-nums text-gray-700">
-                        <span className="block truncate">
-                          {p.phone ?? p.phone_secondary ?? "—"}
+                      <TableCell className="py-2">
+                        <span
+                          title={fullDemographicsLabel(p, today) || undefined}
+                          className="whitespace-nowrap tabular-nums text-text-muted"
+                        >
+                          {demographics || "—"}
                         </span>
                       </TableCell>
-                      <TableCell className="hidden py-3 pr-4 text-right tabular-nums text-gray-500 sm:pr-6 lg:table-cell">
+                      <TableCell className="py-2 tabular-nums text-text">
+                        <span className="block truncate" title={phone ?? undefined}>
+                          {phone ?? "—"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden py-2 tabular-nums text-text-muted lg:table-cell">
+                        {p.last_visit_at ? formatDateIN(p.last_visit_at) : "—"}
+                      </TableCell>
+                      <TableCell className="hidden py-2 xl:table-cell">
+                        {nextParts ? (
+                          <span title={p.next_reason ?? undefined} className="whitespace-nowrap tabular-nums text-text">
+                            {formatDateIN(nextParts.date)} · {nextParts.timeLabel}
+                          </span>
+                        ) : (
+                          <span className="text-text-muted">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden py-2 pr-4 text-right tabular-nums text-text-muted sm:pr-6 xl:table-cell">
                         {formatDateIN(p.created_at)}
+                      </TableCell>
+                      <TableCell className="py-2 pr-2">
+                        <Menu>
+                          <MenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="compact-icon"
+                              aria-label={`Actions for ${p.full_name}`}
+                              className="text-text-muted"
+                            >
+                              <Ellipsis aria-hidden="true" />
+                            </Button>
+                          </MenuTrigger>
+                          <MenuContent align="end" className="w-48">
+                            <MenuItem
+                              onSelect={() => navigate(`/patients/${p.id}`)}
+                              className="min-h-10"
+                            >
+                              View record
+                            </MenuItem>
+                            <MenuItem
+                              onSelect={() => navigate(`/patients/${p.id}/edit`)}
+                              className="min-h-10"
+                            >
+                              <Pencil aria-hidden="true" />
+                              <span>Edit details</span>
+                            </MenuItem>
+                            {phone && (
+                              <MenuItem
+                                onSelect={() => {
+                                  window.location.href = `tel:${phone.replace(/[^+\d]/g, "")}`
+                                }}
+                                className="min-h-10"
+                              >
+                                <Phone aria-hidden="true" />
+                                <span>Call patient</span>
+                              </MenuItem>
+                            )}
+                          </MenuContent>
+                        </Menu>
                       </TableCell>
                     </TableRow>
                   )
@@ -381,9 +487,9 @@ export function PatientsPage() {
           </div>
 
           {/* Mobile stacked list (< md) */}
-          <div className="flex flex-col divide-y divide-gray-200 border-t border-gray-200 px-4 md:hidden">
+          <div className="flex flex-col divide-y divide-gray-200 border-t border-border-subtle px-4 md:hidden">
             {patients.map((p) => {
-              const ageSex = formatAgeSex(p, today)
+              const demographics = formatDemographics(p, today)
               return (
                 <Link
                   key={p.id}
@@ -391,20 +497,20 @@ export function PatientsPage() {
                   data-patient-link=""
                   className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                  <div className="flex items-center justify-between gap-3 py-3 transition-colors group-hover:bg-gray-50">
+                  <div className="flex items-center justify-between gap-3 py-3 transition-colors group-hover:bg-hover-subtle">
                     <div className="min-w-0">
                       <p
-                        className="truncate text-sm font-semibold text-gray-900"
+                        className="truncate text-sm font-semibold text-text"
                         title={p.full_name}
                       >
                         {p.full_name}
                       </p>
-                      <p className="truncate text-xs tabular-nums text-gray-500">
-                        {ageSex ? `${p.op_number} · ${ageSex}` : p.op_number}
+                      <p className="truncate text-xs tabular-nums text-text-muted">
+                        {demographics ? `${p.op_number} · ${demographics}` : p.op_number}
                       </p>
                     </div>
                     <span className="flex shrink-0 items-center gap-1">
-                      <span className="hidden text-sm tabular-nums text-gray-700 min-[400px]:block">
+                      <span className="hidden text-sm tabular-nums text-text min-[400px]:block">
                         {p.phone ?? p.phone_secondary ?? "—"}
                       </span>
                       <ChevronRight
@@ -419,7 +525,7 @@ export function PatientsPage() {
           </div>
 
           {hasMore && !debouncedQuery && (
-            <div className="flex justify-center border-t border-gray-200 py-4">
+            <div className="flex justify-center border-t border-border-subtle py-4">
               <Button
                 variant="secondary"
                 size="md"
@@ -431,7 +537,7 @@ export function PatientsPage() {
           )}
 
           {debouncedQuery && patients.length >= SEARCH_LIMIT && (
-            <p className="border-t border-gray-200 py-3 text-center text-xs text-gray-500">
+            <p className="border-t border-border-subtle py-3 text-center text-xs text-text-muted">
               Showing the first {SEARCH_LIMIT} matches — refine your search to
               narrow the results.
             </p>

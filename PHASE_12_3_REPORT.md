@@ -76,7 +76,21 @@ with both a history-rich patient (visit timeline, treatment) and an
 empty-history patient (empty states + next-appointment band); deployed
 to Pages production and re-verified on the production origin.
 
+## Follow-up UI fixes (upload modal + dashboard density)
+
+- **UploadChoiceDialog clipping fixed:** side-by-side buttons in the
+  narrow dialog clipped the "Upload from device" label. Actions are now
+  stacked full-width (primary upload first), with supported-type guidance
+  in the description (`a522ab3`).
+- **Dashboard density:** the lower half was empty whitespace under today's
+  schedule. Added a next-appointment hero band, an Invitation column and
+  completion footer in today's schedule, a "Needs attention" section for
+  failed invitations (derived from today + week rows, with retry links),
+  richer upcoming rail items (reason included), and a full-width
+  **Week ahead** strip (7 day cells fed by a new scheduled-appointments
+  query). Verified in Ardia locally and on production; deployed.
+
 ## Commit
 
-Implementation: `cf9cd5f`; UI redesign: `17f03db` on
-`feat/post-phase-11-work`. Deployed to Cloudflare Pages production; not merged.
+Implementation: `cf9cd5f`; UI redesign: `17f03db`; modal/dashboard polish:
+`a522ab3` on `feat/post-phase-11-work`. Deployed to Cloudflare Pages production; not merged.

@@ -166,6 +166,7 @@ function PhotosDocumentsSectionContent({
 
       <input
         ref={deviceInputRef}
+        id="clinical-files-device-input"
         type="file"
         accept="image/*,application/pdf"
         multiple
@@ -175,11 +176,13 @@ function PhotosDocumentsSectionContent({
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
           e.target.value = ""
+          setUploadChoiceOpen(false)
           void ingest(files, "clinical_photo")
         }}
       />
       <input
         ref={cameraInputRef}
+        id="clinical-files-camera-input"
         type="file"
         accept="image/*"
         capture="environment"
@@ -189,6 +192,7 @@ function PhotosDocumentsSectionContent({
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
           e.target.value = ""
+          setUploadChoiceOpen(false)
           void ingest(files, "clinical_photo")
         }}
       />
@@ -272,8 +276,18 @@ function PhotosDocumentsSectionContent({
       <UploadChoiceDialog
         open={uploadChoiceOpen}
         onOpenChange={setUploadChoiceOpen}
-        onTakePhoto={() => cameraInputRef.current?.click()}
-        onChooseFromDevice={() => deviceInputRef.current?.click()}
+        deviceInputId="clinical-files-device-input"
+        cameraInputId="clinical-files-camera-input"
+        onLaunch={() => {
+          // The native picker takes focus; close the choice dialog when
+          // the window regains it (picker dismissed or file chosen — the
+          // input onChange/onCancel handlers also close it directly).
+          const onFocus = () => {
+            setUploadChoiceOpen(false)
+            window.removeEventListener("focus", onFocus)
+          }
+          window.addEventListener("focus", onFocus)
+        }}
       />
 
       <FilePreviewDialog

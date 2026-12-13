@@ -2,11 +2,13 @@ import * as React from "react"
 import { Link, useNavigate } from "react-router"
 import {
   AlertCircle,
+  CalendarDays,
   CalendarPlus,
   Ellipsis,
   RefreshCw,
   Search,
   Stethoscope,
+  User,
   UserPlus,
 } from "lucide-react"
 import {
@@ -450,20 +452,24 @@ export function DashboardPage() {
         <MenuContent align="end" className="w-52">
           {canManagePatients && isFutureScheduled && (
               <MenuItem className="min-h-10" onSelect={() => setConsultationAppt(appt)}>
-                Start visit
+                <Stethoscope aria-hidden="true" /> Start visit
               </MenuItem>
             )}
           <MenuItem className="min-h-10" asChild>
-            <Link to={`/patients/${appt.patient_id}`}>View patient</Link>
+            <Link to={`/patients/${appt.patient_id}`}>
+              <User aria-hidden="true" /> View patient
+            </Link>
           </MenuItem>
           {appt.status !== "scheduled" && (
             <MenuItem className="min-h-10" asChild>
-              <Link to="/calendar">Open in Calendar</Link>
+              <Link to="/calendar">
+                <CalendarDays aria-hidden="true" /> Open in Calendar
+              </Link>
             </MenuItem>
           )}
           {appt.status === "completed" && can("appointments.view") && (
             <MenuItem className="min-h-10" onSelect={() => bookAgainFor(appt)}>
-              Book follow-up
+              <CalendarPlus aria-hidden="true" /> Book follow-up
             </MenuItem>
           )}
         </MenuContent>
@@ -756,7 +762,7 @@ export function DashboardPage() {
                   <div className="mt-4">
                     <div
                       className="relative overflow-hidden rounded-lg bg-[var(--color-surface-low)]"
-                      style={{ height: laneAssignments.laneCount * 32 + 8 }}
+                      style={{ height: laneAssignments.laneCount * 44 + 12 }}
                       role="group"
                       aria-label="Today's appointments by time"
                     >
@@ -782,12 +788,12 @@ export function DashboardPage() {
                         const isSelected = selectedAppt?.id === appt.id
                         const blockClass =
                           appt.status === "completed"
-                            ? "border-green-200 bg-green-50 text-green-900 hover:bg-green-100"
+                            ? "border-green-300 bg-green-100 text-green-950 hover:bg-green-200/70"
                             : appt.status === "cancelled"
-                              ? "border-red-200 bg-red-50 text-red-500 line-through hover:bg-red-100"
+                              ? "border-red-300 bg-red-100 text-red-600 line-through hover:bg-red-200/70"
                               : appt.status === "no_show"
-                                ? "border-gray-300 bg-gray-100 text-gray-500 hover:bg-gray-200"
-                                : "border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100"
+                                ? "border-gray-300 bg-gray-200 text-gray-600 hover:bg-gray-300/70"
+                                : "border-blue-300 bg-blue-100 text-blue-950 hover:bg-blue-200/70"
                         return (
                           <button
                             key={appt.id}
@@ -797,20 +803,27 @@ export function DashboardPage() {
                             aria-label={`${appt.patient_name}, ${appt.timeLabel} to ${appt.endLabel}, ${appt.status.replace("_", " ")}${appt.reason ? `, ${appt.reason}` : ""}`}
                             title={`${appt.patient_name} · ${appt.timeLabel}–${appt.endLabel}${appt.reason ? ` · ${appt.reason}` : ""}`}
                             className={cn(
-                              "absolute flex items-center gap-1.5 truncate rounded-md border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              "absolute flex flex-col justify-center truncate rounded-md border px-2.5 text-left shadow-elev-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               blockClass,
                               isSelected && "ring-2 ring-primary ring-offset-1",
                             )}
                             style={{
                               left: `calc(${left}% + 2px)`,
                               width: `calc(${width}% - 4px)`,
-                              top: lane * 32 + 4,
-                              height: 26,
+                              top: lane * 44 + 6,
+                              height: 34,
                             }}
                           >
-                            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-70" />
-                            <span className="min-w-0 truncate text-[11px] leading-4 font-medium">
-                              {appt.patient_name.split(" ")[0]}
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-70" />
+                              <span className="min-w-0 truncate text-xs leading-4 font-semibold">
+                                {width >= 9
+                                  ? appt.patient_name
+                                  : appt.patient_name.split(" ")[0]}
+                              </span>
+                            </span>
+                            <span className="truncate pl-3 text-[10px] leading-3 tabular-nums opacity-75">
+                              {appt.timeLabel}
                             </span>
                           </button>
                         )

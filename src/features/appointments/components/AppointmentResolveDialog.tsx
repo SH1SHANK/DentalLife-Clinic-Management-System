@@ -52,16 +52,16 @@ function ResolveOption({
       disabled={disabled}
       onClick={onClick}
       className={
-        "h-auto w-full justify-start gap-3 px-4 py-3 text-left " +
+        "h-auto w-full min-w-0 shrink justify-start gap-3 whitespace-normal px-4 py-3 text-left " +
         (danger ? "text-destructive hover:text-destructive" : "")
       }
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" />
-      <span className="flex min-w-0 flex-col items-start gap-0.5">
-        <span className="text-sm leading-5 font-semibold">{title}</span>
+      <span className="flex min-w-0 flex-col items-start gap-0.5 whitespace-normal">
+        <span className="text-sm leading-5 font-semibold whitespace-normal">{title}</span>
         <span
           className={
-            "text-xs leading-4 font-normal " +
+            "text-xs leading-4 font-normal whitespace-normal " +
             (variant === "primary" ? "opacity-80" : "text-text-muted")
           }
         >

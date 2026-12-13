@@ -3,6 +3,8 @@ import { Link, useParams, useSearchParams } from "react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AlertCircle,
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   CalendarPlus,
   ClipboardList,
@@ -548,7 +550,18 @@ export function PatientRecordPage() {
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end" className="w-48">
-                  <MenuItem onSelect={() => setArchiveOpen(true)} className="min-h-10">
+                  <MenuItem
+                    onSelect={() => setArchiveOpen(true)}
+                    className={
+                      "min-h-10 " +
+                      (archived ? "" : "text-destructive data-[highlighted]:text-destructive")
+                    }
+                  >
+                    {archived ? (
+                      <ArchiveRestore aria-hidden="true" />
+                    ) : (
+                      <Archive aria-hidden="true" />
+                    )}
                     {archived ? "Restore patient" : "Archive patient"}
                   </MenuItem>
                 </MenuContent>
@@ -841,15 +854,21 @@ export function PatientRecordPage() {
                 )}
               </dl>
             )}
-            <div className="mt-4 flex flex-wrap gap-2 text-xs text-text-muted">
+            <div className="mt-4 flex gap-2.5">
               {patient.phone && (
-                <a href={`tel:${patient.phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1 rounded-md border border-border-standard bg-surface px-2 py-1 font-medium hover:bg-hover-subtle">
-                  <Phone aria-hidden="true" className="size-3.5" /> Call
+                <a
+                  href={`tel:${patient.phone.replace(/[^+\d]/g, "")}`}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Phone aria-hidden="true" className="size-[18px] shrink-0" /> Call
                 </a>
               )}
               {patient.email && (
-                <a href={`mailto:${patient.email}`} className="inline-flex items-center gap-1 rounded-md border border-border-standard bg-surface px-2 py-1 font-medium hover:bg-hover-subtle">
-                  <Mail aria-hidden="true" className="size-3.5" /> Email
+                <a
+                  href={`mailto:${patient.email}`}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Mail aria-hidden="true" className="size-[18px] shrink-0" /> Email
                 </a>
               )}
             </div>

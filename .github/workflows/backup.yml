@@ -1,0 +1,39 @@
+name: Daily backup
+
+# Daily encrypted database backup to a SEPARATE R2 bucket (Phase 13.6.2).
+# Blocked until the operator (see docs/RECOVERY_RUNBOOK.md):
+#   1. Creates the dentallife-backups R2 bucket (35-day lifecycle expiry).
+#   2. Sets SUPABASE_DB_URL, BACKUP_PASSPHRASE, R2_BACKUP_BUCKET,
+#      R2_S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY secrets.
+# Until then the guard step warns and skips — this state is deliberate,
+# not a silent success.
+
+on:
+  schedule:
+    - cron: "30 18 * * *" # 00:00 Asia/Kolkata
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      R2_S3_ENDPOINT: ${{ secrets.R2_S3_ENDPOINT }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard — backup secrets configured
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ] || [ -z "$R2_BACKUP_BUCKET" ]; then
+            echo "::warning::Backup secrets/bucket not configured yet — skipping (see docs/RECOVERY_RUNBOOK.md)."
+            echo "SKIP_BACKUP=1" >> "$GITHUB_ENV"
+          fi
+      - name: Run backup
+        if: env.SKIP_BACKUP != '1'
+        run: bash scripts/backup.sh

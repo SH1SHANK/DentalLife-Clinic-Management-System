@@ -1,19 +1,13 @@
 export {
-  buildTreatmentRows,
   listPatientTreatments,
   listTreatmentSessions,
-  recordTreatmentDraft,
-  recordTreatmentSession,
   supabaseTreatmentsAdapter,
   toTreatmentSaveRows,
-  updateTreatmentStatus,
 } from "./api/treatments"
 export type {
   TreatmentRow,
   TreatmentsAdapter,
-  TreatmentSessionInput,
   TreatmentSessionRow,
-  TreatmentWritePayload,
 } from "./api/treatments"
 export { TreatmentDoneSection } from "./components/TreatmentDoneSection"
 export { useTreatmentDraft } from "./hooks/useTreatmentDraft"

@@ -157,27 +157,50 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
     return (data ?? []) as OverlapConflictRow[]
   },
 
+  // Writes go through SECURITY DEFINER RPCs (Phase 13.6.2): direct table
+  // INSERT/UPDATE grants were revoked, so revision checks, scheduled-only
+  // edits and staff authorization are enforced in the database.
   async insertAppointment(payload) {
     if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase
-      .from("appointments")
-      .insert(payload)
-      .select("id, updated_at, invitation_status")
-      .maybeSingle()
+    const { data, error } = await supabase.rpc("save_appointment_tx", {
+      p_patient_id: payload.patient_id as string,
+      p_start_at: payload.start_at as string,
+      p_end_at: payload.end_at as string,
+      p_reason: (payload.reason as string | null | undefined) ?? null,
+      p_notes: (payload.notes as string | null | undefined) ?? null,
+    })
     return { data: data as SavedAppointment | null, error }
   },
 
   async updateScheduledAppointment(appointment, payload) {
     if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase
-      .from("appointments")
-      .update(payload)
-      .eq("id", appointment.id)
-      .eq("updated_at", appointment.updated_at)
-      .eq("status", "scheduled")
-      .select("id, updated_at, invitation_status")
-      .maybeSingle()
-    return { data: data as SavedAppointment | null, error }
+    const isStatusOnly =
+      payload.status !== undefined && Object.keys(payload).length === 1
+    if (isStatusOnly) {
+      const { data, error } = await supabase.rpc("transition_appointment_status", {
+        p_appointment_id: appointment.id,
+        p_expected_updated_at: appointment.updated_at,
+        p_status: payload.status as string,
+      })
+      // PT409 = validation/stale from the RPC; null data signals stale.
+      return {
+        data: error ? null : (data as SavedAppointment | null),
+        error: error?.code === "PT409" ? null : error,
+      }
+    }
+    const { data, error } = await supabase.rpc("save_appointment_tx", {
+      p_patient_id: payload.patient_id as string,
+      p_start_at: payload.start_at as string,
+      p_end_at: payload.end_at as string,
+      p_reason: (payload.reason as string | null | undefined) ?? null,
+      p_notes: (payload.notes as string | null | undefined) ?? null,
+      p_editing_id: appointment.id,
+      p_expected_updated_at: appointment.updated_at,
+    })
+    return {
+      data: error ? null : (data as SavedAppointment | null),
+      error,
+    }
   },
 
   async invokeCalendarRetry({ id, updated_at }) {

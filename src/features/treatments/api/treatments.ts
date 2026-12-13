@@ -2,7 +2,6 @@ import { supabase } from "@/infrastructure/supabase/client"
 import { getTodayInKolkata } from "@/shared/lib/date"
 import type { PatientSaveTreatment } from "@/features/patients"
 import type { TreatmentDraft } from "../model/treatment-draft"
-import type { TreatmentStatus } from "../model/treatment-types"
 
 export type { TreatmentDraft } from "../model/treatment-draft"
 
@@ -33,47 +32,23 @@ export interface TreatmentSessionRow {
   created_at: string
 }
 
-export interface TreatmentWritePayload {
-  patient_id: string
-  treatment_type: string
-  description: string | null
-  status: TreatmentStatus
-  treatment_date: string
-}
-
-export interface TreatmentSessionInput {
-  treatmentId: string
-  visitId: string
-  patientId: string
-  sessionNotes?: string | null
-  performedAt?: string
-}
-
 /**
- * Seam for treatment plans, sessions and status transitions. Legal transition
- * rules stay in the database trigger; the adapter surfaces its errors verbatim
- * instead of re-implementing the state machine in the client.
+ * Read seam for treatment plans and sessions (Phase 13.6.2). Direct client
+ * writes were removed with the hardening migration: treatments are created
+ * only inside the save_patient_tx RPC, and recording sessions/status
+ * transitions requires an RPC if a UI for it is ever built.
  */
 export interface TreatmentsAdapter {
-  insertTreatments: (rows: TreatmentWritePayload[]) => Promise<void>
   listTreatmentsForPatient: (patientId: string) => Promise<TreatmentRow[]>
-  updateStatus: (treatmentId: string, status: TreatmentStatus) => Promise<void>
   listSessionsForTreatment: (
     treatmentId: string,
   ) => Promise<TreatmentSessionRow[]>
-  insertSession: (input: TreatmentSessionInput) => Promise<TreatmentSessionRow>
 }
 
 const TREATMENT_COLUMNS =
   "id, patient_id, visit_id, treatment_type, description, status, treatment_date, estimated_date, completed_at, tooth_numbers, notes, created_at, updated_at"
 
 export const supabaseTreatmentsAdapter: TreatmentsAdapter = {
-  async insertTreatments(rows) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { error } = await supabase.from("treatments").insert(rows)
-    if (error) throw new Error(error.message)
-  },
-
   async listTreatmentsForPatient(patientId) {
     if (!supabase) throw new Error("Database client is not configured.")
     const { data, error } = await supabase
@@ -83,17 +58,6 @@ export const supabaseTreatmentsAdapter: TreatmentsAdapter = {
       .order("treatment_date", { ascending: false })
     if (error) throw new Error(error.message)
     return (data ?? []) as TreatmentRow[]
-  },
-
-  async updateStatus(treatmentId, status) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { error } = await supabase
-      .from("treatments")
-      .update({ status })
-      .eq("id", treatmentId)
-      .select("id")
-      .single()
-    if (error) throw error
   },
 
   async listSessionsForTreatment(treatmentId) {
@@ -109,33 +73,6 @@ export const supabaseTreatmentsAdapter: TreatmentsAdapter = {
     return (data ?? []) as TreatmentSessionRow[]
   },
 
-  async insertSession(input) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase
-      .from("treatment_sessions")
-      .insert({
-        treatment_id: input.treatmentId,
-        visit_id: input.visitId,
-        patient_id: input.patientId,
-        session_notes: input.sessionNotes ?? null,
-        performed_at: input.performedAt,
-      })
-      .select(
-        "id, treatment_id, visit_id, patient_id, session_notes, performed_at, created_by, created_at",
-      )
-      .single()
-    if (error || !data) {
-      throw new Error(error?.message ?? "Could not record treatment session.")
-    }
-    return data as TreatmentSessionRow
-  },
-}
-
-export function buildTreatmentRows(
-  patientId: string,
-  draft: TreatmentDraft,
-): TreatmentWritePayload[] {
-  return toTreatmentSaveRows(draft).map((row) => ({ patient_id: patientId, ...row }))
 }
 
 /**
@@ -155,28 +92,11 @@ export function toTreatmentSaveRows(
   }))
 }
 
-export async function recordTreatmentDraft(
-  patientId: string,
-  draft: TreatmentDraft,
-  adapter: TreatmentsAdapter = supabaseTreatmentsAdapter,
-): Promise<void> {
-  if (draft.selected.length === 0) return
-  await adapter.insertTreatments(buildTreatmentRows(patientId, draft))
-}
-
 export async function listPatientTreatments(
   patientId: string,
   adapter: TreatmentsAdapter = supabaseTreatmentsAdapter,
 ): Promise<TreatmentRow[]> {
   return adapter.listTreatmentsForPatient(patientId)
-}
-
-export async function updateTreatmentStatus(
-  treatmentId: string,
-  status: TreatmentStatus,
-  adapter: TreatmentsAdapter = supabaseTreatmentsAdapter,
-): Promise<void> {
-  await adapter.updateStatus(treatmentId, status)
 }
 
 export async function listTreatmentSessions(
@@ -186,9 +106,3 @@ export async function listTreatmentSessions(
   return adapter.listSessionsForTreatment(treatmentId)
 }
 
-export async function recordTreatmentSession(
-  input: TreatmentSessionInput,
-  adapter: TreatmentsAdapter = supabaseTreatmentsAdapter,
-): Promise<TreatmentSessionRow> {
-  return adapter.insertSession(input)
-}

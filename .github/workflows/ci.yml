@@ -1,0 +1,26 @@
+name: CI
+
+# Minimal release-oriented pipeline (Phase 13.6.2 Batch C).
+# Gates only: deterministic install, typecheck, arch boundaries, one
+# production build (includes PWA precache validation). No tests, no deploy.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run arch:check
+      - run: npm run build

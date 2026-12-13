@@ -637,6 +637,70 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_appointment_tx: {
+        Args: {
+          p_editing_id?: string | null
+          p_end_at: string
+          p_expected_updated_at?: string | null
+          p_notes?: string | null
+          p_patient_id: string
+          p_reason?: string | null
+          p_start_at: string
+        }
+        Returns: {
+          created_at: string
+          end_at: string
+          google_event_id: string | null
+          id: string
+          invitation_account: string | null
+          invitation_error: string | null
+          invitation_sent_at: string | null
+          invitation_started_at: string | null
+          invitation_status: string
+          notes: string | null
+          patient_id: string
+          reason: string | null
+          start_at: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      transition_appointment_status: {
+        Args: {
+          p_appointment_id: string
+          p_expected_updated_at: string
+          p_status: string
+        }
+        Returns: {
+          created_at: string
+          end_at: string
+          google_event_id: string | null
+          id: string
+          invitation_account: string | null
+          invitation_error: string | null
+          invitation_sent_at: string | null
+          invitation_started_at: string | null
+          invitation_status: string
+          notes: string | null
+          patient_id: string
+          reason: string | null
+          start_at: string
+          status: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_visit: {
         Args: {
           p_appointment_id?: string | null

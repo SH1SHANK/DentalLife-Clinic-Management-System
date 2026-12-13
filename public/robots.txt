@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /login
+Allow: /request-access
+
+Disallow: /overview
+Disallow: /patients
+Disallow: /calendar
+Disallow: /profile
+Disallow: /team
+Disallow: /settings
+Disallow: /create-account
+Disallow: /reset-password
+
+Sitemap: https://dentallife-hospital-management-system.pages.dev/sitemap.xml

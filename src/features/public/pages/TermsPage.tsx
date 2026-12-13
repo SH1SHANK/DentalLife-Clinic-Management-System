@@ -1,6 +1,14 @@
+import { usePageMeta } from "@/shared/lib/usePageMeta"
 import { PublicLayout } from "../components/PublicLayout"
 
 export function TermsPage() {
+  usePageMeta({
+    title: "Terms of Service — DentalLife",
+    description:
+      "Terms of Service governing authorized clinic staff access and clinical record usage in DentalLife.",
+    canonicalPath: "/terms",
+  })
+
   return (
     <PublicLayout>
       <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">

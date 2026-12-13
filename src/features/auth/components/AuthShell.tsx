@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router"
+import { usePageMeta } from "@/shared/lib/usePageMeta"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 
 /**
@@ -19,6 +20,12 @@ export function AuthShell({
   notice?: string | null
   children: ReactNode
 }) {
+  usePageMeta({
+    title: `${title} — DentalLife`,
+    description: subtitle ?? "Sign in to DentalLife Clinic Management System.",
+    canonicalPath: "/login",
+  })
+
   return (
     <div className="flex min-h-dvh flex-col justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">

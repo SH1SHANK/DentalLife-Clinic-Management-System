@@ -1,5 +1,23 @@
 # AGENTS.md
 
+## 1. Non-negotiable execution rules
+
+- **No automated tests.**
+- **No manual test scripts.**
+- **No synthetic fixtures.**
+- **No synthetic benchmarks.**
+- **No routine static analysis.**
+- **No repetitive release builds.**
+- **No unrelated audits.**
+- **No unnecessary architectural refactoring.**
+- **Use Ardia Browser exclusively for visual inspection after completing coherent functionality.**
+- **Use Context7 for current dependency documentation.**
+- **Use Supabase MCP for necessary backend inspection and authorized development changes.**
+- **Freely adopt maintained dependencies.**
+- **Preserve production infrastructure.**
+
+## Repository references
+
 - Supabase mock data: markers, FK-safe removal, and re-seeding live in `docs/MOCK_DATA.md`; the seed script is `supabase/seed/mock-data.sql`. Read the doc before inserting or deleting database rows.
 - Edge functions, CORS contract, and deployment: `docs/EDGE_FUNCTIONS.md`; redeploy with `./scripts/deploy-edge-functions.sh`.
 - Security audit, advisor exemptions, and approval gates: `docs/SECURITY_AUDIT.md`. Read it before changing RLS, grants, or deploying backend changes.

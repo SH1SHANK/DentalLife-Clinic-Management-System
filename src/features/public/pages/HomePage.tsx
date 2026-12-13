@@ -1,5 +1,6 @@
 import { CalendarDays, FileText, ShieldCheck, Users } from "lucide-react"
 import { Link } from "react-router"
+import { usePageMeta } from "@/shared/lib/usePageMeta"
 import { Button } from "@/shared/ui/primitives/button"
 import { PublicLayout } from "../components/PublicLayout"
 
@@ -31,6 +32,13 @@ const CAPABILITIES = [
 ] as const
 
 export function HomePage() {
+  usePageMeta({
+    title: "DentalLife — Clinic Management System",
+    description:
+      "Clinical records, patient management, treatment logging, and chairside scheduling for dental practices.",
+    canonicalPath: "/",
+  })
+
   return (
     <PublicLayout>
       <section className="border-b border-gray-200 bg-white">

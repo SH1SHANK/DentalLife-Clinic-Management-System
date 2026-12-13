@@ -1,6 +1,14 @@
+import { usePageMeta } from "@/shared/lib/usePageMeta"
 import { PublicLayout } from "../components/PublicLayout"
 
 export function PrivacyPage() {
+  usePageMeta({
+    title: "Privacy Policy — DentalLife",
+    description:
+      "Privacy Policy for DentalLife Clinic Management System, including patient data protection and Google API Limited Use compliance.",
+    canonicalPath: "/privacy",
+  })
+
   return (
     <PublicLayout>
       <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">

@@ -74,7 +74,6 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
               autoComplete="email"
               autoFocus
               placeholder="name@clinic.example"
-              className="h-10 bg-white px-3 shadow-none border-(--color-border-standard) hover:border-(--color-border-strong) pointer-coarse:h-11"
               disabled={isBusy}
               aria-invalid={Boolean(signInForm.formState.errors.email)}
               aria-describedby={
@@ -84,9 +83,11 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
               }
               {...signInForm.register("email")}
             />
-            <FieldError id="login-email-error">
-                {signInForm.formState.errors.email?.message}
+            {signInForm.formState.errors.email?.message ? (
+              <FieldError id="login-email-error">
+                {signInForm.formState.errors.email.message}
               </FieldError>
+            ) : null}
           </Field>
 
           <Field
@@ -111,7 +112,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 placeholder="Enter your password"
-                className="h-10 bg-white pl-3 pr-11 shadow-none border-(--color-border-standard) hover:border-(--color-border-strong) pointer-coarse:h-11"
+                className="pr-11"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   signInForm.formState.errors.password,
@@ -133,7 +134,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                   showPassword ? "Hide password" : "Show password"
                 }
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 size-9 text-muted-foreground hover:bg-transparent hover:text-foreground"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -142,9 +143,11 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                 )}
               </Button>
             </div>
-            <FieldError id="login-password-error">
-                {signInForm.formState.errors.password?.message}
+            {signInForm.formState.errors.password?.message ? (
+              <FieldError id="login-password-error">
+                {signInForm.formState.errors.password.message}
               </FieldError>
+            ) : null}
           </Field>
 
           <Button

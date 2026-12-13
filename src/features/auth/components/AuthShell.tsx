@@ -1,32 +1,26 @@
 import type { ReactNode } from "react"
 
-const PREVIEW_VISITS = [
+const WORKSPACE_PILLARS = [
   {
-    time: "09:30 AM",
-    name: "Ananya Nair",
-    op: "2026-0501",
-    status: "In chair",
-    dot: "var(--status-in-chair-fg)",
+    index: "01",
+    title: "Unified patient records",
+    detail: "Demographics, medical alerts, and visit history in one chart",
   },
   {
-    time: "10:15 AM",
-    name: "Karthik Subramanian",
-    op: "2026-0502",
-    status: "Checked in",
-    dot: "var(--status-checked-in-fg)",
+    index: "02",
+    title: "Chairside scheduling",
+    detail: "Live operatory slots with clear appointment status",
   },
   {
-    time: "11:00 AM",
-    name: "Meera Krishnan",
-    op: "2026-0503",
-    status: "Scheduled",
-    dot: "var(--status-scheduled-fg)",
+    index: "03",
+    title: "Clinical attachments",
+    detail: "Radiographs, intraoral photos, and treatment notes",
   },
 ] as const
 
 /**
- * Shared authentication surface: asymmetric desktop split pairing a calm
- * clinical context column with a direct, unboxed form surface.
+ * Shared authentication surface: asymmetric desktop split pairing a deep
+ * clinical slate panel with a crisp, unboxed white form surface.
  */
 export function AuthShell({
   title,
@@ -43,68 +37,58 @@ export function AuthShell({
 }) {
   return (
     <div className="grid min-h-dvh bg-white lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-      <aside className="hidden flex-col justify-between border-r border-(--color-border-subtle) bg-[#f4f7fa] px-12 py-10 lg:flex">
+      <aside
+        className="relative hidden flex-col justify-between overflow-hidden bg-[#0e202e] px-12 py-10 text-white lg:flex"
+        style={{
+          backgroundImage:
+            "radial-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px)",
+          backgroundSize: "24px 24px",
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <img
             src="/brand-assets/logo-no-bg.webp"
             alt="DentalLife"
             width={28}
             height={28}
-            className="size-7 shrink-0 rounded-md object-contain"
+            className="size-7 shrink-0 rounded-md bg-white/95 p-0.5 object-contain"
           />
-          <span className="font-heading text-dialog font-semibold tracking-[-0.02em] text-foreground">
+          <span className="font-heading text-dialog font-semibold tracking-[-0.02em] text-white">
             DentalLife
           </span>
         </div>
 
-        <div className="my-auto max-w-[420px] py-8">
-          <h2 className="font-heading text-[28px] font-medium leading-[1.2] tracking-[-0.02em] text-foreground">
-            Patient records and chairside scheduling in one calm workspace
+        <div className="my-auto max-w-[440px] py-8">
+          <p className="text-meta font-medium text-[#7cc4e8]">
+            Clinical workspace
+          </p>
+          <h2 className="mt-2 font-heading text-[32px] font-medium leading-[1.18] tracking-[-0.025em] text-white">
+            Calm precision for every chairside visit
           </h2>
-          <p className="mt-3 text-body leading-relaxed text-muted-foreground">
-            Built for daily operatory flow — from morning intake to clinical visit notes.
+          <p className="mt-3 text-body leading-relaxed text-slate-300">
+            Patient charts, operatory scheduling, and clinical records unified for your entire practice.
           </p>
 
-          <div
-            aria-hidden="true"
-            className="mt-8 rounded-xl border border-(--color-border-subtle) bg-white p-4 shadow-(--shadow-elev-1)"
-          >
-            <div className="mb-3 flex items-center justify-between border-b border-(--color-border-subtle) pb-2.5">
-              <span className="text-meta font-medium text-foreground">
-                Today&apos;s operatory
-              </span>
-              <span className="text-meta tabular-nums text-muted-foreground">
-                3 visits
-              </span>
-            </div>
-            <ul className="divide-y divide-(--color-border-subtle)">
-              {PREVIEW_VISITS.map((visit) => (
-                <li
-                  key={visit.op}
-                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0.5 last:pb-0.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-body font-medium text-foreground">
-                      {visit.name}
-                    </p>
-                    <p className="mt-0.5 text-meta tabular-nums text-muted-foreground">
-                      {visit.time} · OP {visit.op}
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
-                    <span
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: visit.dot }}
-                    />
-                    {visit.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <dl className="mt-10 divide-y divide-white/10 border-y border-white/10">
+            {WORKSPACE_PILLARS.map((item) => (
+              <div key={item.index} className="flex items-baseline gap-4 py-3.5">
+                <dt className="shrink-0 font-mono text-meta tabular-nums text-[#7cc4e8]">
+                  {item.index}
+                </dt>
+                <dd className="min-w-0">
+                  <p className="text-body font-medium text-white">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-meta text-slate-300/80">
+                    {item.detail}
+                  </p>
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        <p className="text-meta text-muted-foreground">
+        <p className="text-meta text-slate-400">
           Authorized clinic staff only
         </p>
       </aside>

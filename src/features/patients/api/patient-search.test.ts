@@ -15,7 +15,7 @@ test("search patterns normalize OP/phone separators and escape SQL wildcards", (
   )
   assert.deepEqual(
     buildPatientSearchPatterns("Asha, (test)"),
-    { name: "%Asha   test%", code: "%Asha  test%" },
+    { name: "%Asha, (test)%", code: "%Asha,(test)%" },
   )
   assert.deepEqual(
     buildPatientSearchPatterns("50%_off\\"),

@@ -1,5 +1,4 @@
-import { isPdfFile } from "./file-rules"
-import type { SavedPatientFile } from "./saved-file"
+import { isPdfFile, type SavedPatientFile } from "./patient-file"
 import type { StagedPatientFile } from "./staged-file"
 
 export interface SavedPreviewItem {

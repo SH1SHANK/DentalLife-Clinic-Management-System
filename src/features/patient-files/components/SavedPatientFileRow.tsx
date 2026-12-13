@@ -1,9 +1,12 @@
 import { Check, FileText, Image as ImageIcon, Trash2 } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import type { VisitSummary } from "@/features/clinical-records"
-import { categoryLabel, formatBytes } from "../model/file-rules"
-import { formatVisitDate } from "../model/format"
-import type { SavedPatientFile } from "../model/saved-file"
+import {
+  categoryLabel,
+  formatBytes,
+  formatVisitDate,
+  type SavedPatientFile,
+} from "../model/patient-file"
 
 interface SavedPatientFileRowProps {
   file: SavedPatientFile

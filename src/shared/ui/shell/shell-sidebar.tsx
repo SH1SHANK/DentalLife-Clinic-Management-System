@@ -10,9 +10,11 @@ import {
 } from "react"
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
-import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
+import {
+  HoverHighlightContext,
+  HoverHighlightList,
+} from "@/shared/ui/composites/hover-highlight"
 import { Button } from "@/shared/ui/primitives/button"
-import { HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
 import {
   ShellLinkContext,
   type AppShellProps,

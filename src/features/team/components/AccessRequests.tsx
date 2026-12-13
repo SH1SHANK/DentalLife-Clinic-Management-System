@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui/primitives/button"
 import { Card, CardContent, CardDescription, CardHeader } from "@/shared/ui/primitives/card"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import type { AccessRequestRecord } from "../api/team.ts"
-import type { PendingAction } from "../model/actions.ts"
+import type { PendingAction } from "../model/useTeamManagement"
 
 export function AccessRequests({ pendingRequests, reviewedRequests, loading, canManage, onAction }: {
   pendingRequests: AccessRequestRecord[]

@@ -30,7 +30,6 @@ const DEFAULT_SELECT =
 
 function escapeSearchTerm(value: string): string {
   return value
-    .replace(/[,()]/g, " ")
     .replace(/[\\%_]/g, (ch) => `\\${ch}`)
     .trim()
 }

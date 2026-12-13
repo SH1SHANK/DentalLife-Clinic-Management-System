@@ -173,16 +173,18 @@ export function formatMinutes12h(totalMinutes: number): string {
   return `${hour12}:${String(minute).padStart(2, "0")} ${period}`
 }
 
+const kolkataTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+})
+
 /**
  * Formats the current time in Asia/Kolkata as "h:mm am/pm".
  */
 export function formatCurrentTime12hInKolkata(): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(new Date())
+  return kolkataTimeFormatter.format(new Date())
 }
 
 const calFormatters = new Map<string, Intl.DateTimeFormat>()

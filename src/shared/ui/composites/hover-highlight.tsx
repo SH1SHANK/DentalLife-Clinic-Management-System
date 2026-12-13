@@ -1,4 +1,5 @@
 import {
+  createContext,
   useCallback,
   useMemo,
   useRef,
@@ -6,7 +7,13 @@ import {
   type ReactNode,
 } from "react"
 import { cn } from "@/shared/lib/utils"
-import { HoverHighlightContext } from "@/shared/ui/lib/layer-surface"
+
+export type HoverHighlight = {
+  show: (element: HTMLElement) => void
+  hide: () => void
+}
+
+export const HoverHighlightContext = createContext<HoverHighlight | null>(null)
 
 /**
  * Shared hover highlight that glides between items in a list or tab bar.

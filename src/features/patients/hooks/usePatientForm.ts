@@ -1,6 +1,7 @@
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, useWatch } from "react-hook-form"
+import { useBlocker } from "react-router"
 import {
   DEFAULT_PHONE_COUNTRY,
   getCountryForPhone,
@@ -8,22 +9,30 @@ import {
 } from "@/shared/lib/phone"
 import { getTodayInKolkata } from "@/shared/lib/date"
 import {
+  checkOpAvailability,
+  type OpConflict,
+  type PatientConflictSnapshot,
+  type PatientRow,
+} from "../api/patients"
+import {
   PATIENT_FORM_DEFAULTS,
   patientSchema,
   type PatientFormValues,
 } from "../model/patient-form"
+import { useConflictResolution } from "./useConflictResolution"
 import type { PatientRecordState } from "./usePatientRecord"
-import { useOpNumberAvailability } from "./useOpNumberAvailability"
 
 /**
  * The single owner of patient form state: field values (react-hook-form),
- * registration date, phone country selection and OP-number availability.
+ * registration date, phone country selection, OP-number availability,
+ * unsaved-change navigation blocking, and three-way conflict resolution.
  * The record is copied into the form exactly once per patient identity so a
  * background refresh cannot overwrite in-progress edits.
  */
 export function usePatientForm(options: {
   record: PatientRecordState
   isNew: boolean
+  hasExternalUnsavedChanges?: boolean
 }) {
   const { record } = options
 
@@ -42,15 +51,39 @@ export function usePatientForm(options: {
   const [secondaryPhoneCountry, setSecondaryPhoneCountry] =
     React.useState(DEFAULT_PHONE_COUNTRY)
   const [revision, setRevision] = React.useState<number | null>(null)
+  const [opConflict, setOpConflict] = React.useState<OpConflict | null>(null)
+  const [originalPatient, setOriginalPatient] = React.useState<
+    PatientRow | PatientConflictSnapshot | null
+  >(null)
+  const [currentPatient, setCurrentPatient] =
+    React.useState<PatientConflictSnapshot | null>(null)
+  const [conflictRevision, setConflictRevision] = React.useState<number | null>(
+    null,
+  )
+  const [conflictOpen, setConflictOpen] = React.useState(false)
+
   const initializedIdentityRef = React.useRef<string | null>(null)
+  const opRequestRef = React.useRef(0)
+  const allowLeaveRef = React.useRef(false)
 
   const patientId =
     record.status === "ready" ? record.record.patient.id : undefined
-  const opAvailability = useOpNumberAvailability({
-    patientId,
-    enabled: true,
-  })
-  const setOpConflict = opAvailability.setConflict
+
+  const checkOpNumber = React.useCallback(
+    async (opNumber: string): Promise<OpConflict | null> => {
+      const requestId = ++opRequestRef.current
+      try {
+        const result = await checkOpAvailability(opNumber, patientId)
+        if (requestId !== opRequestRef.current) return null
+        setOpConflict(result)
+        return result
+      } catch {
+        if (requestId === opRequestRef.current) setOpConflict(null)
+        return null
+      }
+    },
+    [patientId],
+  )
 
   React.useEffect(() => {
     if (record.status !== "ready") return
@@ -77,6 +110,7 @@ export function usePatientForm(options: {
     setRegistrationDate(registered)
     setInitialRegistrationDate(registered)
     setRevision(patient.revision ?? 1)
+    setOriginalPatient(patient)
     setPhoneCountry(getCountryForPhone(phone, DEFAULT_PHONE_COUNTRY))
     setSecondaryPhoneCountry(
       getCountryForPhone(phoneSecondary, DEFAULT_PHONE_COUNTRY),
@@ -99,10 +133,73 @@ export function usePatientForm(options: {
     name: "phone_secondary",
   })
 
+  const isRegistrationDateDirty = registrationDate !== initialRegistrationDate
+  const hasUnsavedChanges =
+    form.formState.isDirty ||
+    isRegistrationDateDirty ||
+    Boolean(options.hasExternalUnsavedChanges)
+
+  React.useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges && !allowLeaveRef.current) {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [hasUnsavedChanges])
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      hasUnsavedChanges &&
+      !allowLeaveRef.current &&
+      currentLocation.pathname !== nextLocation.pathname,
+  )
+
+  const allowLeave = React.useCallback(() => {
+    allowLeaveRef.current = true
+  }, [])
+
+  const conflictResolution = useConflictResolution({
+    original: originalPatient,
+    current: currentPatient,
+    local: form.getValues(),
+  })
+
+  const beginConflict = React.useCallback(
+    (current: PatientConflictSnapshot, currentRev: number) => {
+      setCurrentPatient(current)
+      setConflictRevision(currentRev)
+      setConflictOpen(true)
+    },
+    [],
+  )
+
+  const confirmConflict = React.useCallback((): PatientFormValues => {
+    const resolvedValues = conflictResolution.getResolvedValues()
+    form.reset(resolvedValues)
+    if (conflictRevision !== null) {
+      setRevision(conflictRevision)
+    }
+    if (currentPatient) {
+      setOriginalPatient(currentPatient)
+    }
+    setConflictOpen(false)
+    setCurrentPatient(null)
+    setConflictRevision(null)
+    return resolvedValues
+  }, [conflictResolution, conflictRevision, currentPatient, form])
+
+  const cancelConflict = React.useCallback(() => {
+    setConflictOpen(false)
+    setCurrentPatient(null)
+    setConflictRevision(null)
+  }, [])
+
   const markSaved = React.useCallback(() => {
     setInitialRegistrationDate(registrationDate)
     setOpConflict(null)
-  }, [registrationDate, setOpConflict])
+  }, [registrationDate])
 
   return {
     form,
@@ -115,8 +212,8 @@ export function usePatientForm(options: {
     setPhoneCountry,
     secondaryPhoneCountry,
     setSecondaryPhoneCountry,
-    opConflict: opAvailability.conflict,
-    checkOpNumber: opAvailability.check,
+    opConflict,
+    checkOpNumber,
     setOpConflict,
     watchedFullName,
     watchedSex,
@@ -129,7 +226,16 @@ export function usePatientForm(options: {
       watchedPhoneSecondary ?? "",
       secondaryPhoneCountry,
     ),
-    isRegistrationDateDirty: registrationDate !== initialRegistrationDate,
+    isRegistrationDateDirty,
+    hasUnsavedChanges,
+    blocker,
+    allowLeave,
+    conflictOpen,
+    setConflictOpen,
+    conflictResolution,
+    beginConflict,
+    confirmConflict,
+    cancelConflict,
     markSaved,
   }
 }

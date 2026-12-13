@@ -57,38 +57,3 @@ export function authenticateWorker(
 
   return constantTimeEqual(providedSecret, configuredSecret);
 }
-
-/**
- * Returns a 401 Unauthorized response for unauthenticated worker requests.
- */
-export function workerUnauthorizedResponse(
-  request: Request,
-  requestId?: string,
-): Response {
-  const id = requestId ?? request.headers.get("x-request-id") ?? crypto.randomUUID();
-  let path = "/";
-  try {
-    path = new URL(request.url).pathname;
-  } catch {
-    path = "/";
-  }
-  console.warn(JSON.stringify({
-    level: "warn",
-    event: "worker_unauthorized",
-    request_id: id,
-    outcome: "unauthorized",
-    path,
-  }));
-  return new Response(JSON.stringify({ error: "Unauthorized" }), {
-    status: 401,
-    headers: {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": request.headers.get("origin") ?? "",
-      "Access-Control-Allow-Headers":
-        "authorization, x-client-info, apikey, content-type, x-worker-secret",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "X-Request-ID": id,
-      Vary: "Origin",
-    },
-  });
-}

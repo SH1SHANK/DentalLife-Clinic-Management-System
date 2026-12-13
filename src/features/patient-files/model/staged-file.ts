@@ -4,7 +4,7 @@ import {
   formatBytes,
   isPdfFile,
   type PatientFileCategory,
-} from "./file-rules"
+} from "./patient-file"
 import { downscaleImage } from "./image-processing"
 
 export type StagedFileStatus = "queued" | "uploading" | "uploaded" | "failed"

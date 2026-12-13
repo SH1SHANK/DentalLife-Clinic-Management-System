@@ -6,9 +6,9 @@ import {
   getRequestId,
   json,
   logEvent,
-  preflight,
   requireClinicAdmin,
   serviceClient,
+  withEdgeHandler,
 } from "./clinic-edge.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -103,141 +103,127 @@ async function provisionStaffUser(
   });
 }
 
-export async function approveAccessRequest(
-  request: Request,
-): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { user: adminUser, admin } = await requireClinicAdmin(request);
-    const body = await request.json().catch(() => null) as {
-      request_id?: string;
-    } | null;
+export function approveAccessRequest(request: Request): Promise<Response> {
+  return withEdgeHandler(
+    request,
+    { methods: ["POST"], onError: administrativeResponse },
+    async ({ requestId, startedAt }) => {
+      const { user: adminUser, admin } = await requireClinicAdmin(request);
+      const body = await request.json().catch(() => null) as {
+        request_id?: string;
+      } | null;
 
-    if (!body?.request_id || !UUID_RE.test(body.request_id)) {
-      return json(request, { error: "A valid request ID is required." }, 400, requestId);
-    }
+      if (!body?.request_id || !UUID_RE.test(body.request_id)) {
+        return json(request, { error: "A valid request ID is required." }, 400, requestId);
+      }
 
-    const result = await provisionStaffUser(admin, {
-      p_actor_id: adminUser.id,
-      p_request_id: body.request_id,
-    });
-    logEvent("info", "access_request_approved", {
-      outcome: "ok",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { approved: true, ...result }, 200, requestId);
-  } catch (error) {
-    return administrativeResponse(request, error, requestId);
-  }
-}
-
-export async function manageStaff(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    const { user: callerUser, admin } =
-      await requireClinicAdmin(request);
-
-    if (request.method === "GET") {
-      const { data, error } = await admin.rpc("list_clinic_directory_service");
-      if (error) throw error;
-      logEvent("info", "staff_directory_listed", {
+      const result = await provisionStaffUser(admin, {
+        p_actor_id: adminUser.id,
+        p_request_id: body.request_id,
+      });
+      logEvent("info", "access_request_approved", {
         outcome: "ok",
-        count: (data ?? []).length,
         duration_ms: elapsedMs(startedAt),
       }, requestId);
-      return json(request, { members: data ?? [] }, 200, requestId);
-    }
+      return json(request, { approved: true, ...result }, 200, requestId);
+    },
+  );
+}
 
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
+export function manageStaff(request: Request): Promise<Response> {
+  return withEdgeHandler(
+    request,
+    { methods: ["GET", "POST"], onError: administrativeResponse },
+    async ({ requestId, startedAt }) => {
+      const { user: callerUser, admin } = await requireClinicAdmin(request);
 
-    const body = await request.json().catch(() => null) as {
-      action?: string;
-      member_id?: string;
-      full_name?: string;
-      email?: string;
-      designation?: string;
-    } | null;
-
-    if (body?.action === "create_staff") {
-      const fullName = typeof body.full_name === "string"
-        ? body.full_name.trim()
-        : "";
-      const email = typeof body.email === "string"
-        ? body.email.trim().toLowerCase()
-        : "";
-      const designation = typeof body.designation === "string"
-        ? body.designation.trim().slice(0, 100) || null
-        : null;
-
-      if (fullName.length < 2 || fullName.length > 120) {
-        return json(request, { error: "Enter a valid full name." }, 400, requestId);
+      if (request.method === "GET") {
+        const { data, error } = await admin.rpc("list_clinic_directory_service");
+        if (error) throw error;
+        logEvent("info", "staff_directory_listed", {
+          outcome: "ok",
+          count: (data ?? []).length,
+          duration_ms: elapsedMs(startedAt),
+        }, requestId);
+        return json(request, { members: data ?? [] }, 200, requestId);
       }
-      if (!EMAIL_RE.test(email) || email.length > 254) {
-        return json(request, { error: "Enter a valid email address." }, 400, requestId);
+
+      const body = await request.json().catch(() => null) as {
+        action?: string;
+        member_id?: string;
+        full_name?: string;
+        email?: string;
+        designation?: string;
+      } | null;
+
+      if (body?.action === "create_staff") {
+        const fullName = typeof body.full_name === "string"
+          ? body.full_name.trim()
+          : "";
+        const email = typeof body.email === "string"
+          ? body.email.trim().toLowerCase()
+          : "";
+        const designation = typeof body.designation === "string"
+          ? body.designation.trim().slice(0, 100) || null
+          : null;
+
+        if (fullName.length < 2 || fullName.length > 120) {
+          return json(request, { error: "Enter a valid full name." }, 400, requestId);
+        }
+        if (!EMAIL_RE.test(email) || email.length > 254) {
+          return json(request, { error: "Enter a valid email address." }, 400, requestId);
+        }
+        if (email === configuredClinicGoogleEmail()) {
+          return json(
+            request,
+            { error: "Super Admin email cannot be created as staff." },
+            400,
+            requestId,
+          );
+        }
+
+        const result = await provisionStaffUser(admin, {
+          p_actor_id: callerUser.id,
+          p_full_name: fullName,
+          p_email: email,
+          p_designation: designation,
+        });
+        logEvent("info", "staff_created", {
+          outcome: "ok",
+          duration_ms: elapsedMs(startedAt),
+        }, requestId);
+        return json(request, { created: true, ...result }, 200, requestId);
       }
-      if (email === configuredClinicGoogleEmail()) {
+
+      const action = body?.action;
+      const memberId = body?.member_id;
+      if (
+        !memberId ||
+        !UUID_RE.test(memberId) ||
+        (action !== "deactivate" &&
+          action !== "reactivate" &&
+          action !== "promote_to_admin" &&
+          action !== "demote_to_staff")
+      ) {
         return json(
           request,
-          { error: "Super Admin email cannot be created as staff." },
+          { error: "Valid action and user ID are required." },
           400,
           requestId,
         );
       }
 
-      const result = await provisionStaffUser(admin, {
+      const result = await administrativeRpc(admin, "admin_change_staff", {
         p_actor_id: callerUser.id,
-        p_full_name: fullName,
-        p_email: email,
-        p_designation: designation,
+        p_target_id: memberId,
+        p_action: action,
       });
-      logEvent("info", "staff_created", {
+      logEvent("info", "staff_status_changed", {
         outcome: "ok",
+        action,
         duration_ms: elapsedMs(startedAt),
       }, requestId);
-      return json(request, { created: true, ...result }, 200, requestId);
-    }
-
-    const action = body?.action;
-    const memberId = body?.member_id;
-    if (
-      !memberId ||
-      !UUID_RE.test(memberId) ||
-      (action !== "deactivate" &&
-        action !== "reactivate" &&
-        action !== "promote_to_admin" &&
-        action !== "demote_to_staff")
-    ) {
-      return json(
-        request,
-        { error: "Valid action and user ID are required." },
-        400,
-        requestId,
-      );
-    }
-
-    const result = await administrativeRpc(admin, "admin_change_staff", {
-      p_actor_id: callerUser.id,
-      p_target_id: memberId,
-      p_action: action,
-    });
-    logEvent("info", "staff_status_changed", {
-      outcome: "ok",
-      action,
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, result, 200, requestId);
-  } catch (error) {
-    return administrativeResponse(request, error, requestId);
-  }
+      return json(request, result, 200, requestId);
+    },
+  );
 }

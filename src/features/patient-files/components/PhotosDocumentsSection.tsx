@@ -7,14 +7,13 @@ import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { ConfirmDialog } from "@/shared/ui/composites"
 import { getPatientFileUrl } from "../api/patient-files"
 import type { StagedFilesController } from "../hooks/useStagedPatientFiles"
-import { isPdfFile } from "../model/file-rules"
+import { isPdfFile, type SavedPatientFile } from "../model/patient-file"
 import {
   buildPreviewItems,
   previewIndexForSaved,
   previewIndexForStaged,
   type PreviewItem,
 } from "../model/preview"
-import type { SavedPatientFile } from "../model/saved-file"
 import {
   prepareStagedFiles,
   revokeStagedPreview,

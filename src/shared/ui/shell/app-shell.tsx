@@ -7,14 +7,54 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
 } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
 import { cn } from "@/shared/lib/utils"
-import {
-  ScopedDarkContext,
-  useControllableState,
-  useScopedDark,
-} from "@/shared/ui/lib/layer-surface"
+import { ScopedDarkContext } from "@/shared/ui/lib/layer-surface"
+
+function useScopedDark(
+  ref: RefObject<HTMLElement | null>,
+  className?: string,
+) {
+  const [isDark, setIsDark] = useState(false)
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const update = () => setIsDark(element.closest(".dark") !== null)
+    update()
+    if (typeof MutationObserver === "undefined") return
+    const observer = new MutationObserver(update)
+    for (
+      let node: HTMLElement | null = element;
+      node;
+      node = node.parentElement
+    ) {
+      observer.observe(node, { attributes: true, attributeFilter: ["class"] })
+    }
+    return () => observer.disconnect()
+  }, [ref, className])
+
+  return isDark
+}
+
+function useControllableState<T>(
+  value: T | undefined,
+  defaultValue: T,
+  onChange?: (next: T) => void,
+) {
+  const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue)
+  const isControlled = value !== undefined
+  const setValue = useCallback(
+    (next: T) => {
+      if (!isControlled) setUncontrolledValue(next)
+      onChange?.(next)
+    },
+    [isControlled, onChange],
+  )
+  return [isControlled ? value : uncontrolledValue, setValue] as const
+}
 import {
   ShellLinkContext,
   type AppShellProps,

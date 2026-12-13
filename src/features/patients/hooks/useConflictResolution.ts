@@ -61,7 +61,7 @@ function patientRowToFormValues(
  * - If both changed: mark as conflicting, require explicit resolution
  */
 export function useConflictResolution(options: {
-  original: PatientRow | null
+  original: PatientRow | PatientConflictSnapshot | null
   current: PatientConflictSnapshot | null
   local: PatientFormValues
 }): ConflictResolution {

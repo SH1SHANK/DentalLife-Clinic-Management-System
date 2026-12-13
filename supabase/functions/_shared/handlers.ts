@@ -11,13 +11,14 @@ import {
   getRequestId,
   json,
   logEvent,
-  preflight,
   recordTelemetry,
   redirect,
   requireClinicAdmin,
   requiredEnv,
   sanitizeErrorClass,
   serviceClient,
+  withEdgeHandler,
+  withWorkerHandler,
 } from "./clinic-edge.ts";
 import {
   decryptRefreshToken,
@@ -25,43 +26,34 @@ import {
   googleAuthorizationUrl,
   hashState,
 } from "./google-calendar.ts";
-import {
-  authenticateWorker,
-  GOOGLE_CALENDAR_WORKER_CREDENTIALS,
-  workerUnauthorizedResponse,
-} from "./workers/auth.ts";
+import { GOOGLE_CALENDAR_WORKER_CREDENTIALS } from "./workers/auth.ts";
 
 function authenticatedError(request: Request, error: unknown, requestId?: string) {
   return authErrorResponse(request, error, "Google Calendar request failed.", requestId);
 }
 
-export async function connect(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { user, admin } = await requireClinicAdmin(request);
-    const state = crypto.randomUUID() + crypto.randomUUID();
-    const state_hash = await hashState(state);
-    const { error } = await admin.rpc("create_google_calendar_oauth_state", {
-      p_state_hash: state_hash,
-      p_user_id: user.id,
-      p_operation: "connect",
-      p_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
-    });
-    if (error) throw error;
-    logEvent("info", "google_calendar_connect_started", {
-      outcome: "ok",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { authorization_url: googleAuthorizationUrl(state) }, 200, requestId);
-  } catch (error) {
-    return authenticatedError(request, error, requestId);
-  }
+export function connect(request: Request): Promise<Response> {
+  return withEdgeHandler(
+    request,
+    { methods: ["POST"], onError: authenticatedError },
+    async ({ requestId, startedAt }) => {
+      const { user, admin } = await requireClinicAdmin(request);
+      const state = crypto.randomUUID() + crypto.randomUUID();
+      const state_hash = await hashState(state);
+      const { error } = await admin.rpc("create_google_calendar_oauth_state", {
+        p_state_hash: state_hash,
+        p_user_id: user.id,
+        p_operation: "connect",
+        p_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      });
+      if (error) throw error;
+      logEvent("info", "google_calendar_connect_started", {
+        outcome: "ok",
+        duration_ms: elapsedMs(startedAt),
+      }, requestId);
+      return json(request, { authorization_url: googleAuthorizationUrl(state) }, 200, requestId);
+    },
+  );
 }
 
 export async function callback(request: Request): Promise<Response> {
@@ -191,135 +183,109 @@ export async function callback(request: Request): Promise<Response> {
   }
 }
 
-export async function disconnect(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  try {
-    if (request.method !== "POST") {
-      return json(request, { error: "Method not allowed." }, 405, requestId);
-    }
-    const { user, admin } = await requireClinicAdmin(request);
-    
-    // Get connection for token revocation
-    const { data: rows } = await admin.rpc("get_google_calendar_connection", {
-      p_include_secret: true,
-    });
-    const connection = Array.isArray(rows) ? rows[0] : rows;
-    
-    // Atomic disconnect (deletes connection + pending jobs)
-    const { error } = await admin.rpc("disconnect_google_calendar", {
-      p_actor_id: user.id,
-    });
-    if (error) throw error;
-    
-    // Best-effort token revocation
-    if (connection?.encrypted_refresh_token && connection?.token_iv) {
-      const token = await decryptRefreshToken(
-        connection.encrypted_refresh_token,
-        connection.token_iv,
-      );
-      await fetch("https://oauth2.googleapis.com/revoke", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ token }),
-      }).catch(() => undefined);
-    }
-    
-    logEvent("info", "google_calendar_disconnected", {
-      outcome: "ok",
-      duration_ms: elapsedMs(startedAt),
-    }, requestId);
-    return json(request, { disconnected: true }, 200, requestId);
-  } catch (error) {
-    return authenticatedError(request, error, requestId);
-  }
+export function disconnect(request: Request): Promise<Response> {
+  return withEdgeHandler(
+    request,
+    { methods: ["POST"], onError: authenticatedError },
+    async ({ requestId, startedAt }) => {
+      const { user, admin } = await requireClinicAdmin(request);
+
+      // Get connection for token revocation
+      const { data: rows } = await admin.rpc("get_google_calendar_connection", {
+        p_include_secret: true,
+      });
+      const connection = Array.isArray(rows) ? rows[0] : rows;
+
+      // Atomic disconnect (deletes connection + pending jobs)
+      const { error } = await admin.rpc("disconnect_google_calendar", {
+        p_actor_id: user.id,
+      });
+      if (error) throw error;
+
+      // Best-effort token revocation
+      if (connection?.encrypted_refresh_token && connection?.token_iv) {
+        const token = await decryptRefreshToken(
+          connection.encrypted_refresh_token,
+          connection.token_iv,
+        );
+        await fetch("https://oauth2.googleapis.com/revoke", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ token }),
+        }).catch(() => undefined);
+      }
+
+      logEvent("info", "google_calendar_disconnected", {
+        outcome: "ok",
+        duration_ms: elapsedMs(startedAt),
+      }, requestId);
+      return json(request, { disconnected: true }, 200, requestId);
+    },
+  );
 }
 
-export async function worker(request: Request): Promise<Response> {
-  const option = preflight(request);
-  if (option) return option;
-  const startedAt = performance.now();
-  const requestId = getRequestId(request);
-  if (request.method !== "POST") {
-    return json(request, { error: "Method not allowed." }, 405, requestId);
-  }
-  if (!authenticateWorker(request, GOOGLE_CALENDAR_WORKER_CREDENTIALS)) {
-    return workerUnauthorizedResponse(request, requestId);
-  }
+export function worker(request: Request): Promise<Response> {
+  return withWorkerHandler(
+    request,
+    {
+      credentials: GOOGLE_CALENDAR_WORKER_CREDENTIALS,
+      component: "google-calendar-worker",
+      failedEvent: "google_calendar_worker_failed",
+      failedMessage: "Google Calendar worker failed.",
+    },
+    async ({ admin, requestId, startedAt }) => {
+      const { data: connectionRows, error: connectionError } = await admin.rpc(
+        "get_google_calendar_connection",
+        { p_include_secret: false },
+      );
+      const connection = Array.isArray(connectionRows)
+        ? connectionRows[0]
+        : connectionRows;
+      if (connectionError) {
+        const durationMs = elapsedMs(startedAt);
+        logEvent("error", "google_calendar_connection_unavailable", {
+          outcome: "failed",
+          error_class: "database_error",
+          duration_ms: durationMs,
+        }, requestId);
+        await recordTelemetry(admin, {
+          component: "google-calendar-worker",
+          event: "google_calendar_connection_unavailable",
+          severity: "error",
+          requestId,
+          outcome: "failed",
+          durationMs,
+          errorClass: "database_error",
+        });
+        return json(request, { error: "Connection status unavailable" }, 500, requestId);
+      }
+      if (connection?.status !== "connected") {
+        return json(request, { processed: 0, reason: "not_connected" }, 200, requestId);
+      }
 
-  const admin = serviceClient();
-  const { data: connectionRows, error: connectionError } = await admin.rpc(
-    "get_google_calendar_connection",
-    { p_include_secret: false },
+      // Check backoff
+      if (connection?.backoff_until && new Date(connection.backoff_until) > new Date()) {
+        return json(request, { processed: 0, reason: "backoff" }, 200, requestId);
+      }
+
+      const summary = await processSyncJobsDetailed(
+        createSupabaseSyncStore(admin),
+        createGoogleCalendarGateway(admin),
+      );
+      const durationMs = elapsedMs(startedAt);
+      if (summary.failed > 0 || summary.backoff_triggered) {
+        logEvent("warn", "google_calendar_worker_complete", { duration_ms: durationMs, ...summary }, requestId);
+        await recordTelemetry(admin, {
+          component: "google-calendar-worker",
+          event: "google_calendar_worker_complete",
+          severity: "warn",
+          requestId,
+          outcome: "partial_failure",
+          durationMs,
+          metrics: { ...summary },
+        });
+      }
+      return json(request, { processed: summary.processed }, 200, requestId);
+    },
   );
-  const connection = Array.isArray(connectionRows)
-    ? connectionRows[0]
-    : connectionRows;
-  if (connectionError) {
-    const durationMs = elapsedMs(startedAt);
-    logEvent("error", "google_calendar_connection_unavailable", {
-      outcome: "failed",
-      error_class: "database_error",
-      duration_ms: durationMs,
-    }, requestId);
-    await recordTelemetry(admin, {
-      component: "google-calendar-worker",
-      event: "google_calendar_connection_unavailable",
-      severity: "error",
-      requestId,
-      outcome: "failed",
-      durationMs,
-      errorClass: "database_error",
-    });
-    return json(request, { error: "Connection status unavailable" }, 500, requestId);
-  }
-  if (connection?.status !== "connected") {
-    return json(request, { processed: 0, reason: "not_connected" }, 200, requestId);
-  }
-
-  // Check backoff
-  if (connection?.backoff_until && new Date(connection.backoff_until) > new Date()) {
-    return json(request, { processed: 0, reason: "backoff" }, 200, requestId);
-  }
-
-  try {
-    const summary = await processSyncJobsDetailed(
-      createSupabaseSyncStore(admin),
-      createGoogleCalendarGateway(admin),
-    );
-    const durationMs = elapsedMs(startedAt);
-    if (summary.failed > 0 || summary.backoff_triggered) {
-      logEvent("warn", "google_calendar_worker_complete", { duration_ms: durationMs, ...summary }, requestId);
-      await recordTelemetry(admin, {
-        component: "google-calendar-worker",
-        event: "google_calendar_worker_complete",
-        severity: "warn",
-        requestId,
-        outcome: "partial_failure",
-        durationMs,
-        metrics: { ...summary },
-      });
-    }
-    return json(request, { processed: summary.processed }, 200, requestId);
-  } catch (error) {
-    const durationMs = elapsedMs(startedAt);
-    const errorClass = sanitizeErrorClass(error);
-    logEvent("error", "google_calendar_worker_failed", {
-      outcome: "failed",
-      error_class: errorClass,
-      duration_ms: durationMs,
-    }, requestId);
-    await recordTelemetry(admin, {
-      component: "google-calendar-worker",
-      event: "google_calendar_worker_failed",
-      severity: "error",
-      requestId,
-      outcome: "failed",
-      durationMs,
-      errorClass,
-    });
-    return json(request, { error: "Google Calendar worker failed." }, 500, requestId);
-  }
 }

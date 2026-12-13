@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "@/shared/ui/composites"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
-import type { PendingAction } from "../model/actions.ts"
+import type { PendingAction } from "../model/useTeamManagement"
 
 function confirmationCopy(confirmAction: PendingAction) {
   switch (confirmAction.type) {

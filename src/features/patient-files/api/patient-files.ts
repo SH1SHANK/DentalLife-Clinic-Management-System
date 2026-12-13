@@ -1,7 +1,7 @@
 import { supabase } from "@/infrastructure/supabase/client"
 import { isRetryableError } from "@/shared/lib/query-client"
 import pLimit from "p-limit"
-import type { PatientFileCategory } from "../model/file-rules"
+import type { PatientFileCategory } from "../model/patient-file"
 
 export type PatientFileUploadStatus =
   | "reserved"

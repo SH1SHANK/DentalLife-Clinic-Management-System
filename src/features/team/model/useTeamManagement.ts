@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
-import type { UseAuthResult } from "@/features/auth"
+import type { MemberAction, UseAuthResult } from "@/features/auth"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import {
@@ -10,11 +10,26 @@ import {
   loadTeamDirectory,
   manageStaffMember,
   rejectAccessRequest,
+  type AccessRequestRecord,
   type StaffMemberAction,
   type UserDirectoryRecord,
 } from "../api/team.ts"
 import { teamKeys, teamPolicy } from "../api/query-keys.ts"
-import { memberActions, type PendingAction } from "./actions"
+
+export type PendingAction =
+  | { type: "approve"; request: AccessRequestRecord }
+  | { type: "reject"; request: AccessRequestRecord }
+  | { type: "deactivate"; user: UserDirectoryRecord }
+  | { type: "reactivate"; user: UserDirectoryRecord }
+  | { type: "promote_to_admin"; user: UserDirectoryRecord }
+  | { type: "demote_to_staff"; user: UserDirectoryRecord }
+
+const memberActions: Record<StaffMemberAction, MemberAction> = {
+  deactivate: "deactivate",
+  reactivate: "reactivate",
+  promote_to_admin: "promote",
+  demote_to_staff: "demote",
+}
 
 const emptyDirectory = { members: [], requests: [] }
 

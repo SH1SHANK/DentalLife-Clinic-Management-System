@@ -3,11 +3,13 @@ import { Check } from "lucide-react"
 import { useContext, type ComponentProps, type FocusEvent } from "react"
 import { cn } from "@/shared/lib/utils"
 import {
-  HoverHighlightContext,
   ScopedDarkContext,
   layerClassName,
 } from "@/shared/ui/lib/layer-surface"
-import { HoverHighlightList } from "@/shared/ui/composites/hover-highlight"
+import {
+  HoverHighlightContext,
+  HoverHighlightList,
+} from "@/shared/ui/composites/hover-highlight"
 
 export type MenuProps = ComponentProps<typeof DropdownMenuPrimitive.Root>
 

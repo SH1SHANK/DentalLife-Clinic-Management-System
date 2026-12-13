@@ -4,8 +4,28 @@ export type PatientFileCategory =
   | "document"
   | "other"
 
+export interface SavedPatientFile {
+  id: string
+  category: string
+  original_file_name: string
+  storage_path: string
+  mime_type?: string | null
+  file_size?: number | null
+  description?: string | null
+  visit_id?: string | null
+  thumbnailUrl?: string
+  upload_status?: "reserved" | "staged" | "finalized" | "archived" | "deletion_pending"
+  uploaded_by?: string | null
+}
+
 export const MAX_FILE_BYTES = 15 * 1024 * 1024 // 15 MB
 export const MAX_BATCH_COUNT = 20
+
+const visitDateFormatter = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" })
+
+export function formatVisitDate(iso: string): string {
+  return visitDateFormatter.format(new Date(iso))
+}
 
 export function formatBytes(bytes?: number | null): string {
   if (!bytes || bytes <= 0) return "—"

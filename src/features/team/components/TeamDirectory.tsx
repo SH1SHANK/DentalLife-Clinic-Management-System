@@ -12,7 +12,7 @@ import { Spinner } from "@/shared/ui/primitives/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/primitives/table"
 import type { ClinicRole } from "@/features/auth"
 import type { StaffMemberAction, UserDirectoryRecord as UserDirectoryRow } from "../api/team.ts"
-import type { PendingAction } from "../model/actions.ts"
+import type { PendingAction } from "../model/useTeamManagement"
 
 export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }: {
   users: UserDirectoryRow[]

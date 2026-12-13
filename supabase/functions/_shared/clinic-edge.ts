@@ -1,4 +1,5 @@
 import { createClient, type User } from "@supabase/supabase-js"
+import { authenticateWorker, type WorkerCredentials } from "./workers/auth.ts"
 
 export const CLINIC_GOOGLE_EMAIL = "cloud.dentallife@gmail.com"
 export const SINGLE_CLINIC_ID = "00000000-0000-0000-0000-000000000001"
@@ -287,4 +288,94 @@ export function requireClinicAdmin(request: Request) {
 
 export function requireSuperAdmin(request: Request) {
   return requireClinicMember(request, ["super_admin"])
+}
+
+export interface EdgeRequestContext {
+  request: Request
+  requestId: string
+  startedAt: number
+}
+
+/**
+ * Shared Edge request envelope: handles CORS preflight, request IDs, timing,
+ * HTTP method validation, and fallback error responses.
+ */
+export async function withEdgeHandler(
+  request: Request,
+  options: {
+    methods?: string[]
+    onError?: (request: Request, error: unknown, requestId: string) => Response
+  },
+  handler: (ctx: EdgeRequestContext) => Promise<Response>,
+): Promise<Response> {
+  const option = preflight(request)
+  if (option) return option
+  const startedAt = performance.now()
+  const requestId = getRequestId(request)
+  if (options.methods && !options.methods.includes(request.method)) {
+    return json(request, { error: "Method not allowed." }, 405, requestId)
+  }
+  try {
+    return await handler({ request, requestId, startedAt })
+  } catch (error) {
+    return options.onError
+      ? options.onError(request, error, requestId)
+      : authErrorResponse(request, error, "Request failed.", requestId)
+  }
+}
+
+/**
+ * Shared worker request envelope: enforces POST, constant-time worker secret
+ * authentication, service-role client setup, and failure telemetry.
+ */
+export async function withWorkerHandler(
+  request: Request,
+  options: {
+    credentials: WorkerCredentials
+    component: string
+    failedEvent: string
+    failedMessage: string
+  },
+  handler: (
+    ctx: EdgeRequestContext & { admin: ReturnType<typeof serviceClient> },
+  ) => Promise<Response>,
+): Promise<Response> {
+  return withEdgeHandler(request, { methods: ["POST"] }, async ({ requestId, startedAt }) => {
+    if (!authenticateWorker(request, options.credentials)) {
+      let path = "/"
+      try {
+        path = new URL(request.url).pathname
+      } catch {
+        path = "/"
+      }
+      logEvent("warn", "worker_unauthorized", {
+        outcome: "unauthorized",
+        path,
+      }, requestId)
+      return json(request, { error: "Unauthorized" }, 401, requestId)
+    }
+
+    const admin = serviceClient()
+    try {
+      return await handler({ request, requestId, startedAt, admin })
+    } catch (error) {
+      const durationMs = elapsedMs(startedAt)
+      const errorClass = sanitizeErrorClass(error)
+      logEvent("error", options.failedEvent, {
+        outcome: "failed",
+        error_class: errorClass,
+        duration_ms: durationMs,
+      }, requestId)
+      await recordTelemetry(admin, {
+        component: options.component,
+        event: options.failedEvent,
+        severity: "error",
+        requestId,
+        outcome: "failed",
+        durationMs,
+        errorClass,
+      })
+      return json(request, { error: options.failedMessage }, 500, requestId)
+    }
+  })
 }

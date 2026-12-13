@@ -25,7 +25,7 @@ The script keeps `verify_jwt` on for user-facing functions and off for the self-
 
 Connection status and appointment retry use `get_google_calendar_status()` and `retry_google_calendar_sync()`. Team uses `get_team_directory()` and `reject_clinic_access_request()`. Account setup calls `complete_my_account_setup()`. Operators use `retry_failed_patient_file_deletion()` and `get_operational_diagnostics()`.
 
-Apply forward migrations before publishing the frontend. Keep the seven legacy Edge deployments available while older clients or operators still use them. Retire their hosted routes after validating the frontend and operator cutover and obtaining production deletion approval. The deploy script updates the remaining functions without pruning hosted routes.
+Apply forward migrations before publishing the frontend. Keep the eight legacy Edge deployments available while older clients or operators still use them. Retire their hosted routes after validating the frontend and operator cutover and obtaining production deletion approval. The deploy script updates the remaining functions without pruning hosted routes.
 
 ## Patient file workers
 

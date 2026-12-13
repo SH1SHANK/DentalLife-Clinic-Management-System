@@ -27,12 +27,9 @@ import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { usePatientSearch, useShellHeader } from "@/shared/ui/shell"
 import {
-  loadPatient,
   patientSaveDigest,
   savePatient,
   setPatientArchived,
-  type PatientConflictSnapshot,
-  type PatientRow,
   type PatientSaveOutcome,
 } from "../api/patients"
 import { classifyNewPatientPrefill } from "../api/patient-search"
@@ -46,7 +43,6 @@ import { PatientContactSection } from "../components/PatientContactSection"
 import { PatientFormFooter } from "../components/PatientFormFooter"
 import { PatientHeaderActions } from "../components/PatientHeaderActions"
 import { PatientIdentitySection } from "../components/PatientIdentitySection"
-import { useConflictResolution } from "../hooks/useConflictResolution"
 import { useKeyboardOffset } from "../hooks/useKeyboardOffset"
 import { useNetworkStatus } from "../hooks/useNetworkStatus"
 import { AppointmentDialog, appointmentsKeys } from "@/features/appointments"
@@ -60,7 +56,6 @@ import {
 import { classifyMutationError } from "@/shared/lib/mutation-safety"
 import { usePatientForm } from "../hooks/usePatientForm"
 import { usePatientRecord } from "../hooks/usePatientRecord"
-import { useUnsavedChanges } from "../hooks/useUnsavedChanges"
 import { FIELD_DOM_ID, type PatientFormValues } from "../model/patient-form"
 
 export function PatientFormPage() {
@@ -87,7 +82,15 @@ export function PatientFormPage() {
 
   const record = usePatientRecord({ patientId: id, isNew })
   const { refreshFiles, dropFile, patchPatient } = record
-  const patientForm = usePatientForm({ record: record.state, isNew })
+  const treatment = useTreatmentDraft()
+  const staged = useStagedPatientFiles()
+  const { applyProgress } = staged
+
+  const patientForm = usePatientForm({
+    record: record.state,
+    isNew,
+    hasExternalUnsavedChanges: staged.hasPending || treatment.isActive,
+  })
   const {
     form,
     initialized,
@@ -105,13 +108,17 @@ export function PatientFormPage() {
     watchedBloodGroup,
     selectedPhoneCountry,
     selectedSecondaryPhoneCountry,
-    isRegistrationDateDirty,
+    hasUnsavedChanges,
+    blocker,
+    allowLeave,
+    conflictOpen,
+    setConflictOpen,
+    conflictResolution,
+    beginConflict,
+    confirmConflict,
+    cancelConflict,
     markSaved,
   } = patientForm
-
-  const treatment = useTreatmentDraft()
-  const staged = useStagedPatientFiles()
-  const { applyProgress } = staged
 
   const [saving, setSaving] = React.useState(false)
   const [lastSavedText, setLastSavedText] = React.useState<string | null>(null)
@@ -119,27 +126,10 @@ export function PatientFormPage() {
   const [archiveOpen, setArchiveOpen] = React.useState(false)
   const [restoreOpen, setRestoreOpen] = React.useState(false)
   const [cancelOpen, setCancelOpen] = React.useState(false)
-  const [conflictOpen, setConflictOpen] = React.useState(false)
-  const [originalPatient, setOriginalPatient] = React.useState<PatientRow | null>(null)
-  const [currentPatient, setCurrentPatient] = React.useState<PatientConflictSnapshot | null>(null)
   const errorSummaryRef = React.useRef<HTMLDivElement>(null)
   const submittingRef = React.useRef(false)
   const operationIdRef = React.useRef<string>(crypto.randomUUID())
   const operationDigestRef = React.useRef<string | null>(null)
-
-  // Conflict resolution hook
-  const conflictResolution = useConflictResolution({
-    original: originalPatient,
-    current: currentPatient,
-    local: form.getValues(),
-  })
-
-  const hasUnsavedChanges =
-    form.formState.isDirty ||
-    staged.hasPending ||
-    treatment.isActive ||
-    isRegistrationDateDirty
-  const { blocker, allowLeave } = useUnsavedChanges(hasUnsavedChanges)
 
   // Register unsaved work in the centralized critical-operation registry
   // (Phase 11.7) so a service-worker update can never reload mid-edit, in
@@ -149,13 +139,6 @@ export function PatientFormPage() {
     if (!hasUnsavedChanges) return
     return beginCriticalOperation("unsaved-form")
   }, [hasUnsavedChanges])
-
-  // Capture the original patient record when it loads for conflict resolution
-  React.useEffect(() => {
-    if (record.state.status === "ready" && !originalPatient) {
-      setOriginalPatient(record.state.record.patient)
-    }
-  }, [record.state, originalPatient])
 
   // Prefill from the empty search state on /patients/new.
   React.useEffect(() => {
@@ -248,18 +231,7 @@ export function PatientFormPage() {
       })
 
       if (outcome.outcome === "conflict") {
-        // Fetch the current patient record for conflict resolution
-        if (id) {
-          try {
-            const { patient } = await loadPatient(id)
-            setCurrentPatient(patient)
-            setConflictOpen(true)
-          } catch (err) {
-            const message = err instanceof Error ? err.message : "Failed to load current patient data"
-            setSaveError(message)
-            notifyError(message)
-          }
-        }
+        beginConflict(outcome.current, outcome.currentRevision)
         return
       }
       if (outcome.outcome === "op_conflict") {
@@ -373,29 +345,12 @@ export function PatientFormPage() {
   }
 
   const handleConflictResolutionConfirm = async () => {
-    // Get the resolved values from the conflict resolution
-    const resolvedValues = conflictResolution.getResolvedValues()
-    
-    // Update the form with resolved values
-    form.reset(resolvedValues)
-    
-    // Update the revision to the current revision
-    if (currentPatient && "revision" in currentPatient) {
-      setRevision((currentPatient as PatientRow).revision)
-    }
-    
-    // Close the dialog
-    setConflictOpen(false)
-    setCurrentPatient(null)
-    
-    // Trigger a save with the resolved values
-    // We need to call onSubmit with the resolved values
+    const resolvedValues = confirmConflict()
     await onSubmit(resolvedValues)
   }
 
   const handleConflictResolutionCancel = () => {
-    setConflictOpen(false)
-    setCurrentPatient(null)
+    cancelConflict()
   }
 
   const handleArchivePatient = async () => {

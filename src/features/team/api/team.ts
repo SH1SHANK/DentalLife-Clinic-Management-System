@@ -32,10 +32,6 @@ export type StaffMemberAction =
   | "promote_to_admin"
   | "demote_to_staff"
 
-export type TeamAdapter = { invokeFunction: typeof invokeFunction }
-
-export const supabaseTeamAdapter: TeamAdapter = { invokeFunction }
-
 type TeamDirectory = { requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }
 
 export async function loadTeamDirectory(): Promise<TeamDirectory> {
@@ -45,11 +41,8 @@ export async function loadTeamDirectory(): Promise<TeamDirectory> {
   return data as unknown as TeamDirectory
 }
 
-export async function approveAccessRequest(
-  requestId: string,
-  adapter: TeamAdapter = supabaseTeamAdapter
-): Promise<void> {
-  await adapter.invokeFunction("approve-access-request", {
+export async function approveAccessRequest(requestId: string): Promise<void> {
+  await invokeFunction("approve-access-request", {
     body: { request_id: requestId },
   })
 }
@@ -74,9 +67,8 @@ export async function manageStaffMember(
 
 export async function createStaffMember(
   params: { fullName: string; email: string; designation?: string },
-  adapter: TeamAdapter = supabaseTeamAdapter
 ): Promise<void> {
-  await adapter.invokeFunction("manage-staff", {
+  await invokeFunction("manage-staff", {
     body: {
       action: "create_staff",
       full_name: params.fullName.trim(),

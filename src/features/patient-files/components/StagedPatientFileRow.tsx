@@ -11,8 +11,7 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select"
 import type { VisitSummary } from "@/features/clinical-records"
-import { categoryLabel, formatBytes } from "../model/file-rules"
-import { formatVisitDate } from "../model/format"
+import { categoryLabel, formatBytes, formatVisitDate } from "../model/patient-file"
 import type { StagedPatientFile } from "../model/staged-file"
 
 interface StagedPatientFileRowProps {

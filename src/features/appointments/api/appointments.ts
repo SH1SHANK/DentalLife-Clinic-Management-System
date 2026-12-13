@@ -333,6 +333,23 @@ export async function listAppointmentsInRange(
   return rows.map(normalizeAppointmentRow)
 }
 
+/** Appointment history for one patient (patient record view, Phase 12.3). */
+export async function listAppointmentsForPatient(
+  patientId: string,
+): Promise<NormalizedAppointment[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase
+    .from("appointments")
+    .select(
+      "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email)",
+    )
+    .eq("patient_id", patientId)
+    .order("start_at", { ascending: false })
+    .limit(60)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as CalendarApptRow[]).map(normalizeAppointmentRow)
+}
+
 export async function listMonthAppointmentDates(
   rangeStartDate: string,
   rangeEndDate: string,

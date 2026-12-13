@@ -163,3 +163,34 @@ export async function loadVisitRevisions(
   return adapter.listVisitRevisions(visitId)
 }
 
+const VISIT_RECORD_COLUMNS =
+  "id, patient_id, appointment_id, visited_at, chief_complaint, clinical_findings, diagnosis, clinical_notes, procedures_performed, consent_details, finalized_at, amended_at, amended_by, amendment_reason, created_by, created_at, updated_at"
+
+/** Full visit records for the patient record history view (Phase 12.3). */
+export async function loadPatientVisitRecords(
+  patientId: string,
+): Promise<VisitRecord[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase
+    .from("visits")
+    .select(VISIT_RECORD_COLUMNS)
+    .eq("patient_id", patientId)
+    .order("visited_at", { ascending: false })
+  if (error) throw error
+  return (data ?? []) as VisitRecord[]
+}
+
+/** All amendment snapshots for a patient, newest revision first. */
+export async function loadPatientAmendments(
+  patientId: string,
+): Promise<VisitRevision[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase
+    .from("visit_amendments")
+    .select("id, visit_id, patient_id, revision_number, previous_data, amendment_reason, amended_by, amended_at")
+    .eq("patient_id", patientId)
+    .order("revision_number", { ascending: false })
+  if (error) throw error
+  return data as VisitRevision[]
+}
+

@@ -25,19 +25,26 @@ export const updatePasswordSchema = z
     path: ["confirmPassword"],
   })
 
-export const requestAccessSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(2, "Enter your full name.")
-    .max(120, "Full name must be 120 characters or fewer."),
-  email: emailSchema.max(254, "Email must be 254 characters or fewer."),
-  designation: z
-    .string()
-    .trim()
-    .max(100, "Designation must be 100 characters or fewer.")
-    .optional(),
-})
+export const requestAccessSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, "Enter your full name.")
+      .max(120, "Full name must be 120 characters or fewer."),
+    email: emailSchema.max(254, "Email must be 254 characters or fewer."),
+    designation: z
+      .string()
+      .trim()
+      .max(100, "Designation must be 100 characters or fewer.")
+      .optional(),
+    password: z.string().min(8, "Password must be at least 8 characters."),
+    confirmPassword: z.string().min(1, "Confirm your password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  })
 
 export type SignInValues = z.infer<typeof signInSchema>
 export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>

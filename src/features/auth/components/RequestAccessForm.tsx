@@ -36,15 +36,18 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
         fullName: values.fullName,
         email: values.email,
         designation: values.designation,
+        password: values.password,
       })
       requestForm.reset({ email: values.email })
-      setInfoMessage(message)
+      setInfoMessage(`${message} Once approved, sign in with the password you chose.`)
     } catch (err) {
       // Rate-limit and validation outcomes carry user-safe messages from
       // the RPC contract; transport failures stay generic.
       const message = err instanceof Error ? err.message : ""
       if (/too many/i.test(message)) {
         setFormError("Too many access requests right now. Please wait a few minutes and try again.")
+      } else if (/^(Enter|Password|Passwords)/.test(message)) {
+        setFormError(message)
       } else {
         setFormError(
           "Unable to reach the service. Check your connection and try again.",
@@ -132,6 +135,39 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   <FieldError>
                     {requestForm.formState.errors.designation.message}
                   </FieldError>
+                ) : null}
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="req-password">Password</FieldLabel>
+                <Input
+                  id="req-password"
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={isBusy}
+                  aria-invalid={Boolean(requestForm.formState.errors.password)}
+                  {...requestForm.register("password")}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Choose the password you will sign in with once approved.
+                </p>
+                {requestForm.formState.errors.password?.message ? (
+                  <FieldError>{requestForm.formState.errors.password.message}</FieldError>
+                ) : null}
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="req-confirm-password">Confirm password</FieldLabel>
+                <Input
+                  id="req-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={isBusy}
+                  aria-invalid={Boolean(requestForm.formState.errors.confirmPassword)}
+                  {...requestForm.register("confirmPassword")}
+                />
+                {requestForm.formState.errors.confirmPassword?.message ? (
+                  <FieldError>{requestForm.formState.errors.confirmPassword.message}</FieldError>
                 ) : null}
               </Field>
 

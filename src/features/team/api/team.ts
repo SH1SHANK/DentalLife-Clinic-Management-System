@@ -91,16 +91,22 @@ export function createStaffMember(
 }
 
 export async function submitAccessRequest(
-  params: { fullName: string; email: string; designation?: string },
+  params: { fullName: string; email: string; designation?: string; password: string },
 ): Promise<string> {
-  if (!supabase) throw new Error("Database client is not configured.")
-  const { data, error } = await supabase.rpc("submit_access_request", {
-    p_full_name: params.fullName.trim(),
-    p_email: params.email.trim().toLowerCase(),
-    p_designation: params.designation?.trim() || undefined,
-  })
-  if (error) throw error
-  const res = data as { outcome?: string; message?: string } | null
+  // The Edge Function runs the quota-checked RPC, then creates the
+  // pre-confirmed Auth account with this password and links it to the
+  // pending request — approval needs no invite email afterwards.
+  const res = await invokeFunction<{ outcome?: string; message?: string } | null>(
+    "submit-access-request",
+    {
+      body: {
+        full_name: params.fullName.trim(),
+        email: params.email.trim().toLowerCase(),
+        designation: params.designation?.trim() || undefined,
+        password: params.password,
+      },
+    },
+  )
   if (res?.outcome === "validation" || res?.outcome === "rate_limited") {
     throw new Error(res.message || "Could not submit access request.")
   }

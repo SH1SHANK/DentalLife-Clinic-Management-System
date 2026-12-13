@@ -40,6 +40,11 @@ export const PatientFormPage = lazy(() =>
     default: PatientFormPage,
   })),
 )
+export const PatientRecordPage = lazy(() =>
+  import("@/features/patients/pages/PatientRecordPage").then(({ PatientRecordPage }) => ({
+    default: PatientRecordPage,
+  })),
+)
 export const CalendarPage = lazy(() =>
   import("@/features/appointments/pages/CalendarPage").then(({ CalendarPage }) => ({
     default: CalendarPage,

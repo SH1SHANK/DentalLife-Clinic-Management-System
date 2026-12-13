@@ -1,4 +1,4 @@
-export { normalizeAppointmentRow, supabaseAppointmentAdapter } from "./api/appointments.ts"
+export { listAppointmentsForPatient, normalizeAppointmentRow, supabaseAppointmentAdapter } from "./api/appointments.ts"
 export type {
   AppointmentStatus,
   CalendarApptRow,

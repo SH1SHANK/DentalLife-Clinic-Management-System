@@ -4,7 +4,14 @@ export {
   uploadPatientFileBatch,
 } from "./api/patient-files"
 export type { PatientFileUploadProgress } from "./api/patient-files"
+export { FilePreviewDialog } from "./components/FilePreviewDialog"
 export { PhotosDocumentsSection } from "./components/PhotosDocumentsSection"
+export { SavedPatientFileRow } from "./components/SavedPatientFileRow"
+export {
+  buildPreviewItems,
+  previewIndexForSaved,
+  type PreviewItem,
+} from "./model/preview"
 export {
   useStagedPatientFiles,
   type StagedFilesController,

@@ -112,20 +112,22 @@ test("password reset sends a loopback-origin callback and preserves enumeration-
 
 test("access request submits validated fields and shows confirmation", async () => {
   const user = userEvent.setup()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_access_request`, async ({ request }) => {
-    expect(await request.json()).toMatchObject({ p_full_name: "Synthetic Applicant", p_email: "apply@example.com" })
-    return HttpResponse.json({ outcome: "ok", submitted: true, message: "The request was accepted." })
+  server.use(http.post(`${TEST_SUPABASE_URL}/functions/v1/submit-access-request`, async ({ request }) => {
+    expect(await request.json()).toMatchObject({ full_name: "Synthetic Applicant", email: "apply@example.com", password: "SyntheticPassword123" })
+    return HttpResponse.json({ outcome: "ok", message: "The request was accepted." })
   }))
   render(<LoginCard initialMode="request_access" />)
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
+  await user.type(screen.getByLabelText("Password"), "SyntheticPassword123")
+  await user.type(screen.getByLabelText("Confirm password"), "SyntheticPassword123")
   await user.click(screen.getByRole("button", { name: "Submit request" }))
-  expect(await screen.findByText("The request was accepted.")).toBeInTheDocument()
+  expect(await screen.findByText(/request was accepted/i)).toBeInTheDocument()
 })
 
 test("access request surfaces the rate-limit outcome instead of a generic failure", async () => {
   const user = userEvent.setup()
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/submit_access_request`, () =>
+  server.use(http.post(`${TEST_SUPABASE_URL}/functions/v1/submit-access-request`, () =>
     HttpResponse.json({
       outcome: "rate_limited",
       message: "Too many access requests right now. Please try again later.",
@@ -134,6 +136,8 @@ test("access request surfaces the rate-limit outcome instead of a generic failur
   render(<LoginCard initialMode="request_access" />)
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
+  await user.type(screen.getByLabelText("Password"), "SyntheticPassword123")
+  await user.type(screen.getByLabelText("Confirm password"), "SyntheticPassword123")
   await user.click(screen.getByRole("button", { name: "Submit request" }))
   expect(
     await screen.findByText(/too many access requests right now/i),

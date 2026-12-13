@@ -12,8 +12,9 @@ deploy() {
   npx --yes "supabase@${CLI_VERSION}" functions deploy "$slug" --remote="$PROJECT_REF" --yes "$@"
 }
 
-# JWT verification stays on for every function (fixed Google connection:
-# no OAuth callback endpoint remains).
+# JWT verification stays on except the public access-request endpoint,
+# which validates input and rate-limits through the submit RPC instead.
 deploy manage-staff
 deploy google-calendar
 deploy patient-files-r2
+deploy submit-access-request --no-verify-jwt

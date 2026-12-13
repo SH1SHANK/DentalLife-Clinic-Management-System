@@ -406,7 +406,9 @@
     // },
   },
 
-  "functions": {},
+  "functions": {
+    "submit-access-request": { "verify_jwt": false }
+  },
 
   "analytics": {
     "enabled": true,

@@ -1,6 +1,8 @@
 export {
   amendVisit,
   completeAppointmentWithVisit,
+  loadPatientAmendments,
+  loadPatientVisitRecords,
   loadPatientVisits,
   loadVisitRevisions,
   supabaseClinicalRecordAdapter,

@@ -96,6 +96,20 @@ Today, Calendar, and the patient record:
 - Not deployed in this pass (per directive, deploy requires explicit
   authorization); migration is applied to the primary database.
 
+## Addendum — Today hero redesign (big actions + big search)
+
+Per follow-up direction, Today is now composed around a hero block at the
+top: a **big search bar** (live bounded patient search by name/phone/OP with
+an inline results dropdown, Enter opens the top match, Escape clears, empty
+state offers registration) and two **large action buttons** — **New
+Patient** (registration, which lands in the consultation) and **New
+Appointment** (opens the existing booking dialog in-page). The small header
+quick actions were removed to avoid duplication. Below the hero: conditional
+Needs attention, Today's appointments, then **Upcoming Appointments**
+(date-grouped) and **Recently Added** (session-accessed patients merged with
+most-recent registrations, deduped, cap 5). Verified in Ardia: hero render,
+live search results, and in-page booking dialog.
+
 ## Remaining / deferred
 
 - 13.9 Clinical Files & Attachments, 13.10 Auth/Team/Profile/Settings,

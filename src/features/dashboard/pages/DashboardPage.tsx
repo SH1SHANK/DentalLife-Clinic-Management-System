@@ -1,7 +1,9 @@
 import * as React from "react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { AlertCircle, CalendarPlus, RefreshCw, Search, UserPlus } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
+import { Input } from "@/shared/ui/primitives/input"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 import { useShellHeader } from "@/shared/ui/shell"
 import { useAuth } from "@/features/auth"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -26,19 +28,26 @@ import {
   ClinicalVisitDialog,
   type ConsultationPatient,
 } from "@/features/clinical-records"
-import { getRecentPatients } from "@/features/patients"
+import {
+  getRecentPatients,
+  recordRecentPatient,
+  searchPatients,
+  type PalettePatientResult,
+} from "@/features/patients"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 import { RailItem, SectionHeading, StatusChip } from "@/features/dashboard/components"
 
 /**
- * Today — the daily clinical operations workspace (Phase 13.6).
+ * Today — the daily clinical operations workspace (Phase 13.6, redesigned
+ * around big quick actions).
  *
- * One dominant surface: today's appointments, each with its next action.
- * No database-wide metric strips, duplicated next-appointment banners,
- * decorative progress or week visualizations (Calendar owns those).
- * Needs-attention appears only when actionable items exist; upcoming is a
- * compact date-grouped list; recents are session-scoped accessed patients.
+ * A hero row — big patient search, big New Patient and New Appointment
+ * actions — sits on top; needs-attention (only when actionable), today's
+ * appointments with contextual actions, upcoming appointments, and
+ * recently added patients follow below. No database-wide metric strips,
+ * duplicated next-appointment banners, decorative progress or week
+ * visualizations (Calendar owns those).
  */
 export function DashboardPage() {
   const { can, state: authState } = useAuth()
@@ -50,6 +59,17 @@ export function DashboardPage() {
   const [followUpPatient, setFollowUpPatient] =
     React.useState<ConsultationPatient | null>(null)
   const [bookOpen, setBookOpen] = React.useState(false)
+  const navigate = useNavigate()
+  const [heroSearch, setHeroSearch] = React.useState("")
+  const [debouncedHeroSearch, setDebouncedHeroSearch] = React.useState("")
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebouncedHeroSearch(heroSearch.trim()),
+      heroSearch.trim() ? 200 : 0,
+    )
+    return () => window.clearTimeout(timer)
+  }, [heroSearch])
 
   const identity = React.useMemo(
     () =>
@@ -67,6 +87,25 @@ export function DashboardPage() {
     enabled: authState.status === "ready",
     ...dashboardPolicy,
   })
+  const heroSearchQuery = useQuery({
+    queryKey: ["today-hero-search", identity, debouncedHeroSearch] as const,
+    queryFn: () =>
+      searchPatients<PalettePatientResult>({
+        query: debouncedHeroSearch,
+        limit: 8,
+        select: "id, op_number, full_name, phone",
+      }),
+    enabled:
+      can("patients.view") &&
+      isSupabaseConfigured &&
+      debouncedHeroSearch.length >= 1,
+    ...dashboardPolicy,
+  })
+  const heroSearchResults =
+    debouncedHeroSearch === heroSearch.trim()
+      ? (heroSearchQuery.data?.rows ?? [])
+      : []
+
   const snapshot = snapshotQuery.data ?? null
   const loading = snapshotQuery.isPending
   const error = snapshotQuery.isError
@@ -82,44 +121,7 @@ export function DashboardPage() {
     return () => window.clearInterval(interval)
   }, [])
 
-  const headerConfig = React.useMemo(
-    () => ({
-      title: "Today",
-      headerActions: (
-        <div className="flex flex-wrap items-center gap-2">
-          {can("patients.manage") && (
-            <Button asChild size="sm" variant="secondary">
-              <Link to="/patients/new">
-                <UserPlus data-icon="inline-start" aria-hidden="true" />
-                New patient
-              </Link>
-            </Button>
-          )}
-          {can("patients.view") && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                window.dispatchEvent(new CustomEvent("dentallife:open-command-palette"))
-              }
-            >
-              <Search data-icon="inline-start" aria-hidden="true" />
-              Find patient
-            </Button>
-          )}
-          {can("appointments.view") && (
-            <Button asChild size="sm" variant="primary">
-              <Link to="/calendar">
-                <CalendarPlus data-icon="inline-start" aria-hidden="true" />
-                Book appointment
-              </Link>
-            </Button>
-          )}
-        </div>
-      ),
-    }),
-    [can],
-  )
+  const headerConfig = React.useMemo(() => ({ title: "Today" }), [])
   useShellHeader(headerConfig)
 
   const nowTime = getCurrentTimeInKolkata(updatedAt)
@@ -201,6 +203,40 @@ export function DashboardPage() {
     setBookOpen(true)
   }
 
+  const selectHeroPatient = (patient: PalettePatientResult) => {
+    if (authState.status === "ready") {
+      recordRecentPatient(authState.userId, patient)
+    }
+    setHeroSearch("")
+    setDebouncedHeroSearch("")
+    navigate(`/patients/${patient.id}`)
+  }
+
+  // "Recently added": patients accessed this session first, then the most
+  // recently registered patients, deduped by id and capped at five.
+  const recentlyAdded = React.useMemo(() => {
+    const merged = new Map<string, { id: string; full_name: string; op_number: string; right: string }>()
+    for (const patient of recentPatients) {
+      merged.set(patient.id, {
+        id: patient.id,
+        full_name: patient.full_name,
+        op_number: patient.op_number,
+        right: "Accessed",
+      })
+    }
+    for (const patient of snapshot?.recentRegistrations ?? []) {
+      if (!merged.has(patient.id)) {
+        merged.set(patient.id, {
+          id: patient.id,
+          full_name: patient.full_name,
+          op_number: patient.op_number,
+          right: formatDateIN(patient.created_at),
+        })
+      }
+    }
+    return [...merged.values()].slice(0, 5)
+  }, [recentPatients, snapshot?.recentRegistrations])
+
   const primaryAction = (appt: NormalizedAppointment) => {
     if (!canManagePatients) return null
     if (appt.status === "completed") {
@@ -256,6 +292,127 @@ export function DashboardPage() {
           </Button>
         </span>
       </div>
+
+      <section
+        aria-label="Quick actions"
+        className="border-b border-border bg-[var(--color-surface)] px-4 py-6 sm:px-6"
+      >
+        <div className="mx-auto w-full max-w-3xl">
+          {can("patients.view") && (
+            <form
+              className="relative"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (heroSearchResults[0]) selectHeroPatient(heroSearchResults[0])
+              }}
+            >
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-4 top-1/2 z-10 size-5 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                value={heroSearch}
+                onChange={(event) => setHeroSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setHeroSearch("")
+                    setDebouncedHeroSearch("")
+                  }
+                }}
+                placeholder="Search patients by name, phone, or OP number…"
+                aria-label="Search patients by name, phone, or OP number"
+                className="h-14 rounded-xl pl-12 pr-12 text-base shadow-sm"
+              />
+              {heroSearchQuery.isFetching && (
+                <Spinner
+                  aria-hidden="true"
+                  className="absolute right-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+              )}
+              {debouncedHeroSearch && (
+                <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl border border-border bg-white shadow-lg">
+                  {heroSearchResults.length > 0 ? (
+                    <ul className="divide-y divide-border" role="listbox" aria-label="Patient results">
+                      {heroSearchResults.map((patient) => (
+                        <li key={patient.id}>
+                          <button
+                            type="button"
+                            onClick={() => selectHeroPatient(patient)}
+                            className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-section font-semibold">
+                                {patient.full_name}
+                              </span>
+                              {patient.phone && (
+                                <span className="block truncate text-sm text-muted-foreground tabular-nums">
+                                  {patient.phone}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                              {patient.op_number}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : heroSearchQuery.isFetching ? (
+                    <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
+                  ) : (
+                    <p className="px-4 py-3 text-sm text-muted-foreground">
+                      No patients match “{debouncedHeroSearch}”.{" "}
+                      {can("patients.manage") && (
+                        <Link
+                          to="/patients/new"
+                          className="font-semibold text-primary underline-offset-4 hover:underline"
+                        >
+                          Register a new patient
+                        </Link>
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+            </form>
+          )}
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {can("patients.manage") && (
+              <Button asChild variant="primary" className="h-[4.5rem] justify-start gap-4 rounded-xl px-5">
+                <Link to="/patients/new">
+                  <UserPlus aria-hidden="true" className="size-7 shrink-0" />
+                  <span className="flex flex-col items-start gap-0.5">
+                    <span className="text-lg leading-5 font-semibold">New Patient</span>
+                    <span className="text-xs font-normal opacity-80">
+                      Register &amp; start consultation
+                    </span>
+                  </span>
+                </Link>
+              </Button>
+            )}
+            {can("appointments.view") && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-[4.5rem] justify-start gap-4 rounded-xl px-5"
+                onClick={() => {
+                  setFollowUpPatient(null)
+                  setBookOpen(true)
+                }}
+              >
+                <CalendarPlus aria-hidden="true" className="size-7 shrink-0" />
+                <span className="flex flex-col items-start gap-0.5">
+                  <span className="text-lg leading-5 font-semibold">New Appointment</span>
+                  <span className="text-xs font-normal opacity-80">
+                    Book a visit for a patient
+                  </span>
+                </span>
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
 
       {error && (
         <div className="border-b border-border px-4 py-3 lg:px-6">
@@ -470,7 +627,7 @@ export function DashboardPage() {
             >
               <SectionHeading
                 id="upcoming-title"
-                title="Upcoming"
+                title="Upcoming Appointments"
                 meta={
                   snapshot.upcomingCount > 0
                     ? `${snapshot.upcomingCount} scheduled`
@@ -519,23 +676,23 @@ export function DashboardPage() {
             >
               <SectionHeading
                 id="recent-title"
-                title="Recently accessed"
+                title="Recently Added"
                 accent="bg-[var(--color-success)]"
               />
-              {recentPatients.length === 0 ? (
+              {recentlyAdded.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Patients you open in this session will appear here.
+                  Newly registered and recently opened patients will appear here.
                 </p>
               ) : (
                 <ul className="mt-1 divide-y divide-border">
-                  {recentPatients.map((patient) => (
+                  {recentlyAdded.map((patient) => (
                     <RailItem
                       key={patient.id}
                       to={`/patients/${patient.id}`}
                       dot="bg-[var(--color-success)]"
                       title={patient.full_name}
                       sub={patient.op_number}
-                      right=""
+                      right={patient.right}
                     />
                   ))}
                 </ul>

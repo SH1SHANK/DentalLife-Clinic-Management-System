@@ -18,7 +18,8 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
 
   const updateForm = useForm<UpdatePasswordValues>({
     resolver: zodResolver(updatePasswordSchema),
-    mode: "onBlur",
+    mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: { password: "", confirmPassword: "" },
   })
 
@@ -54,12 +55,8 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
     <>
       <AuthFeedback formError={formError} infoMessage={infoMessage} />
       <form onSubmit={updateForm.handleSubmit(onUpdateSubmit)} noValidate>
-        <FieldGroup className="gap-5">
-          <Field
-            data-invalid={
-              Boolean(updateForm.formState.errors.password) || undefined
-            }
-          >
+        <FieldGroup className="gap-4">
+          <Field>
             <FieldLabel htmlFor="new-password">New password</FieldLabel>
             <div className="relative">
               <Input
@@ -68,7 +65,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 autoComplete="new-password"
                 autoFocus
                 placeholder="At least 8 characters"
-                className="h-11 md:h-10 pl-3 pr-12"
+                className="pr-11"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   updateForm.formState.errors.password,
@@ -90,7 +87,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                   showPassword ? "Hide password" : "Show password"
                 }
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 size-9 text-muted-foreground hover:bg-transparent hover:text-foreground"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -99,17 +96,14 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 )}
               </Button>
             </div>
-            <FieldError id="new-password-error">
-                {updateForm.formState.errors.password?.message}
+            {updateForm.formState.errors.password?.message ? (
+              <FieldError id="new-password-error">
+                {updateForm.formState.errors.password.message}
               </FieldError>
+            ) : null}
           </Field>
 
-          <Field
-            data-invalid={
-              Boolean(updateForm.formState.errors.confirmPassword) ||
-              undefined
-            }
-          >
+          <Field>
             <FieldLabel htmlFor="confirm-password">
               Confirm password
             </FieldLabel>
@@ -119,7 +113,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 type={showConfirmPassword ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Re-enter your password"
-                className="h-11 md:h-10 pl-3 pr-12"
+                className="pr-11"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   updateForm.formState.errors.confirmPassword,
@@ -141,7 +135,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                   showConfirmPassword ? "Hide password" : "Show password"
                 }
                 aria-pressed={showConfirmPassword}
-                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 text-muted-foreground hover:text-foreground"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 size-9 text-muted-foreground hover:bg-transparent hover:text-foreground"
               >
                 {showConfirmPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -150,21 +144,24 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 )}
               </Button>
             </div>
-            <FieldError id="confirm-password-error">
-                {updateForm.formState.errors.confirmPassword?.message}
+            {updateForm.formState.errors.confirmPassword?.message ? (
+              <FieldError id="confirm-password-error">
+                {updateForm.formState.errors.confirmPassword.message}
               </FieldError>
+            ) : null}
           </Field>
 
           <Button
             type="submit"
-            className="h-11 md:h-10 w-full"
+            variant="primary"
+            className="mt-1 h-10 w-full pointer-coarse:h-11"
             loading={isBusy}
           >
             {isBusy ? (
-                    <span>Updating...</span>
-                  ) : (
-                    <span>Update password</span>
-                  )}
+              <span>Updating...</span>
+            ) : (
+              <span>Update password</span>
+            )}
           </Button>
         </FieldGroup>
       </form>

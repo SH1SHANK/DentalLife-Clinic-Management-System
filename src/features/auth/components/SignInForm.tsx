@@ -18,7 +18,8 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
 
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
-    mode: "onBlur",
+    mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: { email, password: "" },
   })
 
@@ -61,11 +62,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
       <AuthFeedback formError={formError} />
       <form onSubmit={signInForm.handleSubmit(onSignInSubmit)} noValidate>
         <FieldGroup className="gap-4">
-          <Field
-            data-invalid={
-              Boolean(signInForm.formState.errors.email) || undefined
-            }
-          >
+          <Field>
             <FieldLabel htmlFor="login-email">Email</FieldLabel>
             <Input
               id="login-email"
@@ -90,11 +87,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
             ) : null}
           </Field>
 
-          <Field
-            data-invalid={
-              Boolean(signInForm.formState.errors.password) || undefined
-            }
-          >
+          <Field>
             <div className="flex items-center justify-between gap-2">
               <FieldLabel htmlFor="login-password">Password</FieldLabel>
               <button

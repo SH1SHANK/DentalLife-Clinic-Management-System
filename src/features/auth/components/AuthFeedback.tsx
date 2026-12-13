@@ -13,7 +13,7 @@ export function AuthFeedback({
       {formError && (
         <Alert
           variant="destructive"
-          className="mb-5 animate-in fade-in duration-150"
+          className="mb-4 animate-in fade-in duration-150"
         >
           <AlertCircle aria-hidden="true" />
           <AlertDescription>{formError}</AlertDescription>
@@ -21,9 +21,9 @@ export function AuthFeedback({
       )}
 
       {infoMessage && (
-        <Alert className="mb-5 border-success bg-success-soft text-success-text animate-in fade-in duration-150">
+        <Alert className="mb-4 border-(--color-success)/25 bg-(--color-success-soft)/70 text-(--color-success-text) animate-in fade-in duration-150">
           <CheckCircle2 aria-hidden="true" />
-          <AlertDescription className="text-success-text">
+          <AlertDescription className="text-(--color-success-text)">
             {infoMessage}
           </AlertDescription>
         </Alert>

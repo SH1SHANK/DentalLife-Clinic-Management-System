@@ -17,7 +17,8 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
 
   const requestForm = useForm<RequestAccessValues>({
     resolver: zodResolver(requestAccessSchema),
-    mode: "onBlur",
+    mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: { fullName: "", email, designation: "" },
   })
 
@@ -73,11 +74,7 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
             noValidate
           >
             <FieldGroup className="gap-4">
-              <Field
-                data-invalid={
-                  Boolean(requestForm.formState.errors.fullName) || undefined
-                }
-              >
+              <Field>
                 <FieldLabel htmlFor="req-full-name">Full name</FieldLabel>
                 <Input
                   id="req-full-name"
@@ -85,23 +82,20 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   autoComplete="name"
                   autoFocus
                   placeholder="Priya Sharma"
-                  className="h-11 md:h-10 px-3"
                   disabled={isBusy}
                   aria-invalid={Boolean(
                     requestForm.formState.errors.fullName,
                   )}
                   {...requestForm.register("fullName")}
                 />
-                <FieldError>
-                    {requestForm.formState.errors.fullName?.message}
+                {requestForm.formState.errors.fullName?.message ? (
+                  <FieldError>
+                    {requestForm.formState.errors.fullName.message}
                   </FieldError>
+                ) : null}
               </Field>
 
-              <Field
-                data-invalid={
-                  Boolean(requestForm.formState.errors.email) || undefined
-                }
-              >
+              <Field>
                 <FieldLabel htmlFor="req-email">Email</FieldLabel>
                 <Input
                   id="req-email"
@@ -109,22 +103,18 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   inputMode="email"
                   autoComplete="email"
                   placeholder="staff@clinic.example"
-                  className="h-11 md:h-10 px-3"
                   disabled={isBusy}
                   aria-invalid={Boolean(requestForm.formState.errors.email)}
                   {...requestForm.register("email")}
                 />
-                <FieldError>
-                    {requestForm.formState.errors.email?.message}
+                {requestForm.formState.errors.email?.message ? (
+                  <FieldError>
+                    {requestForm.formState.errors.email.message}
                   </FieldError>
+                ) : null}
               </Field>
 
-              <Field
-                data-invalid={
-                  Boolean(requestForm.formState.errors.designation) ||
-                  undefined
-                }
-              >
+              <Field>
                 <FieldLabel htmlFor="req-designation">
                   Designation (optional)
                 </FieldLabel>
@@ -132,22 +122,24 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                   id="req-designation"
                   type="text"
                   placeholder="Receptionist"
-                  className="h-11 md:h-10 px-3"
                   disabled={isBusy}
                   aria-invalid={Boolean(
                     requestForm.formState.errors.designation,
                   )}
                   {...requestForm.register("designation")}
                 />
-                <FieldError>
-                    {requestForm.formState.errors.designation?.message}
+                {requestForm.formState.errors.designation?.message ? (
+                  <FieldError>
+                    {requestForm.formState.errors.designation.message}
                   </FieldError>
+                ) : null}
               </Field>
 
               <div className="flex flex-col gap-2 pt-1">
                 <Button
                   type="submit"
-                  className="h-11 md:h-10 w-full"
+                  variant="primary"
+                  className="h-10 w-full pointer-coarse:h-11"
                   loading={isBusy}
                 >
                   {isBusy ? (
@@ -159,7 +151,7 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-11 md:h-10 w-full text-muted-foreground"
+                  className="h-10 w-full text-muted-foreground pointer-coarse:h-11"
                   onClick={() => onBack(requestForm.getValues("email"))}
                   disabled={isBusy}
                 >

@@ -1,6 +1,5 @@
 import { LogOut, RefreshCw } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
-import { Spinner } from "@/shared/ui/primitives/spinner"
 import { AuthShell } from "./AuthShell"
 import type { BlockedAccessReason } from "../api/types.ts"
 
@@ -78,29 +77,27 @@ export function AccessStatusScreen({
   return (
     <AuthShell title={copy.title} subtitle={copy.description} kicker={copy.kicker}>
       <div className="space-y-4">
-        <p className="text-sm leading-relaxed text-muted-foreground">
+        <p className="text-body leading-relaxed text-muted-foreground">
           {copy.detail}
         </p>
         {userEmail && (
-          <p className="border-y border-border py-2 text-xs text-muted-foreground">
+          <p className="border-y border-(--color-border-subtle) py-2.5 text-meta text-muted-foreground">
             Signed in as{" "}
             <span className="font-medium text-foreground">{userEmail}</span>
           </p>
         )}
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
           {onRefreshStatus && (
             <Button
               type="button"
-              className="flex-1"
+              variant="primary"
+              className="h-10 flex-1 pointer-coarse:h-11"
               loading={refreshing}
               disabled={refreshing}
               onClick={onRefreshStatus}
             >
               {refreshing ? (
-                <>
-                  <Spinner data-icon="inline-start" aria-hidden="true" />
-                  <span>Checking…</span>
-                </>
+                <span>Checking…</span>
               ) : (
                 <>
                   <RefreshCw aria-hidden="true" />
@@ -112,7 +109,7 @@ export function AccessStatusScreen({
           <Button
             type="button"
             variant="outline"
-            className="flex-1"
+            className="h-10 flex-1 pointer-coarse:h-11"
             onClick={onSignOut}
           >
             <LogOut aria-hidden="true" />

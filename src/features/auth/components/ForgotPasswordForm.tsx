@@ -17,7 +17,8 @@ export function ForgotPasswordForm({ email, onBack }: { email: string; onBack: (
 
   const forgotForm = useForm<ForgotPasswordValues>({
     resolver: zodResolver(forgotPasswordSchema),
-    mode: "onBlur",
+    mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: { email },
   })
 
@@ -51,12 +52,8 @@ export function ForgotPasswordForm({ email, onBack }: { email: string; onBack: (
     <>
       <AuthFeedback formError={formError} infoMessage={infoMessage} />
       <form onSubmit={forgotForm.handleSubmit(onForgotSubmit)} noValidate>
-        <FieldGroup className="gap-5">
-          <Field
-            data-invalid={
-              Boolean(forgotForm.formState.errors.email) || undefined
-            }
-          >
+        <FieldGroup className="gap-4">
+          <Field>
             <FieldLabel htmlFor="reset-email">Email</FieldLabel>
             <Input
               id="reset-email"
@@ -65,7 +62,6 @@ export function ForgotPasswordForm({ email, onBack }: { email: string; onBack: (
               autoComplete="email"
               autoFocus
               placeholder="name@clinic.example"
-              className="h-11 md:h-10 px-3"
               disabled={isBusy}
               aria-invalid={Boolean(forgotForm.formState.errors.email)}
               aria-describedby={
@@ -75,27 +71,30 @@ export function ForgotPasswordForm({ email, onBack }: { email: string; onBack: (
               }
               {...forgotForm.register("email")}
             />
-            <FieldError id="reset-email-error">
-                {forgotForm.formState.errors.email?.message}
+            {forgotForm.formState.errors.email?.message ? (
+              <FieldError id="reset-email-error">
+                {forgotForm.formState.errors.email.message}
               </FieldError>
+            ) : null}
           </Field>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 pt-1">
             <Button
               type="submit"
-              className="h-11 md:h-10 w-full"
+              variant="primary"
+              className="h-10 w-full pointer-coarse:h-11"
               loading={isBusy}
             >
               {isBusy ? (
-                    <span>Sending link...</span>
-                  ) : (
-                    <span>Send reset link</span>
-                  )}
+                <span>Sending link...</span>
+              ) : (
+                <span>Send reset link</span>
+              )}
             </Button>
             <Button
               type="button"
               variant="ghost"
-              className="h-11 md:h-10 w-full text-muted-foreground"
+              className="h-10 w-full text-muted-foreground pointer-coarse:h-11"
               onClick={() => onBack(forgotForm.getValues("email"))}
               disabled={isBusy}
             >

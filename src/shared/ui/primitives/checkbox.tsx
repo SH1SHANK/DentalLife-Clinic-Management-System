@@ -1,31 +1,70 @@
 import * as React from "react"
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox"
-import { Check } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 
+// Adapted from Tremor Checkbox [v1.0.0]
 function Checkbox({
   className,
+  checked,
   ...props
 }: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
+      checked={checked}
       className={cn(
-        "peer size-4 pointer-coarse:size-5 shrink-0 rounded-[4px] border border-(--color-border-standard) bg-[#f6f8fb] outline-none transition-[background-color,border-color,box-shadow,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:border-(--color-border-strong) active:scale-[0.94] motion-reduce:active:scale-100",
-        "focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/15",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
-        "data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground",
-        "aria-invalid:border-destructive",
-        className
+        "peer relative inline-flex size-4 pointer-coarse:size-5 shrink-0 appearance-none items-center justify-center rounded-sm shadow-xs outline-hidden ring-1 ring-inset transition duration-100 enabled:cursor-pointer active:scale-[0.94] motion-reduce:active:scale-100",
+        "bg-[#f6f8fb] text-white ring-gray-300 dark:bg-gray-950 dark:text-gray-50 dark:ring-gray-800",
+        "data-disabled:bg-gray-100 data-disabled:text-gray-400 data-disabled:ring-gray-300",
+        "enabled:data-[state=checked]:bg-primary enabled:data-[state=checked]:ring-0 enabled:data-[state=checked]:ring-transparent",
+        "enabled:data-[state=indeterminate]:bg-primary enabled:data-[state=indeterminate]:ring-0 enabled:data-[state=indeterminate]:ring-transparent",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-1",
+        "aria-invalid:ring-destructive/60",
+        className,
       )}
       {...props}
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="grid place-content-center text-current animate-in zoom-in-50 duration-[var(--motion-select)] ease-[var(--ease-out)]"
+        className="flex size-full items-center justify-center animate-in zoom-in-50 duration-100 ease-out"
       >
-        <Check className="size-3.5" strokeWidth={3} />
+        {checked === "indeterminate" ? (
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <line
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeWidth="2"
+              x1="4"
+              x2="12"
+              y1="8"
+              y2="8"
+            />
+          </svg>
+        ) : (
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M11.2 5.59998L6.79999 9.99998L4.79999 7.99998"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+            />
+          </svg>
+        )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

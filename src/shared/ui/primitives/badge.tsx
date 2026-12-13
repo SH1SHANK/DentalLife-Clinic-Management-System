@@ -4,43 +4,44 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/shared/lib/utils"
 
+// Adapted from Tremor Badge [v1.0.0] with DentalLife semantic status tokens
 const badgeVariants = cva(
-  "inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-meta font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1.5 [&>svg]:pointer-events-none focus-visible:border-primary focus-visible:ring-primary/20 focus-visible:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-[background-color,border-color,color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)] overflow-hidden",
+  "inline-flex items-center gap-x-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-meta font-medium ring-1 ring-inset w-fit shrink-0 [&>svg]:size-3 [&>svg]:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-[background-color,color,box-shadow] duration-150 overflow-hidden",
   {
     variants: {
       variant: {
         default:
-          "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
+          "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] ring-[var(--color-primary)]/30",
         secondary:
-          "border-(--color-border-subtle) bg-[#f1f5f9] text-foreground [a&]:hover:bg-[#e7edf4]",
+          "bg-gray-50 text-gray-800 ring-gray-500/25 dark:bg-gray-400/10 dark:text-gray-300 dark:ring-gray-400/20",
         destructive:
-          "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+          "bg-[var(--color-danger-soft)] text-[var(--color-danger-text)] ring-[var(--color-danger)]/25",
         outline:
-          "border-(--color-border-standard) text-foreground [a&]:hover:bg-[#f8fafc]",
+          "bg-white text-foreground ring-gray-300 dark:bg-transparent dark:ring-gray-700",
         scheduled:
-          "border-(--status-scheduled-fg)/15 bg-[var(--status-scheduled-bg)] text-[var(--status-scheduled-fg)]",
+          "bg-[var(--status-scheduled-bg)] text-[var(--status-scheduled-fg)] ring-[var(--status-scheduled-fg)]/20",
         "checked-in":
-          "border-(--status-checked-in-fg)/15 bg-[var(--status-checked-in-bg)] text-[var(--status-checked-in-fg)]",
+          "bg-[var(--status-checked-in-bg)] text-[var(--status-checked-in-fg)] ring-[var(--status-checked-in-fg)]/25",
         "in-chair":
-          "border-(--status-in-chair-fg)/15 bg-[var(--status-in-chair-bg)] text-[var(--status-in-chair-fg)]",
+          "bg-[var(--status-in-chair-bg)] text-[var(--status-in-chair-fg)] ring-[var(--status-in-chair-fg)]/20",
         completed:
-          "border-(--status-completed-fg)/15 bg-[var(--status-completed-bg)] text-[var(--status-completed-fg)]",
+          "bg-[var(--status-completed-bg)] text-[var(--status-completed-fg)] ring-[var(--status-completed-fg)]/25",
         pending:
-          "border-(--color-border-subtle) bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)]",
+          "bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)] ring-gray-500/20",
         "follow-up-due":
-          "border-(--status-follow-up-due-fg)/15 bg-[var(--status-follow-up-due-bg)] text-[var(--status-follow-up-due-fg)]",
+          "bg-[var(--status-follow-up-due-bg)] text-[var(--status-follow-up-due-fg)] ring-[var(--status-follow-up-due-fg)]/25",
         cancelled:
-          "border-(--status-cancelled-fg)/15 bg-[var(--status-cancelled-bg)] text-[var(--status-cancelled-fg)]",
+          "bg-[var(--status-cancelled-bg)] text-[var(--status-cancelled-fg)] ring-[var(--status-cancelled-fg)]/20",
         "no-show":
-          "border-(--color-border-subtle) bg-[var(--status-no-show-bg)] text-[var(--status-no-show-fg)]",
+          "bg-[var(--status-no-show-bg)] text-[var(--status-no-show-fg)] ring-gray-500/20",
         success:
-          "border-(--color-success-text)/15 bg-[var(--color-success-soft)] text-[var(--color-success-text)]",
+          "bg-[var(--color-success-soft)] text-[var(--color-success-text)] ring-[var(--color-success)]/25",
         warning:
-          "border-(--color-warning-text)/15 bg-[var(--color-warning-soft)] text-[var(--color-warning-text)]",
+          "bg-[var(--color-warning-soft)] text-[var(--color-warning-text)] ring-[var(--color-warning)]/25",
         danger:
-          "border-(--color-danger-text)/15 bg-[var(--color-danger-soft)] text-[var(--color-danger-text)]",
+          "bg-[var(--color-danger-soft)] text-[var(--color-danger-text)] ring-[var(--color-danger)]/25",
         neutral:
-          "border-(--color-border-subtle) bg-[#f4f7fa] text-(--color-text-muted)",
+          "bg-gray-50 text-gray-700 ring-gray-500/25",
       },
     },
     defaultVariants: {

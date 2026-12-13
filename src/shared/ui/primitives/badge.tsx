@@ -5,42 +5,42 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/shared/lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex items-center justify-center rounded-sm border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-[color,box-shadow] overflow-hidden",
+  "inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-meta font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1.5 [&>svg]:pointer-events-none focus-visible:border-primary focus-visible:ring-primary/20 focus-visible:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-[background-color,border-color,color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)] overflow-hidden",
   {
     variants: {
       variant: {
         default:
           "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
         secondary:
-          "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
+          "border-(--color-border-subtle) bg-[#f1f5f9] text-foreground [a&]:hover:bg-[#e7edf4]",
         destructive:
           "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
         outline:
-          "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
+          "border-(--color-border-standard) text-foreground [a&]:hover:bg-[#f8fafc]",
         scheduled:
-          "border-transparent bg-[var(--status-scheduled-bg)] text-[var(--status-scheduled-fg)]",
+          "border-(--status-scheduled-fg)/15 bg-[var(--status-scheduled-bg)] text-[var(--status-scheduled-fg)]",
         "checked-in":
-          "border-transparent bg-[var(--status-checked-in-bg)] text-[var(--status-checked-in-fg)]",
+          "border-(--status-checked-in-fg)/15 bg-[var(--status-checked-in-bg)] text-[var(--status-checked-in-fg)]",
         "in-chair":
-          "border-transparent bg-[var(--status-in-chair-bg)] text-[var(--status-in-chair-fg)]",
+          "border-(--status-in-chair-fg)/15 bg-[var(--status-in-chair-bg)] text-[var(--status-in-chair-fg)]",
         completed:
-          "border-transparent bg-[var(--status-completed-bg)] text-[var(--status-completed-fg)]",
+          "border-(--status-completed-fg)/15 bg-[var(--status-completed-bg)] text-[var(--status-completed-fg)]",
         pending:
-          "border-[var(--color-outline-light)] bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)]",
+          "border-(--color-border-subtle) bg-[var(--status-pending-bg)] text-[var(--status-pending-fg)]",
         "follow-up-due":
-          "border-transparent bg-[var(--status-follow-up-due-bg)] text-[var(--status-follow-up-due-fg)]",
+          "border-(--status-follow-up-due-fg)/15 bg-[var(--status-follow-up-due-bg)] text-[var(--status-follow-up-due-fg)]",
         cancelled:
-          "border-transparent bg-[var(--status-cancelled-bg)] text-[var(--status-cancelled-fg)]",
+          "border-(--status-cancelled-fg)/15 bg-[var(--status-cancelled-bg)] text-[var(--status-cancelled-fg)]",
         "no-show":
-          "border-[var(--color-outline-light)] bg-[var(--status-no-show-bg)] text-[var(--status-no-show-fg)]",
+          "border-(--color-border-subtle) bg-[var(--status-no-show-bg)] text-[var(--status-no-show-fg)]",
         success:
-          "border-transparent bg-[var(--color-success-soft)] text-[var(--color-success)]",
+          "border-(--color-success-text)/15 bg-[var(--color-success-soft)] text-[var(--color-success-text)]",
         warning:
-          "border-transparent bg-[var(--color-warning-soft)] text-[var(--color-warning)]",
+          "border-(--color-warning-text)/15 bg-[var(--color-warning-soft)] text-[var(--color-warning-text)]",
         danger:
-          "border-transparent bg-[var(--color-danger-soft)] text-[var(--color-danger)]",
+          "border-(--color-danger-text)/15 bg-[var(--color-danger-soft)] text-[var(--color-danger-text)]",
         neutral:
-          "border-[var(--color-outline-light)] bg-[var(--color-surface-low)] text-[var(--color-text-muted)]",
+          "border-(--color-border-subtle) bg-[#f4f7fa] text-(--color-text-muted)",
       },
     },
     defaultVariants: {

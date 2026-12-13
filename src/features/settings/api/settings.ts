@@ -1,4 +1,3 @@
-import { supabase } from "../../../infrastructure/supabase/client.ts"
 import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 
 export type GoogleCalendarConnection = {
@@ -9,10 +8,17 @@ export type GoogleCalendarConnection = {
 }
 
 export async function getGoogleCalendarStatus(): Promise<GoogleCalendarConnection> {
-  if (!supabase) throw new Error("Database client is not configured.")
-  const { data, error } = await supabase.rpc("get_google_calendar_status")
-  if (error) throw new Error(error.message)
-  return data as GoogleCalendarConnection
+  const data = await invokeFunction<{ connected: boolean } | null>(
+    "google-calendar",
+    { body: { action: "status" } },
+  )
+  const connected = data?.connected === true
+  return {
+    connected,
+    status: connected ? "connected" : "not_connected",
+    account_email: null,
+    error: null,
+  }
 }
 
 export async function startGoogleCalendarConnect(): Promise<string> {

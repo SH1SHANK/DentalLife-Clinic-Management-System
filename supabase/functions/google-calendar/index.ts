@@ -1,8 +1,9 @@
 import { z } from "zod"
 import { json, requireClinicAdmin, requireClinicMember, withEdgeHandler } from "../_shared/clinic-edge.ts"
-import { connect, disconnect, invite } from "../_shared/google-calendar.ts"
+import { connect, disconnect, googleConnectionStatus, invite } from "../_shared/google-calendar.ts"
 
 const command = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("status") }),
   z.strictObject({ action: z.literal("connect") }),
   z.strictObject({ action: z.literal("disconnect") }),
   z.strictObject({
@@ -18,6 +19,10 @@ Deno.serve((request) =>
     if (!parsed.success) return json(request, { error: "Invalid calendar request." }, 400, requestId)
 
     const body = parsed.data
+    if (body.action === "status") {
+      await requireClinicMember(request)
+      return json(request, googleConnectionStatus(), 200, requestId)
+    }
     if (body.action === "invite") {
       const { admin } = await requireClinicMember(request)
       const status = await invite(admin, body.appointmentId, body.updatedAt)

@@ -1,12 +1,7 @@
 import { createClient, type User } from "@supabase/supabase-js"
 
-export const CLINIC_GOOGLE_EMAIL = "cloud.dentallife@gmail.com"
-
 export function configuredClinicGoogleEmail(): string {
-  return (
-    Deno.env.get("GOOGLE_CALENDAR_ACCOUNT_EMAIL")?.trim().toLowerCase() ||
-    CLINIC_GOOGLE_EMAIL
-  )
+  return requiredEnv("GOOGLE_CALENDAR_ACCOUNT_EMAIL").trim().toLowerCase()
 }
 
 export type ClinicRole = "super_admin" | "admin" | "staff"

@@ -18,91 +18,93 @@
   --font-body: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-body);
 
-  /* ---------- Brand: primary (clinical blue, darkened for >= 4.5:1 AA with white) ---------- */
-  --color-primary: #256d99;
-  --color-primary-hover: #1d5a80;
-  --color-primary-active: #184a6b;
-  --color-primary-raw: #3d8dbc;
-  --color-primary-soft: #e7f1f8;
+  /* ---------- Brand: primary — Tremor blue ramp (Phase 12.2: Tremor
+     palette replaces the bespoke DentalLife hues; token names unchanged so
+     features keep consuming semantic utilities) ---------- */
+  --color-primary: #2563eb; /* blue-600 */
+  --color-primary-hover: #1d4ed8; /* blue-700 */
+  --color-primary-active: #1e40af; /* blue-800 */
+  --color-primary-raw: #3b82f6; /* blue-500 */
+  --color-primary-soft: #eff6ff; /* blue-50 */
   --color-on-primary: #ffffff;
 
   /* ---------- Brand: secondary (pink, demoted; rare highlights only) ---------- */
-  --color-brand-secondary: #c94b86;
-  --color-brand-secondary-hover: #b33c74;
-  --color-brand-secondary-soft: #faeef4;
+  --color-brand-secondary: #db2777; /* pink-600 */
+  --color-brand-secondary-hover: #be185d; /* pink-700 */
+  --color-brand-secondary-soft: #fdf2f8; /* pink-50 */
   --color-on-brand-secondary: #ffffff;
 
-  /* ---------- Brand: tertiary (plum, brand panel only) ---------- */
-  --color-brand-tertiary: #58356d;
-  --color-brand-tertiary-soft: #f2ecf7;
+  /* ---------- Brand: tertiary (violet, brand panel only) ---------- */
+  --color-brand-tertiary: #7c3aed; /* violet-600 */
+  --color-brand-tertiary-soft: #f5f3ff; /* violet-50 */
   --color-on-brand-tertiary: #ffffff;
 
   /* ---------- Brand: gold (decorative only) ---------- */
-  --color-brand-gold: #c69a43;
-  --color-brand-gold-soft: #fbf6eb;
+  --color-brand-gold: #f59e0b; /* amber-500 */
+  --color-brand-gold-soft: #fffbeb; /* amber-50 */
 
-  /* ---------- Semantic status ---------- */
-  --color-success: #2f855a;
-  --color-success-soft: #ebf7f0;
-  --color-success-text: #2c7d55;
+  /* ---------- Semantic status (Tremor emerald/amber/red ramps) ---------- */
+  --color-success: #059669; /* emerald-600 */
+  --color-success-soft: #ecfdf5; /* emerald-50 */
+  --color-success-text: #047857; /* emerald-700 */
 
-  --color-warning: #c97a16;
-  --color-warning-soft: #fdf4e7;
-  --color-warning-text: #a06111;
+  --color-warning: #d97706; /* amber-600 */
+  --color-warning-soft: #fffbeb; /* amber-50 */
+  --color-warning-text: #b45309; /* amber-700 */
 
-  --color-danger: #c53030;
-  --color-danger-soft: #fdeeee;
-  --color-danger-text: #b82c2c;
+  --color-danger: #dc2626; /* red-600 */
+  --color-danger-soft: #fef2f2; /* red-50 */
+  --color-danger-text: #b91c1c; /* red-700 */
 
-  --color-info: #256d99;
-  --color-info-soft: #e7f1f8;
-  --color-info-text: #1d5a80;
+  --color-info: #2563eb; /* blue-600 */
+  --color-info-soft: #eff6ff; /* blue-50 */
+  --color-info-text: #1d4ed8; /* blue-700 */
 
-  /* ---------- Semantic appointment & treatment status pairs (>= 4.5:1 AA) ---------- */
-  --status-scheduled-bg: #e7f1f8;
-  --status-scheduled-fg: #1d5779;
-  --status-checked-in-bg: #fdf4e7;
-  --status-checked-in-fg: #8c510a;
-  --status-in-chair-bg: #f2ecf7;
-  --status-in-chair-fg: #523066;
-  --status-completed-bg: #ebf7f0;
-  --status-completed-fg: #216142;
-  --status-pending-bg: #eef2f6;
-  --status-pending-fg: #444d57;
-  --status-follow-up-due-bg: #fdf4e7;
-  --status-follow-up-due-fg: #8c510a;
-  --status-cancelled-bg: #fdeeee;
-  --status-cancelled-fg: #9b2222;
-  --status-no-show-bg: #eef2f6;
-  --status-no-show-fg: #444d57;
+  /* ---------- Semantic appointment & treatment status pairs (Tremor ramps) ---------- */
+  --status-scheduled-bg: #eff6ff;
+  --status-scheduled-fg: #1e40af;
+  --status-checked-in-bg: #fffbeb;
+  --status-checked-in-fg: #92400e;
+  --status-in-chair-bg: #f5f3ff;
+  --status-in-chair-fg: #5b21b6;
+  --status-completed-bg: #ecfdf5;
+  --status-completed-fg: #065f46;
+  --status-pending-bg: #f3f4f6;
+  --status-pending-fg: #4b5563;
+  --status-follow-up-due-bg: #fffbeb;
+  --status-follow-up-due-fg: #92400e;
+  --status-cancelled-bg: #fef2f2;
+  --status-cancelled-fg: #991b1b;
+  --status-no-show-bg: #f3f4f6;
+  --status-no-show-fg: #4b5563;
 
   /* ---------- Surfaces (blue-tinted clinical neutrals, refined 11.11) ----------
      Cooler, perceptually-stepped ladder: canvas sits a clear step below the
      white workspace surface so cards lift tonally, not only by shadow.
      Contrast measured in PHASE_11_11_REPORT.md (all text pairs >= prior). */
-  --color-background: #eceff3;
+  --color-background: #f9fafb; /* gray-50 */
   --color-surface: #ffffff;
-  --color-surface-low: #e3e9f0;
-  --color-surface-high: #d3dde8;
-  --color-surface-divider: #d5dee8;
-  --color-border-strong: #aebfd2;
+  --color-surface-low: #f3f4f6; /* gray-100 */
+  --color-surface-high: #e5e7eb; /* gray-200 */
+  --color-surface-divider: #e5e7eb; /* gray-200 */
+  --color-border-strong: #9ca3af; /* gray-400 */
   /* Semantic surface roles (canonical names; values alias the ladder above) */
-  --color-surface-canvas: #eceff3;
-  --color-surface-nav: #e4eaf1;
-  --color-surface-recessed: #e3e9f0;
-  --color-surface-selected: #e7f1f8;
-  --color-surface-disabled: #e8edf2;
-  --color-border-subtle: #d5dee8;
-  --color-border-standard: #c2d0df;
-  --color-hover-subtle: #eef3f7;
-  --color-input-bg: #f6f8fb; /* recessed field surface (Phase 13.1: named token for the Tremor field tint) */
+  --color-surface-canvas: #f9fafb; /* gray-50 */
+  --color-surface-nav: #f3f4f6; /* gray-100 */
+  --color-surface-recessed: #f3f4f6; /* gray-100 */
+  --color-surface-selected: #eff6ff; /* blue-50 */
+  --color-surface-disabled: #f3f4f6; /* gray-100 */
+  --color-border-subtle: #e5e7eb; /* gray-200 */
+  --color-border-standard: #d1d5db; /* gray-300 */
+  --color-hover-subtle: #f3f4f6; /* gray-100 */
+  --color-input-bg: #f9fafb; /* gray-50 recessed field surface */
 
-  /* ---------- Text & borders (blue-tinted neutrals) ---------- */
-  --color-text: #272d35;
-  --color-text-muted: #4c5a6b;
-  --color-outline: #6d7a8a;
-  --color-outline-light: #dce2ea;
-  --color-input-border-hover: #5c6572;
+  /* ---------- Text & borders (Tremor gray ramp) ---------- */
+  --color-text: #111827; /* gray-900 */
+  --color-text-muted: #6b7280; /* gray-500 */
+  --color-outline: #9ca3af; /* gray-400 */
+  --color-outline-light: #e5e7eb; /* gray-200 */
+  --color-input-border-hover: #6b7280; /* gray-500 */
 
   /* ---------- Patient form high-contrast accessibility tokens ---------- */
   --color-pf-fg: #161b22;
@@ -404,7 +406,7 @@
   --shell-warning: var(--color-warning);
   --shell-danger: var(--color-danger);
   --shell-danger-solid: var(--color-danger);
-  --shell-danger-solid-hover: #a82828;
+  --shell-danger-solid-hover: #b91c1c; /* red-700 */
 }
 
 /* ==========================================================
@@ -415,18 +417,18 @@
   /* Phase 11.4: one interaction colour everywhere. The patient form keeps
      its larger-text/44px accessibility sizing, but actions use the same
      clinical blue as the rest of the workspace (magenta register removed). */
-  --color-primary: #256d99;
-  --color-primary-hover: #1d5a80;
-  --color-primary-raw: #3d8dbc;
-  --color-primary-soft: #e7f1f8;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-raw: #3b82f6;
+  --color-primary-soft: #eff6ff;
   --color-primary-foreground: #ffffff;
-  --pf-accent-soft: #e7f1f8;
+  --pf-accent-soft: #eff6ff;
   --pf-fg-muted: #6e7582;
-  --shell-accent: #256d99;
-  --shell-accent-hover: #1d5a80;
-  --shell-accent-soft: #e7f1f8;
+  --shell-accent: #2563eb;
+  --shell-accent-hover: #1d4ed8;
+  --shell-accent-soft: #eff6ff;
   --shell-accent-foreground: #ffffff;
-  --shell-ring: #256d99;
+  --shell-ring: #2563eb;
   --pf-text-base: 1rem;          /* 16px minimum everywhere */
   --pf-text-label: 1rem;         /* 16px semibold */
   --pf-text-control: 1.0625rem;  /* 17px input & chip text */

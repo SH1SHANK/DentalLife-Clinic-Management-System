@@ -2,19 +2,19 @@
 name: DentalLife
 description: Clinic records and scheduling for one dental practice, surfaced as an evidence journal.
 colors:
-  primary: "#256d99"
-  primary-hover: "#1d5a80"
-  primary-active: "#184a6b"
-  primary-soft: "#e7f1f8"
+  primary: "#2563eb"
+  primary-hover: "#1d4ed8"
+  primary-active: "#1e40af"
+  primary-soft: "#eff6ff"
   secondary-pink: "#c94b86"
   tertiary-plum: "#58356d"
   success: "#2f855a"
   warning: "#c97a16"
   danger: "#c53030"
-  background: "#f3f5f7"
+  background: "#f9fafb"
   surface: "#ffffff"
-  surface-low: "#eaeef2"
-  surface-high: "#dde4ec"
+  surface-low: "#f3f4f6"
+  surface-high: "#e5e7eb"
   divider: "#e0e7ee"
   border-strong: "#c3cedb"
   text: "#272d35"
@@ -342,3 +342,17 @@ Do:
   global dark mode is introduced. Full visual-depth (13.2) and spring
   motion (13.3) passes remain ahead — this batch establishes the token
   foundation they inherit.
+
+## Phase 12.2 revision (Tremor palette)
+
+- **Palette source replaced:** the bespoke DentalLife hues (clinical blue
+  `#256d99`, blue-grey ladder) are replaced by the Tremor palette values
+  (blue-600 primary `#2563eb`, gray-50…400 surfaces/borders, emerald/amber/
+  red status ramps) behind the same semantic token names, so features keep
+  consuming `primary`/`surface`/`text` utilities unchanged. Patient-form
+  high-contrast tokens (`--color-pf-*`) are retained as an accessibility
+  exception. Elevation and motion tokens are unchanged. All text pairs
+  remain AA on white under the Tremor ramp (gray-500 muted = 4.83:1).
+- Deployed to Cloudflare Pages production (branch
+  `feat/post-phase-11-work`) and verified signed-in on the production
+  origin against the simplified backend.

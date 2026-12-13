@@ -39,7 +39,8 @@ table/function retirement, or keep the current connect/disconnect UX.
 - Auth config drift: local `config.jsonc` diverges from remote
   (`enable_signup`, site URL, Google provider, MFA, secure password change).
   Deliberately **not** pushed (would regress remote settings). Sync from
-  remote as the source of truth, then enable leaked-password protection.
+  remote as the source of truth. (Leaked-password protection was dropped
+  from the plan in Phase 12.2: it requires a paid tier.)
 
 ## Phase 13.1 — UI primitive engineering (implemented, commit `daf70db`)
 
@@ -89,7 +90,7 @@ application, not invention.
 - **Coordinated deployment required** (operator approval): deploy current
   frontend to Pages, add prod origin to R2 CORS, verify sign-in on prod.
 - Fixed Google credentials decision (12.2.1) needs operator OAuth + approval.
-- Auth config sync + leaked-password toggle (operator/dashboard).
+- Auth config sync (operator/dashboard). Leaked-password protection dropped: paid-tier feature, project is on the free tier.
 - Full 13.2 depth/material and 13.3 spring-motion passes; 13.4+ shell,
   command palette, dashboard/calendar/patient polish not yet started.
 - No tests run (phase rules); verification is typecheck + arch + Ardia.

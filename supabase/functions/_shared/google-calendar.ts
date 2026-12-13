@@ -152,17 +152,29 @@ type Invitation = {
 
 const revoked = z.object({ response: z.object({ data: z.object({ error: z.literal("invalid_grant") }) }) })
 
+/** Fixed clinic connection (Phase 12.2): a backend-secret refresh token
+ *  replaces the per-connection DB credential when present. No hardcoded
+ *  tokens anywhere — the value lives only in Edge secrets. */
+export function fixedGoogleConfigured(): boolean {
+  return Boolean(Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim())
+}
+
+export function googleConnectionStatus() {
+  return { connected: fixedGoogleConfigured() }
+}
+
 async function accessToken(admin: Admin, invitation: Invitation) {
+  const fixedToken = Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim()
   const client = oauthClient()
   client.setCredentials({
-    refresh_token: await decryptRefreshToken(invitation.encrypted_refresh_token, invitation.token_iv),
+    refresh_token: fixedToken || await decryptRefreshToken(invitation.encrypted_refresh_token, invitation.token_iv),
   })
   try {
     const { token } = await client.getAccessToken()
     if (!token) throw new Error("No Google access token.")
     return token
   } catch (error) {
-    if (revoked.safeParse(error).success) {
+    if (!fixedToken && revoked.safeParse(error).success) {
       const { error: updateError } = await admin.rpc("mark_google_calendar_connection_expired", {
         p_token_iv: invitation.token_iv,
       })

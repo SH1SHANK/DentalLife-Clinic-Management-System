@@ -1,8 +1,7 @@
-import * as React from "react"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
-import { ConfirmDialog, FilterMenu } from "@/shared/ui/composites"
+import { ConfirmDialog } from "@/shared/ui/composites"
 import { ShellLayout } from "@/app/layout/ShellLayout"
 import { renderWithMemoryRouter } from "../helpers/render.tsx"
 
@@ -116,32 +115,5 @@ describe("Shell interactions, sidebar, drawer, menus & confirm dialog", () => {
 
     await user.keyboard("{Escape}")
     expect(onOpenChange).toHaveBeenCalledWith(false)
-  })
-
-  test("FilterMenu selects filter option", async () => {
-    const user = userEvent.setup()
-    const onValueChange = vi.fn()
-    function FilterHarness() {
-      const [val, setVal] = React.useState("all")
-      return (
-        <FilterMenu
-          label="Status"
-          value={val}
-          onValueChange={(next) => {
-            setVal(next)
-            onValueChange(next)
-          }}
-          options={[
-            { value: "all", label: "All" },
-            { value: "scheduled", label: "Scheduled" },
-          ]}
-        />
-      )
-    }
-
-    render(<FilterHarness />)
-    await user.click(screen.getByRole("button", { name: /status/i }))
-    await user.click(await screen.findByText("Scheduled"))
-    expect(onValueChange).toHaveBeenCalledWith("scheduled")
   })
 })

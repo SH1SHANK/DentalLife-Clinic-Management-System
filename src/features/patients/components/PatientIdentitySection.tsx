@@ -6,6 +6,7 @@ import { cn } from "@/shared/lib/utils"
 import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group"
+import { FormSection } from "@/shared/ui/composites"
 import type { OpConflict } from "../api/patients"
 import { SEX_OPTIONS } from "../model/demographics"
 import type { PatientFormValues } from "../model/patient-form"
@@ -38,25 +39,25 @@ export function PatientIdentitySection({
   const opInvalid = Boolean(form.formState.errors.op_number || opConflict)
 
   return (
-    <section
+    <FormSection
       id="pf-details"
-      aria-labelledby="patient-section-title"
-      className="flex min-w-0 flex-col gap-3 lg:p-4 scroll-mt-24" scroll-mt-24
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-primary/25 pb-2">
-        <h2 id="patient-section-title" className="pf-section-label">
-          Patient details
-        </h2>
-        {!isNew && (
-          <p className="text-base font-medium text-[var(--pf-fg-muted)]">
-            <span className="font-semibold text-[var(--pf-fg)]">Registered:</span>{" "}
-            {formatDateIN(registrationDate)}
+      title="Patient details"
+      description="OP number, registration date, and demographics."
+      aside={
+        !isNew ? (
+          <p className="text-xs font-medium text-gray-500">
+            Registered{" "}
+            <span className="tabular-nums text-gray-900">
+              {formatDateIN(registrationDate)}
+            </span>
           </p>
-        )}
-      </div>
-
-      {/* OP No | Date */}
-      <div className="grid grid-cols-[1fr_1.2fr] gap-3">
+        ) : undefined
+      }
+      className="scroll-mt-24"
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        {/* OP No | Date */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field className="gap-1.5" data-invalid={opInvalid || undefined}>
           <FieldLabel htmlFor="op-number" className="pf-label">
             OP No{" "}
@@ -230,6 +231,7 @@ export function PatientIdentitySection({
           </RadioGroup>
         </fieldset>
       </div>
-    </section>
+      </div>
+    </FormSection>
   )
 }

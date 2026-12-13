@@ -33,6 +33,13 @@ import {
 import { APPOINTMENT_STATUS_ORDER, getStatusMeta } from "@/features/appointments/api/status"
 import { Calendar } from "@/shared/ui/primitives/calendar"
 import { Input } from "@/shared/ui/primitives/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/primitives/select"
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/primitives/toggle-group"
 import { useShellHeader } from "@/shared/ui/shell"
 import {
@@ -105,6 +112,9 @@ export function CalendarPage() {
   const [savingStatus, setSavingStatus] = React.useState(false)
   const [retryingGoogleSync, setRetryingGoogleSync] = React.useState(false)
   const [search, setSearch] = React.useState("")
+  const [statusFilter, setStatusFilter] = React.useState<
+    "all" | AppointmentStatus
+  >("all")
 
   const visibleDays = React.useMemo(() => {
     if (view === "day") return [cursorDate]
@@ -163,18 +173,21 @@ export function CalendarPage() {
 
   const filteredAppointments = React.useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    if (!query) return appointments
-    return appointments.filter((appointment) =>
-      [
+    return appointments.filter((appointment) => {
+      if (statusFilter !== "all" && appointment.status !== statusFilter) {
+        return false
+      }
+      if (!query) return true
+      return [
         appointment.patient_name,
         appointment.patient_op,
         appointment.reason,
         appointment.notes,
       ]
         .filter(Boolean)
-        .some((value) => value!.toLocaleLowerCase().includes(query)),
-    )
-  }, [appointments, search])
+        .some((value) => value!.toLocaleLowerCase().includes(query))
+    })
+  }, [appointments, search, statusFilter])
 
   const filteredByDate = React.useMemo(() => {
     const byDate = new Map<string, CalendarAppointment[]>()
@@ -349,8 +362,8 @@ export function CalendarPage() {
   })
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-4 sm:p-6">
-      <div className="flex flex-col gap-3 border-b border-border pb-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex h-full min-h-0 flex-col gap-4 bg-white p-4 sm:p-6">
+      <div className="flex flex-col gap-3 border-b border-gray-200 pb-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
@@ -398,7 +411,7 @@ export function CalendarPage() {
           <label className="relative min-w-[170px] flex-1 sm:flex-none">
             <ListFilter
               aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400"
             />
             <Input
               value={search}
@@ -408,6 +421,27 @@ export function CalendarPage() {
               className="h-9 pl-9"
             />
           </label>
+          <Select
+            value={statusFilter}
+            onValueChange={(value) =>
+              setStatusFilter(value as "all" | AppointmentStatus)
+            }
+          >
+            <SelectTrigger
+              aria-label="Filter by appointment status"
+              className="h-9 w-full sm:w-36"
+            >
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              {APPOINTMENT_STATUS_ORDER.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {getStatusMeta(status).label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <ToggleGroup
             type="single"
             value={view}
@@ -460,7 +494,7 @@ export function CalendarPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start lg:flex-col">
             <section
               aria-label="Mini calendar"
-              className="mx-auto w-fit rounded-lg border border-border bg-surface p-1 sm:mx-0"
+              className="mx-auto w-fit sm:mx-0"
             >
               <Calendar
                 mode="single"
@@ -488,8 +522,10 @@ export function CalendarPage() {
               />
             </section>
 
-            <section className="min-w-[170px] flex-1 border-t border-border pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-4">
-              <h3 className="editorial-kicker mb-2">Appointment status</h3>
+            <section className="min-w-[170px] flex-1 border-t border-gray-200 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-4">
+              <h3 className="mb-2 text-xs font-medium text-gray-500">
+                Appointment status
+              </h3>
               <ul className="flex flex-wrap gap-x-4 gap-y-2 lg:flex-col lg:gap-2">
                 {APPOINTMENT_STATUS_ORDER.map((status) => (
                   <li

@@ -6,12 +6,7 @@ import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/shared/ui/primitives/card"
+import { SettingsSection } from "@/shared/ui/composites"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
 import {
@@ -121,83 +116,66 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-      <h1 className="mb-4 font-heading text-xl font-semibold tracking-[-0.01em]">
-        Integrations
-      </h1>
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="editorial-heading">Google Calendar</h2>
-              <CardDescription className="mt-1">
-                Sync clinic appointments and send calendar invitations to
-                patients.
-              </CardDescription>
-            </div>
-            {!loading &&
-              (connection?.connected ? (
-                <Badge variant="success">
-                  <CheckCircle2 aria-hidden="true" />
-                  Connected
-                </Badge>
-              ) : connection?.status === "expired" ? (
-                <Badge variant="destructive">Authorization expired</Badge>
-              ) : (
-                <Badge variant="secondary">Not connected</Badge>
-              ))}
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+      <SettingsSection
+        id="google-calendar"
+        title="Google Calendar"
+        description="Sync clinic appointments and send calendar invitations to patients."
+        badge={
+          !loading ? (
+            connection?.connected ? (
+              <Badge variant="success">
+                <CheckCircle2 aria-hidden="true" />
+                Connected
+              </Badge>
+            ) : connection?.status === "expired" ? (
+              <Badge variant="destructive">Authorization expired</Badge>
+            ) : (
+              <Badge variant="secondary">Not connected</Badge>
+            )
+          ) : undefined
+        }
+      >
+        {(pageError ?? (statusQuery.isError && !statusQuery.data
+          ? "Could not load Google Calendar connection status."
+          : null)) && (
+          <Alert variant="destructive">
+            <AlertDescription>{pageError ?? "Could not load Google Calendar connection status."}</AlertDescription>
+          </Alert>
+        )}
+        {loading ? (
+          <div className="flex items-center gap-2 py-3 text-sm text-gray-500">
+            <Spinner aria-hidden="true" />
+            Loading connection status…
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {(pageError ?? (statusQuery.isError && !statusQuery.data
-            ? "Could not load Google Calendar connection status."
-            : null)) && (
-            <Alert variant="destructive">
-              <AlertDescription>{pageError ?? "Could not load Google Calendar connection status."}</AlertDescription>
-            </Alert>
-          )}
-          {loading ? (
-            <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
-              <Spinner aria-hidden="true" />
-              Loading connection status…
-            </div>
-          ) : connection?.connected ? (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="success">
-                  <CheckCircle2 aria-hidden="true" />
-                  Connected
-                </Badge>
-                <span className="text-sm font-medium">
+        ) : connection?.connected ? (
+          <div className="space-y-4">
+            <dl className="grid gap-4 border-y border-gray-200 py-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium text-gray-500">Google account</dt>
+                <dd className="mt-1 font-medium text-gray-900">
                   {connection.account_email}
-                </span>
+                </dd>
               </div>
-              <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs font-medium text-muted-foreground">Last successful sync</dt>
-                  <dd className="mt-1 font-medium">
-                    {connection.last_synced_at
-                      ? formatSyncTime(connection.last_synced_at)
-                      : "No appointments synced yet"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-muted-foreground">Google account</dt>
-                  <dd className="mt-1 font-medium">
-                    {connection.account_email}
-                  </dd>
-                </div>
-              </dl>
-              {connection.error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{connection.error}</AlertDescription>
-                </Alert>
-              )}
-              <Button
-                variant="outline"
-                className="w-full sm:w-auto"
-                loading={disconnecting}
-                onClick={() => setDisconnectOpen(true)}
+              <div>
+                <dt className="text-xs font-medium text-gray-500">Last successful sync</dt>
+                <dd className="mt-1 font-medium tabular-nums text-gray-900">
+                  {connection.last_synced_at
+                    ? formatSyncTime(connection.last_synced_at)
+                    : "No appointments synced yet"}
+                </dd>
+              </div>
+            </dl>
+            {connection.error && (
+              <Alert variant="destructive">
+                <AlertDescription>{connection.error}</AlertDescription>
+              </Alert>
+            )}
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              loading={disconnecting}
+              onClick={() => setDisconnectOpen(true)}
               >
                 {!disconnecting && <Link2Off aria-hidden="true" />}
                 Disconnect
@@ -225,9 +203,9 @@ export function SettingsPage() {
               </Button>
             </div>
           )}
-          <div className="border-t border-border pt-3">
-            <h3 className="text-sm font-semibold">How sync works</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
+          <div className="border-t border-gray-200 pt-4">
+            <h3 className="text-sm font-semibold text-gray-900">How sync works</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-gray-500">
               <li>
                 Appointment changes are synchronized in the background, usually
                 within a minute.
@@ -242,8 +220,7 @@ export function SettingsPage() {
               </li>
             </ul>
           </div>
-        </CardContent>
-      </Card>
+      </SettingsSection>
 
       <ConfirmDialog
         open={disconnectOpen}

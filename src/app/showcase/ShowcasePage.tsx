@@ -359,7 +359,7 @@ export function ShowcasePage() {
               Patient records, treatment plans, and daily scheduling in one workspace.
               <span className="text-meta tabular-nums text-muted-foreground"> OP 2026-0501 · 58y · 10:00 AM</span>
             </p>
-            <p className="editorial-kicker">Kicker · 11/14 uppercase metadata only</p>
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Kicker · 11/14 uppercase metadata only</p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

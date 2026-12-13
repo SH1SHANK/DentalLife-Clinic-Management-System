@@ -1,4 +1,5 @@
 import type { UseFormReturn } from "react-hook-form"
+import { FormSection } from "@/shared/ui/composites"
 import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import {
   Select,
@@ -21,17 +22,13 @@ export function PatientClinicalSection({
   watchedBloodGroup,
 }: PatientClinicalSectionProps) {
   return (
-    <section
+    <FormSection
       id="pf-clinical"
-      aria-labelledby="medical-section-title"
-      className="flex min-w-0 flex-col gap-3 lg:p-4 scroll-mt-24" scroll-mt-24
+      title="Medical history & notes"
+      description="Allergies, current medications, blood group, and clinical reminders."
+      className="scroll-mt-24 pt-8"
     >
-      <h2
-        id="medical-section-title"
-        className="pf-section-label border-b border-primary/25 pb-2"
-      >
-        Medical information
-      </h2>
+      <div className="flex min-w-0 flex-col gap-4">
 
       <Field className="gap-1.5">
         <FieldLabel htmlFor="medical-alerts" className="pf-label">
@@ -87,6 +84,7 @@ export function PatientClinicalSection({
           {...form.register("general_notes")}
         />
       </Field>
-    </section>
+      </div>
+    </FormSection>
   )
 }

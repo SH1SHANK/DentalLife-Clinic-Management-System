@@ -42,7 +42,7 @@ import {
 } from "@/features/dashboard/components"
 
 export function DashboardPage() {
-  const { email: userEmail, fullName: userName, can, state: authState } = useAuth()
+  const { can, state: authState } = useAuth()
   const canViewAccessRequests = can("team.view")
   const [updatedAt, setUpdatedAt] = React.useState(() => new Date())
   const identity = React.useMemo(
@@ -80,21 +80,30 @@ export function DashboardPage() {
     return () => window.clearInterval(interval)
   }, [])
 
-  const headerConfig = React.useMemo(() => ({ title: "Overview" }), [])
+  const headerConfig = React.useMemo(
+    () => ({
+      title: "Overview",
+      headerActions: (
+        <div className="flex items-center gap-2">
+          {can("patients.manage") && (
+            <Button asChild size="sm" variant="secondary">
+              <Link to="/patients/new">New patient</Link>
+            </Button>
+          )}
+          {can("appointments.view") && (
+            <Button asChild size="sm" variant="primary">
+              <Link to="/calendar">Book appointment</Link>
+            </Button>
+          )}
+        </div>
+      ),
+    }),
+    [can],
+  )
   useShellHeader(headerConfig)
 
   const nowTime = getCurrentTimeInKolkata(updatedAt)
   const nowMinutes = parseTimeToMinutes(nowTime)
-  const hour = Number(nowTime.split(":")[0] ?? "9")
-  const greeting =
-    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
-  const displayName = React.useMemo(() => {
-    const name = userName?.trim()
-    if (name) return name
-    const localPart = (userEmail ?? "").split("@")[0] ?? ""
-    const words = localPart.replace(/[._-]+/g, " ").trim()
-    return words ? words.replace(/\b\w/g, (c) => c.toUpperCase()) : "Doctor"
-  }, [userName, userEmail])
   const todayLabel = new Intl.DateTimeFormat("en-IN", {
     timeZone: CLINIC_TIMEZONE,
     weekday: "long",
@@ -177,56 +186,33 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col bg-white">
-      <header className="border-b border-gray-200 bg-white px-4 py-5 sm:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-gray-500">
-              {todayLabel}
-            </p>
-            <h2 className="mt-1 font-heading text-xl font-semibold tracking-[-0.02em] text-gray-900">
-              {greeting}, {displayName}
-            </h2>
-            <p className="mt-1 max-w-[60ch] text-sm text-gray-600">
-              {snapshot ? daySummary : "Reading today's clinic record…"}
-            </p>
-            {snapshot && snapshot.today.length > 0 && nextAppointment && (
-              <div className="mt-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
-                <Badge variant="default">Next</Badge>
-                <span className="min-w-0">
-                  <span className="font-semibold text-gray-900">
-                    {nextAppointment.patient_name}
-                  </span>{" "}
-                  <span className="tabular-nums text-gray-600">
-                    {nextAppointment.timeLabel}
-                  </span>
-                  {nextAppointment.reason && (
-                    <span className="text-gray-500">
-                      {" "}
-                      · {nextAppointment.reason}
-                    </span>
-                  )}
-                </span>
-                <Button asChild size="sm" variant="secondary">
-                  <Link to="/calendar">Open in calendar</Link>
-                </Button>
-              </div>
-            )}
-            {snapshot && snapshot.today.length === 0 && (
-              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                <span className="text-gray-600">
-                  Nothing booked today yet.
-                </span>
-                <Button asChild size="sm" variant="primary">
-                  <Link to="/calendar">Book an appointment</Link>
-                </Button>
-              </p>
-            )}
-          </div>
-          <p className="text-xs tabular-nums text-gray-500">
-            Updated {nowTime}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="font-medium text-gray-900">{todayLabel}</span>
+          {snapshot && (
+            <span className="text-gray-500">{daySummary}</span>
+          )}
         </div>
-      </header>
+        <div className="flex items-center gap-3">
+          {snapshot && nextAppointment && (
+            <div className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs">
+              <Badge variant="default">Next</Badge>
+              <Link
+                to={`/patients/${nextAppointment.patient_id}`}
+                className="font-semibold text-gray-900 hover:underline"
+              >
+                {nextAppointment.patient_name}
+              </Link>
+              <span className="tabular-nums text-gray-500">
+                {nextAppointment.timeLabel}
+              </span>
+            </div>
+          )}
+          <span className="text-xs tabular-nums text-gray-500">
+            Updated {nowTime}
+          </span>
+        </div>
+      </div>
 
       {error && (
         <div className="border-b border-border px-4 py-3 lg:px-6">

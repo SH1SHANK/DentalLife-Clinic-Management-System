@@ -82,11 +82,11 @@ export function RequireCapability({ capability }: { capability: Capability }) {
   if (can(capability)) return <Outlet />
   return (
     <div className="flex min-h-64 items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center shadow-sm">
-        <h1 className="font-heading text-lg font-semibold text-foreground">
+      <div className="w-full max-w-md rounded-lg border border-gray-200 bg-white p-6 text-center shadow-xs">
+        <h1 className="font-heading text-lg font-semibold text-gray-900">
           Access restricted
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-2 text-sm leading-relaxed text-gray-500">
           Your role doesn't include this area. If you need access, contact
           the clinic administrator.
         </p>
@@ -121,11 +121,11 @@ export function NotFoundPage() {
   const { can } = useAuth()
   return (
     <div className="flex min-h-64 items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center shadow-sm">
-        <h1 className="font-heading text-lg font-semibold text-foreground">
+      <div className="w-full max-w-md rounded-lg border border-gray-200 bg-white p-6 text-center shadow-xs">
+        <h1 className="font-heading text-lg font-semibold text-gray-900">
           Page not found
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-2 text-sm leading-relaxed text-gray-500">
           That page doesn't exist in DentalLife. Your saved work is unaffected.
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">

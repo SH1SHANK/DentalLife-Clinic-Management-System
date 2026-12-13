@@ -1,6 +1,6 @@
-import { useContext, type ReactNode, type Ref } from "react"
+import { createElement, Fragment, useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { Menu } from "lucide-react"
+import { ChevronRight, Menu, PanelLeft } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
@@ -8,6 +8,8 @@ import {
 } from "@/shared/ui/composites/hover-highlight"
 import { Button } from "@/shared/ui/primitives/button"
 import {
+  ShellLinkContext,
+  type ShellBreadcrumb,
   type ShellStatusTone,
   type ShellTab,
 } from "@/shared/ui/shell/shell-context"
@@ -20,6 +22,7 @@ const statusToneClasses: Record<ShellStatusTone, string> = {
 
 export type ShellHeaderProps = {
   title: ReactNode
+  breadcrumbs?: ShellBreadcrumb[]
   titleId: string
   headingLevel: 1 | 2 | 3
   status?: string
@@ -29,11 +32,15 @@ export type ShellHeaderProps = {
   drawerId: string
   menuButtonRef: Ref<HTMLButtonElement>
   onOpenDrawer: () => void
+  sidebarCollapsed?: boolean
+  onToggleSidebar?: () => void
+  sidebarId?: string
   tabList?: ReactNode
 }
 
 export function ShellHeader({
   title,
+  breadcrumbs,
   titleId,
   headingLevel,
   status,
@@ -43,13 +50,17 @@ export function ShellHeader({
   drawerId,
   menuButtonRef,
   onOpenDrawer,
+  sidebarCollapsed,
+  onToggleSidebar,
+  sidebarId,
   tabList,
 }: ShellHeaderProps) {
   const Heading = `h${headingLevel}` as "h1" | "h2" | "h3"
+  const linkComponent = useContext(ShellLinkContext)
 
   return (
-    <header className="shrink-0 shadow-(--shadow-elev-3)">
-      <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+    <header className="sticky top-0 z-10 shrink-0 border-b border-(--shell-border) bg-(--shell-background)">
+      <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <Button
             ref={menuButtonRef}
@@ -63,12 +74,69 @@ export function ShellHeader({
           >
             <Menu aria-hidden />
           </Button>
-          <Heading
-            id={titleId}
-            className="truncate text-page font-semibold leading-none tracking-[-0.01em]"
-          >
-            {title}
-          </Heading>
+          {onToggleSidebar && (
+            <>
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls={sidebarId}
+                className="hidden size-8 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 @2xl/app-shell:inline-flex"
+              >
+                <PanelLeft className="size-[18px] shrink-0" aria-hidden="true" />
+              </button>
+              <div
+                aria-hidden="true"
+                className="mr-1 hidden h-4 w-px shrink-0 bg-(--shell-border) @2xl/app-shell:block"
+              />
+            </>
+          )}
+          {breadcrumbs && breadcrumbs.length > 0 ? (
+            <nav aria-label="Breadcrumb" className="min-w-0">
+              <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+                {breadcrumbs.map((crumb, index) => (
+                  <Fragment key={`${crumb.label}-${index}`}>
+                    <li className="flex min-w-0 items-center">
+                      {crumb.href ? (
+                        createElement(
+                          linkComponent,
+                          {
+                            href: crumb.href,
+                            className:
+                              "truncate text-gray-500 transition-colors hover:text-gray-900",
+                          },
+                          crumb.label,
+                        )
+                      ) : (
+                        <span className="truncate text-gray-500">{crumb.label}</span>
+                      )}
+                    </li>
+                    <ChevronRight
+                      className="size-3.5 shrink-0 text-gray-400"
+                      aria-hidden="true"
+                    />
+                  </Fragment>
+                ))}
+                <li className="flex min-w-0 items-center">
+                  <Heading
+                    id={titleId}
+                    aria-current="page"
+                    className="truncate text-sm font-medium text-gray-900"
+                  >
+                    {title}
+                  </Heading>
+                </li>
+              </ol>
+            </nav>
+          ) : (
+            <Heading
+              id={titleId}
+              className="truncate text-sm font-medium text-gray-900 sm:text-base"
+            >
+              {title}
+            </Heading>
+          )}
           {status && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-(--shell-border-strong) bg-(--shell-muted) py-[3px] pl-[3px] pr-[6px] text-xs leading-none">
               <span

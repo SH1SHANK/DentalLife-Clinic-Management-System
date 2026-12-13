@@ -118,7 +118,7 @@
   }
 }
 
-/* Phase 11.10: docked sidebar separation — edge shadow to the right only. */
+/* Docked sidebar separation — crisp hairline border matching Planner. */
 .shell-sidebar-elev {
-  box-shadow: 1px 0 0 0 var(--shell-border), 20px 0 36px -14px rgb(39 45 53 / 0.2);
+  box-shadow: none;
 }

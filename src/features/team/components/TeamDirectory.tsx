@@ -4,7 +4,7 @@ import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import { Card, CardContent, CardDescription, CardHeader } from "@/shared/ui/primitives/card"
+import { CollectionToolbar, PageHeader } from "@/shared/ui/composites"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
 import { Input } from "@/shared/ui/primitives/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select"
@@ -46,91 +46,98 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
 
   return (
     <>
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="editorial-heading">User directory</h2>
-            <CardDescription className="mt-1">
-              View clinic users, roles, and account statuses.
-            </CardDescription>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={loading}
-            onClick={onRefresh}
-          >
-            <RefreshCw aria-hidden="true" />
-            Refresh
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                placeholder="Search by name or email…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Select
-              value={roleFilter}
-              onValueChange={(v) => setRoleFilter(v as "all" | ClinicRole)}
-            >
-              <SelectTrigger className="w-full sm:w-40">
-                <SelectValue placeholder="All roles" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All roles</SelectItem>
-                <SelectItem value="super_admin">Super Admin</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-                <SelectItem value="staff">Staff</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={statusFilter}
-              onValueChange={(v) =>
-                setStatusFilter(v as "all" | "active" | "deactivated")
-              }
-            >
-              <SelectTrigger className="w-full sm:w-40">
-                <SelectValue placeholder="All statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="deactivated">Deactivated</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+      <section aria-label="User directory" className="py-6">
+        <div className="px-4 sm:px-6">
+          <PageHeader
+            title="User directory"
+            description="View clinic users, roles, and account statuses."
+            actions={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loading}
+                onClick={onRefresh}
+              >
+                <RefreshCw aria-hidden="true" />
+                Refresh
+              </Button>
+            }
+          />
+          <CollectionToolbar
+            className="mt-4"
+            search={
+              <div className="relative w-full sm:w-72">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400"
+                />
+                <Input
+                  placeholder="Search by name or email…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+            }
+            filters={
+              <>
+                <Select
+                  value={roleFilter}
+                  onValueChange={(v) => setRoleFilter(v as "all" | ClinicRole)}
+                >
+                  <SelectTrigger className="w-full sm:w-36">
+                    <SelectValue placeholder="All roles" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All roles</SelectItem>
+                    <SelectItem value="super_admin">Super Admin</SelectItem>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="staff">Staff</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={statusFilter}
+                  onValueChange={(v) =>
+                    setStatusFilter(v as "all" | "active" | "deactivated")
+                  }
+                >
+                  <SelectTrigger className="w-full sm:w-36">
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="deactivated">Deactivated</SelectItem>
+                  </SelectContent>
+                </Select>
+              </>
+            }
+          />
+        </div>
 
+        <div className="mt-4">
           {loading ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 border-t border-gray-200 px-4 py-6 text-sm text-gray-500 sm:px-6">
               <Spinner aria-hidden="true" />
               Loading users…
             </div>
           ) : filteredUsers.length === 0 ? (
-            <p className="py-6 text-sm text-muted-foreground">
+            <p className="border-t border-gray-200 px-4 py-6 text-sm text-gray-500 sm:px-6">
               No users match the current filters.
             </p>
           ) : (
-            <div className="hidden overflow-x-auto rounded-md border border-border md:block">
+            <div className="hidden overflow-x-auto border-t border-gray-200 md:block">
               <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
+                <TableHeader className="bg-gray-50">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-4 sm:pl-6">Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Role</TableHead>
                     <TableHead>Designation</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Joined</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead className="pr-4 text-right sm:pr-6">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -260,7 +267,7 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
             </div>
           )}
           {!loading && filteredUsers.length > 0 && (
-            <ul className="flex flex-col divide-y divide-border rounded-md border border-border md:hidden">
+            <ul className="flex flex-col divide-y divide-gray-200 border-t border-gray-200 md:hidden">
               {filteredUsers.map((u) => {
                 const statusAction = u.status === "active" ? "deactivate" : "reactivate"
                 return (
@@ -323,8 +330,8 @@ export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }
               })}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {/* User Details Dialog */}
       <Dialog

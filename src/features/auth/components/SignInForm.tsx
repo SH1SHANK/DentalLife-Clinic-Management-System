@@ -10,6 +10,7 @@ import { signInWithEmail } from "../api/auth.ts"
 import { signInSchema, type SignInValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
 import { AuthFeedback } from "./AuthFeedback"
+import { GoogleSignInButton } from "./GoogleSignInButton"
 
 export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode: "forgot_password" | "request_access", email: string) => void }) {
   const [showPassword, setShowPassword] = useState(false)
@@ -156,7 +157,15 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                   )}
           </Button>
 
-          <div className="border-t border-(--color-border-subtle) pt-4 text-center">
+          <div className="relative my-1 flex items-center py-1">
+            <div className="grow border-t border-gray-200" />
+            <span className="mx-3 shrink text-xs text-gray-400">or</span>
+            <div className="grow border-t border-gray-200" />
+          </div>
+
+          <GoogleSignInButton label="Sign in with Google" disabled />
+
+          <div className="border-t border-gray-200 pt-4 text-center">
             <span className="text-meta text-muted-foreground">
               Need staff access?{" "}
             </span>

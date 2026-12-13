@@ -36,7 +36,7 @@ export function InstallCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="editorial-heading">Install DentalLife</CardTitle>
+        <CardTitle className="font-heading text-base font-semibold tracking-[-0.015em] text-gray-900">Install DentalLife</CardTitle>
         <CardDescription>
           Add DentalLife to this device for full-screen use and faster
           launches. Clinic data is never stored on this device by the

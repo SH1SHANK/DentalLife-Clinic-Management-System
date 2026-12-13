@@ -26,6 +26,7 @@ export type SidebarContentProps = {
   brand: AppShellProps["brand"]
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
+  search?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
   footer?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
   activeItemId?: string
   navigationLabel: string
@@ -40,6 +41,7 @@ export const SidebarContent = memo(function SidebarContent({
   brand,
   navigation,
   secondaryNavigation,
+  search,
   footer,
   activeItemId,
   navigationLabel,
@@ -56,29 +58,29 @@ export const SidebarContent = memo(function SidebarContent({
     <div className="flex h-full min-h-0 flex-col">
       <div
         className={cn(
-          "flex shrink-0 items-center gap-2.5 border-b border-(--shell-border) bg-(--shell-panel) p-3",
-          collapsed && "flex-col gap-2 px-3 py-3",
+          "flex shrink-0 items-center gap-3 px-3 py-4",
+          collapsed && "flex-col gap-2 px-2 py-3",
         )}
       >
         {brand.logo && (
           <span
             title={collapsed ? brand.name : undefined}
-            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-1.5 shadow-sm ring-1 ring-gray-200"
+            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-1.5 shadow-xs ring-1 ring-gray-200"
           >
             {brand.logo}
           </span>
         )}
         <div
           className={cn(
-            "flex min-w-0 flex-1 flex-col gap-1",
+            "flex min-w-0 flex-1 flex-col gap-0.5",
             collapsed && "sr-only",
           )}
         >
-          <span className="block truncate font-heading text-section font-semibold leading-none tracking-[-0.015em]">
+          <span className="block truncate text-sm font-semibold leading-tight text-gray-900">
             {brand.name}
           </span>
           {brand.description && (
-            <span className="block truncate text-kicker leading-none text-(--shell-text-subtle)">
+            <span className="block truncate text-xs leading-tight text-gray-500">
               {brand.description}
             </span>
           )}
@@ -88,7 +90,7 @@ export const SidebarContent = memo(function SidebarContent({
             variant="ghost"
             size="compact-icon"
             className={cn(
-              "size-8 shrink-0 text-(--shell-text-subtle) hover:bg-(--shell-muted) hover:text-(--shell-foreground) focus-visible:ring-(--shell-ring)",
+              "size-8 shrink-0 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900",
               collapsed && "mx-auto",
             )}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -108,7 +110,7 @@ export const SidebarContent = memo(function SidebarContent({
             ref={closeButtonRef}
             variant="ghost"
             size="compact-icon"
-            className="size-8 text-(--shell-text-subtle) hover:bg-(--shell-muted) hover:text-(--shell-foreground) focus-visible:ring-(--shell-ring)"
+            className="size-8 text-gray-500 hover:bg-gray-200/50 hover:text-gray-900"
             aria-label="Close navigation"
             onClick={onClose}
           >
@@ -116,6 +118,12 @@ export const SidebarContent = memo(function SidebarContent({
           </Button>
         )}
       </div>
+
+      {search && (
+        <div className={cn("shrink-0 px-3 pb-3", collapsed && "px-2 pb-2")}>
+          {typeof search === "function" ? search({ collapsed }) : search}
+        </div>
+      )}
 
       <nav
         id={navigationId}
@@ -158,7 +166,7 @@ export const SidebarContent = memo(function SidebarContent({
       {footer && (
         <div
           className={cn(
-            "shrink-0 border-t border-(--shell-border) bg-(--shell-panel)",
+            "shrink-0 border-t border-(--shell-border)",
             collapsed ? "p-2" : "p-3",
           )}
         >
@@ -264,8 +272,10 @@ function NavItem({
         <Icon
           aria-hidden
           className={cn(
-            "relative size-[18px] shrink-0 text-(--shell-icon)",
-            isActive && "text-(--shell-accent)",
+            "relative size-[18px] shrink-0 transition-colors",
+            isActive
+              ? "text-blue-600"
+              : "text-gray-500 group-hover:text-gray-800",
           )}
         />
       ) : item.color ? (

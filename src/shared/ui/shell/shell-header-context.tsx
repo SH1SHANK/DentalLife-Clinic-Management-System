@@ -1,7 +1,9 @@
 import * as React from "react"
+import type { ShellBreadcrumb } from "@/shared/ui/shell/shell-context"
 
 export interface ShellHeaderConfig {
   title: React.ReactNode
+  breadcrumbs?: ShellBreadcrumb[]
   headerActions?: React.ReactNode
   filters?: React.ReactNode
   toolbarActions?: React.ReactNode

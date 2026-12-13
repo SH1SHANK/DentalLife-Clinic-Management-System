@@ -151,17 +151,13 @@ function PhotosDocumentsSectionContent({
   const totalCount = savedFiles.length + staged.files.length
 
   return (
-    <section
-      id="pf-files"
-      aria-labelledby="clinical-files-title"
-      className="flex min-w-0 scroll-mt-24 flex-col gap-1.5 rounded-lg border border-border bg-surface p-3"
-    >
+    <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="clinical-files-title" className="pf-section-label">
-          Clinical files / photos
-        </h2>
-        <span className="text-base font-medium text-[var(--pf-fg-muted)] tabular-nums">
-          {totalCount} files
+        <p className="text-sm text-gray-500">
+          Clinical images and documents are optional.
+        </p>
+        <span className="text-xs font-medium tabular-nums text-gray-500">
+          {totalCount} {totalCount === 1 ? "file" : "files"}
         </span>
       </div>
 
@@ -211,9 +207,6 @@ function PhotosDocumentsSectionContent({
         </Alert>
       )}
 
-      <p className="text-base text-[var(--pf-fg-muted)]">
-        Clinical images and documents are optional.
-      </p>
       <div
         onDragOver={(e) => {
           e.preventDefault()
@@ -226,16 +219,16 @@ function PhotosDocumentsSectionContent({
           void ingest(Array.from(e.dataTransfer.files ?? []))
         }}
         className={cn(
-          "max-h-24 min-h-12 overflow-y-auto rounded-md border border-dashed bg-surface transition-[border-color,background-color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)]",
+          "max-h-64 min-h-20 overflow-y-auto rounded-md border border-dashed bg-gray-50/60 transition-colors",
           dragActive
-            ? "border-primary bg-primary/5 shadow-(--shadow-elev-1)"
-            : "border-[var(--pf-border)]",
+            ? "border-blue-500 bg-blue-50/50"
+            : "border-gray-300",
         )}
       >
         <button
           type="button"
           onClick={() => setUploadChoiceOpen(true)}
-          className="flex min-h-12 w-full cursor-pointer items-center justify-center p-2 text-center text-base text-[var(--pf-fg-muted)] hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+          className="flex min-h-20 w-full cursor-pointer items-center justify-center p-3 text-center text-sm text-gray-600 hover:bg-gray-100/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
         >
           {dragActive
             ? "Drop files to add them"
@@ -311,7 +304,7 @@ function PhotosDocumentsSectionContent({
           await onDeleteSavedFile(target)
         }}
       />
-    </section>
+    </div>
   )
 }
 

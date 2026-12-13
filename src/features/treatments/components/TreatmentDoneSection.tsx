@@ -1,5 +1,6 @@
 import * as React from "react"
 import { DateInputWithPicker } from "@/features/patients"
+import { FormSection } from "@/shared/ui/composites"
 import { Checkbox } from "@/shared/ui/primitives/checkbox"
 import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
@@ -17,15 +18,17 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
   onDraftChange,
 }: TreatmentDoneSectionProps) {
   return (
-    <section
+    <FormSection
       id="pf-treatments"
-      aria-labelledby="treatment-section-title"
-      className="flex min-w-0 scroll-mt-24 flex-col gap-2 rounded-lg border border-border bg-surface p-3"
+      title="Treatment done"
+      description="Select procedures completed and the treatment date."
+      className="scroll-mt-24 pt-8"
     >
-      <fieldset className="flex flex-col gap-2">
-        <legend id="treatment-section-title" className="pf-section-label mb-1">
-          Treatment done
-        </legend>
+      <div className="flex min-w-0 flex-col gap-4">
+        <fieldset className="flex flex-col gap-2">
+          <legend id="treatment-section-title" className="pf-label mb-1">
+            Procedures
+          </legend>
         <div className="flex flex-wrap gap-2">
           {TREATMENT_TYPES.map((treatment) => {
             const checked = draft.selected.includes(treatment)
@@ -77,7 +80,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
         </Field>
       )}
 
-      <Field className="gap-1.5">
+      <Field className="gap-1.5 sm:max-w-xs">
         <FieldLabel htmlFor="treatment-date" className="pf-label">
           Treatment date
         </FieldLabel>
@@ -88,6 +91,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
           onChange={(date) => onDraftChange({ ...draft, date })}
         />
       </Field>
-    </section>
+      </div>
+    </FormSection>
   )
 })

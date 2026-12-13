@@ -26,6 +26,7 @@ import {
   verifyInviteLink,
 } from "../api/auth.ts"
 import { AuthShell } from "../components/AuthShell"
+import { GoogleSignInButton } from "../components/GoogleSignInButton"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 interface CreateAccountPageProps {
@@ -354,6 +355,14 @@ export function CreateAccountPage({
                     <span>Complete setup</span>
                   )}
                 </Button>
+
+                <div className="relative my-1 flex items-center py-1">
+                  <div className="grow border-t border-gray-200" />
+                  <span className="mx-3 shrink text-xs text-gray-400">or</span>
+                  <div className="grow border-t border-gray-200" />
+                </div>
+
+                <GoogleSignInButton label="Sign up with Google" disabled />
               </FieldGroup>
             </form>
           )}

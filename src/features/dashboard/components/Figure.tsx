@@ -4,10 +4,10 @@ import { cn } from "@/shared/lib/utils"
 export type FigureSize = "lead" | "lg" | "md" | "sm"
 
 const FIGURE_SIZE: Record<FigureSize, string> = {
-  lead: "text-5xl",
-  lg: "text-4xl",
-  md: "text-3xl",
-  sm: "text-2xl",
+  lead: "text-2xl font-semibold sm:text-3xl",
+  lg: "text-2xl font-semibold",
+  md: "text-xl font-semibold",
+  sm: "text-xl font-semibold",
 }
 
 export function Figure({
@@ -36,11 +36,11 @@ export function Figure({
         <span className="block text-meta font-medium text-muted-foreground">{label}</span>
         <span
           className={cn(
-            "editorial-figure mt-2 block",
+            "mt-1.5 block font-heading tracking-[-0.02em] tabular-nums",
             FIGURE_SIZE[size],
-            tone === "ink" && "text-[var(--color-primary-hover)]",
-            tone === "warn" && "text-[var(--color-warning-text)]",
-            tone === "default" && "text-foreground",
+            tone === "ink" && "text-blue-700",
+            tone === "warn" && "text-amber-700",
+            tone === "default" && "text-gray-900",
           )}
         >
           {value}

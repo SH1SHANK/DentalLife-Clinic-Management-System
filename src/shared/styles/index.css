@@ -540,39 +540,6 @@
   line-height: 1.35;
 }
 
-/* ==========================================================
-   3. Editorial register (journal world utilities)
-   ========================================================== */
-
-.editorial-kicker {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.editorial-figure {
-  font-family: var(--font-heading);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-
-.editorial-heading {
-  font-family: var(--font-heading);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  color: var(--color-text);
-}
-
-.editorial-kicker--on-brand {
-  color: color-mix(in srgb, var(--color-on-brand-tertiary) 72%, transparent);
-}
-
 /* Form-scope controls: keep native selects and composite inputs on the same border/height as plain fields. */
 .patient-form-scope [data-slot="select-trigger"] {
   height: 2.75rem;
@@ -587,8 +554,4 @@
 .patient-form-scope [data-slot="phone-input"] {
   border-color: var(--pf-border);
   background-color: var(--color-surface);
-}
-
-.editorial-kicker--ink {
-  color: var(--color-primary-hover);
 }

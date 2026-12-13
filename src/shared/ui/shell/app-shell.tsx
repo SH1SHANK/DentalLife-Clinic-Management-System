@@ -71,11 +71,13 @@ export function AppShell({
   brand,
   navigation,
   secondaryNavigation,
+  sidebarSearch,
   sidebarFooter,
   activeItemId,
   defaultActiveItemId,
   onActiveItemChange,
   title,
+  breadcrumbs,
   headingLevel = 1,
   status,
   statusTone = "success",
@@ -241,18 +243,16 @@ export function AppShell({
     brand,
     navigation,
     secondaryNavigation,
+    search: sidebarSearch,
     footer: sidebarFooter,
     activeItemId: activeItem,
     navigationLabel,
     collapsed: effectiveCollapsed,
-    onToggleCollapse: () => {
-      setIsHoverExpanded(false)
-      setIsSidebarCollapsed(!isSidebarCollapsed)
-    },
   }
 
   const headerProps = {
     title,
+    breadcrumbs,
     titleId,
     headingLevel,
     status,
@@ -262,6 +262,12 @@ export function AppShell({
     drawerId,
     menuButtonRef,
     onOpenDrawer: () => setIsDrawerOpen(true),
+    sidebarCollapsed: isSidebarCollapsed,
+    sidebarId,
+    onToggleSidebar: () => {
+      setIsHoverExpanded(false)
+      setIsSidebarCollapsed(!isSidebarCollapsed)
+    },
   }
 
   const body = (

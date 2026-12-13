@@ -4,6 +4,7 @@ import { hasCapability, useAuth } from "@/features/auth"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Button } from "@/shared/ui/primitives/button"
+import { KpiStrip, KpiStripItem } from "@/shared/ui/composites"
 import { AccessRequests } from "../components/AccessRequests"
 import { InviteStaffDialog } from "../components/InviteStaffDialog"
 import { TeamActionConfirmation } from "../components/TeamActionConfirmation"
@@ -48,69 +49,56 @@ export function TeamPage() {
   ).length
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+    <div className="flex flex-col bg-white">
       {team.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{team.error}</AlertDescription>
-        </Alert>
+        <div className="border-b border-gray-200 px-4 py-3 sm:px-6">
+          <Alert variant="destructive">
+            <AlertDescription>{team.error}</AlertDescription>
+          </Alert>
+        </div>
       )}
 
       <section
         aria-label="Team at a glance"
-        className="border-y border-border py-4"
+        className="border-b border-gray-200 px-4 py-5 sm:px-6"
       >
-        <ol className="grid grid-cols-3 gap-x-6 gap-y-4">
-          {[
-            {
-              label: "Active members",
-              value: activeUsers,
-              note: `${activeAdmins} admins · ${activeStaff} staff`,
-            },
-            {
-              label: "Pending requests",
-              value: pendingRequests.length,
-              note: pendingRequests.length > 0 ? "Awaiting review below" : "Nothing waiting",
-              warn: pendingRequests.length > 0,
-            },
-            {
-              label: "Deactivated",
-              value: deactivatedCount,
-              note: `of ${totalUsers} total accounts`,
-            },
-          ].map((item) => (
-            <li key={item.label}>
-              <span className="block text-xs font-medium text-muted-foreground">
-                {item.label}
-              </span>
-              <span
-                className={`editorial-figure mt-1.5 block text-2xl ${
-                  item.warn ? "text-[var(--color-warning-text)]" : ""
-                }`}
-              >
-                {loading ? "—" : item.value}
-              </span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">
-                {item.note}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <KpiStrip>
+          <KpiStripItem
+            label="Active members"
+            value={loading ? "—" : activeUsers}
+            hint={`${activeAdmins} admins · ${activeStaff} staff`}
+            tone="accent"
+          />
+          <KpiStripItem
+            label="Pending requests"
+            value={loading ? "—" : pendingRequests.length}
+            hint={pendingRequests.length > 0 ? "Awaiting review" : "None waiting"}
+            tone={pendingRequests.length > 0 ? "warn" : "default"}
+          />
+          <KpiStripItem
+            label="Deactivated"
+            value={loading ? "—" : deactivatedCount}
+            hint={`of ${totalUsers} accounts`}
+          />
+        </KpiStrip>
       </section>
 
-      <AccessRequests
-        pendingRequests={pendingRequests}
-        reviewedRequests={reviewedRequests}
-        loading={loading}
-        canManage={canManage && !team.busy && !team.error}
-        onAction={team.selectAction}
-      />
-      <TeamDirectory
-        users={users}
-        loading={loading}
-        onRefresh={() => void team.refresh()}
-        onAction={team.selectAction}
-        canManage={team.canManageMember}
-      />
+      <div className="divide-y divide-gray-200">
+        <AccessRequests
+          pendingRequests={pendingRequests}
+          reviewedRequests={reviewedRequests}
+          loading={loading}
+          canManage={canManage && !team.busy && !team.error}
+          onAction={team.selectAction}
+        />
+        <TeamDirectory
+          users={users}
+          loading={loading}
+          onRefresh={() => void team.refresh()}
+          onAction={team.selectAction}
+          canManage={team.canManageMember}
+        />
+      </div>
       {canManage && (
         <InviteStaffDialog
           inviteOpen={inviteOpen}

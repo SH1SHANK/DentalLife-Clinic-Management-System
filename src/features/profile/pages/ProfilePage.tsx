@@ -6,13 +6,7 @@ import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/ui/primitives/card"
+import { SettingsSection } from "@/shared/ui/composites"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
@@ -285,251 +279,223 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-6">
-      <Card className="border-(--color-border-standard) bg-(--color-primary-soft) shadow-(--shadow-elev-2)">
-        <CardHeader>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4">
-              <Avatar className="size-16 border border-border">
-                {avatarSignedUrl && (
-                  <AvatarImage src={avatarSignedUrl} alt={profile.full_name} />
-                )}
-                <AvatarFallback className="text-base font-semibold">
-                  {initials(profile.full_name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="space-y-1">
-                <CardTitle className="font-heading text-xl font-semibold tracking-[-0.02em]">
-                  {profile.full_name}
-                </CardTitle>
-                <CardDescription className="break-all">{profile.email}</CardDescription>
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <Badge variant="secondary">
-                    <ShieldCheck aria-hidden="true" />
-                    {roleLabel(profile.role)}
-                  </Badge>
-                  <Badge variant="success">Active</Badge>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(e) => void handleAvatarSelected(e)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={uploadingAvatar}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Camera aria-hidden="true" />
-                {uploadingAvatar ? "Uploading…" : "Change photo"}
-              </Button>
-              {profile.avatar_url && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={uploadingAvatar}
-                  onClick={() => void handleRemoveAvatar()}
-                >
-                  <Trash2 aria-hidden="true" />
-                  Remove
-                </Button>
+    <div className="bg-white">
+      <div className="border-b border-gray-200 bg-gray-50/70 px-4 py-5 sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <Avatar className="size-14 border border-gray-200">
+              {avatarSignedUrl && (
+                <AvatarImage src={avatarSignedUrl} alt={profile.full_name} />
               )}
+              <AvatarFallback className="text-sm font-semibold">
+                {initials(profile.full_name)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-heading text-lg font-semibold tracking-[-0.015em] text-gray-900">
+                  {profile.full_name}
+                </h2>
+                <Badge variant="secondary">
+                  <ShieldCheck aria-hidden="true" />
+                  {roleLabel(profile.role)}
+                </Badge>
+                <Badge variant="success">Active</Badge>
+              </div>
+              <p className="break-all text-sm text-gray-500">{profile.email}</p>
+              <p className="text-xs text-gray-500">
+                Created {formatKolkataDate(profile.created_at)} · Last login{" "}
+                {formatKolkataDate(profile.last_login_at)}
+              </p>
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-3 border-y border-border py-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">Account created</dt>
-              <dd className="mt-1 font-medium">
-                {formatKolkataDate(profile.created_at)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-muted-foreground">Last login</dt>
-              <dd className="mt-1 font-medium">
-                {formatKolkataDate(profile.last_login_at)}
-              </dd>
-            </div>
-          </dl>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="editorial-heading">Personal Details</CardTitle>
-          <CardDescription>
-            Update your name, contact phone, and clinic designation.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSaveProfile}>
-            <FieldGroup className="gap-4">
-              <Field>
-                <FieldLabel htmlFor="prof-name">Full name</FieldLabel>
-                <Input
-                  id="prof-name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  disabled={savingProfile}
-                />
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="prof-phone">Phone</FieldLabel>
-                  <Input
-                    id="prof-phone"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    disabled={savingProfile}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="prof-designation">
-                    Designation
-                  </FieldLabel>
-                  <Input
-                    id="prof-designation"
-                    value={designation}
-                    onChange={(e) => setDesignation(e.target.value)}
-                    placeholder="Receptionist"
-                    disabled={savingProfile}
-                  />
-                </Field>
-              </div>
-              <div>
-                <Button type="submit" disabled={savingProfile}>
-                  {savingProfile ? "Saving…" : "Save changes"}
-                </Button>
-              </div>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="editorial-heading flex items-center gap-2">
-            <Mail aria-hidden="true" className="size-4" />
-            Email Address
-          </CardTitle>
-          <CardDescription>
-            Changing your email requires verification via a confirmation link.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            onSubmit={handleEmailChange}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <Field className="flex-1">
-              <FieldLabel htmlFor="prof-email">Email</FieldLabel>
-              <Input
-                id="prof-email"
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                disabled={savingEmail}
-              />
-            </Field>
-            <Button type="submit" variant="outline" disabled={savingEmail}>
-              {savingEmail ? "Sending…" : "Update email"}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => void handleAvatarSelected(e)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={uploadingAvatar}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Camera aria-hidden="true" />
+              {uploadingAvatar ? "Uploading…" : "Change photo"}
             </Button>
-          </form>
-        </CardContent>
-      </Card>
+            {profile.avatar_url && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={uploadingAvatar}
+                onClick={() => void handleRemoveAvatar()}
+              >
+                <Trash2 aria-hidden="true" />
+                Remove
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="editorial-heading flex items-center gap-2">
-            <KeyRound aria-hidden="true" className="size-4" />
-            Change Password
-          </CardTitle>
-          <CardDescription>
-            Verify your current password before setting a new one.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handlePasswordChange}>
-            <FieldGroup className="gap-4">
-              <Field>
-                <FieldLabel htmlFor="prof-cur-pwd">Current password</FieldLabel>
+      <div className="mx-auto w-full max-w-5xl divide-y divide-gray-200 px-4 py-6 sm:px-6">
+        <div className="pb-8">
+          <SettingsSection
+            id="personal-details"
+            title="Personal details"
+            description="Update your name, contact phone, and clinic designation."
+          >
+            <form onSubmit={handleSaveProfile}>
+              <FieldGroup className="gap-4">
+                <Field>
+                  <FieldLabel htmlFor="prof-name">Full name</FieldLabel>
+                  <Input
+                    id="prof-name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    disabled={savingProfile}
+                  />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="prof-phone">Phone</FieldLabel>
+                    <Input
+                      id="prof-phone"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      disabled={savingProfile}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="prof-designation">
+                      Designation
+                    </FieldLabel>
+                    <Input
+                      id="prof-designation"
+                      value={designation}
+                      onChange={(e) => setDesignation(e.target.value)}
+                      placeholder="Receptionist"
+                      disabled={savingProfile}
+                    />
+                  </Field>
+                </div>
+                <div>
+                  <Button type="submit" disabled={savingProfile}>
+                    {savingProfile ? "Saving…" : "Save changes"}
+                  </Button>
+                </div>
+              </FieldGroup>
+            </form>
+          </SettingsSection>
+        </div>
+
+        <div className="py-8">
+          <SettingsSection
+            id="email-address"
+            title="Email address"
+            description="Changing your email requires verification via a confirmation link."
+          >
+            <form
+              onSubmit={handleEmailChange}
+              className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            >
+              <Field className="flex-1">
+                <FieldLabel htmlFor="prof-email">Email</FieldLabel>
                 <Input
-                  id="prof-cur-pwd"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  disabled={savingPassword}
+                  id="prof-email"
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  disabled={savingEmail}
                 />
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <Button type="submit" variant="outline" disabled={savingEmail}>
+                <Mail aria-hidden="true" />
+                {savingEmail ? "Sending…" : "Update email"}
+              </Button>
+            </form>
+          </SettingsSection>
+        </div>
+
+        <div className="py-8">
+          <SettingsSection
+            id="change-password"
+            title="Change password"
+            description="Verify your current password before setting a new one."
+          >
+            <form onSubmit={handlePasswordChange}>
+              <FieldGroup className="gap-4">
                 <Field>
-                  <FieldLabel htmlFor="prof-new-pwd">New password</FieldLabel>
+                  <FieldLabel htmlFor="prof-cur-pwd">Current password</FieldLabel>
                   <Input
-                    id="prof-new-pwd"
+                    id="prof-cur-pwd"
                     type="password"
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
                     disabled={savingPassword}
                   />
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor="prof-conf-pwd">
-                    Confirm new password
-                  </FieldLabel>
-                  <Input
-                    id="prof-conf-pwd"
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="prof-new-pwd">New password</FieldLabel>
+                    <Input
+                      id="prof-new-pwd"
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="At least 8 characters"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      disabled={savingPassword}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="prof-conf-pwd">
+                      Confirm new password
+                    </FieldLabel>
+                    <Input
+                      id="prof-conf-pwd"
+                      type="password"
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={savingPassword}
+                    />
+                  </Field>
+                </div>
+                <div>
+                  <Button
+                    type="submit"
+                    variant="outline"
                     disabled={savingPassword}
-                  />
-                </Field>
-              </div>
-              <div>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  disabled={savingPassword}
-                >
-                  {savingPassword ? "Updating…" : "Update password"}
-                </Button>
-              </div>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
+                  >
+                    <KeyRound aria-hidden="true" />
+                    {savingPassword ? "Updating…" : "Update password"}
+                  </Button>
+                </div>
+              </FieldGroup>
+            </form>
+          </SettingsSection>
+        </div>
 
-      <InstallCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="editorial-heading">
-            Interaction Feedback
-          </CardTitle>
-          <CardDescription>
-            Short vibration pulses confirm selections and completed actions
-            on supported devices. Visual feedback always remains primary.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <HapticsPreference />
-        </CardContent>
-      </Card>
+        <div className="py-8">
+          <SettingsSection
+            id="interaction-feedback"
+            title="App & interaction feedback"
+            description="Short vibration pulses confirm selections and completed actions on supported devices."
+          >
+            <HapticsPreference />
+            <InstallCard />
+          </SettingsSection>
+        </div>
+      </div>
     </div>
   )
 }

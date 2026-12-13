@@ -5,6 +5,7 @@ import { AlertCircle } from "lucide-react"
 import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
+import { FormSection } from "@/shared/ui/composites"
 import type { PatientFormValues } from "../model/patient-form"
 import { InternationalPhoneInput } from "./InternationalPhoneInput"
 
@@ -24,20 +25,15 @@ export function PatientContactSection({
   onSecondaryPhoneCountryChange,
 }: PatientContactSectionProps) {
   return (
-    <section
+    <FormSection
       id="pf-contact"
-      aria-labelledby="contact-section-title"
-      className="flex min-w-0 flex-col gap-3 lg:p-4 scroll-mt-24" scroll-mt-24
+      title="Contact information"
+      description="Primary phone, alternate number, email, and residential address."
+      className="scroll-mt-24 pt-8"
     >
-      <h2
-        id="contact-section-title"
-        className="pf-section-label border-b border-primary/25 pb-2"
-      >
-        Contact details
-      </h2>
-
-      {/* Phone | Second phone */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
+        {/* Phone | Second phone */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field
           className="gap-1.5"
           data-invalid={Boolean(form.formState.errors.phone) || undefined}
@@ -170,6 +166,7 @@ export function PatientContactSection({
           {...form.register("address")}
         />
       </Field>
-    </section>
+      </div>
+    </FormSection>
   )
 }

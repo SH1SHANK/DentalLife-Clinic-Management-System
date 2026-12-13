@@ -21,6 +21,11 @@ export type ShellTab = { value: string; label: string }
 
 export type ShellStatusTone = "success" | "warning" | "neutral"
 
+export type ShellBreadcrumb = {
+  label: string
+  href?: string
+}
+
 export type AppShellProps = Omit<
   ComponentProps<"div">,
   "title" | "children" | "ref"
@@ -28,11 +33,13 @@ export type AppShellProps = Omit<
   brand: { name: string; description?: string; logo?: ReactNode }
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
+  sidebarSearch?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
   sidebarFooter?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
   activeItemId?: string
   defaultActiveItemId?: string
   onActiveItemChange?: (id: string) => void
   title: ReactNode
+  breadcrumbs?: ShellBreadcrumb[]
   headingLevel?: 1 | 2 | 3
   status?: string
   statusTone?: ShellStatusTone

@@ -21,8 +21,9 @@ import {
 } from "@/shared/lib/date"
 import { getPhoneForForm } from "@/shared/lib/phone"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
-import { ConfirmDialog } from "@/shared/ui/composites"
+import { ConfirmDialog, FormSection } from "@/shared/ui/composites"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { usePatientSearch, useShellHeader } from "@/shared/ui/shell"
@@ -162,6 +163,7 @@ export function PatientFormPage() {
   const headerConfig = React.useMemo(
     () => ({
       title: isNew ? "New Patient" : watchedFullName || "Patient",
+      breadcrumbs: [{ label: "Patients", href: "/patients" }],
       headerActions: (
         <PatientHeaderActions
           isNew={isNew}
@@ -577,31 +579,75 @@ export function PatientFormPage() {
         noValidate
         className="flex flex-col"
       >
+        {!isNew && record.state.status === "ready" && (
+          <div className="border-b border-gray-200 bg-gray-50/70 px-4 py-4 sm:px-6">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-heading text-base font-semibold text-gray-900">
+                    {record.state.record.patient.full_name}
+                  </h2>
+                  <Badge variant="neutral" className="tabular-nums">
+                    OP {record.state.record.patient.op_number}
+                  </Badge>
+                  {archived && <Badge variant="warning">Archived</Badge>}
+                </div>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
+                  {record.state.record.patient.age_years !== null && (
+                    <span>{record.state.record.patient.age_years} yrs</span>
+                  )}
+                  {record.state.record.patient.sex && (
+                    <span>{record.state.record.patient.sex}</span>
+                  )}
+                  {record.state.record.patient.blood_group && (
+                    <span>Blood {record.state.record.patient.blood_group}</span>
+                  )}
+                  {record.state.record.patient.phone && (
+                    <span className="tabular-nums">
+                      {record.state.record.patient.phone}
+                    </span>
+                  )}
+                </p>
+              </div>
+              {record.state.record.patient.medical_alerts && (
+                <div className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">
+                  <AlertCircle className="size-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span className="max-w-[44ch] truncate">
+                    {record.state.record.patient.medical_alerts}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <nav
           aria-label="Patient record sections"
-          className="sticky top-0 z-30 flex gap-1 overflow-x-auto border-b border-border bg-surface px-4 py-2 lg:px-4"
+          className="sticky top-0 z-20 border-b border-gray-200 bg-white px-4 sm:px-6"
         >
-          {(
-            [
-              ["pf-details", "Details"],
-              ["pf-contact", "Contact"],
-              ["pf-clinical", "Clinical"],
-              ["pf-treatments", "Treatments"],
-              ["pf-files", "Files"],
-            ] as const
-          ).map(([id, label]) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              className="shrink-0 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {label}
-            </a>
-          ))}
+          <div className="mx-auto flex max-w-5xl gap-5 overflow-x-auto">
+            {(
+              [
+                ["pf-details", "Details"],
+                ["pf-contact", "Contact"],
+                ["pf-clinical", "Medical"],
+                ["pf-treatments", "Treatments"],
+                ["pf-files", "Files"],
+              ] as const
+            ).map(([sectionId, label]) => (
+              <a
+                key={sectionId}
+                href={`#${sectionId}`}
+                className="shrink-0 border-b-2 border-transparent py-3 text-sm font-medium text-gray-500 transition-colors hover:border-gray-300 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {label}
+              </a>
+            ))}
+          </div>
         </nav>
-        {/* Patient details lead; treatments and clinical files share the secondary column. */}
-        <div className="grid grid-cols-1 gap-3 p-4 lg:grid-cols-12 lg:gap-x-3 lg:gap-y-3 lg:p-4">
-          <div className="flex min-w-0 flex-col gap-3 lg:col-span-7 lg:col-start-1 lg:row-start-1">
+
+        <div className="mx-auto w-full max-w-5xl divide-y divide-gray-200 px-4 py-6 sm:px-6">
+          <div className="pb-8">
             <PatientIdentitySection
               form={form}
               isNew={isNew}
@@ -612,6 +658,8 @@ export function PatientFormPage() {
               onCheckOpNumber={(value) => void checkOpNumber(value)}
               watchedSex={watchedSex}
             />
+          </div>
+          <div className="pb-8">
             <PatientContactSection
               form={form}
               selectedPhoneCountry={selectedPhoneCountry}
@@ -619,19 +667,26 @@ export function PatientFormPage() {
               onPhoneCountryChange={setPhoneCountry}
               onSecondaryPhoneCountryChange={setSecondaryPhoneCountry}
             />
+          </div>
+          <div className="pb-8">
             <PatientClinicalSection
               form={form}
               watchedBloodGroup={watchedBloodGroup}
             />
           </div>
-
-          {/* Treatment and clinical files */}
-          <div className="flex min-w-0 flex-col gap-3 lg:col-span-5 lg:col-start-8 lg:row-start-1">
+          <div className="pb-8">
             <TreatmentDoneSection
               draft={treatment.draft}
               onDraftChange={treatment.setDraft}
             />
-            <div className="flex min-w-0 flex-col">
+          </div>
+          <div className="pb-4">
+            <FormSection
+              id="pf-files"
+              title="Photos & documents"
+              description="Radiographs, intraoral photos, and consent forms."
+              className="scroll-mt-24 pt-8"
+            >
               <PhotosDocumentsSection
                 patientId={id}
                 isNew={isNew}
@@ -642,7 +697,7 @@ export function PatientFormPage() {
                 onDeleteSavedFile={deleteSavedPatientFile}
                 onUploadStagedFiles={uploadStagedBatch}
               />
-            </div>
+            </FormSection>
           </div>
         </div>
 

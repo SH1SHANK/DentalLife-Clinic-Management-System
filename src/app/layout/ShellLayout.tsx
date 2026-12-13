@@ -5,6 +5,7 @@ import {
   Ellipsis,
   LayoutDashboard,
   LogOut,
+  Search,
   Settings,
   ShieldCheck,
   User,
@@ -46,7 +47,7 @@ import { haptic } from "@/shared/lib/haptics"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
 const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"
-const DEFAULT_SIDEBAR_WIDTH = 216
+const DEFAULT_SIDEBAR_WIDTH = 248
 
 function readStoredSidebarWidth(): number {
   try {
@@ -195,7 +196,15 @@ export function ShellLayout({
               ? "settings"
               : "patients"
 
-  // Global Cmd/Ctrl+K shortcut for quick patient search.
+  const isMac = React.useMemo(
+    () =>
+      typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent),
+    [],
+  )
+  const shortcutLabel = isMac ? "⌘K" : "Ctrl+K"
+
+  // Global Cmd/Ctrl+K shortcut for quick navigation and patient search.
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -281,10 +290,35 @@ export function ShellLayout({
           }}
           onSidebarWidthChange={writeStoredSidebarWidth}
           title={headerConfig.title}
+          breadcrumbs={headerConfig.breadcrumbs}
           headingLevel={1}
           headerActions={headerConfig.headerActions}
           filters={headerConfig.filters}
           toolbarActions={headerConfig.toolbarActions}
+          sidebarSearch={({ collapsed }) => (
+            <button
+              type="button"
+              onClick={openPatientSearch}
+              aria-label="Search patients and commands"
+              title={collapsed ? `Search (${shortcutLabel})` : undefined}
+              className={cn(
+                "flex h-9 w-full items-center gap-2 rounded-md border border-gray-200 bg-white px-2.5 text-sm text-gray-500 shadow-2xs transition-colors hover:border-gray-300 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30",
+                collapsed && "mx-auto size-9 justify-center px-0",
+              )}
+            >
+              <Search className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
+              {!collapsed && (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-left text-xs">
+                    Search or jump...
+                  </span>
+                  <kbd className="hidden rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-[10px] font-medium text-gray-500 sm:inline-block">
+                    {shortcutLabel}
+                  </kbd>
+                </>
+              )}
+            </button>
+          )}
           sidebarFooter={({ collapsed }) => (
             <Menu>
               <MenuTrigger asChild>

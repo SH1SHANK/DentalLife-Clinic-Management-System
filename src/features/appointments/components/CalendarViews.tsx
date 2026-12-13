@@ -19,7 +19,6 @@ import {
 } from "@/shared/ui/composites"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import { Card } from "@/shared/ui/primitives/card"
 import {
   Dialog,
   DialogContent,
@@ -71,12 +70,12 @@ export function MonthCalendar({
   onSelect: (appointment: CalendarAppointment) => void
 }) {
   return (
-    <Card className="gap-0 overflow-hidden rounded-lg border-border bg-background py-0">
-      <div className="grid grid-cols-7 border-b border-border bg-muted/40">
+    <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div className="grid grid-cols-7 border-b border-gray-200 bg-gray-50">
         {WEEKDAYS.map((day) => (
           <div
             key={day}
-            className="px-1 py-2 text-center text-kicker font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:px-2 sm:text-left"
+            className="px-1 py-2 text-center text-xs font-medium text-gray-500 sm:px-2 sm:text-left"
           >
             {day}
           </div>
@@ -167,7 +166,7 @@ export function MonthCalendar({
           )
         })}
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -221,10 +220,30 @@ export function TimeGrid({
   onSelect: (appointment: CalendarAppointment) => void
 }) {
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
+  const scrollContainerRef = React.useRef<HTMLDivElement>(null)
+  const didInitialScrollRef = React.useRef(false)
+
+  React.useEffect(() => {
+    if (didInitialScrollRef.current) return
+    const el = scrollContainerRef.current
+    if (!el) return
+    const includesToday = days.some((d) => dateKey(d) === todayStr)
+    if (includesToday && nowMinutes > OPD_START_HOUR * 60 + 60) {
+      const targetTop = Math.max(
+        0,
+        (nowMinutes - OPD_START_HOUR * 60 - 60) * PIXELS_PER_MINUTE,
+      )
+      el.scrollTop = targetTop
+    }
+    didInitialScrollRef.current = true
+  }, [days, nowMinutes, todayStr])
 
   return (
-    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-lg border-border bg-surface py-0">
-      <div className="calendar-time-scroll min-h-0 flex-1 overflow-auto">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div
+        ref={scrollContainerRef}
+        className="calendar-time-scroll min-h-0 flex-1 overflow-auto"
+      >
         <div className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}>
           <div
             className={cn(
@@ -400,7 +419,7 @@ export function TimeGrid({
           </div>
         </div>
       </div>
-    </Card>
+    </div>
   )
 }
 

@@ -27,6 +27,8 @@ import {
   MenuTrigger,
 } from "@/shared/ui/composites"
 import { Button } from "@/shared/ui/primitives/button"
+import { motion } from "motion/react"
+import { easeOut } from "@/shared/lib/motion"
 import { ConnectivityBanner } from "../ConnectivityBanner"
 import {
   AppShell,
@@ -380,7 +382,14 @@ export function ShellLayout({
           )}
         >
           <ConnectivityBanner />
-          <Outlet />
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: easeOut }}
+          >
+            <Outlet />
+          </motion.div>
         </AppShell>
         <MobileBottomNav
           pathname={location.pathname}

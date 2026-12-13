@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from "react"
+import { MotionConfig } from "motion/react"
 import { RouterProvider } from "react-router/dom"
 import { AuthProvider } from "@/features/auth"
 import { ErrorBoundary } from "./ErrorBoundary"
@@ -19,16 +20,18 @@ export function App() {
   }, [])
 
   return (
-    <ErrorBoundary>
-      <AuthProvider>
-        <QueryProvider>
-          <RouterProvider router={router} />
-          <Suspense fallback={null}>
-            <Toaster />
-          </Suspense>
-          <UpdatePrompt />
-        </QueryProvider>
-      </AuthProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <AuthProvider>
+          <QueryProvider>
+            <RouterProvider router={router} />
+            <Suspense fallback={null}>
+              <Toaster />
+            </Suspense>
+            <UpdatePrompt />
+          </QueryProvider>
+        </AuthProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   )
 }

@@ -1,4 +1,6 @@
 import type { KeyboardEvent, Ref } from "react"
+import { motion } from "motion/react"
+import { springs } from "@/shared/lib/motion"
 import { SidebarContent, type SidebarContentProps } from "@/shared/ui/shell/shell-sidebar"
 
 /** Wraps Tab and Shift+Tab inside the drawer while main content is inert. */
@@ -51,7 +53,7 @@ export function MobileDrawer({
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
-      <div
+      <motion.div
         id={drawerId}
         role="dialog"
         aria-modal="true"
@@ -64,7 +66,16 @@ export function MobileDrawer({
             keepFocusInside(event)
           }
         }}
-        className="animate-in slide-in-from-left duration-[var(--motion-dialog)] ease-[var(--ease-out)] absolute inset-y-0 left-0 flex w-[254px] max-w-[85%] flex-col border-r border-(--shell-border) bg-(--shell-sidebar) shadow-[0_16px_40px_rgb(0_0_0/0.35)]"
+        initial={{ x: -280 }}
+        animate={{ x: 0 }}
+        transition={springs.gesture}
+        drag="x"
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.6}
+        onDragEnd={(_, info) => {
+          if (info.offset.x < -72 || info.velocity.x < -0.4) onClose()
+        }}
+        className="absolute inset-y-0 left-0 flex w-[254px] max-w-[85%] touch-pan-y flex-col border-r border-(--shell-border) bg-(--shell-sidebar) shadow-elev-5"
       >
         <SidebarContent
           {...sidebarProps}
@@ -74,7 +85,7 @@ export function MobileDrawer({
           onClose={onClose}
           closeButtonRef={closeButtonRef}
         />
-      </div>
+      </motion.div>
     </div>
   )
 }

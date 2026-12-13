@@ -9,7 +9,9 @@ import {
   type Ref,
 } from "react"
 import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
+import { motion } from "motion/react"
 import { cn } from "@/shared/lib/utils"
+import { springs } from "@/shared/lib/motion"
 import {
   HoverHighlightContext,
   HoverHighlightList,
@@ -244,6 +246,7 @@ function NavItem({
   isActive,
   isQuiet,
   collapsed,
+  pillId,
   onSelect,
 }: NavItemProps) {
   const highlight = useContext(HoverHighlightContext)
@@ -260,7 +263,8 @@ function NavItem({
     title: collapsed ? item.label : undefined,
     className: cn(
       "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm font-medium leading-none outline-none",
-      "transition-[color,background-color,box-shadow] duration-150 hover:bg-surface-high/70 hover:text-text active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-primary/30 data-[active=true]:bg-surface data-[active=true]:font-semibold data-[active=true]:text-primary data-[active=true]:shadow-elev-1 data-[active=true]:ring-1 data-[active=true]:ring-border-subtle",
+      "transition-[color,background-color,box-shadow] duration-150 hover:bg-surface-high/70 hover:text-text active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-primary/30",
+      isActive && "font-semibold text-primary",
       collapsed && "mx-auto w-10 justify-center px-0",
       isQuiet ? "text-gray-500" : "text-gray-700",
     ),
@@ -268,13 +272,21 @@ function NavItem({
 
   const content = (
     <>
+      {isActive && (
+        <motion.span
+          layoutId={`shell-nav-${pillId}`}
+          transition={springs.layout}
+          aria-hidden="true"
+          className="absolute inset-0 rounded-md bg-surface shadow-elev-1 ring-1 ring-border-subtle"
+        />
+      )}
       {Icon ? (
         <Icon
           aria-hidden
           className={cn(
             "relative size-[18px] shrink-0 transition-colors",
             isActive
-              ? "text-blue-600"
+              ? "text-primary"
               : "text-gray-500 group-hover:text-gray-800",
           )}
         />

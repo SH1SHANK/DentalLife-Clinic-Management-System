@@ -74,7 +74,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
     id: "nav-overview",
     label: "Overview",
     keywords: "dashboard home summary",
-    href: "/",
+    href: "/overview",
     icon: LayoutDashboard,
     capability: "dashboard.view",
     group: "navigation",

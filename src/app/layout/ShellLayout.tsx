@@ -119,7 +119,7 @@ export function ShellLayout({
           {
             id: "overview",
             label: "Overview",
-            href: "/",
+            href: "/overview",
             icon: LayoutDashboard,
           },
           { id: "patients", label: "Patients", href: "/patients", icon: Users },
@@ -184,7 +184,7 @@ export function ShellLayout({
   const [moreOpen, setMoreOpen] = React.useState(false)
 
   const activeItemId =
-    location.pathname === "/"
+    location.pathname === "/overview"
       ? "overview"
       : location.pathname.startsWith("/calendar")
         ? "calendar"
@@ -456,7 +456,7 @@ function MobileBottomNav({
 }) {
   if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
   const items = [
-    { label: "Overview", href: "/", icon: LayoutDashboard, active: pathname === "/" },
+    { label: "Overview", href: "/overview", icon: LayoutDashboard, active: pathname === "/overview" },
     {
       label: "Patients",
       href: "/patients",

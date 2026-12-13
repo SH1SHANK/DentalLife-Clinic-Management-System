@@ -40,7 +40,8 @@ const routes: RouteObject[] = [
   {
     errorElement: <RouteErrorFallback />,
     children: [
-      { path: "/home", element: <HomePage /> },
+      { path: "/", element: <HomePage /> },
+      { path: "/home", element: <Navigate to="/" replace /> },
       { path: "/privacy", element: <PrivacyPage /> },
       { path: "/terms", element: <TermsPage /> },
       { path: "/create-account", element: <AccountSetupRoute /> },
@@ -54,7 +55,7 @@ const routes: RouteObject[] = [
               </Suspense>
             ),
             children: [
-              guardedPage("/", "dashboard.view", <DashboardPage />),
+              guardedPage("/overview", "dashboard.view", <DashboardPage />),
               guardedPage("/patients", "patients.view", <PatientsPage />),
               guardedPage("/patients/new", "patients.manage", <PatientFormPage />),
               guardedPage("/patients/:id", "patients.manage", <PatientFormPage />),
@@ -62,13 +63,13 @@ const routes: RouteObject[] = [
               guardedPage("/profile", "profile.view", <ProfilePage />),
               guardedPage("/team", "team.view", <TeamPage />),
               guardedPage("/settings", "settings.manage", <SettingsPage />),
-              { path: "/login", element: <Navigate to="/" replace /> },
+              { path: "/login", element: <Navigate to="/overview" replace /> },
               {
                 // Password-recovery emails land here; while in `recovery`
                 // state the guard renders the update form for any path.
                 // Once authorized, send the user to the workspace root.
                 path: "/reset-password",
-                element: <Navigate to="/" replace />,
+                element: <Navigate to="/overview" replace />,
               },
               { path: "*", element: <NotFoundPage /> },
             ],

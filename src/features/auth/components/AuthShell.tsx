@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Link } from "react-router"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 
 /**
@@ -60,9 +61,22 @@ export function AuthShell({
           {children}
         </div>
 
-        <p className="mt-6 text-center text-xs text-gray-500">
-          Authorized clinic staff only
-        </p>
+        <div className="mt-6 flex flex-col items-center gap-2 text-center text-xs text-gray-500">
+          <p>Authorized clinic staff only</p>
+          <div className="flex items-center gap-3">
+            <Link to="/home" className="hover:text-gray-900 hover:underline">
+              Home
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/privacy" className="hover:text-gray-900 hover:underline">
+              Privacy Policy
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/terms" className="hover:text-gray-900 hover:underline">
+              Terms of Service
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   )

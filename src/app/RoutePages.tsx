@@ -60,6 +60,7 @@ export const SettingsPage = lazy(() =>
     default: SettingsPage,
   })),
 )
+export { HomePage, PrivacyPage, TermsPage } from "@/features/public"
 
 export function AccountSetupRoute() {
   const { state, email, refreshAccess, signOut } = useAuth()

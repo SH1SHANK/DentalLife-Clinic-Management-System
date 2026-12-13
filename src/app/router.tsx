@@ -8,12 +8,15 @@ import {
   AccountSetupRoute,
   CalendarPage,
   DashboardPage,
+  HomePage,
   PageLoading,
   PatientFormPage,
   PatientsPage,
+  PrivacyPage,
   ProfilePage,
   SettingsPage,
   TeamPage,
+  TermsPage,
 } from "./RoutePages"
 
 const AppLayout = lazy(() =>
@@ -37,6 +40,9 @@ const routes: RouteObject[] = [
   {
     errorElement: <RouteErrorFallback />,
     children: [
+      { path: "/home", element: <HomePage /> },
+      { path: "/privacy", element: <PrivacyPage /> },
+      { path: "/terms", element: <TermsPage /> },
       { path: "/create-account", element: <AccountSetupRoute /> },
       {
         element: <RequireAuthentication />,
@@ -56,6 +62,7 @@ const routes: RouteObject[] = [
               guardedPage("/profile", "profile.view", <ProfilePage />),
               guardedPage("/team", "team.view", <TeamPage />),
               guardedPage("/settings", "settings.manage", <SettingsPage />),
+              { path: "/login", element: <Navigate to="/" replace /> },
               {
                 // Password-recovery emails land here; while in `recovery`
                 // state the guard renders the update form for any path.

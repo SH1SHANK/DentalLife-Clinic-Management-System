@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import { Link, Outlet, useLocation } from "react-router"
 import {
   AccessStatusScreen,
@@ -6,6 +7,7 @@ import {
   useAuth,
   type Capability,
 } from "@/features/auth"
+import { HomePage } from "@/features/public"
 import { notifyError } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
 import { Spinner } from "@/shared/ui/primitives/spinner"
@@ -50,6 +52,13 @@ export function RequireAuthentication() {
           : authCallbackError
             ? "That link has expired or is invalid. Request a new link below, or sign in if you already have an account."
             : null
+      if (pathname === "/" && !notice) {
+        return (
+          <Suspense fallback={<FullPageLoading />}>
+            <HomePage />
+          </Suspense>
+        )
+      }
       return pathname === "/request-access" ? (
         <LoginCard key="request-access" initialMode="request_access" />
       ) : (

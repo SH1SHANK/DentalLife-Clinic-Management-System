@@ -60,7 +60,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
     <>
       <AuthFeedback formError={formError} />
       <form onSubmit={signInForm.handleSubmit(onSignInSubmit)} noValidate>
-        <FieldGroup className="gap-5">
+        <FieldGroup className="gap-4">
           <Field
             data-invalid={
               Boolean(signInForm.formState.errors.email) || undefined
@@ -74,7 +74,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
               autoComplete="email"
               autoFocus
               placeholder="name@clinic.example"
-              className="h-11 md:h-10 px-3"
+              className="h-10 bg-white px-3 shadow-none border-(--color-border-standard) hover:border-(--color-border-strong) pointer-coarse:h-11"
               disabled={isBusy}
               aria-invalid={Boolean(signInForm.formState.errors.email)}
               aria-describedby={
@@ -111,7 +111,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 placeholder="Enter your password"
-                className="h-11 md:h-10 pl-3 pr-12"
+                className="h-10 bg-white pl-3 pr-11 shadow-none border-(--color-border-standard) hover:border-(--color-border-strong) pointer-coarse:h-11"
                 disabled={isBusy}
                 aria-invalid={Boolean(
                   signInForm.formState.errors.password,
@@ -149,7 +149,8 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
 
           <Button
             type="submit"
-            className="h-11 md:h-10 w-full"
+            variant="primary"
+            className="mt-1 h-10 w-full pointer-coarse:h-11"
             loading={isBusy}
           >
             {isBusy ? (
@@ -159,15 +160,15 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
                   )}
           </Button>
 
-          <div className="border-t border-border pt-4 text-center">
-            <span className="text-xs text-muted-foreground">
+          <div className="border-t border-(--color-border-subtle) pt-4 text-center">
+            <span className="text-meta text-muted-foreground">
               Need staff access?{" "}
             </span>
             <button
               type="button"
               onClick={() => onSwitch("request_access", signInForm.getValues("email"))}
               disabled={isBusy}
-              className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer disabled:pointer-events-none disabled:opacity-50"
+              className="inline-flex items-center py-1 pointer-coarse:min-h-11 text-meta font-medium text-primary hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer disabled:pointer-events-none disabled:opacity-50"
             >
               Request access
             </button>

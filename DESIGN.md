@@ -356,3 +356,20 @@ Do:
 - Deployed to Cloudflare Pages production (branch
   `feat/post-phase-11-work`) and verified signed-in on the production
   origin against the simplified backend.
+
+## Phase 13.2 revision (dimensional minimalism)
+
+- **Surface ladder (Tremor grays):** canvas gray-100 `#f3f4f6` → navigation
+  gray-50 `#f9fafb` → content white. Pages read as lifted workspace panels
+  on a deeper canvas; the sidebar sits between canvas and content, separated
+  by its hairline. Recessed wells stay gray-100 on white content.
+- **Elevation strengthened within the same scale:** contact + ambient pairs
+  on a neutral gray-900 tint; the sticky shell header floats at elevation 3
+  (shadow replaces its bottom border); dialogs/menus keep elevation 5/4 with
+  slightly softer scrims (`slate-900/60`). Zero-consumer tokens removed
+  (`brand-gold`, `input-border-hover`, `shadow-overlay` alias).
+- **Radii:** badges step down to the small-chip radius; controls 8, containers
+  12, sheets 16 (unchanged families, now applied consistently).
+- Typography, iconography (Lucide single family) and spacing scales carry
+  over unchanged from 11.13 — refinement, not replacement. No global dark
+  mode (scoped dark variants preserved); full mobile pass remains 13.11.

@@ -41,6 +41,7 @@ import { Button } from "@/shared/ui/primitives/button"
 import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
 import { useShellHeader } from "@/shared/ui/shell"
+import { recordRecentPatient } from "../api/patient-search"
 import { loadPatient, setPatientArchived, type PatientRow } from "../api/patients"
 import { patientsKeys, patientRecordPolicy } from "../api/query-keys"
 import { patientAgeLabel } from "../model/demographics"
@@ -325,6 +326,19 @@ export function PatientRecordPage() {
     [patient?.full_name],
   )
   useShellHeader(headerConfig)
+
+  // Session-scoped recent record for the Command Palette (in memory only).
+  const recentUserId = authState.status === "ready" ? authState.userId : null
+  React.useEffect(() => {
+    if (patient && recentUserId) {
+      recordRecentPatient(recentUserId, {
+        id: patient.id,
+        op_number: patient.op_number,
+        full_name: patient.full_name,
+        phone: patient.phone,
+      })
+    }
+  }, [patient?.id, recentUserId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = React.useMemo(() => new Date().toISOString(), [])
   const upcoming = appointments.filter(

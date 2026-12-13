@@ -225,8 +225,17 @@ export function ShellLayout({
         writeStoredSidebarCollapsed(next)
       }
     }
+    const onToggleEvent = () => {
+      const next = !sidebarCollapsedRef.current
+      setSidebarCollapsed(next)
+      writeStoredSidebarCollapsed(next)
+    }
     window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
+    window.addEventListener("dentallife:toggle-sidebar", onToggleEvent)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("dentallife:toggle-sidebar", onToggleEvent)
+    }
   }, [])
 
   // Scroll ownership (13.4): remember the content scroller's position per

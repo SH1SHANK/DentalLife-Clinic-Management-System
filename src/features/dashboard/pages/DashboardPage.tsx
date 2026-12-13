@@ -313,7 +313,7 @@ export function DashboardPage() {
             </section>
           )}
 
-          {snapshot.today.length >= 3 && (
+          {new Set(snapshot.today.map((a) => a.start_at.slice(0, 13))).size >= 3 && (
           <section
             aria-labelledby="day-track-title"
             className="border-b border-border bg-[var(--color-surface)] px-4 py-4 lg:px-6"

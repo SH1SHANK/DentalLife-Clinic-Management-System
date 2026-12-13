@@ -230,6 +230,7 @@ export function PatientsPage() {
               />
               <Input
                 ref={searchRef}
+                id="patients-search-input"
                 type="search"
                 defaultValue={initialQuery}
                 autoFocus
@@ -415,7 +416,8 @@ export function PatientsPage() {
                           title={fullDemographicsLabel(p, today) || undefined}
                           className="whitespace-nowrap tabular-nums text-text-muted"
                         >
-                          {demographics || "—"}
+                          <span className="sr-only">{fullDemographicsLabel(p, today)} </span>
+                          <span aria-hidden="true">{demographics || "—"}</span>
                         </span>
                       </TableCell>
                       <TableCell className="py-2 tabular-nums text-text">

@@ -1,4 +1,5 @@
 import { supabase } from "../../../infrastructure/supabase/client.ts"
+import { isoToKolkataParts } from "../../../shared/lib/date.ts"
 
 export interface PatientSearchQuery {
   query?: string
@@ -154,6 +155,124 @@ export async function loadPatientDirectoryExtras(
     }
   }
   return extras
+}
+
+export interface PalettePatientResult {
+  id: string
+  op_number: string
+  full_name: string
+  phone: string | null
+}
+
+/**
+ * Session-scoped recent patients for the Command Palette (Phase 13.5).
+ * In-memory only, single signed-in user at a time: recording drops every
+ * other user's entries so account switches cannot leak recents. Never
+ * persisted to browser storage.
+ */
+const recentPatientsByUser = new Map<string, PalettePatientResult[]>()
+
+export function recordRecentPatient(userId: string, patient: PalettePatientResult) {
+  recentPatientsByUser.clear()
+  const existing = recentPatientsByUser.get(userId) ?? []
+  const next = [patient, ...existing.filter((p) => p.id !== patient.id)].slice(0, 6)
+  recentPatientsByUser.set(userId, next)
+}
+
+export function getRecentPatients(userId: string): PalettePatientResult[] {
+  return recentPatientsByUser.get(userId) ?? []
+}
+
+export interface PaletteAppointmentResult {
+  id: string
+  patient_id: string
+  patient_name: string
+  date: string
+  start_at: string
+  reason: string | null
+  status: string
+}
+
+/**
+ * Bounded palette appointment search: patient name / OP / reason over a
+ * recent+upcoming window in one joined query. Upcoming first, then most
+ * recent past. Lives here (not the appointments feature) to keep the
+ * palette's imports inside its own feature boundary.
+ */
+export async function searchAppointmentsForPalette(
+  query: string,
+): Promise<PaletteAppointmentResult[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const trimmed = query.trim()
+  if (!trimmed) return []
+  const safe = trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const select =
+    "id, patient_id, start_at, reason, status, patients(full_name, op_number)"
+
+  // Matched patients first (bounded), then appointments by reason; merged
+  // and deduped client-side. PostgREST rejects embedded-resource filters
+  // inside or(), so this stays two set-based queries with no N+1.
+  const matched = await searchPatients<{ id: string }>({
+    query: trimmed,
+    limit: 10,
+    select: "id",
+  })
+  const matchedIds = matched.rows.map((r) => r.id)
+  const byPatientPromise =
+    matchedIds.length > 0
+      ? supabase
+          .from("appointments")
+          .select(select)
+          .in("patient_id", matchedIds)
+          .gte("start_at", since)
+          .order("start_at", { ascending: true })
+          .limit(6)
+      : Promise.resolve({ data: [] as never[], error: null })
+  const [byPatient, byReason] = await Promise.all([
+    byPatientPromise,
+    supabase
+      .from("appointments")
+      .select(select)
+      .ilike("reason", `%${safe}%`)
+      .gte("start_at", since)
+      .order("start_at", { ascending: true })
+      .limit(6),
+  ])
+  if (byPatient.error) throw byPatient.error
+  if (byReason.error) throw byReason.error
+
+  const byId = new Map<string, PaletteAppointmentResult>()
+  for (const row of [...(byPatient.data ?? []), ...(byReason.data ?? [])]) {
+    const r = row as unknown as {
+      id: string
+      patient_id: string
+      start_at: string
+      reason: string | null
+      status: string
+      patients: { full_name: string } | { full_name: string }[] | null
+    }
+    if (byId.has(r.id)) continue
+    const patient = Array.isArray(r.patients) ? r.patients[0] : r.patients
+    byId.set(r.id, {
+      id: r.id,
+      patient_id: r.patient_id,
+      patient_name: patient?.full_name ?? "Patient",
+      date: isoToKolkataParts(r.start_at).date,
+      start_at: r.start_at,
+      reason: r.reason,
+      status: r.status,
+    })
+  }
+  const nowIso = new Date().toISOString()
+  const rows = [...byId.values()]
+  const upcoming = rows
+    .filter((r) => r.start_at >= nowIso)
+    .sort((a, b) => a.start_at.localeCompare(b.start_at))
+  const past = rows
+    .filter((r) => r.start_at < nowIso)
+    .sort((a, b) => b.start_at.localeCompare(a.start_at))
+  return [...upcoming, ...past].slice(0, 6)
 }
 
 /**

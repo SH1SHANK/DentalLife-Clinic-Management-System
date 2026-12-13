@@ -3,30 +3,41 @@ import {
   CalendarDays,
   CalendarPlus,
   LayoutDashboard,
+  Pencil,
+  Phone,
+  Mail,
+  PanelLeft,
+  Search,
   Settings,
   ShieldCheck,
   User,
   UserPlus,
   Users,
 } from "lucide-react"
-import { useNavigate } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import {
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
   CommandSeparator,
-  CommandShortcut,
 } from "@/shared/ui/primitives/command"
+import { Kbd } from "@/shared/ui/primitives/kbd"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-import { searchPatients } from "../api/patient-search"
-import { patientsKeys, patientsListPolicy } from "../api/query-keys"
+import { loadPatient } from "../api/patients"
+import {
+  getRecentPatients,
+  recordRecentPatient,
+  searchAppointmentsForPalette,
+  searchPatients,
+} from "../api/patient-search"
+import { patientsKeys, patientsListPolicy, patientRecordPolicy } from "../api/query-keys"
 import { useAuth, type Capability } from "@/features/auth"
 import { useQuery } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { formatKolkataDateTime } from "@/shared/lib/date"
 
 interface QuickPatientResult {
   id: string
@@ -40,22 +51,25 @@ interface PatientCommandPaletteProps {
   onOpenChange: (open: boolean) => void
 }
 
+type PaletteAction = "toggle-sidebar" | "focus-directory-search"
+
 interface PaletteCommand {
   id: string
   label: string
   keywords: string
-  href: string
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
   capability?: Capability
   group: "actions" | "navigation"
   shortcut?: string
+  href?: string
+  action?: PaletteAction
 }
 
 const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "new-patient",
     label: "New patient",
-    keywords: "add create register patient",
+    keywords: "add create register patient signup",
     href: "/patients/new",
     icon: UserPlus,
     capability: "patients.manage",
@@ -71,9 +85,18 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
     group: "actions",
   },
   {
+    id: "toggle-sidebar",
+    label: "Toggle sidebar",
+    keywords: "collapse expand sidebar rail navigation",
+    icon: PanelLeft,
+    group: "actions",
+    action: "toggle-sidebar",
+    shortcut: "\\",
+  },
+  {
     id: "nav-overview",
     label: "Overview",
-    keywords: "dashboard home summary",
+    keywords: "dashboard home summary today",
     href: "/overview",
     icon: LayoutDashboard,
     capability: "dashboard.view",
@@ -82,7 +105,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "nav-patients",
     label: "Patients",
-    keywords: "directory records search patients",
+    keywords: "directory records search patients list",
     href: "/patients",
     icon: Users,
     capability: "patients.view",
@@ -91,7 +114,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "nav-calendar",
     label: "Calendar",
-    keywords: "appointments schedule visits",
+    keywords: "appointments schedule visits diary",
     href: "/calendar",
     icon: CalendarDays,
     capability: "appointments.view",
@@ -100,7 +123,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "nav-profile",
     label: "My Profile",
-    keywords: "account password avatar profile",
+    keywords: "account password avatar profile personal",
     href: "/profile",
     icon: User,
     capability: "profile.view",
@@ -109,7 +132,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "nav-team",
     label: "Team & Access",
-    keywords: "staff users roles access requests",
+    keywords: "staff users roles access requests members",
     href: "/team",
     icon: ShieldCheck,
     capability: "team.view",
@@ -118,7 +141,7 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   {
     id: "nav-settings",
     label: "Settings",
-    keywords: "google calendar invitations settings",
+    keywords: "google calendar invitations preferences configuration",
     href: "/settings",
     icon: Settings,
     capability: "settings.manage",
@@ -126,27 +149,97 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
   },
 ]
 
-// In-memory only: never persisted to browser storage to protect patient privacy.
-const recentPatientsByUser = new Map<string, QuickPatientResult[]>()
-
-function recordRecentPatient(userId: string, patient: QuickPatientResult) {
-  const existing = recentPatientsByUser.get(userId) ?? []
-  const next = [patient, ...existing.filter((p) => p.id !== patient.id)].slice(0, 4)
-  recentPatientsByUser.set(userId, next)
+function queryTokens(raw: string): string[] {
+  return raw.trim().toLowerCase().split(/\s+/).filter(Boolean)
 }
+
+/** Local command filtering with small deterministic ranking tiers. */
+function filterCommands(commands: PaletteCommand[], rawQuery: string): PaletteCommand[] {
+  const tokens = queryTokens(rawQuery)
+  if (tokens.length === 0) return commands
+  const lowered = rawQuery.trim().toLowerCase()
+  return commands
+    .map((cmd, index) => {
+      const label = cmd.label.toLowerCase()
+      const haystack = `${cmd.label} ${cmd.keywords}`.toLowerCase()
+      if (!tokens.every((t) => haystack.includes(t))) return null
+      const tier = label.startsWith(tokens[0]) ? 0 : label.includes(lowered) ? 1 : 2
+      return { cmd, index, tier }
+    })
+    .filter((entry): entry is { cmd: PaletteCommand; index: number; tier: number } => entry !== null)
+    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map((entry) => entry.cmd)
+}
+
+/** Exact-identifier-first ranking over the bounded remote result set. */
+function rankPatients(rows: QuickPatientResult[], rawQuery: string): QuickPatientResult[] {
+  const q = rawQuery.trim().toLowerCase()
+  if (!q) return rows
+  const qCode = q.replace(/[\s-]/g, "")
+  const qDigits = q.replace(/\D/g, "")
+  const tokens = queryTokens(rawQuery)
+  const tier = (p: QuickPatientResult): number => {
+    if (p.op_number.toLowerCase() === qCode) return 0
+    const phoneDigits = p.phone?.replace(/\D/g, "") ?? ""
+    if (qDigits.length >= 4 && phoneDigits.endsWith(qDigits)) return 1
+    const name = p.full_name.toLowerCase()
+    if (name.startsWith(q)) return 2
+    if (tokens.every((t) => name.includes(t))) return 3
+    if (name.includes(q)) return 4
+    return 5
+  }
+  return rows
+    .map((p, index) => ({ p, index, tier: tier(p) }))
+    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map((entry) => entry.p)
+}
+
+/** Safe React-composed match highlighting (exact substring only). */
+function Highlighted({ text, query }: { text: string; query: string }) {
+  const tokens = queryTokens(query)
+  if (tokens.length === 0) return <>{text}</>
+  const lower = text.toLowerCase()
+  let best: { start: number; end: number } | null = null
+  for (const token of tokens) {
+    const start = lower.indexOf(token)
+    if (start >= 0 && (!best || start < best.start || (start === best.start && token.length > best.end - best.start))) {
+      best = { start, end: start + token.length }
+    }
+  }
+  if (!best) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, best.start)}
+      <mark className="rounded-[3px] bg-primary-soft px-0.5 text-primary-hover">
+        {text.slice(best.start, best.end)}
+      </mark>
+      {text.slice(best.end)}
+    </>
+  )
+}
+
+// Recent patients live in patient-search.ts (session-scoped, in memory
+// only, single signed-in user) so the record page can register visits
+// without importing this component.
 
 /**
  * Application-wide Command Palette (⌘K / Ctrl+K):
- * combines capability-gated navigation and quick actions with debounced
- * server-side patient search and session-only recent records.
+ * capability-gated navigation + quick actions (local fuzzy filtering),
+ * debounced server-side patient search with exact-identifier ranking,
+ * bounded upcoming-appointment search, contextual current-patient
+ * commands, and session-only recent records. cmdk filtering is disabled
+ * (`shouldFilter={false}`) so valid remote results are never removed by
+ * a second local filter — local commands are ranked here instead.
  */
 export function PatientCommandPalette({
   open,
   onOpenChange,
 }: PatientCommandPaletteProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { state: authState, can } = useAuth()
   const canViewPatients = can("patients.view")
+  const canViewAppointments = can("appointments.view")
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
@@ -157,6 +250,7 @@ export function PatientCommandPalette({
         : ANONYMOUS_IDENTITY,
     [authState],
   )
+  const userId = authState.status === "ready" ? authState.userId : "anonymous"
   const [query, setQuery] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
 
@@ -171,7 +265,7 @@ export function PatientCommandPalette({
     const trimmed = query.trim()
     const timer = window.setTimeout(
       () => setDebouncedQuery(trimmed),
-      trimmed ? 160 : 0,
+      trimmed ? 180 : 0,
     )
     return () => window.clearTimeout(timer)
   }, [query])
@@ -184,36 +278,73 @@ export function PatientCommandPalette({
         limit: 10,
         select: "id, op_number, full_name, phone",
       }),
-    enabled: open && canViewPatients && isSupabaseConfigured,
+    enabled: open && canViewPatients && isSupabaseConfigured && debouncedQuery.length > 0,
     ...patientsListPolicy,
   })
 
-  const rows = searchQuery.data?.rows ?? []
+  const appointmentsQuery = useQuery({
+    queryKey: ["command-palette", "appointments", identity, debouncedQuery] as const,
+    queryFn: () => searchAppointmentsForPalette(debouncedQuery),
+    enabled: open && canViewAppointments && isSupabaseConfigured && debouncedQuery.trim().length >= 2,
+    ...patientsListPolicy,
+  })
+
+  const currentPatientMatch = location.pathname.match(/^\/patients\/([^/]+)(?:\/edit)?$/)
+  const currentPatientId =
+    currentPatientMatch && currentPatientMatch[1] !== "new" ? currentPatientMatch[1] : null
+  const currentPatientQuery = useQuery({
+    queryKey: patientsKeys.record(identity, currentPatientId ?? ""),
+    queryFn: () => loadPatient(currentPatientId as string),
+    enabled: open && canViewPatients && isSupabaseConfigured && !!currentPatientId,
+    ...patientRecordPolicy,
+  })
+  const currentPatient = currentPatientQuery.data?.patient
+
+  // Results belong to the debounced query; while the user is still typing
+  // (debounce pending) the previous query's rows are already obsolete.
+  const querySettled = debouncedQuery === query.trim()
+  const rows = React.useMemo(
+    () => (querySettled ? rankPatients(searchQuery.data?.rows ?? [], debouncedQuery) : []),
+    [searchQuery.data, debouncedQuery, querySettled],
+  )
+  const appointmentRows = querySettled ? (appointmentsQuery.data ?? []) : []
   const recentPatients =
     authState.status === "ready" && !debouncedQuery
-      ? recentPatientsByUser.get(authState.userId) ?? []
+      ? getRecentPatients(authState.userId)
       : []
 
-  const error = searchQuery.isError
-    ? "Could not search patients. Check your connection."
+  const error = searchQuery.isError || appointmentsQuery.isError
+    ? "Could not search. Check your connection — commands below still work."
     : null
 
   const authorizedActions = React.useMemo(
     () =>
-      PALETTE_COMMANDS.filter(
-        (cmd) =>
-          cmd.group === "actions" && (!cmd.capability || can(cmd.capability)),
+      filterCommands(
+        PALETTE_COMMANDS.filter(
+          (cmd) => cmd.group === "actions" && (!cmd.capability || can(cmd.capability)),
+        ),
+        query,
       ),
-    [can],
+    [can, query],
   )
 
   const authorizedNav = React.useMemo(
     () =>
-      PALETTE_COMMANDS.filter(
-        (cmd) =>
-          cmd.group === "navigation" && (!cmd.capability || can(cmd.capability)),
+      filterCommands(
+        PALETTE_COMMANDS.filter(
+          (cmd) =>
+            cmd.group === "navigation" && (!cmd.capability || can(cmd.capability)),
+        ),
+        query,
       ),
-    [can],
+    [can, query],
+  )
+
+  const isMac = React.useMemo(
+    () =>
+      typeof navigator !== "undefined" &&
+      /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent),
+    [],
   )
 
   const selectDestination = (href: string) => {
@@ -229,18 +360,59 @@ export function PatientCommandPalette({
     navigate(`/patients/${patient.id}`)
   }
 
+  const selectAppointment = (appointmentId: string, date: string) => {
+    try {
+      window.sessionStorage.setItem(`dentallife:calendar-date:${userId}`, date)
+    } catch {
+      // Ignore storage access errors; calendar still opens at today.
+    }
+    onOpenChange(false)
+    navigate("/calendar")
+    void appointmentId
+  }
+
+  const onActionCommand = (action: PaletteAction) => {
+    onOpenChange(false)
+    if (action === "toggle-sidebar") {
+      window.dispatchEvent(new CustomEvent("dentallife:toggle-sidebar"))
+    } else if (action === "focus-directory-search") {
+      window.setTimeout(() => {
+        document.getElementById("patients-search-input")?.focus()
+      }, 50)
+    }
+  }
+
+  const onCommandSelect = (cmd: PaletteCommand) => {
+    if (cmd.action) onActionCommand(cmd.action)
+    else if (cmd.href) selectDestination(cmd.href)
+  }
+
+  const showContextual = Boolean(currentPatientId && currentPatient)
+  const firstName = currentPatient?.full_name.split(" ")[0]
+  const hasAnyResults =
+    rows.length > 0 ||
+    appointmentRows.length > 0 ||
+    authorizedActions.length > 0 ||
+    authorizedNav.length > 0 ||
+    recentPatients.length > 0 ||
+    showContextual
+  const remoteSearching = !querySettled || searchQuery.isFetching || appointmentsQuery.isFetching
+
   return (
     <CommandDialog
       mobileSheet
+      shouldFilter={false}
       open={open}
       onOpenChange={onOpenChange}
       title="Command palette"
       description="Jump to pages, run quick actions, or search patients by name, phone, or OP number"
+      className="sm:max-w-xl"
     >
       <CommandInput
-        placeholder="Search patients, pages, or actions..."
+        placeholder="Search patients, appointments, or commands…"
         value={query}
         onValueChange={setQuery}
+        aria-label="Search patients, appointments, or commands"
       />
       <CommandList>
         {error && (
@@ -248,31 +420,66 @@ export function PatientCommandPalette({
             {error}
           </p>
         )}
-        <CommandEmpty>
-          {searchQuery.isFetching ? (
-            <span className="inline-flex items-center gap-2 text-gray-500">
-              <Spinner className="size-3.5" aria-hidden="true" />
-              Searching…
-            </span>
-          ) : (
-            "No matching patients or commands."
-          )}
-        </CommandEmpty>
+
+        {showContextual && currentPatient && (
+          <CommandGroup heading={`Current patient · ${currentPatient.full_name}`}>
+            <CommandItem
+              value={`current-view-${currentPatient.id}`}
+              onSelect={() => selectDestination(`/patients/${currentPatient.id}`)}
+            >
+              <User className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+              <span>View record</span>
+              <span className="ml-auto text-xs tabular-nums text-text-muted">
+                {currentPatient.op_number}
+              </span>
+            </CommandItem>
+            {can("patients.manage") && (
+              <CommandItem
+                value={`current-edit-${currentPatient.id}`}
+                onSelect={() => selectDestination(`/patients/${currentPatient.id}/edit`)}
+              >
+                <Pencil className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span>Edit details</span>
+              </CommandItem>
+            )}
+            {currentPatient.phone && (
+              <CommandItem
+                value={`current-call-${currentPatient.id}`}
+                onSelect={() => {
+                  onOpenChange(false)
+                  window.location.href = `tel:${currentPatient.phone?.replace(/[^+\d]/g, "")}`
+                }}
+              >
+                <Phone className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span>Call {firstName}</span>
+              </CommandItem>
+            )}
+            {currentPatient.email && (
+              <CommandItem
+                value={`current-email-${currentPatient.id}`}
+                onSelect={() => {
+                  onOpenChange(false)
+                  window.location.href = `mailto:${currentPatient.email}`
+                }}
+              >
+                <Mail className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span>Email {firstName}</span>
+              </CommandItem>
+            )}
+          </CommandGroup>
+        )}
 
         {recentPatients.length > 0 && (
           <CommandGroup heading="Recent patients">
             {recentPatients.map((p) => (
               <CommandItem
                 key={`recent-${p.id}`}
-                value={`recent ${p.full_name} ${p.op_number} ${p.phone ?? ""}`}
+                value={`recent-${p.id}`}
                 onSelect={() => selectPatient(p)}
               >
-                <User
-                  className="mr-2 size-4 text-gray-400"
-                  aria-hidden={true}
-                />
+                <User className="mr-2 size-4 text-text-muted" aria-hidden={true} />
                 <span className="truncate font-medium">{p.full_name}</span>
-                <span className="ml-auto text-xs tabular-nums text-gray-500">
+                <span className="ml-auto text-xs tabular-nums text-text-muted">
                   {p.op_number}
                 </span>
               </CommandItem>
@@ -280,31 +487,66 @@ export function PatientCommandPalette({
           </CommandGroup>
         )}
 
-        {canViewPatients && rows.length > 0 && (
-          <CommandGroup
-            heading={debouncedQuery ? "Matching patients" : "Patients"}
-          >
+        {rows.length > 0 && (
+          <CommandGroup heading={debouncedQuery ? "Matching patients" : "Patients"}>
             {rows.map((p) => (
               <CommandItem
                 key={p.id}
-                value={`${p.full_name} ${p.op_number} ${p.phone ?? ""}`}
+                value={`patient-${p.id}`}
                 onSelect={() => selectPatient(p)}
               >
-                <User
-                  className="mr-2 size-4 text-gray-400"
-                  aria-hidden={true}
-                />
-                <span className="truncate font-medium">{p.full_name}</span>
+                <User className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span className="truncate font-medium">
+                  <Highlighted text={p.full_name} query={debouncedQuery} />
+                </span>
                 {p.phone && (
-                  <span className="ml-2 hidden text-xs tabular-nums text-gray-400 sm:inline">
-                    {p.phone}
+                  <span className="ml-2 hidden text-xs tabular-nums text-text-muted sm:inline">
+                    <Highlighted text={p.phone} query={debouncedQuery} />
                   </span>
                 )}
-                <span className="ml-auto text-xs tabular-nums text-gray-500">
-                  {p.op_number}
+                <span className="ml-auto text-xs tabular-nums text-text-muted">
+                  <Highlighted text={p.op_number} query={debouncedQuery} />
                 </span>
               </CommandItem>
             ))}
+          </CommandGroup>
+        )}
+
+        {appointmentRows.length > 0 && (
+          <CommandGroup heading="Appointments">
+            {appointmentRows.map((appt) => (
+              <CommandItem
+                key={`appt-${appt.id}`}
+                value={`appointment-${appt.id}`}
+                onSelect={() => selectAppointment(appt.id, appt.date)}
+              >
+                <CalendarDays className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span className="truncate font-medium">
+                  <Highlighted text={appt.patient_name} query={debouncedQuery} />
+                </span>
+                <span className="ml-2 hidden text-xs text-text-muted sm:inline">
+                  {appt.reason}
+                </span>
+                <span className="ml-auto text-xs whitespace-nowrap tabular-nums text-text-muted">
+                  {formatKolkataDateTime(appt.start_at)}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
+        {location.pathname === "/patients" && canViewPatients && (
+          <CommandGroup heading="This workspace">
+            <CommandItem
+              value="focus-directory-search"
+              onSelect={() => onActionCommand("focus-directory-search")}
+            >
+              <Search className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+              <span>Focus patient search</span>
+              <span className="ml-auto">
+                <Kbd>/</Kbd>
+              </span>
+            </CommandItem>
           </CommandGroup>
         )}
 
@@ -315,16 +557,17 @@ export function PatientCommandPalette({
               {authorizedActions.map((cmd) => (
                 <CommandItem
                   key={cmd.id}
-                  value={`${cmd.label} ${cmd.keywords}`}
-                  onSelect={() => selectDestination(cmd.href)}
+                  value={`command-${cmd.id}`}
+                  onSelect={() => onCommandSelect(cmd)}
                 >
-                  <cmd.icon
-                    className="mr-2 size-4 text-gray-500"
-                    aria-hidden={true}
-                  />
-                  <span>{cmd.label}</span>
+                  <cmd.icon className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                  <span>
+                    <Highlighted text={cmd.label} query={query} />
+                  </span>
                   {cmd.shortcut && (
-                    <CommandShortcut>{cmd.shortcut}</CommandShortcut>
+                    <span className="ml-auto">
+                      <Kbd>{isMac ? `⌘${cmd.shortcut}` : `Ctrl+${cmd.shortcut}`}</Kbd>
+                    </span>
                   )}
                 </CommandItem>
               ))}
@@ -339,20 +582,49 @@ export function PatientCommandPalette({
               {authorizedNav.map((cmd) => (
                 <CommandItem
                   key={cmd.id}
-                  value={`${cmd.label} ${cmd.keywords}`}
-                  onSelect={() => selectDestination(cmd.href)}
+                  value={`nav-${cmd.id}`}
+                  onSelect={() => onCommandSelect(cmd)}
                 >
-                  <cmd.icon
-                    className="mr-2 size-4 text-gray-500"
-                    aria-hidden={true}
-                  />
-                  <span>{cmd.label}</span>
+                  <cmd.icon className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                  <span>
+                    <Highlighted text={cmd.label} query={query} />
+                  </span>
                 </CommandItem>
               ))}
             </CommandGroup>
           </>
         )}
+
+        {query.trim() && !hasAnyResults && (
+          <div className="px-3 py-6 text-center">
+            {remoteSearching ? (
+              <span className="inline-flex items-center gap-2 text-sm text-text-muted">
+                <Spinner className="size-3.5" aria-hidden="true" />
+                Searching…
+              </span>
+            ) : (
+              <p className="text-sm text-text-muted">No matches for “{query.trim()}”</p>
+            )}
+          </div>
+        )}
+        {remoteSearching && hasAnyResults && (
+          <p className="flex items-center gap-2 px-3 py-1.5 text-xs text-text-muted">
+            <Spinner className="size-3" aria-hidden="true" />
+            Searching…
+          </p>
+        )}
       </CommandList>
+      <div className="flex items-center gap-4 border-t border-border px-3 py-2 text-xs text-text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>↑↓</Kbd> Navigate
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Kbd>↵</Kbd> Open
+        </span>
+        <span className="ml-auto inline-flex items-center gap-1.5">
+          <Kbd>{isMac ? "⌘K" : "Ctrl+K"}</Kbd> Toggle
+        </span>
+      </div>
     </CommandDialog>
   )
 }

@@ -48,11 +48,15 @@ function installSearch(rows: typeof RECENT | (() => typeof RECENT)) {
 }
 
 describe("PatientCommandPalette", () => {
-  test("lists recent patients for an empty query and navigates on select", async () => {
+  test("searches patients by query and navigates on select", async () => {
     const user = userEvent.setup()
     installSearch(RECENT)
     const { router } = renderPalette()
 
+    await user.type(
+      screen.getByPlaceholderText(/search patients, appointments/i),
+      "Aarav",
+    )
     const item = await screen.findByText("Aarav Sharma")
     await user.click(item)
 
@@ -64,16 +68,22 @@ describe("PatientCommandPalette", () => {
   test("hides the previous result set as soon as the query changes", async () => {
     const user = userEvent.setup()
     installSearch(RECENT)
-    server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/search_active_patients`, async ({ request }) => {
-      expect(await request.json()).toEqual({ p_name_pattern: "%z%", p_code_pattern: "%z%", p_limit: 12 })
-      return HttpResponse.json([{ ...RECENT[0], full_name: "Zoya Rao" }])
-    }))
     renderPalette()
 
+    await user.type(
+      screen.getByPlaceholderText(/search patients, appointments/i),
+      "Aarav",
+    )
     expect(await screen.findByText("Aarav Sharma")).toBeInTheDocument()
 
+    server.use(
+      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
+        HttpResponse.json([{ ...RECENT[0], full_name: "Zoya Rao" }]),
+      ),
+    )
+    await user.clear(screen.getByPlaceholderText(/search patients, appointments/i))
     await user.type(
-      screen.getByPlaceholderText(/search patients by name/i),
+      screen.getByPlaceholderText(/search patients, appointments/i),
       "z",
     )
 
@@ -92,8 +102,12 @@ describe("PatientCommandPalette", () => {
     )
     renderPalette()
 
+    await user.type(
+      screen.getByPlaceholderText(/search patients, appointments/i),
+      "x",
+    )
     expect(
-      await screen.findByText(/could not search patients/i),
+      await screen.findByText(/could not search/i),
     ).toBeInTheDocument()
     await user.keyboard("{Escape}")
   })

@@ -322,3 +322,23 @@ Do:
   scaling; the page never overflows horizontally.
 - **Kept deliberately:** auth calmness, dashboard tonal bands (no metric
   card grid), shell composition, all token systems from 11.10–11.13.
+
+## Phase 13.1 revision (primitive tokenization)
+
+- **Tremor primitives now speak DentalLife tokens (light mode):** Button,
+  Input, Textarea, Select, Checkbox, RadioGroup, Badge, Card, Table and
+  Dialog no longer hardcode Tailwind blue/gray/red palettes. Primary actions
+  use `--color-primary` (hover/active from the same ramp) at elevation 2,
+  depressing to elevation 1 at scale .99 on press; fields sit on the named
+  `--color-input-bg` recessed tint and brighten to surface on focus with the
+  primary ring; menus/popovers use elevation 4, dialogs elevation 5 at
+  container radius; badges map to the semantic status pairs.
+- **Motion tokens applied consistently:** hover 120ms, press 150ms with
+  70ms acknowledgement feel via scale, selection 160ms (checkbox/radio
+  indicators animate in), dialog entrance 220ms / exit 110ms, shared
+  `--animate-hide` exit 110ms. Interruptible CSS transitions only — no new
+  animation dependency; the global reduced-motion guard (60ms cap) stands.
+- Scoped `dark:` variants inside `.dark` surfaces are preserved as-is; no
+  global dark mode is introduced. Full visual-depth (13.2) and spring
+  motion (13.3) passes remain ahead — this batch establishes the token
+  foundation they inherit.

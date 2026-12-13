@@ -38,7 +38,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 overflow-y-auto bg-black/70 data-[state=open]:animate-dialog-overlay-show",
+        "fixed inset-0 z-50 overflow-y-auto bg-black/70 data-[state=open]:animate-dialog-overlay-show data-[state=closed]:animate-hide",
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-[95vw] max-w-lg overflow-y-auto overscroll-contain gap-4 rounded-md border border-gray-200 bg-white p-6 shadow-lg data-[state=open]:animate-dialog-content-show dark:border-gray-900 dark:bg-[#090E1A]",
+          "fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-[95vw] max-w-lg overflow-y-auto overscroll-contain gap-4 rounded-lg border border-border-subtle bg-surface p-6 shadow-elev-5 data-[state=open]:animate-dialog-content-show data-[state=closed]:animate-hide dark:border-gray-900 dark:bg-[#090E1A]",
           mobileSheet &&
             "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[88dvh] max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom-8 data-[state=closed]:slide-out-to-bottom-8",
           className,

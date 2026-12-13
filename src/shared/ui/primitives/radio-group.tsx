@@ -26,19 +26,19 @@ function RadioGroupItem({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-item"
       className={cn(
-        "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-full shadow-xs outline-hidden ring-1 ring-inset transition duration-100 enabled:cursor-pointer",
-        "bg-white text-white ring-gray-300 dark:bg-gray-950 dark:ring-gray-800",
-        "disabled:bg-gray-100 disabled:ring-gray-300",
-        "data-[state=checked]:bg-blue-500 data-[state=checked]:ring-0",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-offset-1",
-        "aria-invalid:ring-red-500",
+        "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-full shadow-elev-recessed outline-hidden ring-1 ring-inset transition duration-[var(--motion-select)] ease-[var(--ease-out)] enabled:cursor-pointer",
+        "bg-surface text-white ring-border-standard dark:bg-gray-950 dark:ring-gray-800",
+        "disabled:bg-surface-disabled disabled:ring-border-standard",
+        "data-[state=checked]:bg-primary data-[state=checked]:ring-0",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1",
+        "aria-invalid:ring-danger",
         className,
       )}
       {...props}
     >
       <RadioGroupPrimitive.Indicator
         data-slot="radio-group-indicator"
-        className="flex size-full items-center justify-center"
+        className="flex size-full items-center justify-center animate-in fade-in-0 zoom-in-50 duration-[var(--motion-select)]"
       >
         <span className="size-1.5 rounded-full bg-white" />
       </RadioGroupPrimitive.Indicator>

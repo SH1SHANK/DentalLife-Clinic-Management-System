@@ -16,7 +16,7 @@ function Card({
       data-slot="card"
       tremor-id="tremor-raw"
       className={cn(
-        "relative flex min-w-0 flex-col gap-5 rounded-lg border border-gray-200 bg-white py-5 text-left shadow-xs dark:border-gray-900 dark:bg-[#090E1A]",
+        "relative flex min-w-0 flex-col gap-5 rounded-lg border border-border-subtle bg-surface py-5 text-left shadow-elev-1 dark:border-gray-900 dark:bg-[#090E1A]",
         className,
       )}
       {...props}
@@ -42,7 +42,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "font-semibold text-gray-900 dark:text-gray-50",
+        "font-semibold text-text dark:text-gray-50",
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-gray-600 dark:text-gray-400", className)}
+      className={cn("text-sm text-text-muted dark:text-gray-400", className)}
       {...props}
     />
   )

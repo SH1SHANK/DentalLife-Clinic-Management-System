@@ -8,27 +8,27 @@ import { cn } from "@/shared/lib/utils"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 
 const buttonVariants = cva(
-  "relative inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border text-center text-sm font-medium shadow-xs transition-all duration-100 ease-in-out disabled:pointer-events-none disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-offset-1 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0",
+  "relative inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border text-center text-sm font-medium shadow-elev-1 transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--motion-hover)] ease-[var(--ease-out)] active:scale-[0.99] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "border-transparent bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300 disabled:text-white dark:bg-blue-500 dark:hover:bg-blue-600 dark:disabled:bg-blue-800 dark:disabled:text-blue-400",
+          "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white dark:bg-blue-500 dark:hover:bg-blue-600 dark:disabled:bg-blue-800 dark:disabled:text-blue-400",
         primary:
-          "border-transparent bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300 disabled:text-white dark:bg-blue-500 dark:hover:bg-blue-600 dark:disabled:bg-blue-800 dark:disabled:text-blue-400",
+          "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white dark:bg-blue-500 dark:hover:bg-blue-600 dark:disabled:bg-blue-800 dark:disabled:text-blue-400",
         secondary:
-          "border-gray-300 bg-white text-gray-900 hover:bg-gray-50 disabled:text-gray-400 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60 dark:disabled:text-gray-600",
+          "border-border-standard bg-surface text-text hover:bg-hover-subtle active:bg-surface-low disabled:text-outline dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60 dark:disabled:text-gray-600",
         muted:
-          "shadow-none border-transparent bg-gray-200 text-gray-900 hover:bg-gray-300/70 disabled:bg-gray-100 disabled:text-gray-400 dark:bg-gray-900 dark:text-gray-50 dark:hover:bg-gray-800/80 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
+          "shadow-none border-transparent bg-surface-low text-text hover:bg-surface-high disabled:bg-surface-low disabled:text-outline dark:bg-gray-900 dark:text-gray-50 dark:hover:bg-gray-800/80 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
         destructive:
-          "border-transparent bg-red-600 text-white hover:bg-red-700 disabled:bg-red-300 disabled:text-white dark:bg-red-700 dark:hover:bg-red-600 dark:disabled:bg-red-950 dark:disabled:text-red-400",
+          "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white dark:bg-red-700 dark:hover:bg-red-600 dark:disabled:bg-red-950 dark:disabled:text-red-400",
         danger:
-          "border-transparent bg-red-600 text-white hover:bg-red-700 disabled:bg-red-300 disabled:text-white dark:bg-red-700 dark:hover:bg-red-600 dark:disabled:bg-red-950 dark:disabled:text-red-400",
+          "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white dark:bg-red-700 dark:hover:bg-red-600 dark:disabled:bg-red-950 dark:disabled:text-red-400",
         outline:
-          "border-gray-300 bg-white text-gray-900 hover:bg-gray-50 disabled:text-gray-400 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60",
+          "border-border-standard bg-surface text-text hover:bg-hover-subtle disabled:text-outline dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60",
         ghost:
-          "shadow-none border-transparent bg-transparent text-gray-900 hover:bg-gray-100 disabled:text-gray-400 dark:text-gray-50 dark:hover:bg-gray-800/80 dark:disabled:text-gray-600",
-        link: "shadow-none border-transparent text-blue-600 underline-offset-4 hover:underline dark:text-blue-400",
+          "shadow-none border-transparent bg-transparent text-text hover:bg-hover-subtle disabled:text-outline dark:text-gray-50 dark:hover:bg-gray-800/80 dark:disabled:text-gray-600",
+        link: "shadow-none border-transparent text-primary underline-offset-4 hover:underline dark:text-blue-400",
       },
       size: {
         default: "h-9 px-3 py-2",

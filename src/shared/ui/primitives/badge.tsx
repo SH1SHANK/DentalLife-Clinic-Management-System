@@ -12,37 +12,37 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-blue-50 text-blue-900 ring-blue-500/30 dark:bg-blue-400/10 dark:text-blue-400 dark:ring-blue-400/30",
+          "bg-primary-soft text-primary-hover ring-primary/25 dark:bg-blue-400/10 dark:text-blue-400 dark:ring-blue-400/30",
         secondary:
-          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
+          "bg-surface-low text-text ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
         neutral:
-          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
+          "bg-surface-low text-text ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
         success:
-          "bg-emerald-50 text-emerald-900 ring-emerald-600/30 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20",
+          "bg-success-soft text-success-text ring-success/30 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20",
         warning:
-          "bg-yellow-50 text-yellow-900 ring-yellow-600/30 dark:bg-yellow-400/10 dark:text-yellow-500 dark:ring-yellow-400/20",
+          "bg-warning-soft text-warning-text ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500 dark:ring-yellow-400/20",
         destructive:
-          "bg-red-50 text-red-900 ring-red-600/20 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
+          "bg-danger-soft text-danger-text ring-danger/25 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
         danger:
-          "bg-red-50 text-red-900 ring-red-600/20 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
+          "bg-danger-soft text-danger-text ring-danger/25 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
         outline:
-          "bg-white text-gray-900 ring-gray-300 dark:bg-gray-950 dark:text-gray-100 dark:ring-gray-700",
+          "bg-surface text-text ring-border-standard dark:bg-gray-950 dark:text-gray-100 dark:ring-gray-700",
         scheduled:
-          "bg-blue-50 text-blue-900 ring-blue-500/30 dark:bg-blue-400/10 dark:text-blue-400",
+          "bg-primary-soft text-[var(--status-scheduled-fg)] ring-primary/25 dark:bg-blue-400/10 dark:text-blue-400",
         "checked-in":
-          "bg-yellow-50 text-yellow-900 ring-yellow-600/30 dark:bg-yellow-400/10 dark:text-yellow-500",
+          "bg-warning-soft text-[var(--status-checked-in-fg)] ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500",
         "in-chair":
-          "bg-purple-50 text-purple-900 ring-purple-600/30 dark:bg-purple-400/10 dark:text-purple-400",
+          "bg-brand-tertiary-soft text-[var(--status-in-chair-fg)] ring-brand-tertiary/25 dark:bg-purple-400/10 dark:text-purple-400",
         completed:
-          "bg-emerald-50 text-emerald-900 ring-emerald-600/30 dark:bg-emerald-400/10 dark:text-emerald-400",
+          "bg-success-soft text-[var(--status-completed-fg)] ring-success/30 dark:bg-emerald-400/10 dark:text-emerald-400",
         pending:
-          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400",
+          "bg-surface-low text-text-muted ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400",
         "follow-up-due":
-          "bg-yellow-50 text-yellow-900 ring-yellow-600/30 dark:bg-yellow-400/10 dark:text-yellow-500",
+          "bg-warning-soft text-[var(--status-follow-up-due-fg)] ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500",
         cancelled:
-          "bg-red-50 text-red-900 ring-red-600/20 dark:bg-red-400/10 dark:text-red-400",
+          "bg-danger-soft text-[var(--status-cancelled-fg)] ring-danger/25 dark:bg-red-400/10 dark:text-red-400",
         "no-show":
-          "bg-gray-50 text-gray-900 ring-gray-500/30 dark:bg-gray-400/10 dark:text-gray-400",
+          "bg-surface-low text-[var(--status-no-show-fg)] ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400",
       },
     },
     defaultVariants: {

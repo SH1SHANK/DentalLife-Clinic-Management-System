@@ -26,11 +26,11 @@ export function PageHeader({
       )}
     >
       <div className="min-w-0">
-        <h2 className="font-heading text-lg font-semibold tracking-[-0.015em] text-gray-900">
+        <h2 className="font-heading text-lg font-semibold tracking-[-0.015em] text-text">
           {title}
         </h2>
         {description && (
-          <p className="mt-0.5 text-sm text-gray-500">{description}</p>
+          <p className="mt-0.5 text-sm text-text-muted">{description}</p>
         )}
       </div>
       {actions && (
@@ -82,19 +82,19 @@ export function KpiStripItem({
 }: KpiStripItemProps) {
   return (
     <div className={cn("min-w-0", className)}>
-      <dt className="text-xs font-medium text-gray-500 sm:text-sm">{label}</dt>
+      <dt className="text-xs font-medium text-text-muted sm:text-sm">{label}</dt>
       <dd className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
         <span
           className={cn(
             "text-2xl font-semibold tracking-[-0.02em]",
-            tone === "accent" && "text-blue-700",
+            tone === "accent" && "text-primary-hover",
             tone === "warn" && "text-amber-700",
-            tone === "default" && "text-gray-900",
+            tone === "default" && "text-text",
           )}
         >
           {value}
         </span>
-        {hint && <span className="text-xs font-medium text-gray-500">{hint}</span>}
+        {hint && <span className="text-xs font-medium text-text-muted">{hint}</span>}
       </dd>
     </div>
   )
@@ -171,12 +171,12 @@ export function FormSection({
       <div className="md:col-span-1">
         <h2
           id={id ? `${id}-heading` : undefined}
-          className="text-sm font-semibold text-gray-900"
+          className="text-sm font-semibold text-text"
         >
           {title}
         </h2>
         {description && (
-          <p className="mt-1 text-sm leading-relaxed text-gray-500">
+          <p className="mt-1 text-sm leading-relaxed text-text-muted">
             {description}
           </p>
         )}
@@ -222,14 +222,14 @@ export function SettingsSection({
         <div className="flex items-center gap-2">
           <h2
             id={id ? `${id}-heading` : undefined}
-            className="text-sm font-semibold text-gray-900"
+            className="text-sm font-semibold text-text"
           >
             {title}
           </h2>
           {badge}
         </div>
         {description && (
-          <p className="mt-1 text-sm leading-relaxed text-gray-500">
+          <p className="mt-1 text-sm leading-relaxed text-text-muted">
             {description}
           </p>
         )}

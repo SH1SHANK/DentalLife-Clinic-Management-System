@@ -44,15 +44,15 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "group/trigger flex w-fit select-none items-center justify-between gap-2 truncate rounded-md border px-3 py-2 shadow-xs outline-hidden transition sm:text-sm",
-        "border-gray-300 dark:border-gray-800",
-        "text-gray-900 dark:text-gray-50",
-        "data-placeholder:text-gray-500 dark:data-placeholder:text-gray-500",
-        "bg-[#f6f8fb] dark:bg-gray-950",
-        "hover:bg-gray-100/70 dark:hover:bg-gray-950/50",
-        "data-disabled:bg-gray-100 data-disabled:text-gray-400",
-        "focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-200 dark:focus:border-blue-700 dark:focus:ring-blue-700/30",
-        "aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-200",
+        "group/trigger flex w-fit select-none items-center justify-between gap-2 truncate rounded-md border px-3 py-2 shadow-elev-recessed outline-hidden transition-[border-color,background-color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)] sm:text-sm",
+        "border-border-standard dark:border-gray-800",
+        "text-text dark:text-gray-50",
+        "data-placeholder:text-outline dark:data-placeholder:text-gray-500",
+        "bg-input-bg dark:bg-gray-950",
+        "hover:border-border-strong hover:bg-surface dark:hover:bg-gray-950/50",
+        "data-disabled:bg-surface-disabled data-disabled:text-outline",
+        "focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 dark:focus:border-blue-700 dark:focus:ring-blue-700/30",
+        "aria-invalid:border-danger aria-invalid:ring-2 aria-invalid:ring-danger/20",
         "data-[size=default]:h-10 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
@@ -60,7 +60,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronsUpDown className="size-4 shrink-0 text-gray-400" />
+        <ChevronsUpDown className="size-4 shrink-0 text-outline" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )
@@ -78,7 +78,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "app-shell-layer relative z-50 overflow-hidden rounded-md border border-gray-200 bg-white text-gray-900 shadow-xl shadow-black/[2.5%] min-w-[calc(var(--radix-select-trigger-width)-2px)] max-w-[95vw] max-h-(--radix-select-content-available-height) origin-(--radix-select-content-transform-origin) will-change-[transform,opacity] data-[state=closed]:animate-hide data-[side=bottom]:animate-slide-down-and-fade data-[side=left]:animate-slide-left-and-fade data-[side=right]:animate-slide-right-and-fade data-[side=top]:animate-slide-up-and-fade",
+          "app-shell-layer relative z-50 overflow-hidden rounded-md border border-border-subtle bg-surface text-text shadow-elev-4 min-w-[calc(var(--radix-select-trigger-width)-2px)] max-w-[95vw] max-h-(--radix-select-content-available-height) origin-(--radix-select-content-transform-origin) will-change-[transform,opacity] data-[state=closed]:animate-hide data-[side=bottom]:animate-slide-down-and-fade data-[side=left]:animate-slide-left-and-fade data-[side=right]:animate-slide-right-and-fade data-[side=top]:animate-slide-up-and-fade",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className,
@@ -125,7 +125,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "grid cursor-pointer grid-cols-[1fr_20px] items-center gap-x-2 rounded-sm px-3 py-2 text-sm text-gray-900 outline-hidden transition-colors select-none data-[state=checked]:font-semibold data-disabled:pointer-events-none data-disabled:text-gray-400 focus:bg-gray-100 hover:bg-gray-100",
+        "grid cursor-pointer grid-cols-[1fr_20px] items-center gap-x-2 rounded-sm px-3 py-2 text-sm text-text outline-hidden transition-colors duration-[var(--motion-instant)] ease-[var(--ease-out)] select-none data-[state=checked]:font-semibold data-[state=checked]:text-primary-hover data-disabled:pointer-events-none data-disabled:text-outline focus:bg-hover-subtle hover:bg-hover-subtle",
         className,
       )}
       {...props}

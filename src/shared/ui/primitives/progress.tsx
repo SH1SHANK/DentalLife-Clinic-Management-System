@@ -26,7 +26,7 @@ function Progress({
       aria-valuemax={100}
       aria-valuenow={Math.round(clamped)}
       data-slot="progress"
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-[#e6ecf2]", className)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-low", className)}
       {...props}
     >
       <div

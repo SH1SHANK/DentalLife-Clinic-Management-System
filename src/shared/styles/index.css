@@ -95,6 +95,7 @@
   --color-border-subtle: #d5dee8;
   --color-border-standard: #c2d0df;
   --color-hover-subtle: #eef3f7;
+  --color-input-bg: #f6f8fb; /* recessed field surface (Phase 13.1: named token for the Tremor field tint) */
 
   /* ---------- Text & borders (blue-tinted neutrals) ---------- */
   --color-text: #272d35;
@@ -155,13 +156,13 @@
   --shadow-overlay: var(--shadow-elev-4);
 
   /* ---------- Tremor Raw motion keyframes ---------- */
-  --animate-hide: hide 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-hide: hide 110ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-down-and-fade: slideDownAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-left-and-fade: slideLeftAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-up-and-fade: slideUpAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-right-and-fade: slideRightAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-dialog-overlay-show: dialogOverlayShow 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-dialog-content-show: dialogContentShow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-dialog-overlay-show: dialogOverlayShow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-dialog-content-show: dialogContentShow 220ms cubic-bezier(0.16, 1, 0.3, 1);
 
   @keyframes hide {
     from { opacity: 1; }

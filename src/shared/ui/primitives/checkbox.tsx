@@ -15,23 +15,23 @@ function Checkbox({
       tremor-id="tremor-raw"
       checked={checked}
       className={cn(
-        "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-sm shadow-xs outline-hidden ring-1 ring-inset transition duration-100 enabled:cursor-pointer",
+        "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-sm shadow-elev-recessed outline-hidden ring-1 ring-inset transition duration-[var(--motion-select)] ease-[var(--ease-out)] enabled:cursor-pointer",
         "text-white dark:text-gray-50",
-        "bg-white dark:bg-gray-950",
-        "ring-gray-300 dark:ring-gray-800",
-        "data-disabled:bg-gray-100 data-disabled:text-gray-400 data-disabled:ring-gray-300",
+        "bg-surface dark:bg-gray-950",
+        "ring-border-standard dark:ring-gray-800",
+        "data-disabled:bg-surface-disabled data-disabled:text-outline data-disabled:ring-border-standard",
         "dark:data-disabled:bg-gray-800 dark:data-disabled:text-gray-500 dark:data-disabled:ring-gray-700",
-        "enabled:data-[state=checked]:bg-blue-500 enabled:data-[state=checked]:ring-0 enabled:data-[state=checked]:ring-transparent",
-        "enabled:data-[state=indeterminate]:bg-blue-500 enabled:data-[state=indeterminate]:ring-0 enabled:data-[state=indeterminate]:ring-transparent",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 focus-visible:ring-offset-1",
-        "aria-invalid:ring-red-500",
+        "enabled:data-[state=checked]:bg-primary enabled:data-[state=checked]:ring-0 enabled:data-[state=checked]:ring-transparent",
+        "enabled:data-[state=indeterminate]:bg-primary enabled:data-[state=indeterminate]:ring-0 enabled:data-[state=indeterminate]:ring-transparent",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1",
+        "aria-invalid:ring-danger",
         className,
       )}
       {...props}
     >
       <CheckboxPrimitives.Indicator
         data-slot="checkbox-indicator"
-        className="flex size-full items-center justify-center"
+        className="flex size-full items-center justify-center animate-in fade-in-0 zoom-in-75 duration-[var(--motion-select)]"
       >
         {checked === "indeterminate" ? (
           <svg

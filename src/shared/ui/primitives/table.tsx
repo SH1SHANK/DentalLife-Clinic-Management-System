@@ -13,7 +13,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
         data-slot="table"
         tremor-id="tremor-raw"
         className={cn(
-          "w-full caption-bottom border-b border-gray-200 tabular-nums dark:border-gray-800",
+          "w-full caption-bottom border-b border-border-subtle tabular-nums dark:border-gray-800",
           className,
         )}
         {...props}
@@ -50,7 +50,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t border-gray-200 text-left font-medium text-gray-900 dark:border-gray-800 dark:text-gray-50",
+        "border-t border-border-subtle text-left font-medium text-text dark:border-gray-800 dark:text-gray-50",
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "hover:bg-gray-50 data-[state=selected]:bg-blue-50/60 dark:hover:bg-gray-900/40",
+        "hover:bg-hover-subtle data-[state=selected]:bg-primary-soft dark:hover:bg-gray-900/40",
         "[&_td:last-child]:pr-4 [&_th:last-child]:pr-4",
         "[&_td:first-child]:pl-4 [&_th:first-child]:pl-4",
         className,
@@ -78,7 +78,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "border-b border-gray-200 px-4 py-3.5 text-left text-sm font-semibold text-gray-900 dark:border-gray-800 dark:text-gray-50",
+        "border-b border-border-subtle px-4 py-3.5 text-left text-sm font-semibold text-text dark:border-gray-800 dark:text-gray-50",
         className,
       )}
       {...props}
@@ -91,7 +91,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "p-4 text-sm text-gray-600 dark:text-gray-400",
+        "p-4 text-sm text-text-muted dark:text-gray-400",
         className,
       )}
       {...props}
@@ -106,7 +106,7 @@ function TableCaption({
   return (
     <caption
       data-slot="table-caption"
-      className={cn("mt-3 px-3 text-center text-sm text-gray-500", className)}
+      className={cn("mt-3 px-3 text-center text-sm text-text-muted", className)}
       {...props}
     />
   )

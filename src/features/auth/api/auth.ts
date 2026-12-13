@@ -292,6 +292,156 @@ export async function requestEmailChange(
   if (err) throw new Error(err.message)
 }
 
+export interface PasskeyRecord {
+  id: string
+  friendly_name?: string
+  created_at: string
+  last_used_at?: string
+}
+
+export function isPasskeySupported(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.PublicKeyCredential !== "undefined"
+  )
+}
+
+export async function signInWithGoogle(
+  redirectTo?: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  const target =
+    redirectTo ??
+    (typeof window !== "undefined"
+      ? `${window.location.origin}/overview`
+      : undefined)
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: target ? { redirectTo: target } : undefined,
+  })
+  if (error) {
+    return { ok: false, message: mapAuthError(error.message, error.status) }
+  }
+  return { ok: true }
+}
+
+function mapPasskeyError(error: { message?: string; code?: string; name?: string }): string {
+  const code = error.code ?? ""
+  const msg = (error.message ?? "").toLowerCase()
+  if (
+    error.name === "NotAllowedError" ||
+    error.name === "AbortError" ||
+    msg.includes("not allowed") ||
+    msg.includes("aborted") ||
+    msg.includes("cancelled") ||
+    msg.includes("canceled")
+  ) {
+    return "Passkey prompt was cancelled. Try again or sign in with your password."
+  }
+  if (code === "passkey_disabled") {
+    return "Passkey sign-in is not enabled on the authentication server."
+  }
+  if (code === "webauthn_credential_not_found") {
+    return "No matching passkey was found for this account."
+  }
+  if (code === "webauthn_credential_exists") {
+    return "This device passkey is already registered to your account."
+  }
+  if (code === "too_many_passkeys") {
+    return "You have reached the maximum number of passkeys for your account."
+  }
+  if (code === "webauthn_challenge_expired") {
+    return "The passkey prompt timed out. Please try again."
+  }
+  return error.message || "Passkey authentication failed. Please try again."
+}
+
+export async function signInWithPasskey(): Promise<
+  { ok: true } | { ok: false; message: string }
+> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  if (!isPasskeySupported()) {
+    return {
+      ok: false,
+      message: "Passkeys are not supported in this browser.",
+    }
+  }
+  const { error } = await supabase.auth.signInWithPasskey()
+  if (error) {
+    return { ok: false, message: mapPasskeyError(error) }
+  }
+  return { ok: true }
+}
+
+export async function listPasskeys(): Promise<PasskeyRecord[]> {
+  if (!supabase) throw new Error("Authentication is not configured.")
+  const { data, error } = await supabase.auth.passkey.list()
+  if (error) throw new Error(mapPasskeyError(error))
+  return (data ?? []) as PasskeyRecord[]
+}
+
+export async function registerPasskey(): Promise<
+  { ok: true; passkey: PasskeyRecord } | { ok: false; message: string }
+> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  if (!isPasskeySupported()) {
+    return {
+      ok: false,
+      message: "Passkeys are not supported in this browser.",
+    }
+  }
+  const { data, error } = await supabase.auth.registerPasskey()
+  if (error || !data) {
+    return {
+      ok: false,
+      message: error
+        ? mapPasskeyError(error)
+        : "Could not register passkey.",
+    }
+  }
+  return { ok: true, passkey: data as PasskeyRecord }
+}
+
+export async function renamePasskey(
+  passkeyId: string,
+  friendlyName: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  const trimmed = friendlyName.trim()
+  if (!trimmed) {
+    return { ok: false, message: "Enter a name for this passkey." }
+  }
+  const { error } = await supabase.auth.passkey.update({
+    passkeyId,
+    friendlyName: trimmed.slice(0, 120),
+  })
+  if (error) {
+    return { ok: false, message: mapPasskeyError(error) }
+  }
+  return { ok: true }
+}
+
+export async function deletePasskey(
+  passkeyId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  const { error } = await supabase.auth.passkey.delete({ passkeyId })
+  if (error) {
+    return { ok: false, message: mapPasskeyError(error) }
+  }
+  return { ok: true }
+}
+
 export async function changeUserPassword(
   email: string,
   currentPassword: string,

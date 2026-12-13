@@ -2,11 +2,9 @@ import { Button } from "@/shared/ui/primitives/button"
 
 interface GoogleSignInButtonProps {
   label?: "Continue with Google" | "Sign in with Google" | "Sign up with Google"
-  /**
-   * OAuth integration boundary: kept disabled until Google provider
-   * wiring and clinic membership checks are enabled in a later phase.
-   */
   disabled?: boolean
+  loading?: boolean
+  onClick?: () => void
 }
 
 function GoogleMark() {
@@ -38,26 +36,21 @@ function GoogleMark() {
 
 export function GoogleSignInButton({
   label = "Continue with Google",
-  disabled = true,
+  disabled = false,
+  loading = false,
+  onClick,
 }: GoogleSignInButtonProps) {
   return (
-    <div className="space-y-1.5">
-      <Button
-        type="button"
-        variant="outline"
-        disabled={disabled}
-        aria-disabled={disabled}
-        title={disabled ? "Google sign-in is not yet enabled for this clinic" : undefined}
-        className="h-10 w-full justify-center gap-2.5 bg-white text-gray-700"
-      >
-        <GoogleMark />
-        <span>{label}</span>
-      </Button>
-      {disabled && (
-        <p className="text-center text-[11px] text-gray-400">
-          Google sign-in is not yet enabled for this clinic.
-        </p>
-      )}
-    </div>
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      loading={loading}
+      onClick={onClick}
+      className="h-10 w-full justify-center gap-2.5 bg-white text-gray-800 hover:bg-gray-50"
+    >
+      {!loading && <GoogleMark />}
+      <span>{loading ? "Redirecting to Google…" : label}</span>
+    </Button>
   )
 }

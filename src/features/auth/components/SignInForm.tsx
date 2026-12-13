@@ -1,12 +1,17 @@
 import { useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Eye, EyeOff } from "lucide-react"
+import { Eye, EyeOff, KeyRound } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
-import { signInWithEmail } from "../api/auth.ts"
+import {
+  isPasskeySupported,
+  signInWithEmail,
+  signInWithGoogle,
+  signInWithPasskey,
+} from "../api/auth.ts"
 import { signInSchema, type SignInValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
 import { AuthFeedback } from "./AuthFeedback"
@@ -15,6 +20,9 @@ import { GoogleSignInButton } from "./GoogleSignInButton"
 export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode: "forgot_password" | "request_access", email: string) => void }) {
   const [showPassword, setShowPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const passkeyAvailable = isPasskeySupported()
   const submittingRef = useRef(false)
 
   const signInForm = useForm<SignInValues>({
@@ -56,7 +64,47 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
     }
   }
 
-  const isBusy = signInForm.formState.isSubmitting
+  const isBusy = signInForm.formState.isSubmitting || googleBusy || passkeyBusy
+
+  const handleGoogleSignIn = async () => {
+    if (isBusy) return
+    setFormError(null)
+    if (!isSupabaseConfigured) {
+      setFormError(authNotConfigured)
+      return
+    }
+    setGoogleBusy(true)
+    try {
+      const res = await signInWithGoogle()
+      if (!res.ok) {
+        setFormError(res.message)
+        setGoogleBusy(false)
+      }
+    } catch {
+      setFormError("Unable to start Google sign-in. Please try again.")
+      setGoogleBusy(false)
+    }
+  }
+
+  const handlePasskeySignIn = async () => {
+    if (isBusy) return
+    setFormError(null)
+    if (!isSupabaseConfigured) {
+      setFormError(authNotConfigured)
+      return
+    }
+    setPasskeyBusy(true)
+    try {
+      const res = await signInWithPasskey()
+      if (!res.ok) {
+        setFormError(res.message)
+      }
+    } catch {
+      setFormError("Unable to sign in with passkey. Please try again.")
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
 
   return (
     <>
@@ -163,7 +211,27 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
             <div className="grow border-t border-gray-200" />
           </div>
 
-          <GoogleSignInButton label="Sign in with Google" disabled />
+          <div className="flex flex-col gap-2.5">
+            <GoogleSignInButton
+              label="Sign in with Google"
+              disabled={isBusy}
+              loading={googleBusy}
+              onClick={() => void handleGoogleSignIn()}
+            />
+            {passkeyAvailable && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                loading={passkeyBusy}
+                onClick={() => void handlePasskeySignIn()}
+                className="h-10 w-full justify-center gap-2 bg-white text-gray-800 hover:bg-gray-50"
+              >
+                {!passkeyBusy && <KeyRound className="size-4 shrink-0" aria-hidden="true" />}
+                <span>{passkeyBusy ? "Verifying passkey…" : "Sign in with a passkey"}</span>
+              </Button>
+            )}
+          </div>
 
           <div className="border-t border-gray-200 pt-4 text-center">
             <span className="text-meta text-muted-foreground">

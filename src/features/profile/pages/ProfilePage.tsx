@@ -1,16 +1,25 @@
 import * as React from "react"
-import { Camera, KeyRound, Mail, ShieldCheck, Trash2 } from "lucide-react"
+import { Camera, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import { SettingsSection } from "@/shared/ui/composites"
+import { ConfirmDialog, SettingsSection } from "@/shared/ui/composites"
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-import { changeUserPassword, requestEmailChange } from "@/features/auth"
+import {
+  changeUserPassword,
+  deletePasskey,
+  isPasskeySupported,
+  listPasskeys,
+  registerPasskey,
+  renamePasskey,
+  requestEmailChange,
+  type PasskeyRecord,
+} from "@/features/auth"
 import { Checkbox } from "@/shared/ui/primitives/checkbox"
 import { InstallCard } from "@/shared/pwa/InstallCard"
 import {
@@ -487,6 +496,16 @@ export function ProfilePage() {
 
         <div className="py-8">
           <SettingsSection
+            id="passkeys"
+            title="Passkeys"
+            description="Sign in with biometrics, device PIN, or a security key instead of typing your password."
+          >
+            <PasskeysManager />
+          </SettingsSection>
+        </div>
+
+        <div className="py-8">
+          <SettingsSection
             id="interaction-feedback"
             title="App & interaction feedback"
             description="Short vibration pulses confirm selections and completed actions on supported devices."
@@ -525,5 +544,211 @@ function HapticsPreference() {
         </span>
       </span>
     </label>
+  )
+}
+
+function PasskeysManager() {
+  const supported = isPasskeySupported()
+  const [passkeys, setPasskeys] = React.useState<PasskeyRecord[]>([])
+  const [loading, setLoading] = React.useState(supported)
+  const [error, setError] = React.useState<string | null>(null)
+  const [registering, setRegistering] = React.useState(false)
+  const [editingId, setEditingId] = React.useState<string | null>(null)
+  const [editingName, setEditingName] = React.useState("")
+  const [savingName, setSavingName] = React.useState(false)
+  const [deleteTarget, setDeleteTarget] = React.useState<PasskeyRecord | null>(null)
+
+  const refresh = React.useCallback(async () => {
+    if (!supported || !isSupabaseConfigured) return
+    setLoading(true)
+    setError(null)
+    try {
+      const items = await listPasskeys()
+      setPasskeys(items)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load passkeys.")
+    } finally {
+      setLoading(false)
+    }
+  }, [supported])
+
+  React.useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const handleRegister = async () => {
+    if (registering) return
+    setRegistering(true)
+    setError(null)
+    try {
+      const res = await registerPasskey()
+      if (!res.ok) {
+        setError(res.message)
+        return
+      }
+      notifySuccess("Passkey added to your account.")
+      await refresh()
+    } finally {
+      setRegistering(false)
+    }
+  }
+
+  const handleRename = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingId || savingName) return
+    setSavingName(true)
+    try {
+      const res = await renamePasskey(editingId, editingName)
+      if (!res.ok) {
+        notifyError(res.message)
+        return
+      }
+      notifySuccess("Passkey renamed.")
+      setEditingId(null)
+      await refresh()
+    } finally {
+      setSavingName(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setDeleteTarget(null)
+    const res = await deletePasskey(target.id)
+    if (!res.ok) {
+      notifyError(res.message)
+      return
+    }
+    notifySuccess("Passkey removed.")
+    await refresh()
+  }
+
+  if (!supported) {
+    return (
+      <p className="text-sm text-gray-500">
+        Passkeys are not supported by this browser.
+      </p>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading ? (
+        <div className="flex items-center gap-2 text-sm text-gray-500">
+          <Spinner aria-hidden="true" />
+          Loading passkeys…
+        </div>
+      ) : passkeys.length === 0 ? (
+        <p className="text-sm text-gray-500">
+          No passkeys registered yet. Add a passkey for faster sign-in on this device.
+        </p>
+      ) : (
+        <ul className="divide-y divide-gray-200 border-y border-gray-200">
+          {passkeys.map((pk) => (
+            <li
+              key={pk.id}
+              className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              {editingId === pk.id ? (
+                <form
+                  onSubmit={(e) => void handleRename(e)}
+                  className="flex flex-1 items-center gap-2"
+                >
+                  <Input
+                    value={editingName}
+                    onChange={(e) => setEditingName(e.target.value)}
+                    placeholder="Passkey name"
+                    maxLength={120}
+                    autoFocus
+                    className="h-9 max-w-xs"
+                  />
+                  <Button type="submit" size="sm" disabled={savingName}>
+                    {savingName ? "Saving…" : "Save"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setEditingId(null)}
+                  >
+                    Cancel
+                  </Button>
+                </form>
+              ) : (
+                <>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-gray-900">
+                      {pk.friendly_name || "Passkey"}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      Added {formatKolkataDate(pk.created_at)}
+                      {pk.last_used_at
+                        ? ` · Last used ${formatKolkataDate(pk.last_used_at)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setEditingId(pk.id)
+                        setEditingName(pk.friendly_name ?? "")
+                      }}
+                    >
+                      <Pencil aria-hidden="true" />
+                      Rename
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => setDeleteTarget(pk)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Remove
+                    </Button>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          loading={registering}
+          onClick={() => void handleRegister()}
+        >
+          {!registering && <Plus aria-hidden="true" />}
+          {registering ? "Follow browser prompt…" : "Add a passkey"}
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title="Remove passkey?"
+        description={`Remove "${deleteTarget?.friendly_name || "Passkey"}" from your account? You will no longer be able to sign in with this passkey.`}
+        cancelLabel="Keep passkey"
+        confirmLabel="Remove"
+        tone="danger"
+        onConfirm={() => void handleDelete()}
+      />
+    </div>
   )
 }

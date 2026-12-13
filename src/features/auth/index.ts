@@ -8,4 +8,16 @@ export type {
   Capability,
   MemberAction,
 } from "./model/capabilities.ts"
-export { authCallbackError, changeUserPassword, requestEmailChange } from "./api/auth.ts"
+export {
+  authCallbackError,
+  changeUserPassword,
+  deletePasskey,
+  isPasskeySupported,
+  listPasskeys,
+  registerPasskey,
+  renamePasskey,
+  requestEmailChange,
+  signInWithGoogle,
+  signInWithPasskey,
+  type PasskeyRecord,
+} from "./api/auth.ts"

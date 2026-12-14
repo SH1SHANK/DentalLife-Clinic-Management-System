@@ -50,6 +50,12 @@ invitation, access request, and membership:
   provisioning membership. The prepared `20261214180250` migration drops
   the legacy `authorize_staff` RPC entirely (no callers remain).
 
+Clinical text search (search refactor): `pg_trgm` + `unaccent`
+expression indexes on visit diagnosis/chief complaint and treatment
+type/description back the `search_clinical_text` SECURITY INVOKER RPC
+(authenticated only), which the command palette debounces against.
+Identifier (OP/phone) matching stays out of fuzzy paths by design.
+
 ## Clinical invariants and appointment state machine (Pass II WS3)
 
 Enforcement points verified against the isolated local stack

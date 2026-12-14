@@ -644,6 +644,57 @@ while still prepared/unapplied, so release ordering is unchanged.
 Totals: app tests 345/345, precache 2383 KiB (22.4% headroom, budget
 unchanged), initial JS ~143 kB gzip + ~1 kB.
 
+### PR-26 — Search & command palette refactor · P2 · Deployed + live-verified
+Pipeline rebuilt per the four-stage model (intent routing -> recall ->
+tiered ranking -> presentation), replacing single-substring server
+search + ad-hoc local tiers:
+- **Intent routing:** digit/hyphen-only queries take the identifier
+  path (exact/prefix/suffix on OP digits and libphonenumber-national
+  phone numbers; never fuzzy — a fuzzy OP match can open the wrong
+  record). Mixed queries AND a digit token against OP/phone tails.
+- **Engine:** MiniSearch inverted index (client-side, minimal fields)
+  with symmetric NFKD + Latin-diacritic normalization (Indic combining
+  marks preserved), honorific dropping, and retrieval-only
+  transliteration folding (ksh>sh, aspirates, ee/oo/au/o/aa/w, doubled
+  consonants — Mohammed/Muhammad residue covered by length-scaled
+  fuzzy). Length-scaled typo tolerance (0 edits <=3 chars or any digit
+  token, 1 for 4-7, 2 for 8+), token-AND semantics (surname-first works).
+- **Ranking:** lexicographic tiers (exact OP > identifier > token-
+  prefix > fuzzy) then bounded recency multiplier (alpha 0.3, 0.6 with
+  an appointment today, tau 14d); archived patients demoted with a
+  badge, never hidden. Homonym ambiguity guard: near-equal folded
+  top pairs require a confirming second activation.
+- **Directory:** server patterns rebuilt as token-AND groups reusing
+  the same classification/tokenization; ranking tiers aligned.
+- **Clinical text:** pg_trgm + unaccent expression indexes and the
+  SECURITY INVOKER `search_clinical_text` RPC (word_similarity with
+  query as left operand — the operator is asymmetric, verified live);
+  palette group "Visits & treatments" with 150 ms debounce, abort,
+  and latest-request-wins. pgTAP suite 22 (typo recall, snippet,
+  short-query guard, anon denial); totals pgTAP 79/79.
+- **Presentation/selection:** empty-query order is today\'s appointments
+  -> recents -> commands with zero-groups hidden; secondary lines
+  (OP, age/sex, phone tail, last visit); multi-range highlighting
+  incl. folded matches; 44px rows; selection kept stable across list
+  updates via controlled cmdk value; IME composition never fires
+  searches; selection telemetry stores length/rank/duration only.
+  Labels unified ("Search patients, appointments, or commands…") and
+  the global binding uses tinykeys $mod (footer already platform-aware).
+- **Golden set:** 16 query->patient pairs (surname-first,
+  transliterations, typos, OP suffix, phone tail, mixed) asserting
+  recall + MRR >= 0.9 in CI. Live-verified in Ardia: surname-first,
+  0501 identifier, laxmi folding, extractoin clinical typo.
+Rejected after evaluation: Fuse (linear position-weighted scan),
+FlexSearch (tokenizer/fuzzy unpredictability), Metaphone-family
+phonetics (English-tuned), sanscript (names are Latin-script;
+fold rules cover the realistic variants), fzf for commands
+(subsequence tier covers static commands without a dependency),
+idb-keyval persistence (rebuild is milliseconds at clinic scale;
+avoid PHI at rest), Orama/Typesense/Meilisearch (hosted PHI surface).
+Bundle: MiniSearch enters the already-shared facade chunk (precache
+2383 -> 2411 KiB, 21.5% headroom, budget unchanged); zxcvbn remains a
+separate async chunk excluded from precache.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):
@@ -651,7 +702,7 @@ Fresh-install build after vendor splitting (gzip):
 | Budget | Limit | Measured | Headroom |
 | --- | --- | --- | --- |
 | Initial JS (entry + vendor-react + vendor-supabase) | 200 kB gzip | 18.1 + 68.2 + 56.8 = **143.0 kB** | 28% |
-| Precache total | 3072 KiB raw | **2383 KiB** (64 entries) | 22.4% |
+| Precache total | 3072 KiB raw | **2411 KiB** (64 entries) | 21.5% |
 | Largest lazy route chunk (phone-validation chunk) | 120 kB gzip | 79.8 kB | 33% |
 | Dashboard / form / profile lazy chunks | 60 kB gzip each | 23–25 kB | >55% |
 

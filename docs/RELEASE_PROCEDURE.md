@@ -105,7 +105,7 @@ deployments are prohibited.
   Pages deployment list is authoritative for the active id).
   Previous deployment `2a615fcb` retained as rollback target, subject
   to the forward-recovery note in Rollback for the RPC drop.
-- Applied remotely: through `20261215090000_validate_invitation_returns_email`
+- Applied remotely: through `20261215120000_clinical_text_search`
   — i.e. PR-14 (`161912`), clinic hours (`163023`), invitations
   (`164409`), retirement drop (`180250`, applied last per step 4e;
   `authorize_staff` verified absent), and the validate-email

@@ -25,10 +25,13 @@ export function ClinicalQuickActions({
   const tileClass =
     "group flex min-h-[72px] w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.99] motion-reduce:active:scale-100"
 
-  const arrow = (
+  const arrow = (accentClass?: string) => (
     <ArrowRight
       aria-hidden="true"
-      className="ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100"
+      className={cn(
+        "ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100",
+        accentClass,
+      )}
     />
   )
 
@@ -42,21 +45,21 @@ export function ClinicalQuickActions({
           to="/patients/new"
           className={cn(
             tileClass,
-            "border border-transparent bg-primary text-on-primary hover:bg-primary-hover",
+            "border border-primary/30 bg-primary-soft/60 text-foreground hover:border-primary/50 hover:bg-primary-soft dark:border-primary/25 dark:bg-primary-soft/40",
           )}
         >
-          <span className={cn(iconBox, "bg-white/15")}>
+          <span className={cn(iconBox, "bg-primary text-on-primary")}>
             <UserPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm leading-5 font-medium">
+            <span className="block truncate text-sm leading-5 font-semibold text-primary-hover">
               New patient
             </span>
-            <span className="block truncate text-xs leading-4 opacity-80">
+            <span className="block truncate text-xs leading-4 text-text-muted">
               Register a patient.
             </span>
           </span>
-          {arrow}
+          {arrow("text-primary-hover")}
         </Link>
       )}
 
@@ -66,21 +69,21 @@ export function ClinicalQuickActions({
           onClick={onNewAppointment}
           className={cn(
             tileClass,
-            "border border-border bg-surface text-foreground hover:border-primary/40 hover:bg-hover-subtle",
+            "border border-border bg-surface text-foreground hover:border-indigo-400/60 hover:bg-hover-subtle dark:hover:border-indigo-400/40",
           )}
         >
-          <span className={cn(iconBox, "bg-primary-soft text-primary-hover")}>
+          <span className={cn(iconBox, "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300")}>
             <CalendarPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm leading-5 font-medium transition-colors duration-150 group-hover:text-primary-hover">
+            <span className="block truncate text-sm leading-5 font-medium transition-colors duration-150 group-hover:text-indigo-700 dark:group-hover:text-indigo-300">
               New appointment
             </span>
             <span className="block truncate text-xs leading-4 text-text-muted">
               Schedule a consultation.
             </span>
           </span>
-          {arrow}
+          {arrow("text-indigo-600 dark:text-indigo-300")}
         </button>
       )}
 
@@ -104,7 +107,7 @@ export function ClinicalQuickActions({
               Record a walk-in or consultation.
             </span>
           </span>
-          {arrow}
+          {arrow("text-teal-600 dark:text-teal-300")}
         </button>
       )}
     </section>

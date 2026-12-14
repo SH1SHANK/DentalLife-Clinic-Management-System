@@ -353,6 +353,7 @@ export function DashboardPage() {
   return (
     <div className="@container">
       <div className="flex w-full flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 @lg:gap-5">
+        <div className="flex flex-col gap-3.5">
         <DashboardGreeting
           derived={derived}
           now={now}
@@ -377,6 +378,7 @@ export function DashboardPage() {
           onNewVisit={() => setWalkInPickerOpen(true)}
           className={cn(ENTRANCE, "[animation-delay:40ms]")}
         />
+        </div>
 
         {loadFailed && (
           <Alert variant="destructive">

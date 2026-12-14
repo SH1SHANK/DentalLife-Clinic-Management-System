@@ -1,4 +1,11 @@
-import { CalendarDays, RefreshCw } from "lucide-react"
+import {
+  CalendarDays,
+  MoonStar,
+  RefreshCw,
+  Sun,
+  Sunrise,
+  Sunset,
+} from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
@@ -10,8 +17,31 @@ import {
 import { cn } from "@/shared/lib/utils"
 import {
   buildGreeting,
+  type GreetingIconKind,
   type TodayDerivation,
 } from "../model/today"
+
+const GREETING_ICONS: Record<
+  GreetingIconKind,
+  { Icon: typeof Sun; tint: string }
+> = {
+  sunrise: {
+    Icon: Sunrise,
+    tint: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+  },
+  sun: {
+    Icon: Sun,
+    tint: "bg-primary-soft text-primary-hover",
+  },
+  sunset: {
+    Icon: Sunset,
+    tint: "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300",
+  },
+  moon: {
+    Icon: MoonStar,
+    tint: "bg-surface-low text-text-muted",
+  },
+}
 
 function formatUpdatedAt(dataUpdatedAt: number): string {
   const date = new Date(dataUpdatedAt)
@@ -99,30 +129,47 @@ export function DashboardGreeting({
         className,
       )}
     >
-      <div className="min-w-0 flex-1 basis-72">
+      <div className="group min-w-0 flex-1 basis-72">
         {greeting ? (
           <div
             key={greeting.category}
-            className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
+            className="flex items-start gap-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
           >
-            <h1 className="font-heading text-[28px] leading-[1.15] font-medium tracking-[-0.025em] text-foreground sm:text-[30px] @lg:text-[32px]">
-              {greeting.greeting}
-              {greeting.displayName && (
-                <>
-                  ,{" "}
-                  <span className="font-semibold">{greeting.displayName}</span>
-                </>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "mt-0.5 hidden size-11 shrink-0 items-center justify-center rounded-full transition-transform duration-200 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px sm:flex",
+                GREETING_ICONS[greeting.iconKind].tint,
               )}
-              .
-            </h1>
-            <p className="mt-1.5 line-clamp-2 max-w-2xl text-[15px] leading-6 text-text-muted">
-              {greeting.briefing}
-            </p>
+            >
+              {(() => {
+                const Icon = GREETING_ICONS[greeting.iconKind].Icon
+                return <Icon className="size-5" />
+              })()}
+            </span>
+            <div className="min-w-0">
+              <h1 className="font-heading text-[28px] leading-[1.15] font-medium tracking-[-0.025em] text-foreground sm:text-[30px] @lg:text-[32px]">
+                {greeting.greeting}
+                {greeting.displayName && (
+                  <>
+                    ,{" "}
+                    <span className="font-semibold">{greeting.displayName}</span>
+                  </>
+                )}
+                .
+              </h1>
+              <p className="mt-1 line-clamp-2 max-w-2xl text-[15px] leading-6 text-text-muted">
+                {greeting.briefing}
+              </p>
+            </div>
           </div>
         ) : loading ? (
-          <div aria-hidden="true" className="space-y-2.5 pt-1">
-            <Skeleton className="h-8 w-64 max-w-full" />
-            <Skeleton className="h-4 w-96 max-w-full" />
+          <div aria-hidden="true" className="flex items-start gap-3.5 pt-1">
+            <Skeleton className="hidden size-11 shrink-0 rounded-full sm:block" />
+            <div className="space-y-2.5">
+              <Skeleton className="h-8 w-64 max-w-full" />
+              <Skeleton className="h-4 w-96 max-w-full" />
+            </div>
           </div>
         ) : (
           <div>
@@ -137,29 +184,29 @@ export function DashboardGreeting({
       </div>
 
       <div className="shrink-0">
-        <div className="flex items-start gap-2.5">
-          <CalendarDays
-            aria-hidden="true"
-            className="mt-0.5 size-4 shrink-0 text-text-muted"
-          />
-          <div>
-            <p className="text-sm leading-5 font-medium text-foreground tabular-nums">
-              {greeting?.dateLabel ??
-                new Intl.DateTimeFormat("en-IN", {
-                  timeZone: CLINIC_TIMEZONE,
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                }).format(now)}
-            </p>
-            <p className="text-xs leading-4 text-text-muted tabular-nums">
-              {greeting?.timeLabel ??
-                formatMinutes12h(parseTimeToMinutes(getCurrentTimeInKolkata(now)))}
-              {" · Clinic time"}
-            </p>
-          </div>
-        </div>
-        <div className="mt-1 flex items-center gap-1 @sm:justify-end">
+        <div
+          className="flex flex-wrap items-center gap-x-2.5 gap-y-1 @sm:justify-end"
+          title={`Clinic time (${CLINIC_TIMEZONE})`}
+        >
+          <span className="inline-flex items-center gap-1.5 text-sm leading-5 font-medium text-foreground tabular-nums">
+            <CalendarDays
+              aria-hidden="true"
+              className="size-4 shrink-0 text-text-muted"
+            />
+            {greeting?.dateLabel ??
+              new Intl.DateTimeFormat("en-IN", {
+                timeZone: CLINIC_TIMEZONE,
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              }).format(now)}
+          </span>
+          <span aria-hidden="true" className="size-1 rounded-full bg-border-strong" />
+          <span className="text-sm leading-5 font-medium text-foreground tabular-nums">
+            {greeting?.timeLabel ??
+              formatMinutes12h(parseTimeToMinutes(getCurrentTimeInKolkata(now)))}
+          </span>
+          <span aria-hidden="true" className="h-3.5 w-px bg-border" />
           <span
             className={cn(
               "text-xs tabular-nums",

@@ -359,14 +359,26 @@ export function clinicDisplayName(
   return isDoctor ? `Dr. ${firstName}` : firstName
 }
 
+export type GreetingIconKind = "sunrise" | "sun" | "sunset" | "moon"
+
 export interface GreetingResult {
   greeting: string
   displayName: string | null
   briefing: string
   /** Stable category used to key the greeting transition animation. */
   category: string
+  /** Time-of-day icon for the greeting, derived from clinic-local time. */
+  iconKind: GreetingIconKind
   dateLabel: string
   timeLabel: string
+}
+
+function greetingIconKind(nowMinutes: number): GreetingIconKind {
+  if (nowMinutes < 5 * 60) return "moon"
+  if (nowMinutes < 8 * 60) return "sunrise"
+  if (nowMinutes < 17 * 60) return "sun"
+  if (nowMinutes < 21 * 60) return "sunset"
+  return "moon"
 }
 
 function greetingWord(nowMinutes: number): string {
@@ -596,6 +608,7 @@ export function buildGreeting(params: {
     displayName,
     briefing,
     category,
+    iconKind: greetingIconKind(nowMinutes),
     dateLabel,
     timeLabel: formatMinutes12h(nowMinutes),
   }

@@ -54,7 +54,8 @@ export function passwordStrength(password: string): PasswordStrength {
 
   const variety = rules.slice(1).filter((rule) => rule.satisfied).length
   const long = password.length >= 12
-  const score = 1 + variety + (long ? 1 : 0)
+  const passphrase = password.length >= 20
+  const score = 1 + variety + (long ? 1 : 0) + (passphrase ? 1 : 0)
   const level = Math.min(4, Math.max(2, score)) as PasswordStrength["level"]
   const label = level >= 4 ? "Strong" : level === 3 ? "Good" : "Fair"
   return { level, label, rules }

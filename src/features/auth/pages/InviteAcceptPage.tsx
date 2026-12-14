@@ -27,6 +27,7 @@ import { AuthSuccessMark } from "../components/AuthSuccessMark"
 import { useSpringValue } from "@/shared/lib/spring"
 import { GoogleSignInButton } from "../components/GoogleSignInButton"
 import { AuthDiscoveryMessage } from "@/shared/ui/composites/contextual-tip"
+import { preloadPasswordStrength } from "@/shared/lib/password-strength"
 
 const TOKEN_STORAGE_KEY = "dentallife:invite-token"
 const TOKEN_PERSIST_KEY = "dentallife:invite-token:persist"
@@ -263,6 +264,11 @@ export function InviteAcceptPage() {
       window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Warm the lazy zxcvbn dictionaries while the invitee orients.
+  useEffect(() => {
+    preloadPasswordStrength()
   }, [])
 
   useEffect(() => {
@@ -673,6 +679,7 @@ export function InviteAcceptPage() {
                 {mode === "create" ? (
                   <PasswordStrengthMeter
                     password={password}
+                    userInputs={[effectiveEmail, preview.status === "ready" ? preview.recipientName : ""]}
                     requirements={[
                       { id: "length", label: "At least 8 characters", satisfied: password.length >= 8, enforced: true },
                       { id: "match", label: "Passwords match", satisfied: password.length > 0 && password === confirmPassword, enforced: true },

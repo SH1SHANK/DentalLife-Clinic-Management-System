@@ -1,4 +1,4 @@
-import { estimatePasswordStrength } from "@/shared/lib/password-strength"
+import { usePasswordStrength } from "@/shared/lib/usePasswordStrength"
 import { cn } from "@/shared/lib/utils"
 
 /** Filled-segment colour per level: danger → warning → teal → emerald. */
@@ -23,13 +23,21 @@ export interface PasswordRequirement {
 export function PasswordStrengthMeter({
   password,
   requirements,
+  userInputs,
 }: {
   password: string
   requirements?: PasswordRequirement[]
+  /** Email/display name penalized as guessable context by the estimator. */
+  userInputs?: string[]
 }) {
-  if (!password) return null
-  const strength = estimatePasswordStrength(password)
+  const strength = usePasswordStrength(password, userInputs)
+  if (!password || !strength) return null
   const level = strength.level
+  // Level-4 tailored copy lives in the UI layer (estimator stays generic).
+  const guidance =
+    level === 4
+      ? "Excellent strength. Keep this password unique to DentalLife."
+      : strength.guidance
   const checks: PasswordRequirement[] = requirements ?? [
     { id: "length", label: "At least 8 characters", satisfied: password.length >= 8, enforced: true },
   ]
@@ -52,8 +60,8 @@ export function PasswordStrengthMeter({
           {strength.label}
         </span>
       </div>
-      {strength.guidance ? (
-        <p className="text-xs leading-relaxed text-text-muted">{strength.guidance}</p>
+      {guidance ? (
+        <p className="text-xs leading-relaxed text-text-muted">{guidance}</p>
       ) : null}
       <ul className="space-y-1">
         {checks.map((rule) => (

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useContext, useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff } from "lucide-react"
 import { useForm, useWatch } from "react-hook-form"
@@ -10,8 +10,24 @@ import { updateUserPassword } from "../api/auth.ts"
 import { updatePasswordSchema, type UpdatePasswordValues } from "../model/forms.ts"
 import { AuthFeedback } from "./AuthFeedback"
 import { PasswordStrengthMeter } from "./PasswordStrength"
+import { AuthContext } from "../providers/auth-context.ts"
+import { preloadPasswordStrength } from "@/shared/lib/password-strength"
 
 export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: () => void }) {
+  // Optional context: recovery rendering is always inside AuthProvider in
+  // the app, but the form stays renderable standalone (tests/showcase).
+  const authContext = useContext(AuthContext)
+  const authState = authContext?.state
+  const authEmail =
+    authState?.status === "ready"
+      ? authState.access.email
+      : authState?.status === "blocked" || authState?.status === "recovery"
+        ? authState.email
+        : null
+  const authFullName = authState?.status === "ready" ? authState.access.fullName : null
+  useEffect(() => {
+    preloadPasswordStrength()
+  }, [])
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -106,6 +122,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
             ) : null}
             <PasswordStrengthMeter
               password={watchedPassword ?? ""}
+              userInputs={[authEmail ?? "", authFullName ?? ""]}
               requirements={[
                 { id: "length", label: "At least 8 characters", satisfied: (watchedPassword?.length ?? 0) >= 8, enforced: true },
                 { id: "match", label: "Passwords match", satisfied: Boolean(watchedPassword) && watchedPassword === watchedConfirm, enforced: true },

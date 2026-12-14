@@ -61,7 +61,7 @@ function pwaPlugin(): Plugin[] {
         'favicons/*',
         'brand-assets/*',
       ],
-      globIgnores: ['assets/jszip.min-*.js'],
+      globIgnores: ['assets/jszip.min-*.js', 'assets/zxcvbn-*.js'],
       maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
     },
     includeAssets: ['favicon.svg', 'favicons/*.png'],
@@ -134,6 +134,11 @@ export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
             groups: [
               { name: "vendor-react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
               { name: "vendor-supabase", test: /node_modules[\\/]@supabase[\\/]/ },
+              // zxcvbn dictionaries (~1.6MB) must stay a named async chunk:
+              // loaded only by password screens via dynamic import, and
+              // excluded from the PWA precache below (password creation is
+              // always an online flow, so precaching buys nothing).
+              { name: "zxcvbn", test: /@zxcvbn-ts[\\/]/ },
             ],
           },
         },

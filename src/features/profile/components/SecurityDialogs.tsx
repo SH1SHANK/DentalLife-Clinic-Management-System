@@ -14,6 +14,7 @@ import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Kbd } from "@/shared/ui/primitives/kbd"
 import { cn } from "@/shared/lib/utils"
+import { preloadPasswordStrength } from "@/shared/lib/password-strength"
 
 function FieldErrorText({ id, children }: { id: string; children: React.ReactNode }) {
   return (
@@ -103,6 +104,10 @@ export function ChangePasswordDialog({
   const [saving, setSaving] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
 
+  React.useEffect(() => {
+    if (open) preloadPasswordStrength()
+  }, [open])
+
   const reset = React.useCallback(() => {
     setCurrentPassword("")
     setNewPassword("")
@@ -187,6 +192,7 @@ export function ChangePasswordDialog({
           />
           <PasswordStrengthMeter
             password={newPassword}
+            userInputs={[email]}
             requirements={[
               { id: "length", label: "At least 8 characters", satisfied: newPassword.length >= 8, enforced: true },
               { id: "match", label: "Passwords match", satisfied: newPassword.length > 0 && newPassword === confirmPassword, enforced: true },

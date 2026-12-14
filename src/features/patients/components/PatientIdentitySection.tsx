@@ -193,7 +193,7 @@ export function PatientIdentitySection({
               <label
                 key={opt}
                 className={cn(
-                  "inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-sm font-medium whitespace-nowrap transition-colors",
+                  "inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium whitespace-nowrap transition-colors sm:min-h-10 sm:py-0",
                   selected
                     ? "bg-surface text-primary-hover shadow-elev-1"
                     : "text-text-muted hover:text-foreground",

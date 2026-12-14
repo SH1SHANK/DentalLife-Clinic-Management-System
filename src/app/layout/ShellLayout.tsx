@@ -779,7 +779,7 @@ export function ShellLayout({
           <ConnectivityBanner />
           <Outlet />
         </AppShell>
-        {!/^\/patients\/(?:new|[^/]+)\/?$/.test(location.pathname) && (
+        {!/^\/patients\/(?:new|[^/]+(?:\/edit)?)\/?$/.test(location.pathname) && (
           <div
             className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) @2xl/app-shell:hidden"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -945,7 +945,7 @@ function MobileBottomNav({
   onMore: () => void
   onSearch: () => void
 }) {
-  if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
+  if (/^\/patients\/(?:new|[^/]+(?:\/edit)?)\/?$/.test(pathname)) return null
   const destinations = buildNavigation(false)[0].items
     .filter((item) => item.id === "today" || item.id === "patients" || item.id === "calendar")
     .map((item) => ({

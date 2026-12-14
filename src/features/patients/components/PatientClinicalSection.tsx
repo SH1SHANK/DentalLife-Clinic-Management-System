@@ -50,6 +50,32 @@ export function PatientClinicalSection({
         <FieldLabel id="blood-group-label" className="pf-label">
           Blood group
         </FieldLabel>
+        {/* Touch-friendly chips on phones; the select remains on sm+ */}
+        <div className="flex flex-wrap gap-1.5 sm:hidden" role="group" aria-labelledby="blood-group-label">
+          {BLOOD_GROUPS.map((group) => {
+            const selected = watchedBloodGroup === group
+            return (
+              <button
+                key={group}
+                type="button"
+                aria-pressed={selected}
+                onClick={() =>
+                  form.setValue("blood_group", selected ? "" : group, {
+                    shouldDirty: true,
+                  })
+                }
+                className={`min-h-11 rounded-full border px-3.5 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${
+                  selected
+                    ? "border-transparent bg-primary text-on-primary"
+                    : "border-border-standard bg-surface text-text-muted hover:text-text"
+                }`}
+              >
+                {group}
+              </button>
+            )
+          })}
+        </div>
+        <div className="hidden sm:block">
         <Select
           value={watchedBloodGroup || undefined}
           onValueChange={(value) =>
@@ -71,6 +97,7 @@ export function PatientClinicalSection({
             ))}
           </SelectContent>
         </Select>
+        </div>
       </Field>
 
       <Field className="gap-1.5">

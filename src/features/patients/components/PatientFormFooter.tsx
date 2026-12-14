@@ -28,7 +28,7 @@ export function PatientFormFooter({
       style={keyboardOffset > 0 ? { bottom: `${keyboardOffset}px` } : undefined}
       className="sticky bottom-0 z-[var(--z-nav)] shrink-0 border-t border-border bg-surface"
     >
-      <div className="flex h-16 w-full flex-wrap items-center justify-between gap-3 px-4 pb-[env(safe-area-inset-bottom)] sm:px-6">
+      <div className="flex w-full flex-col gap-1.5 px-4 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:h-16 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:pt-0 sm:pb-[env(safe-area-inset-bottom)]">
       <div className="min-w-0" role="status">
         {saving ? (
           <p className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
@@ -69,12 +69,12 @@ export function PatientFormFooter({
         ) : null}
       </div>
 
-      <div className="ml-auto flex items-center gap-3">
+      <div className="flex w-full items-center gap-3 sm:ml-auto sm:w-auto">
         <Button
           type="button"
           variant="secondary"
           disabled={saving}
-          className="h-10 px-4 text-sm font-semibold"
+          className="hidden h-11 px-4 text-sm font-semibold sm:inline-flex sm:h-10"
           onClick={onCancel}
         >
           Cancel
@@ -84,7 +84,7 @@ export function PatientFormFooter({
           type="submit"
           variant="primary"
           loading={saving}
-          className="h-10 gap-2 px-4 text-sm font-semibold"
+          className="h-12 flex-1 gap-2 px-4 text-[15px] font-semibold sm:h-10 sm:flex-none sm:text-sm"
         >
           <span>{saving ? "Saving..." : isNew ? "Register patient" : "Save changes"}</span>
         </Button>

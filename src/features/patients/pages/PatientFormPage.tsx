@@ -6,6 +6,7 @@ import {
   FolderOpen,
   HeartPulse,
   Phone,
+  TriangleAlert,
   UserRound,
 } from "lucide-react"
 import type { FieldErrors } from "react-hook-form"
@@ -37,6 +38,10 @@ import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { useShellHeader } from "@/shared/ui/shell"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
+import { motion } from "motion/react"
+import { springs } from "@/shared/lib/motion"
+import { haptic } from "@/shared/lib/haptics"
 import {
   patientSaveDigest,
   savePatient,
@@ -79,6 +84,13 @@ const FORM_SECTIONS = [
   { id: "pf-files", label: "Photos & documents", icon: FolderOpen, dot: "bg-slate-400" },
 ] as const
 
+const MOBILE_FORM_TABS: { id: string; label: string; targets: string[] }[] = [
+  { id: "pf-details", label: "Details", targets: ["pf-details"] },
+  { id: "pf-contact", label: "Contact", targets: ["pf-contact"] },
+  { id: "pf-clinical", label: "Medical", targets: ["pf-clinical"] },
+  { id: "pf-treatments", label: "Other", targets: ["pf-treatments", "pf-files"] },
+]
+
 const SECTION_BY_FIELD: Record<string, string> = {
   op_number: "pf-details",
   full_name: "pf-details",
@@ -99,31 +111,17 @@ const SECTION_BY_FIELD: Record<string, string> = {
  */
 function FormSectionNav({
   errorCounts,
+  active,
+  onNavigate,
 }: {
   errorCounts: Record<string, number>
+  active: string
+  onNavigate: (id: string) => void
 }) {
-  const [active, setActive] = React.useState<string>("pf-details")
-
-  React.useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActive(entry.target.id)
-        }
-      },
-      { rootMargin: "-25% 0px -65% 0px", threshold: 0 },
-    )
-    for (const section of FORM_SECTIONS) {
-      const el = document.getElementById(section.id)
-      if (el) observer.observe(el)
-    }
-    return () => observer.disconnect()
-  }, [])
-
   return (
     <nav
       aria-label="Patient form sections"
-      className="sticky top-[68px] z-10 lg:top-20"
+      className="sticky top-[68px] z-10 hidden lg:block lg:top-20"
     >
       <p className="hidden px-3 pb-1.5 text-xs font-semibold text-text-muted lg:block">
         Patient information
@@ -139,15 +137,8 @@ function FormSectionNav({
                 href={`#${section.id}`}
                 aria-current={isActive ? "true" : undefined}
                 onClick={(event) => {
-                  // Scroll only the shell's main container (the native
-                  // anchor jump also tries to scroll outer boxes), then
-                  // reflect the section in the URL without jumping.
                   event.preventDefault()
-                  document
-                    .getElementById(section.id)
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
-                  setActive(section.id)
-                  window.history.replaceState(null, "", `#${section.id}`)
+                  onNavigate(section.id)
                 }}
                 className={`relative flex h-10 items-center gap-2.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   isActive
@@ -229,7 +220,6 @@ export function PatientFormPage() {
     opConflict,
     checkOpNumber,
     setOpConflict,
-    watchedFullName,
     watchedSex,
     watchedBloodGroup,
     selectedPhoneCountry,
@@ -283,19 +273,83 @@ export function PatientFormPage() {
     record.state.status === "ready" &&
     Boolean(record.state.record.patient.archived_at)
 
+  const [isMobileForm, setIsMobileForm] = React.useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 767px)").matches,
+  )
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)")
+    const onChange = () => setIsMobileForm(mq.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [])
+  const [activeSection, setActiveSection] = React.useState("pf-details")
+  React.useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActiveSection(entry.target.id)
+        }
+      },
+      { rootMargin: "-25% 0px -65% 0px", threshold: 0 },
+    )
+    for (const section of FORM_SECTIONS) {
+      const el = document.getElementById(section.id)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [isNew, record.state.status])
+  const navigateToSection = React.useCallback((sectionId: string) => {
+    setActiveSection(sectionId)
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    document
+      .getElementById(sectionId)
+      ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })
+    window.history.replaceState(null, "", `#${sectionId}`)
+  }, [])
+  const mobileTabRefs = React.useRef(new Map<string, HTMLButtonElement>())
+  const activeMobileTab =
+    activeSection === "pf-treatments" || activeSection === "pf-files"
+      ? "pf-treatments"
+      : activeSection
+  React.useEffect(() => {
+    mobileTabRefs.current
+      .get(activeMobileTab)
+      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
+  }, [activeMobileTab])
+  const handleCancelRequest = React.useCallback(() => {
+    if (hasUnsavedChanges) {
+      setCancelOpen(true)
+      return
+    }
+    navigate(isNew ? "/patients" : `/patients/${id}`)
+  }, [hasUnsavedChanges, id, isNew, navigate])
+
   const headerConfig = React.useMemo(
     () => ({
-      title: isNew ? "Register patient" : "Edit",
-      breadcrumbs: isNew
-        ? [{ label: "Patients", href: "/patients" }]
-        : [
-            { label: "Patients", href: "/patients" },
-            {
-              label: watchedFullName || "Patient",
-              href: `/patients/${id}`,
-            },
-          ],
-      headerActions: (
+      title: isMobileForm
+        ? isNew
+          ? "New patient"
+          : "Edit patient"
+        : isNew
+          ? "Register patient"
+          : "Edit",
+      breadcrumbs: [{ label: "Patients", href: "/patients" }],
+      headerActions: isMobileForm ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-9 px-2.5 text-sm font-semibold"
+          onClick={handleCancelRequest}
+        >
+          Cancel
+        </Button>
+      ) : (
         <PatientHeaderActions
           isNew={isNew}
           isArchived={archived}
@@ -305,7 +359,7 @@ export function PatientFormPage() {
         />
       ),
     }),
-    [isNew, watchedFullName, archived],
+    [archived, handleCancelRequest, isMobileForm, isNew],
   )
   useShellHeader(headerConfig)
 
@@ -742,8 +796,8 @@ export function PatientFormPage() {
         noValidate
         className="flex flex-col"
       >
-        <div className="w-full px-4 pt-6 sm:px-6">
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="w-full px-4 pt-4 sm:px-6 sm:pt-6">
+          <div className="hidden flex-wrap items-start justify-between gap-x-6 gap-y-3 lg:flex">
             <div className="min-w-0">
               <Link
                 to={isNew ? "/patients" : `/patients/${id}`}
@@ -754,17 +808,11 @@ export function PatientFormPage() {
               </Link>
               <div className="mt-1.5 flex items-center gap-3">
                 {!isNew && persistedPatient && (
-                  <span
-                    aria-hidden="true"
-                    className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft font-heading text-base font-semibold text-primary-hover"
-                  >
-                    {persistedPatient.full_name
-                      .split(" ")
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .map((part) => part[0]?.toUpperCase())
-                      .join("")}
-                  </span>
+                  <DicebearAvatar
+                    id={persistedPatient.id}
+                    name={persistedPatient.full_name}
+                    className="size-11 shrink-0 rounded-xl"
+                  />
                 )}
                 <div className="min-w-0">
                   <h1 className="font-heading text-2xl leading-7 font-semibold tracking-[-0.02em]">
@@ -809,10 +857,92 @@ export function PatientFormPage() {
             ) : null}
           </div>
 
-        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-            <FormSectionNav errorCounts={sectionErrorCounts} />
+        {!isNew && persistedPatient && (
+          <div className="flex items-center gap-3 lg:hidden">
+            <DicebearAvatar
+              id={persistedPatient.id}
+              name={persistedPatient.full_name}
+              className="size-11 shrink-0 rounded-xl"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-base font-semibold">{persistedPatient.full_name}</p>
+              <p className="truncate text-[13px] text-text-muted tabular-nums">
+                OP {persistedPatient.op_number}
+                {ageLabel ? ` · ${ageLabel.split(" recorded")[0]}` : ""}
+                {persistedPatient.sex ? ` · ${persistedPatient.sex}` : ""}
+                {persistedPatient.blood_group ? ` · Blood ${persistedPatient.blood_group}` : ""}
+              </p>
+              {persistedPatient.medical_alerts && (
+                <p className="mt-0.5 flex items-center gap-1 text-[13px] font-medium text-warning-text">
+                  <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+                  Medical alert recorded
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="sticky top-0 z-20 -mx-4 mt-4 border-b border-border bg-surface/95 px-4 backdrop-blur lg:hidden">
+          <div
+            role="tablist"
+            aria-label="Patient form sections"
+            className="flex gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {MOBILE_FORM_TABS.map((tab) => {
+              const active = activeMobileTab === tab.id
+              const count = tab.targets.reduce(
+                (sum, targetId) => sum + (sectionErrorCounts[targetId] ?? 0),
+                0,
+              )
+              return (
+                <button
+                  key={tab.id}
+                  ref={(node) => {
+                    if (node) mobileTabRefs.current.set(tab.id, node)
+                    else mobileTabRefs.current.delete(tab.id)
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={tab.targets[0]}
+                  onClick={() => {
+                    haptic("selection")
+                    navigateToSection(tab.targets[0])
+                  }}
+                  className={`relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? "font-semibold text-primary-hover"
+                      : "font-medium text-text-muted hover:text-text"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="patient-form-tab-pill"
+                      transition={springs.responsive}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-primary-soft"
+                    />
+                  )}
+                  <span className="relative">{tab.label}</span>
+                  {count > 0 && (
+                    <span className="relative inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white tabular-nums">
+                      {count}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:mt-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+            <FormSectionNav
+              errorCounts={sectionErrorCounts}
+              active={activeSection}
+              onNavigate={navigateToSection}
+            />
             <div className="min-w-0 space-y-4">
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-none sm:p-6">
             <PatientIdentitySection
               form={form}
               isNew={isNew}
@@ -824,7 +954,7 @@ export function PatientFormPage() {
               watchedSex={watchedSex}
             />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-none sm:p-6">
             <PatientContactSection
               form={form}
               selectedPhoneCountry={selectedPhoneCountry}
@@ -833,19 +963,19 @@ export function PatientFormPage() {
               onSecondaryPhoneCountryChange={setSecondaryPhoneCountry}
             />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-none sm:p-6">
             <PatientClinicalSection
               form={form}
               watchedBloodGroup={watchedBloodGroup}
             />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-none sm:p-6">
             <TreatmentDoneSection
               draft={treatment.draft}
               onDraftChange={treatment.setDraft}
             />
           </div>
-          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-none sm:p-6">
             <FormSection
               id="pf-files"
               title="Photos & documents"
@@ -877,13 +1007,7 @@ export function PatientFormPage() {
           errorCount={formErrors.length}
           onReviewErrors={focusFirstInvalid}
           keyboardOffset={keyboardOffset}
-          onCancel={() => {
-            if (hasUnsavedChanges) {
-              setCancelOpen(true)
-              return
-            }
-            navigate("/patients")
-          }}
+          onCancel={handleCancelRequest}
         />
       </form>
 

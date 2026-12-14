@@ -11,7 +11,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       tremor-id="tremor-raw"
       className={cn(
         // text-base below sm prevents iOS focus zoom (16px minimum).
-        "relative block h-10 w-full min-w-0 appearance-none rounded-md border px-2.5 py-2 text-base shadow-elev-recessed outline-hidden transition-[border-color,background-color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)] sm:text-sm",
+        "relative block h-11 w-full min-w-0 appearance-none sm:h-10 rounded-md border px-2.5 py-2 text-base shadow-elev-recessed outline-hidden transition-[border-color,background-color,box-shadow] duration-[var(--motion-hover)] ease-[var(--ease-out)] sm:text-sm",
         "border-border-standard",
         "text-text",
         "placeholder:text-outline",

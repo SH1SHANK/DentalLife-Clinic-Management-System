@@ -175,6 +175,9 @@ declare
   v_id uuid;
   v_expires timestamptz := now() + make_interval(hours => greatest(1, least(coalesce(p_expires_hours, 72), 168)));
 begin
+  -- Serialize concurrent creates for the same email so revoke+insert is
+  -- atomic per recipient (the partial unique index is the backstop).
+  perform pg_advisory_xact_lock(hashtext('clinic_invitation:' || p_email));
   -- Only the SHA-256 hash is stored; the plaintext leaves exactly once,
   -- in the calling RPC's return value.
   v_hash := encode(sha256(convert_to(v_token, 'UTF8')), 'hex');
@@ -234,6 +237,20 @@ begin
   if auth.uid() = (select id from public.staff where lower(email) = v_email) then
     raise insufficient_privilege using message = 'You cannot invite yourself.';
   end if;
+  if p_access_request_id is not null then
+    -- Lock the linked request so a concurrent reject cannot interleave
+    -- with invitation issuance or later acceptance.
+    perform 1 from public.access_requests where id = p_access_request_id for update;
+    if not found then
+      raise sqlstate 'PT404' using message = 'Access request not found.';
+    end if;
+    if (select lower(email) from public.access_requests where id = p_access_request_id) <> v_email then
+      raise sqlstate 'PT400' using message = 'The invitation email does not match the access request.';
+    end if;
+    if (select status from public.access_requests where id = p_access_request_id) = 'rejected' then
+      raise sqlstate 'PT409' using message = 'This access request was declined.';
+    end if;
+  end if;
 
   select * into v_result from internal.create_invitation_row(
     v_email, p_recipient_name, p_designation, p_role, p_message, p_expires_hours, auth.uid(), p_access_request_id);
@@ -263,7 +280,7 @@ declare
   v_actor text := internal.lock_staff_admin(auth.uid());
   v_row public.clinic_invitations%rowtype;
   v_token text := encode(extensions.gen_random_bytes(32), 'hex');
-  v_expires timestamptz := now() + interval '72 hours';
+  v_expires timestamptz;
 begin
   select * into v_row from public.clinic_invitations where id = p_invitation_id for update;
   if not found then raise sqlstate 'PT404' using message = 'Invitation not found.'; end if;
@@ -273,6 +290,17 @@ begin
   if v_row.accepted_at is not null then
     raise sqlstate 'PT409' using message = 'This invitation has already been accepted.';
   end if;
+  if exists (select 1 from public.staff where lower(email) = v_row.email) then
+    raise sqlstate 'PT409' using message = 'This email already belongs to a clinic member.';
+  end if;
+  -- Preserve the original validity window (backend and UI agree: a
+  -- regenerated link lives for exactly as long as the original would have).
+  v_expires := now() + (v_row.expires_at - v_row.created_at);
+  -- Supersede any other outstanding invitation for this email so reviving
+  -- this row can never violate the one-outstanding unique index.
+  update public.clinic_invitations
+  set revoked_at = now()
+  where email = v_row.email and id <> v_row.id and accepted_at is null and revoked_at is null;
 
   update public.clinic_invitations
   set token_hash = encode(sha256(convert_to(v_token, 'UTF8')), 'hex'),
@@ -349,8 +377,14 @@ begin
   select clinic_name into v_clinic from public.clinic_settings where id;
   select split_part(btrim(full_name), ' ', 1) into v_inviter from public.staff where id = v_row.created_by;
 
+  -- Non-ok states disclose nothing beyond the reason + expiry: holders of
+  -- expired/revoked/consumed links learn no recipient or inviter details.
+  if v_reason <> 'ok' then
+    return jsonb_build_object('valid', false, 'reason', v_reason, 'expires_at', v_row.expires_at);
+  end if;
+
   return jsonb_build_object(
-    'valid', v_reason = 'ok',
+    'valid', true,
     'reason', v_reason,
     'recipient_name', v_row.recipient_name,
     'role', v_row.role,
@@ -377,6 +411,7 @@ declare
   v_row public.clinic_invitations%rowtype;
   v_user record;
   v_member public.staff%rowtype;
+  v_req_status text;
 begin
   if v_uid is null then
     raise insufficient_privilege using message = 'Sign in or create your account first.';
@@ -412,9 +447,14 @@ begin
   if lower(btrim(v_user.email)) <> v_row.email then
     raise insufficient_privilege using message = 'Use the email address this invitation was sent to.';
   end if;
-  if v_row.access_request_id is not null
-     and exists (select 1 from public.access_requests where id = v_row.access_request_id and status = 'rejected') then
-    raise sqlstate 'PT409' using message = 'This invitation is no longer valid.';
+  if v_row.access_request_id is not null then
+    -- Lock the linked request first: a concurrent rejection either commits
+    -- before this lock (seen below) or waits until acceptance completes.
+    select status into v_req_status from public.access_requests
+    where id = v_row.access_request_id for update;
+    if not found or v_req_status = 'rejected' then
+      raise sqlstate 'PT409' using message = 'This invitation is no longer valid.';
+    end if;
   end if;
 
   select * into v_member from public.staff where id = v_uid for update;

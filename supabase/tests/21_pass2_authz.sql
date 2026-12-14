@@ -1,7 +1,7 @@
 -- Pass II authz hardening: role hierarchy, duplicate/outstanding invitation
 -- rules, non-member RPC denial, submit rate limiting, legacy retirement.
 begin;
-select plan(15);
+select plan(21);
 
 create temp table t_token (k text primary key, v text) on commit drop;
 grant all on t_token to public;
@@ -116,6 +116,54 @@ reset role;
 
 -- 13. Legacy provisioning RPC retired.
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'authorize_staff'), 0, 'authorize_staff dropped');
+
+-- Reviewer findings: access-request link validation (bogus + mismatched ids).
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', 'c1000000-0000-4000-8000-000000000001', 'role', 'authenticated')::text, true);
+select throws_ok(
+  $$select public.create_clinic_invitation('pass2-bogus@example.com', 'Pass2 Bogus', null, 'staff', null, 72, 'b9999999-9999-4999-8999-999999999999')$$,
+  'PT404', 'Access request not found.');
+reset role;
+insert into public.access_requests (id, full_name, email, status)
+values ('b2000000-0000-4000-8000-000000000002', 'Pass2 Linked', 'pass2-linked@example.com', 'pending');
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', 'c1000000-0000-4000-8000-000000000001', 'role', 'authenticated')::text, true);
+select throws_ok(
+  $$select public.create_clinic_invitation('pass2-other@example.com', 'Pass2 Other', null, 'staff', null, 72, 'b2000000-0000-4000-8000-000000000002')$$,
+  'PT400', 'The invitation email does not match the access request.');
+reset role;
+
+-- Reviewer: regenerate a revoked row while another invitation is outstanding.
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, is_sso_user, is_anonymous, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('c7000000-0000-4000-8000-000000000007', 'authenticated', 'authenticated', 'pass2-linked@example.com', 'x', now(), false, false, '{}', '{}', now(), now());
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', 'c1000000-0000-4000-8000-000000000001', 'role', 'authenticated')::text, true);
+insert into t_token select 'link-a', (public.create_clinic_invitation('pass2-linked@example.com', 'Pass2 Linked', null, 'staff', null, 24, 'b2000000-0000-4000-8000-000000000002') ->> 'token');
+insert into t_token select 'link-b', (public.create_clinic_invitation('pass2-linked@example.com', 'Pass2 Linked', null, 'staff', null, 24, 'b2000000-0000-4000-8000-000000000002') ->> 'token');
+-- link-a is now revoked (superseded). Regenerating link-a's row must succeed
+-- and supersede link-b without violating the one-outstanding index.
+select lives_ok(
+  $$select public.regenerate_clinic_invitation((select id from public.clinic_invitations where email = 'pass2-linked@example.com' and token_hash = encode(sha256(convert_to((select v from t_token where k = 'link-a'), 'UTF8')), 'hex')))$$,
+  'regenerating a superseded row succeeds');
+insert into t_token select 'link-c', (public.regenerate_clinic_invitation((select id from public.clinic_invitations where email = 'pass2-linked@example.com' and revoked_at is null and accepted_at is null)) ->> 'token');
+select is((select count(*)::int from public.clinic_invitations where email = 'pass2-linked@example.com' and accepted_at is null and revoked_at is null), 1, 'exactly one outstanding after regenerate');
+reset role;
+set local role anon;
+select is((public.validate_invitation((select v from t_token where k = 'link-b')) ->> 'reason'), 'revoked', 'superseded outstanding token revoked by regeneration');
+reset role;
+
+-- Reviewer: accept-vs-reject — invitation linked to a still-pending request,
+-- then the request is rejected; acceptance must refuse and not consume.
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', 'c2000000-0000-4000-8000-000000000002', 'role', 'authenticated')::text, true);
+select public.reject_access_request('b2000000-0000-4000-8000-000000000002');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', 'c7000000-0000-4000-8000-000000000007', 'role', 'authenticated')::text, true);
+select throws_ok(
+  $$select public.accept_clinic_invitation((select v from t_token where k = 'link-c'))$$,
+  'PT409', 'This invitation is no longer valid.');
+reset role;
 
 select * from finish();
 rollback;

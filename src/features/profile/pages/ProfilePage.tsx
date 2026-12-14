@@ -13,7 +13,8 @@ import {
   Palette,
   Pencil,
   RotateCcw,
-  Sparkles,
+  ChevronDown,
+  Dices,
   ScanFace,
   ShieldCheck,
   SlidersHorizontal,
@@ -326,6 +327,14 @@ export function ProfilePage() {
   const [pickerSeeds, setPickerSeeds] = React.useState<string[]>([])
   const [pickerSelected, setPickerSelected] = React.useState<string | null>(null)
   const [savingDicebear, setSavingDicebear] = React.useState(false)
+  const [avatarOpen, setAvatarOpen] = React.useState(false)
+  const [randomising, setRandomising] = React.useState(false)
+  const [cycleSeed, setCycleSeed] = React.useState<string | null>(null)
+  const randomiseTimersRef = React.useRef<number[]>([])
+  React.useEffect(
+    () => () => randomiseTimersRef.current.forEach((id) => window.clearTimeout(id)),
+    [],
+  )
 
   const sampleAvatarSeeds = React.useCallback((count: number, includeFirst?: string | null) => {
     const pool = [...DICEBEAR_SEEDS]
@@ -481,6 +490,42 @@ export function ProfilePage() {
     } finally {
       setUploadingAvatar(false)
     }
+  }
+
+  const handleRandomiseAvatar = () => {
+    if (randomising || savingDicebear) return
+    let finalSeed = pickerSelected ?? ""
+    while (finalSeed === (pickerSelected ?? "") || finalSeed === "") {
+      finalSeed = DICEBEAR_SEEDS[Math.floor(Math.random() * DICEBEAR_SEEDS.length)]
+      if (DICEBEAR_SEEDS.length <= 1) break
+    }
+    const settle = () => {
+      setCycleSeed(null)
+      setPickerSelected(finalSeed)
+      setPickerSeeds(sampleAvatarSeeds(12, finalSeed))
+      setRandomising(false)
+    }
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (reducedMotion) {
+      settle()
+      return
+    }
+    // Slot-machine cycle through the preview, then settle on the pick
+    // with a freshly staggered collection (all local assets, ~0.6s).
+    setRandomising(true)
+    for (let i = 0; i < 8; i++) {
+      const id = window.setTimeout(() => {
+        setCycleSeed(
+          DICEBEAR_SEEDS[Math.floor(Math.random() * DICEBEAR_SEEDS.length)],
+        )
+      }, i * 75)
+      randomiseTimersRef.current.push(id)
+    }
+    const doneId = window.setTimeout(settle, 8 * 75 + 40)
+    randomiseTimersRef.current.push(doneId)
   }
 
   const handleSaveDicebear = async () => {
@@ -822,81 +867,104 @@ export function ProfilePage() {
                       </div>
                     </div>
                     <div className="border-t border-border-subtle pt-4 pb-1">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-medium">Generated avatar</p>
-                          <p className="mt-0.5 max-w-md text-[13px] leading-relaxed text-text-muted">
-                            Choose a generated clinician illustration, or keep your uploaded photo —
-                            a photo always takes precedence while one is set.
+                      <button
+                        type="button"
+                        aria-expanded={avatarOpen}
+                        onClick={() => setAvatarOpen((open) => !open)}
+                        className="flex w-full items-start justify-between gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">Generated avatar</span>
+                          <span className="mt-0.5 block max-w-md text-[13px] leading-relaxed text-text-muted">
+                            {avatarOpen
+                              ? "Choose a generated clinician illustration, or keep your uploaded photo — a photo always takes precedence while one is set."
+                              : "Optional generated illustration for your profile."}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <DicebearAvatar
+                            key={cycleSeed ?? pickerSelected ?? resolvedAvatarSeed}
+                            seed={cycleSeed ?? pickerSelected ?? resolvedAvatarSeed}
+                            name={profile.full_name}
+                            className={cn(
+                              "ring-1 ring-border transition-all duration-200",
+                              avatarOpen ? "size-16" : "size-10",
+                            )}
+                          />
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={cn(
+                              "size-4 shrink-0 text-text-muted transition-transform duration-200",
+                              avatarOpen && "rotate-180",
+                            )}
+                          />
+                        </span>
+                      </button>
+                      {avatarOpen && (
+                        <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200">
+                          <div className="mt-3 grid max-w-[430px] grid-cols-6 gap-2" role="radiogroup" aria-label="Generated avatar options">
+                            {pickerSeeds.map((seed, index) => {
+                              const selected = pickerSelected === seed && !randomising
+                              return (
+                                <button
+                                  key={seed}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={selected}
+                                  aria-label={`Generated avatar option ${index + 1}`}
+                                  disabled={savingDicebear || randomising}
+                                  onClick={() => setPickerSelected(seed)}
+                                  style={{ animationDelay: `${index * 25}ms` }}
+                                  className={cn(
+                                    "relative flex aspect-square w-full items-center justify-center rounded-full outline-none transition-transform duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-200 motion-safe:hover:scale-105 motion-reduce:hover:scale-100",
+                                    selected && "ring-2 ring-primary ring-offset-2 ring-offset-surface",
+                                  )}
+                                >
+                                  <DicebearAvatar seed={seed} name={profile.full_name} className="size-12 max-w-full" />
+                                  {selected && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-150"
+                                    >
+                                      <Check className="size-2.5" />
+                                    </span>
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={savingDicebear || randomising}
+                              aria-busy={randomising || undefined}
+                              onClick={handleRandomiseAvatar}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn("inline-flex", randomising && "motion-safe:animate-spin")}
+                              >
+                                <Dices className="size-4" />
+                              </span>{" "}
+                              {randomising ? "Randomising…" : "Randomise"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="ml-auto"
+                              disabled={!pickerSelected || pickerSelected === currentDicebearSeed || savingDicebear || randomising}
+                              onClick={() => void handleSaveDicebear()}
+                            >
+                              {savingDicebear ? "Saving…" : "Save avatar"}
+                            </Button>
+                          </div>
+                          <p className="pt-2 text-xs text-text-muted">
+                            Generated on this device — only your chosen style is saved to your profile.
                           </p>
                         </div>
-                        <DicebearAvatar
-                          seed={pickerSelected ?? resolvedAvatarSeed}
-                          name={profile.full_name}
-                          className="size-16 shrink-0 ring-1 ring-border"
-                        />
-                      </div>
-                      <div className="mt-3 grid max-w-[430px] grid-cols-6 gap-2" role="radiogroup" aria-label="Generated avatar options">
-                        {pickerSeeds.map((seed, index) => {
-                          const selected = pickerSelected === seed
-                          return (
-                            <button
-                              key={seed}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              aria-label={`Generated avatar option ${index + 1}`}
-                              disabled={savingDicebear}
-                              onClick={() => setPickerSelected(seed)}
-                              className={cn(
-                                "relative flex aspect-square w-full items-center justify-center rounded-full outline-none transition-transform duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:hover:scale-105 motion-reduce:hover:scale-100",
-                                selected && "ring-2 ring-primary ring-offset-2 ring-offset-surface",
-                              )}
-                            >
-                              <DicebearAvatar seed={seed} name={profile.full_name} className="size-12 max-w-full" />
-                              {selected && (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-150"
-                                >
-                                  <Check className="size-2.5" />
-                                </span>
-                              )}
-                            </button>
-                          )
-                        })}
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={savingDicebear}
-                          onClick={() => {
-                            let seed = pickerSelected ?? ""
-                            while (seed === (pickerSelected ?? "") || seed === "") {
-                              seed = DICEBEAR_SEEDS[Math.floor(Math.random() * DICEBEAR_SEEDS.length)]
-                              if (DICEBEAR_SEEDS.length <= 1) break
-                            }
-                            setPickerSelected(seed)
-                            setPickerSeeds(sampleAvatarSeeds(12, seed))
-                          }}
-                        >
-                          <Sparkles aria-hidden="true" /> Randomise
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="ml-auto"
-                          disabled={!pickerSelected || pickerSelected === currentDicebearSeed || savingDicebear}
-                          onClick={() => void handleSaveDicebear()}
-                        >
-                          {savingDicebear ? "Saving…" : "Save avatar"}
-                        </Button>
-                      </div>
-                      <p className="pt-2 text-xs text-text-muted">
-                        Generated on this device — only your chosen style is saved to your profile.
-                      </p>
+                      )}
                     </div>
                     <p className="pb-3 text-[13px] leading-relaxed text-text-muted">
                       Designation is display-only — it never changes your access role or permissions.
@@ -999,7 +1067,7 @@ export function ProfilePage() {
                       title={`Accent colour — ${ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"}`}
                       description="Personalises controls, navigation and focus. Status colours stay the same."
                     >
-                      <div className="grid max-w-[340px] grid-cols-4 gap-3 py-3" role="radiogroup" aria-label="Accent colour">
+                      <div className="grid grid-cols-4 gap-2.5 py-3" role="radiogroup" aria-label="Accent colour">
                         {ACCENTS.map((accent) => {
                           const selected = prefs.accent === accent.id
                           return (
@@ -1012,8 +1080,10 @@ export function ProfilePage() {
                               title={accent.label}
                               onClick={() => setWorkspacePreference("accent", accent.id)}
                               className={cn(
-                                "flex size-12 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                                selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border motion-safe:hover:scale-105 motion-reduce:hover:scale-100",
+                                "flex h-11 w-full items-center justify-center rounded-lg text-white shadow-elev-1 transition-[transform,box-shadow] duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                selected
+                                  ? "ring-2 ring-ring ring-offset-2 ring-offset-surface"
+                                  : "ring-1 ring-border motion-safe:hover:scale-[1.03] motion-reduce:hover:scale-100",
                               )}
                               style={{ backgroundColor: accent.swatch }}
                             >

@@ -34,7 +34,10 @@ registerRoute(
     // under a still-active worker) fall back to the network instead of
     // Response.error(), which surfaces as a total ERR_FAILED outage for
     // every navigation until the next worker update (verified live).
-    async () => (await matchPrecache("/index.html")) ?? fetch("/index.html"),
+    // Fetch "/" rather than "/index.html": Pages 308-redirects the latter
+    // to "/", and Chrome refuses redirected responses for navigations
+    // (also ERR_FAILED, verified live in the SW via CDP).
+    async () => (await matchPrecache("/index.html")) ?? fetch("/"),
     {
       allowlist: [
         /^\/$/,

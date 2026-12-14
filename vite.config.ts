@@ -106,6 +106,22 @@ function pwaPlugin(): Plugin[] {
 // never inherits the regular-build guard and vice versa.
 export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
   return {
+    build: {
+      // Stable vendor chunks (Pass II WS6): React and Supabase JS change
+      // rarely, so isolating them keeps their content hashes stable across
+      // app-only deploys — installed PWAs then download only changed
+      // chunks on update instead of the whole entry bundle.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "vendor-react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+              { name: "vendor-supabase", test: /node_modules[\\/]@supabase[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
     plugins: [react(), tailwindcss(), ...pwaPlugin(), ...extraPlugins],
     resolve: {
       alias: {

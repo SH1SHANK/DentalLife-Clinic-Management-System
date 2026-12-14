@@ -796,7 +796,7 @@ export function PatientFormPage() {
         noValidate
         className="flex flex-col"
       >
-        <div className="w-full px-4 pt-4 sm:px-6 sm:pt-6">
+        <div className="w-full px-4 pt-4 pb-24 sm:px-6 sm:pt-6 sm:pb-6">
           <div className="hidden flex-wrap items-start justify-between gap-x-6 gap-y-3 lg:flex">
             <div className="min-w-0">
               <Link

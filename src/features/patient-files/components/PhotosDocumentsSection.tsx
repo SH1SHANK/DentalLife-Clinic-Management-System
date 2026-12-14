@@ -152,10 +152,10 @@ function PhotosDocumentsSectionContent({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-text-muted">
           Clinical images and documents are optional.
         </p>
-        <span className="text-xs font-medium tabular-nums text-gray-500">
+        <span className="text-xs font-medium tabular-nums text-text-muted">
           {totalCount} {totalCount === 1 ? "file" : "files"}
         </span>
       </div>
@@ -222,16 +222,16 @@ function PhotosDocumentsSectionContent({
           void ingest(Array.from(e.dataTransfer.files ?? []))
         }}
         className={cn(
-          "max-h-64 min-h-20 overflow-y-auto rounded-md border border-dashed bg-gray-50/60 transition-colors",
+          "max-h-64 min-h-20 overflow-y-auto rounded-md border border-dashed bg-surface-low/60 transition-colors",
           dragActive
-            ? "border-blue-500 bg-blue-50/50"
-            : "border-gray-300",
+            ? "border-primary bg-primary-soft/60"
+            : "border-border-standard",
         )}
       >
         <button
           type="button"
           onClick={() => setUploadChoiceOpen(true)}
-          className="flex min-h-20 w-full cursor-pointer items-center justify-center p-3 text-center text-sm text-gray-600 hover:bg-gray-100/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+          className="flex min-h-20 w-full cursor-pointer items-center justify-center p-3 text-center text-sm text-text-muted transition-colors hover:bg-hover-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
         >
           {dragActive
             ? "Drop files to add them"

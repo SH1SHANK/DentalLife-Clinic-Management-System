@@ -708,6 +708,7 @@ html[data-motion="reduced"] *::after {
   /* Keep the focused field clear of the sticky section nav + shell header
      when the virtual keyboard opens and the browser scrolls it into view. */
   scroll-margin-top: 7rem;
+  scroll-margin-bottom: 6rem;
 }
 
 .patient-form-scope :is(input, textarea, select):not(:disabled):hover {

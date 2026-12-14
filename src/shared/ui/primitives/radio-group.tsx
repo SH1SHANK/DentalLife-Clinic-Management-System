@@ -27,7 +27,7 @@ function RadioGroupItem({
       data-slot="radio-group-item"
       className={cn(
         "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-full shadow-elev-recessed outline-hidden ring-1 ring-inset transition duration-[var(--motion-select)] ease-[var(--ease-out)] enabled:cursor-pointer",
-        "bg-surface text-white ring-border-standard dark:bg-gray-950 dark:ring-gray-800",
+        "bg-surface text-white ring-border-standard dark:bg-surface-high dark:ring-border-strong",
         "disabled:bg-surface-disabled disabled:ring-border-standard",
         "data-[state=checked]:bg-primary data-[state=checked]:ring-0",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1",

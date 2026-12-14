@@ -482,7 +482,7 @@
   --color-input-bg: #17191e;
   --color-text: #f1f3f5;
   --color-text-muted: #9aa3b2;
-  --color-outline: #6b7280;
+  --color-outline: #8f97a6;
   --color-outline-light: #272b33;
   --color-primary: #2563eb;
   --color-primary-hover: #1d4ed8;
@@ -516,10 +516,10 @@
   --status-cancelled-fg: #fca5a5;
   --status-no-show-bg: rgb(156 163 175 / 0.16);
   --status-no-show-fg: #d1d5db;
-  --pf-fg: #f1f3f5;
-  --pf-fg-muted: #9aa3b2;
-  --pf-border: #464d59;
-  --pf-disabled-bg: #202329;
+  --color-pf-fg: #f1f3f5;
+  --color-pf-fg-muted: #9aa3b2;
+  --color-pf-border: #464d59;
+  --color-pf-disabled-bg: #202329;
   --ring: #60a5fa;
 }
 
@@ -670,6 +670,14 @@ html[data-motion="reduced"] *::after {
   font-size: var(--pf-text-base);
   line-height: 1.45;
   color: var(--pf-fg);
+}
+
+/* Dark form scope: soft tints follow the dark accent ramp instead of the
+   light hex values pinned above (white selected pills in dark mode). */
+.dark .patient-form-scope {
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  --pf-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  --shell-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
 .patient-form-scope :is(input, select):not([type="file"]):not([type="checkbox"]):not([type="radio"]) {

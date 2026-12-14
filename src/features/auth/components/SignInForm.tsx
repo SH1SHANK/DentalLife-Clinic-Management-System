@@ -245,6 +245,11 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
             >
               Request access
             </button>
+            <p className="mt-1 text-meta leading-relaxed text-muted-foreground">
+              Invited by your clinic administrator? Use the invitation link
+              from your email or messages to set up your account — you do
+              not need to request access separately.
+            </p>
           </div>
         </FieldGroup>
       </form>

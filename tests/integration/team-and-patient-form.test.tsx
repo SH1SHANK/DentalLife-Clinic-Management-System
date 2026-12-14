@@ -69,7 +69,8 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
     await user.click(screen.getByRole("button", { name: /retry/i }))
 
     expect((await screen.findAllByText("Dr. Asha Rao")).length).toBeGreaterThan(0)
-    expect(screen.getByText("Dr. Karthik")).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: /requests/i }))
+    expect(await screen.findByText("Dr. Karthik")).toBeInTheDocument()
   })
 
   test("PatientFormPage validates required fields and shows accessible error summary", { timeout: 20_000 }, async () => {
@@ -109,27 +110,37 @@ test("pending request approval prevents duplicate submission and refreshes the d
         reviewed_at: null,
       }]),
     ),
-    http.post(`${TEST_SUPABASE_URL}/functions/v1/manage-staff`, async ({ request }) => {
+    http.post(`${TEST_SUPABASE_URL}/functions/v1/clinic-invitations`, async ({ request }) => {
       calls++
-      expect(await request.json()).toEqual({ action: "approve", request_id: "req-approval" })
+      expect(await request.json()).toMatchObject({ action: "create", access_request_id: "req-approval", role: "staff" })
       started.resolve()
       await release.promise
       status = "approved"
-      return HttpResponse.json({ outcome: "authorized" })
+      return HttpResponse.json({
+        outcome: "created",
+        delivery: "manual",
+        invitation: { id: "inv-1", email: "queue@example.com", role: "staff", expires_at: "2026-12-20T10:00:00+05:30" },
+        link: "http://localhost:5173/invite/accept?token=deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      })
     }),
   )
   restoreSession(makeSession("admin"))
   await router.navigate("/team", { replace: true })
   render(<App />)
 
+  await user.click(await screen.findByRole("tab", { name: /requests/i }, { timeout: 10_000 }))
   await user.click(await screen.findByRole("button", { name: /^Approve$/ }))
-  await user.click(screen.getByRole("button", { name: "Approve access" }))
+  await user.click(screen.getByRole("button", { name: "Approve and invite" }))
   await started.promise
   const working = screen.getByRole("button", { name: "Working..." })
   expect(working).toBeDisabled()
   await user.click(working)
   expect(calls).toBe(1)
   release.resolve()
+  expect(await screen.findByText(/Invitation ready/)).toBeInTheDocument()
+  expect(screen.getByDisplayValue(/invite\/accept\?token=/)).toBeInTheDocument()
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByText(/Invitation ready/)).not.toBeInTheDocument())
   expect(await screen.findByRole("region", { name: /reviewed requests/i })).toBeInTheDocument()
   expect(screen.getAllByText(/Synthetic Queue Applicant/).length).toBeGreaterThan(0)
 })

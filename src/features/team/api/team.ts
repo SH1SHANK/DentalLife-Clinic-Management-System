@@ -92,11 +92,11 @@ export function createStaffMember(
 }
 
 export async function submitAccessRequest(
-  params: { fullName: string; email: string; designation?: string; password: string },
+  params: { fullName: string; email: string; designation?: string; message?: string },
 ): Promise<string> {
-  // The Edge Function runs the quota-checked RPC, then creates the
-  // pre-confirmed Auth account with this password and links it to the
-  // pending request — approval needs no invite email afterwards.
+  // Password-free by design: credentials are created during onboarding,
+  // after an administrator approves and issues an invitation. The Edge
+  // Function runs the quota-checked RPC with the service role.
   const res = await invokeFunction<{ outcome?: string; message?: string } | null>(
     "submit-access-request",
     {
@@ -104,7 +104,7 @@ export async function submitAccessRequest(
         full_name: params.fullName.trim(),
         email: params.email.trim().toLowerCase(),
         designation: params.designation?.trim() || undefined,
-        password: params.password,
+        message: params.message?.trim() || undefined,
       },
     },
   )
@@ -113,7 +113,7 @@ export async function submitAccessRequest(
   }
   return (
     res?.message ||
-    "Your access request has been submitted. The clinic administrator will review your request."
+    "Your access request has been submitted. The clinic administrator will review your request. If it is approved, you will receive onboarding instructions at this email address."
   )
 }
 

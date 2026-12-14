@@ -120,16 +120,18 @@ test("password reset sends a loopback-origin callback and preserves enumeration-
 test("access request submits validated fields and shows confirmation", async () => {
   const user = userEvent.setup()
   server.use(http.post(`${TEST_SUPABASE_URL}/functions/v1/submit-access-request`, async ({ request }) => {
-    expect(await request.json()).toMatchObject({ full_name: "Synthetic Applicant", email: "apply@example.com", password: "SyntheticPassword123" })
+    const body = await request.json()
+    expect(body).toMatchObject({ full_name: "Synthetic Applicant", email: "apply@example.com" })
+    expect(body).not.toHaveProperty("password")
     return HttpResponse.json({ outcome: "ok", message: "The request was accepted." })
   }))
   renderUi(<LoginCard initialMode="request_access" />)
+  expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument()
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
-  await user.type(screen.getByLabelText("Password"), "SyntheticPassword123")
-  await user.type(screen.getByLabelText("Confirm password"), "SyntheticPassword123")
   await user.click(screen.getByRole("button", { name: "Submit request" }))
-  expect(await screen.findByText(/request was accepted/i)).toBeInTheDocument()
+  expect(await screen.findByText(/request received/i)).toBeInTheDocument()
+  expect(screen.getAllByText(/invitation link/i).length).toBeGreaterThan(0)
 })
 
 test("access request surfaces the rate-limit outcome instead of a generic failure", async () => {
@@ -143,8 +145,6 @@ test("access request surfaces the rate-limit outcome instead of a generic failur
   renderUi(<LoginCard initialMode="request_access" />)
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
-  await user.type(screen.getByLabelText("Password"), "SyntheticPassword123")
-  await user.type(screen.getByLabelText("Confirm password"), "SyntheticPassword123")
   await user.click(screen.getByRole("button", { name: "Submit request" }))
   expect(
     await screen.findByText(/too many access requests right now/i),

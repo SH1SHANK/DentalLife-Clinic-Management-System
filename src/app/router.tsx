@@ -10,6 +10,7 @@ import {
   CalendarPage,
   DashboardPage,
   HomePage,
+  InviteAcceptPage,
   PageLoading,
   PatientFormPage,
   PatientRecordPage,
@@ -60,6 +61,7 @@ const routes: RouteObject[] = [
       { path: "/privacy", element: <PrivacyPage /> },
       { path: "/terms", element: <TermsPage /> },
       { path: "/create-account", element: <AccountSetupRoute /> },
+      { path: "/invite/accept", element: page(<InviteAcceptPage />) },
       {
         element: <RequireAuthentication />,
         children: [

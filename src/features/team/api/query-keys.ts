@@ -4,6 +4,10 @@ export const teamKeys = {
   all: (identity: QueryIdentity) => ["team", ...queryIdentityKey(identity)] as const,
   directory: (identity: QueryIdentity) =>
     [...teamKeys.all(identity), "directory"] as const,
+  invitations: (identity: QueryIdentity) =>
+    [...teamKeys.all(identity), "invitations"] as const,
+  activity: (identity: QueryIdentity) =>
+    [...teamKeys.all(identity), "activity"] as const,
 }
 
 export const teamPolicy = {

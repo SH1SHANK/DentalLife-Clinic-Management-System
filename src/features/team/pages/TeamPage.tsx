@@ -6,8 +6,14 @@ import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Button } from "@/shared/ui/primitives/button"
 import { cn } from "@/shared/lib/utils"
+import { useClinicSettings } from "@/features/settings"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
 import { AccessRequests } from "../components/AccessRequests"
-import { InviteStaffDialog } from "../components/InviteStaffDialog"
+import { AdminActivitySection } from "../components/AdminActivitySection"
+import { InviteMemberDialog } from "../components/InviteMemberDialog"
+import { InvitationsSection } from "../components/InvitationsSection"
+import { ShareInvitationPanel } from "../components/ShareInvitationPanel"
+import { invitationStatus, type InvitationResult } from "../api/invitations.ts"
 import { MemberDrawer } from "../components/MemberDrawer"
 import { RolesPermissionsDialog } from "../components/RolesPermissions"
 import { TeamActionConfirmation } from "../components/TeamActionConfirmation"
@@ -16,14 +22,19 @@ import { useTeamManagement } from "../model/useTeamManagement"
 import type { UserDirectoryRecord } from "../api/team.ts"
 
 type StatusFilter = "all" | "active" | "deactivated"
+type TeamTab = "members" | "invitations" | "requests" | "activity"
 
 /**
- * Unified team administration workspace (consolidation pass): compact
- * overview strip, conditional pending queue, dominant directory, and
- * reference material on demand. No page-level tabs.
+ * Membership-management workspace (Pass II overhaul): one overview strip,
+ * then Members / Invitations / Requests / Activity tabs. Invitations are
+ * the primary onboarding path; access requests are the secondary entry
+ * point and approvals issue invitations through the same service.
  */
 export function TeamPage() {
   const auth = useAuth()
+  const { settings: clinicSettings } = useClinicSettings()
+  const [tab, setTab] = React.useState<TeamTab>("members")
+  const [sendingEmail, setSendingEmail] = React.useState(false)
   const [inviteOpen, setInviteOpen] = React.useState(false)
   const [rolesOpen, setRolesOpen] = React.useState(false)
   const [selectedUserId, setSelectedUserId] = React.useState<string | null>(null)
@@ -45,11 +56,9 @@ export function TeamPage() {
       return
     }
     if (legacyTab === "requests") {
-      const timer = window.setTimeout(() => {
-        document.getElementById("pending-access-requests")?.scrollIntoView({ behavior: "smooth", block: "start" })
-      }, 400)
+      setTab("requests")
       setSearchParams({}, { replace: true })
-      return () => window.clearTimeout(timer)
+      return
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -72,7 +81,7 @@ export function TeamPage() {
           </Button>
           <Button type="button" variant="primary" size="sm" className="h-9" onClick={() => setInviteOpen(true)}>
           <UserPlus aria-hidden="true" />
-          <span className="hidden min-[420px]:inline">Invite staff</span>
+          <span className="hidden min-[420px]:inline">Invite member</span>
           <span className="min-[420px]:hidden">Invite</span>
           </Button>
         </>
@@ -83,6 +92,21 @@ export function TeamPage() {
   useShellHeader(headerConfig)
 
   const { requests, users, loading } = team
+  const pendingInvitations = team.invitations.filter((inv) => invitationStatus(inv) === "pending").length
+  const creatorNames = React.useMemo(
+    () => new Map(users.map((u) => [u.id, u.full_name])),
+    [users],
+  )
+
+  const handleSendEmail = async (invitationId: string, token: string): Promise<InvitationResult | null> => {
+    setSendingEmail(true)
+    const sent = await team.sendEmail(invitationId, token)
+    setSendingEmail(false)
+    if (sent && team.shareInvitation) {
+      team.setShareInvitation({ result: sent, recipientName: team.shareInvitation.recipientName })
+    }
+    return sent
+  }
   const pendingRequests = requests.filter((r) => r.status === "pending")
   const reviewedRequests = requests.filter((r) => r.status !== "pending")
 
@@ -125,10 +149,6 @@ export function TeamPage() {
       }
     : { canPromote: false, canDemote: false, canDeactivate: false, canReactivate: false }
 
-  const scrollToPending = () => {
-    document.getElementById("pending-access-requests")?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }
-
   const overviewSegments: {
     label: string
     value: number | undefined
@@ -145,7 +165,7 @@ export function TeamPage() {
       icon: Users,
       iconClass: "bg-success-soft text-success-text",
       selected: statusFilter === "active",
-      onSelect: () => setStatusFilter(statusFilter === "active" ? "all" : "active"),
+      onSelect: () => { setTab("members"); setStatusFilter(statusFilter === "active" ? "all" : "active") },
     },
     {
       label: "Pending requests",
@@ -156,8 +176,8 @@ export function TeamPage() {
         pendingRequests.length > 0
           ? "bg-warning-soft text-warning-text"
           : "bg-surface-low text-text-muted",
-      selected: false,
-      onSelect: pendingRequests.length > 0 ? scrollToPending : undefined,
+      selected: tab === "requests",
+      onSelect: () => setTab("requests"),
     },
     {
       label: "Deactivated",
@@ -166,7 +186,7 @@ export function TeamPage() {
       icon: UserMinus,
       iconClass: "bg-surface-low text-text-muted",
       selected: statusFilter === "deactivated",
-      onSelect: () => setStatusFilter(statusFilter === "deactivated" ? "all" : "deactivated"),
+      onSelect: () => { setTab("members"); setStatusFilter(statusFilter === "deactivated" ? "all" : "deactivated") },
     },
   ]
 
@@ -258,30 +278,90 @@ export function TeamPage() {
         })}
       </div>
 
-      {/* Pending queue (renders nothing when the queue is empty) */}
-      <div className="mt-4 empty:mt-0">
-        <AccessRequests
-          pendingRequests={pendingRequests}
-          reviewedRequests={reviewedRequests}
-          loading={loading}
-          canManage={canManage && !team.busy && !team.error}
-          onAction={team.selectAction}
-        />
+      {/* Membership lifecycle tabs */}
+      <div className="mt-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Team sections">
+        {(
+          [
+            { id: "members", label: "Members", count: users.length },
+            { id: "invitations", label: "Invitations", count: pendingInvitations },
+            { id: "requests", label: "Requests", count: pendingRequests.length },
+            { id: "activity", label: "Activity", count: undefined },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11",
+              tab === item.id ? "bg-primary-soft text-primary-hover" : "text-text-muted hover:bg-hover-subtle hover:text-text",
+            )}
+          >
+            {item.label}
+            {item.count !== undefined ? (
+              <span className="tabular-nums text-xs opacity-80">{item.count}</span>
+            ) : null}
+          </button>
+        ))}
       </div>
 
-      {/* Directory — the dominant component */}
-      <div className="mt-4">
-        <TeamDirectory
-          users={users}
-          loading={loading}
-          currentUserId={currentUserId}
-          onAction={team.selectAction}
-          canManage={team.canManageMember}
-          onOpenMember={(user) => setSelectedUserId(user.id)}
-          statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
-        />
-      </div>
+      {tab === "members" ? (
+        <div className="mt-4">
+          <TeamDirectory
+            users={users}
+            loading={loading}
+            currentUserId={currentUserId}
+            onAction={team.selectAction}
+            canManage={team.canManageMember}
+            onOpenMember={(user) => setSelectedUserId(user.id)}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+          />
+        </div>
+      ) : null}
+
+      {tab === "invitations" ? (
+        <div className="mt-4">
+          <InvitationsSection
+            invitations={team.invitations}
+            loading={team.invitationsLoading}
+            error={team.invitationsError}
+            canManage={canManage}
+            isSuperAdmin={actorRole === "super_admin"}
+            creatorNames={creatorNames}
+            busy={Boolean(team.busy)}
+            onRetry={() => void team.refresh()}
+            onRegenerate={team.regenerate}
+            onRevoke={team.revoke}
+            onShareResult={(result, recipientName) => team.setShareInvitation({ result, recipientName })}
+          />
+        </div>
+      ) : null}
+
+      {tab === "requests" ? (
+        <div className="mt-4">
+          <AccessRequests
+            pendingRequests={pendingRequests}
+            reviewedRequests={reviewedRequests}
+            loading={loading}
+            canManage={canManage && !team.busy && !team.error}
+            onAction={team.selectAction}
+          />
+        </div>
+      ) : null}
+
+      {tab === "activity" ? (
+        <div className="mt-4">
+          <AdminActivitySection
+            activity={team.activity}
+            loading={team.activityLoading}
+            error={team.activityError}
+            onRetry={() => void team.refresh()}
+          />
+        </div>
+      ) : null}
 
       <MemberDrawer
         user={selectedUser}
@@ -295,19 +375,47 @@ export function TeamPage() {
       <RolesPermissionsDialog open={rolesOpen} onOpenChange={setRolesOpen} activeCounts={activeRoleCounts} />
 
       {canManage && (
-        <InviteStaffDialog
+        <InviteMemberDialog
           inviteOpen={inviteOpen}
           inviting={team.busy === "invite"}
+          canInviteAdmin={actorRole === "super_admin"}
+          clinicName={clinicSettings.clinicName}
           onClose={() => setInviteOpen(false)}
           onInvite={team.invite}
+          onSendEmail={handleSendEmail}
+          onShared={(id) => void team.recordShared(id)}
         />
       )}
+      <Dialog open={Boolean(team.shareInvitation)} onOpenChange={(open) => { if (!open) team.setShareInvitation(null) }}>
+        <DialogContent mobileSheet>
+          <DialogHeader>
+            <DialogTitle>Invitation ready</DialogTitle>
+            <DialogDescription>
+              Share this link so they can set up their account and activate their membership.
+            </DialogDescription>
+          </DialogHeader>
+          {team.shareInvitation ? (
+            <ShareInvitationPanel
+              result={team.shareInvitation.result}
+              recipientName={team.shareInvitation.recipientName}
+              clinicName={clinicSettings.clinicName}
+              sendingEmail={sendingEmail}
+              onSendEmail={handleSendEmail}
+              onShared={(id) => void team.recordShared(id)}
+              onEmailSent={(sent) =>
+                team.setShareInvitation({ result: sent, recipientName: team.shareInvitation?.recipientName ?? "" })
+              }
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
       {team.action && (
         <TeamActionConfirmation
           action={team.action}
           submitting={team.busy === "action"}
+          canAssignAdmin={actorRole === "super_admin"}
           onClose={team.dismissAction}
-          onConfirm={() => void team.confirmAction()}
+          onConfirm={(role) => void team.confirmAction(role)}
         />
       )}
     </div>

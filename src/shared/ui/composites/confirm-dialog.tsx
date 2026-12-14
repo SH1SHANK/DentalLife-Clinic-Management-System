@@ -15,6 +15,8 @@ export type ConfirmDialogProps = {
   /** "danger" paints the confirm button red for destructive actions. */
   tone?: "default" | "danger"
   onConfirm: () => void
+  /** Optional extra content (e.g. role choice) between description and actions. */
+  children?: ReactNode
 }
 
 export function ConfirmDialog({
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "default",
   onConfirm,
+  children,
 }: ConfirmDialogProps) {
   const isDark = useContext(ScopedDarkContext)
 
@@ -60,6 +63,7 @@ export function ConfirmDialog({
                 </AlertDialogPrimitive.Description>
               )}
             </div>
+            {children}
             <div className="flex justify-end gap-2">
               <AlertDialogPrimitive.Cancel asChild>
                 <Button variant="secondary" size="md" className="h-9 px-3">

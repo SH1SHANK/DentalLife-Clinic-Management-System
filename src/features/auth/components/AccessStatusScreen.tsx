@@ -20,7 +20,7 @@ const STATUS_COPY: Record<
     description:
       "Your account is pending review by the DentalLife clinic administrator.",
     detail:
-      "You will receive access once your request is approved. Check back later, or contact the clinic administrator.",
+      "If your request is approved, you will receive an invitation link at this email address to set up your account and enter the workspace.",
     kicker: "Awaiting review",
   },
   rejected: {

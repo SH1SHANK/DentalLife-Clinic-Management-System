@@ -135,7 +135,9 @@
       "http://localhost:5173/overview",
       "http://127.0.0.1:5173/create-account",
       "http://127.0.0.1:5173/reset-password",
-      "http://127.0.0.1:5173/overview"
+      "http://127.0.0.1:5173/overview",
+      "http://localhost:5173/invite/accept",
+      "http://127.0.0.1:5173/invite/accept"
     ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
@@ -149,7 +151,14 @@
     // Requires enable_refresh_token_rotation = true.
     "refresh_token_reuse_interval": 10,
     // Allow/disallow new user signups to your project. Existing users can still sign in.
-    "enable_signup": false,
+    // Invitation-first onboarding (Pass II): public signups are enabled so
+    // invitees can create their Auth identity during acceptance — but an
+    // Auth account alone grants NOTHING. Clinic membership is provisioned
+    // only by accept_clinic_invitation after verified-email matching.
+    // Production dashboard equivalent: Authentication → Providers →
+    // "Allow new users to sign up" MUST be ON at release (see
+    // RELEASE_PROCEDURE) or invitee account creation will fail.
+    "enable_signup": true,
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts
@@ -410,7 +419,11 @@
   },
 
   "functions": {
-    "submit-access-request": { "verify_jwt": false }
+    "submit-access-request": { "verify_jwt": false },
+    "clinic-invitations": { "verify_jwt": true },
+    "manage-staff": { "verify_jwt": true },
+    "google-calendar": { "verify_jwt": true },
+    "patient-files-r2": { "verify_jwt": true }
   },
 
   "analytics": {

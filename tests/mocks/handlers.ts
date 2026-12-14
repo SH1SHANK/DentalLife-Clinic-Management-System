@@ -79,6 +79,12 @@ export const defaultHandlers = [
       ? HttpResponse.json(row)
       : HttpResponse.json([row])
   }),
+  http.get(`${TEST_SUPABASE_URL}/rest/v1/clinic_invitations`, () =>
+    HttpResponse.json([]),
+  ),
+  http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/list_admin_activity`, () =>
+    HttpResponse.json([]),
+  ),
   http.head(`${TEST_SUPABASE_URL}/rest/v1/clinic_settings`, () =>
     new HttpResponse(null, { status: 200, headers: { "content-range": "0-0/0" } }),
   ),

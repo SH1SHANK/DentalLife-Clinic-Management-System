@@ -38,12 +38,11 @@ export const requestAccessSchema = z
       .trim()
       .max(100, "Designation must be 100 characters or fewer.")
       .optional(),
-    password: z.string().min(8, "Password must be at least 8 characters."),
-    confirmPassword: z.string().min(1, "Confirm your password."),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match.",
-    path: ["confirmPassword"],
+    message: z
+      .string()
+      .trim()
+      .max(500, "Message must be 500 characters or fewer.")
+      .optional(),
   })
 
 export type SignInValues = z.infer<typeof signInSchema>

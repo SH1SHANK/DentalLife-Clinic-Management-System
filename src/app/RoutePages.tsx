@@ -20,6 +20,11 @@ export function PageLoading() {
   )
 }
 
+export const InviteAcceptPage = lazy(() =>
+  import("@/features/auth/pages/InviteAcceptPage").then(({ InviteAcceptPage }) => ({
+    default: InviteAcceptPage,
+  })),
+)
 const CreateAccountPage = lazy(() =>
   import("@/features/auth/pages/CreateAccountPage").then(({ CreateAccountPage }) => ({
     default: CreateAccountPage,

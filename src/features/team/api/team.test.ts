@@ -13,14 +13,16 @@ test("submitAccessRequest trims inputs and returns confirmation copy", async () 
     return HttpResponse.json({ outcome: "ok", message: "Submitted" })
   }))
   const message = await submitAccessRequest(
-    { fullName: "  Dr. Asha  ", email: " asha@clinic.in ", designation: "  ", password: "SyntheticPassword123" },
+    { fullName: "  Dr. Asha  ", email: " asha@clinic.in ", designation: "  ", message: "  Joining the front desk  " },
   )
   assert.equal(message, "Submitted")
+  // Password-free by design: credentials are created during onboarding.
   assert.deepEqual(capturedBody, {
     full_name: "Dr. Asha",
     email: "asha@clinic.in",
-    password: "SyntheticPassword123",
+    message: "Joining the front desk",
   })
+  assert.equal("password" in (capturedBody ?? {}), false)
 })
 
 test("loadTeamDirectory fetches access requests and staff members", async () => {

@@ -437,7 +437,7 @@ export function ProfilePage() {
 
   return (
     <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full max-w-[1280px] items-start gap-6 lg:gap-8">
+      <div className="flex w-full items-start gap-6 lg:gap-8">
         {/* Secondary settings navigation (desktop) */}
         <aside className="sticky top-20 hidden w-[208px] shrink-0 md:block">
           <nav
@@ -479,7 +479,7 @@ export function ProfilePage() {
           </nav>
         </aside>
 
-        <div className="min-w-0 max-w-[1024px] flex-1">
+        <div className="min-w-0 flex-1">
           {/* Compact section selector (small screens) */}
           <div className="pb-4 md:hidden">
             <label htmlFor="profile-section-select" className="sr-only">

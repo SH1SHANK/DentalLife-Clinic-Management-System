@@ -138,6 +138,7 @@ function buildNavigation(canViewTeam: boolean, teamPendingCount?: number): Shell
     { id: "today", label: "Today", href: "/today", icon: LayoutDashboard },
     { id: "patients", label: "Patients", href: "/patients", icon: Users },
     { id: "calendar", label: "Calendar", href: "/calendar", icon: CalendarDays },
+    { id: "profile", label: "Profile", href: "/profile", icon: User },
   ]
   if (canViewTeam) {
     items.push({
@@ -557,7 +558,7 @@ export function ShellLayout({
         : location.pathname.startsWith("/team")
           ? "team"
           : location.pathname.startsWith("/profile") || location.pathname.startsWith("/settings")
-            ? undefined
+            ? "profile"
             : "patients"
 
   const isMac = React.useMemo(
@@ -816,7 +817,9 @@ function MobileBottomNav({
 }) {
   if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
   // Derived from the same registry as the docked sidebar (no second list).
-  const items = buildNavigation(false)[0].items.map((item) => ({
+  const items = buildNavigation(false)[0].items
+    .filter((item) => item.id === "today" || item.id === "patients" || item.id === "calendar")
+    .map((item) => ({
     label: item.label,
     href: item.href ?? "/today",
     icon: item.icon ?? LayoutDashboard,

@@ -225,10 +225,13 @@ function QuickActionsMenu({
         setHoverSuspended?.(next)
       }}
     >
-      <MenuTrigger asChild>
-        {collapsed ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
+      {collapsed ? (
+        // Tooltip must wrap the menu trigger (not the reverse): Radix Slot
+        // prop-forwarding breaks when the menu trigger's child is the
+        // Tooltip root, which renders no DOM node to receive the handlers.
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <MenuTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
@@ -238,10 +241,12 @@ function QuickActionsMenu({
               >
                 <Plus aria-hidden="true" className="size-[18px]" />
               </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Quick actions</TooltipContent>
-          </Tooltip>
-        ) : (
+            </MenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="right">Quick actions</TooltipContent>
+        </Tooltip>
+      ) : (
+        <MenuTrigger asChild>
           <Button type="button" variant="outline" className={cn("h-10 w-full justify-between", triggerClass)}>
             <span className="flex items-center gap-2">
               <Plus aria-hidden="true" className="size-4" />
@@ -252,8 +257,8 @@ function QuickActionsMenu({
               className={cn("size-4 transition-transform duration-150", open && "rotate-180")}
             />
           </Button>
-        )}
-      </MenuTrigger>
+        </MenuTrigger>
+      )}
       <MenuContent side={collapsed ? "right" : "bottom"} align="start" className="w-64 p-1.5">
         {canRegister && (
           <QuickActionItem

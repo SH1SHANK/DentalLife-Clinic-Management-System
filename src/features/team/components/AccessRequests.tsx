@@ -35,9 +35,10 @@ function RequestReviewDrawer({
   const closeRef = React.useRef<HTMLButtonElement>(null)
   const today = getTodayInKolkata()
 
+  const requestId = request?.id
   React.useEffect(() => {
-    if (request) closeRef.current?.focus()
-  }, [request?.id])
+    if (requestId) closeRef.current?.focus()
+  }, [requestId])
 
   React.useEffect(() => {
     if (!request) return

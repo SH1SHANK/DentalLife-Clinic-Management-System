@@ -64,12 +64,20 @@ export async function fetchPatientFile(fileId: string, disposition: "inline" | "
   return response.blob()
 }
 
+function stripControlCharacters(value: string): string {
+  return [...value].filter((ch) => {
+    const code = ch.codePointAt(0) ?? 0
+    return code >= 32 && code !== 127
+  }).join("")
+}
+
 function patientFileDownloadName(file: SavedPatientFile): string {
   const extension = file.mime_type === "application/pdf" ? "pdf" : file.mime_type === "image/jpeg" ? "jpg" : file.mime_type.slice(6)
-  const safeBase = file.original_file_name
-    .replace(/\.[^.]+$/, "")
-    .replace(/[/\\]/g, "_")
-    .replace(/[\u0000-\u001f\u007f]/g, "")
+  const safeBase = stripControlCharacters(
+    file.original_file_name
+      .replace(/\.[^.]+$/, "")
+      .replace(/[/\\]/g, "_"),
+  )
     .trim()
     .replace(/^\.+|\.+$/g, "") || "file"
   return `${safeBase}.${extension}`

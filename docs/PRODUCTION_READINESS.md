@@ -122,6 +122,12 @@ international phone input). Three precached brand assets (`logo.webp`,
 `src/` or config.
 Remediation: delete unreferenced brand assets; keep lazy boundaries; do not
 raise the precache budget to mask growth without a recorded decision.
+**Resolution (partial):** the three unreferenced brand assets deleted;
+precache now 2968 KiB (96.6% of budget). The 967 kB entry chunk (262 kB gzip)
+and lazy phone-metadata chunk are recorded characteristics of the current
+dependency set (React, Supabase JS, Radix) behind existing route-level lazy
+boundaries; no code-splitting change was made without a measured budget
+problem. Re-measure at the release candidate.
 
 ### PR-07 — Lint warnings (55, 0 errors) · P2 · Open (Phase 4)
 Evidence: React Compiler manual-memoization skips and set-state-in-effect in
@@ -130,6 +136,13 @@ during render. These are compiler-confidence warnings, not observed runtime
 defects; `Date.now()` in render is the one to re-check for stale "now"
 indicator behaviour. Remediation: triage during Phase 4; fix only where a
 real stale-render risk is confirmed.
+**Resolution (partial):** fixed the three warnings with confirmed risk —
+two `exhaustive-deps` stale closures (`AccessRequests` focus effect now
+depends on the derived request id; `PatientFormPage` upload callback uses
+the stable `signalFor`) and the control-character regex in the download
+filename sanitizer (now a code-point filter, same semantics). Remaining
+warnings are React Compiler heuristics (52); lint diff shows −3/+0. No
+behaviour change beyond closing the stale closures.
 
 ### PR-08 — Dev-dependency advisories (build-time only) · P3 · Accepted/tracked
 Evidence: `npm audit --omit=dev` = 0. Full tree: 4 moderate via

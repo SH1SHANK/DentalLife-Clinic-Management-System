@@ -31,6 +31,9 @@ test("searchPatients handles limit+1 pagination only when paginate=true and quer
       calls.push(params)
       return Array.from({ length: params.limit }, (_, i) => ({ id: String(i) })) as T[]
     },
+    async countActivePatients() {
+      return 50
+    },
   }
 
   const paged = await searchPatients<{ id: string }>(

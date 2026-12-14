@@ -1,22 +1,56 @@
 /**
- * Ephemeral patient-search context (Phase 11.10 §16).
+ * Ephemeral patient-directory context (Phase 11.10 §16, extended 13.6.2+).
  *
  * Search terms can identify patients, so they must never enter the URL,
  * history state, or any persistent storage. This module-level value lives
  * only for the SPA session: navigating into a record and back restores the
- * list context, while a reload or new tab starts clean. The 11.9 `?q=`
- * URL approach was removed for exactly this privacy reason.
+ * list context (query, filters, sort, page — all non-sensitive workflow
+ * state), while a reload or new tab starts clean.
  */
-let currentQuery = ""
+export interface PatientDirectoryState {
+  query: string
+  quickFilter: "all" | "recent" | "upcoming" | "active"
+  sex: string
+  regFrom: string
+  regTo: string
+  ageMin: string
+  ageMax: string
+  sortColumn: string
+  sortDir: "asc" | "desc"
+  page: number
+  pageSize: number
+}
+
+const DEFAULT_STATE: PatientDirectoryState = {
+  query: "",
+  quickFilter: "all",
+  sex: "any",
+  regFrom: "",
+  regTo: "",
+  ageMin: "",
+  ageMax: "",
+  sortColumn: "updated_at",
+  sortDir: "desc",
+  page: 0,
+  pageSize: 25,
+}
+
+let currentState: PatientDirectoryState = { ...DEFAULT_STATE }
 
 export const patientSearchContext = {
   get(): string {
-    return currentQuery
+    return currentState.query
   },
   set(query: string): void {
-    currentQuery = query
+    currentState = { ...currentState, query }
   },
   clear(): void {
-    currentQuery = ""
+    currentState = { ...DEFAULT_STATE }
+  },
+  getState(): PatientDirectoryState {
+    return currentState
+  },
+  setState(patch: Partial<PatientDirectoryState>): void {
+    currentState = { ...currentState, ...patch }
   },
 }

@@ -6,11 +6,32 @@ export interface PatientSearchQuery {
   limit: number
   select?: string
   paginate?: boolean
+  /** Server-side sort (patients table column); id ascending is the tiebreak. */
+  sort?: { column: string; ascending: boolean }
+  /** 0-based row offset for true pagination (implies a count query). */
+  offset?: number
+  /** ISO lower bound on created_at (inclusive). */
+  createdAfter?: string
+  /** ISO upper bound on created_at (inclusive). */
+  createdBefore?: string
+  sex?: string
+  /** Restrict to these patient ids (quick-filter membership lists). */
+  idIn?: string[]
 }
 
 export interface PatientSearchResult<T> {
   rows: T[]
   hasMore: boolean
+  /** Exact matching-set size; only populated for offset pagination. */
+  totalCount?: number
+}
+
+export interface PatientFilterParams {
+  patterns: PatientSearchPatterns | null
+  createdAfter?: string
+  createdBefore?: string
+  sex?: string
+  idIn?: string[]
 }
 
 interface PatientSearchPatterns {
@@ -18,12 +39,21 @@ interface PatientSearchPatterns {
   code: string
 }
 
+export interface PatientListQueryParams {
+  select: string
+  limit: number
+  patterns: PatientSearchPatterns | null
+  sort?: { column: string; ascending: boolean }
+  offset?: number
+  createdAfter?: string
+  createdBefore?: string
+  sex?: string
+  idIn?: string[]
+}
+
 export interface PatientSearchAdapter {
-  queryActivePatients: <T>(params: {
-    select: string
-    limit: number
-    patterns: PatientSearchPatterns | null
-  }) => Promise<T[]>
+  queryActivePatients: <T>(params: PatientListQueryParams) => Promise<T[]>
+  countActivePatients: (params: PatientFilterParams) => Promise<number>
 }
 
 const DEFAULT_SELECT =
@@ -70,18 +100,22 @@ export function classifyNewPatientPrefill(
 }
 
 export const supabasePatientSearchAdapter: PatientSearchAdapter = {
-  async queryActivePatients<T>({
-    select,
-    limit,
-    patterns,
-  }: {
-    select: string
-    limit: number
-    patterns: PatientSearchPatterns | null
-  }): Promise<T[]> {
+  async queryActivePatients<T>(params: PatientListQueryParams) {
+    const {
+      select,
+      limit,
+      patterns,
+      sort,
+      offset,
+      createdAfter,
+      createdBefore,
+      sex,
+      idIn,
+    } = params
     if (!supabase) {
       throw new Error("Database client is not configured.")
     }
+    if (idIn !== undefined && idIn.length === 0) return []
     let query = supabase.from("patients").select(select).is("archived_at", null)
     if (patterns) {
       // PostgREST's .or() takes raw filter syntax. Quote values separately
@@ -97,12 +131,49 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
       if (code !== name) filters.push(`op_number.ilike.${name}`)
       query = query.or(filters.join(","))
     }
+    if (sex) query = query.eq("sex", sex)
+    if (createdAfter) query = query.gte("created_at", createdAfter)
+    if (createdBefore) query = query.lte("created_at", createdBefore)
+    if (idIn !== undefined) query = query.in("id", idIn.slice(0, 1000))
+    if (sort) {
+      query = query.order(sort.column, { ascending: sort.ascending }).order("id")
+    } else {
+      query = query.order("updated_at", { ascending: false }).order("id")
+    }
+    query = offset !== undefined ? query.range(offset, offset + limit - 1) : query.limit(limit)
     const { data, error } = await query
-      .order("updated_at", { ascending: false })
-      .order("id")
-      .limit(limit)
     if (error) throw error
     return data as T[]
+  },
+
+  async countActivePatients({ patterns, createdAfter, createdBefore, sex, idIn }) {
+    if (!supabase) {
+      throw new Error("Database client is not configured.")
+    }
+    if (idIn !== undefined && idIn.length === 0) return 0
+    let query = supabase
+      .from("patients")
+      .select("id", { count: "exact", head: true })
+      .is("archived_at", null)
+    if (patterns) {
+      const name = JSON.stringify(patterns.name)
+      const code = JSON.stringify(patterns.code)
+      const filters = [
+        `full_name.ilike.${name}`,
+        `op_number.ilike.${code}`,
+        `phone.ilike.${code}`,
+        `phone_secondary.ilike.${code}`,
+      ]
+      if (code !== name) filters.push(`op_number.ilike.${name}`)
+      query = query.or(filters.join(","))
+    }
+    if (sex) query = query.eq("sex", sex)
+    if (createdAfter) query = query.gte("created_at", createdAfter)
+    if (createdBefore) query = query.lte("created_at", createdBefore)
+    if (idIn !== undefined) query = query.in("id", idIn.slice(0, 1000))
+    const { count, error } = await query
+    if (error) throw error
+    return count ?? 0
   },
 }
 
@@ -110,6 +181,10 @@ export interface PatientDirectoryExtras {
   last_visit_at: string | null
   next_start_at: string | null
   next_reason: string | null
+  /** Earliest unresolved scheduled appointment already past (derived). */
+  past_due_start_at: string | null
+  has_active_treatment: boolean
+  active_treatment_type: string | null
 }
 
 /**
@@ -123,9 +198,17 @@ export async function loadPatientDirectoryExtras(
   const extras = new Map<string, PatientDirectoryExtras>()
   if (!supabase || patientIds.length === 0) return extras
   for (const id of patientIds) {
-    extras.set(id, { last_visit_at: null, next_start_at: null, next_reason: null })
+    extras.set(id, {
+      last_visit_at: null,
+      next_start_at: null,
+      next_reason: null,
+      past_due_start_at: null,
+      has_active_treatment: false,
+      active_treatment_type: null,
+    })
   }
-  const [visitsResult, appointmentsResult] = await Promise.all([
+  const nowIso = new Date().toISOString()
+  const [visitsResult, appointmentsResult, pastResult, treatmentsResult] = await Promise.all([
     supabase
       .from("visits")
       .select("patient_id, visited_at")
@@ -137,12 +220,28 @@ export async function loadPatientDirectoryExtras(
       .select("patient_id, start_at, reason")
       .in("patient_id", patientIds)
       .eq("status", "scheduled")
-      .gte("start_at", new Date().toISOString())
+      .gte("start_at", nowIso)
       .order("start_at", { ascending: true })
+      .limit(500),
+    supabase
+      .from("appointments")
+      .select("patient_id, start_at")
+      .in("patient_id", patientIds)
+      .eq("status", "scheduled")
+      .lt("start_at", nowIso)
+      .order("start_at", { ascending: true })
+      .limit(500),
+    supabase
+      .from("treatments")
+      .select("patient_id, treatment_type, status")
+      .in("patient_id", patientIds)
+      .neq("status", "completed")
       .limit(500),
   ])
   if (visitsResult.error) throw visitsResult.error
   if (appointmentsResult.error) throw appointmentsResult.error
+  if (pastResult.error) throw pastResult.error
+  if (treatmentsResult.error) throw treatmentsResult.error
   for (const row of visitsResult.data ?? []) {
     const entry = extras.get(row.patient_id)
     if (entry && entry.last_visit_at === null) entry.last_visit_at = row.visited_at
@@ -152,6 +251,17 @@ export async function loadPatientDirectoryExtras(
     if (entry && entry.next_start_at === null) {
       entry.next_start_at = row.start_at
       entry.next_reason = row.reason
+    }
+  }
+  for (const row of pastResult.data ?? []) {
+    const entry = extras.get(row.patient_id)
+    if (entry && entry.past_due_start_at === null) entry.past_due_start_at = row.start_at
+  }
+  for (const row of treatmentsResult.data ?? []) {
+    const entry = extras.get(row.patient_id)
+    if (entry && !entry.has_active_treatment) {
+      entry.has_active_treatment = true
+      entry.active_treatment_type = row.treatment_type
     }
   }
   return extras
@@ -286,6 +396,36 @@ export async function searchPatients<T>(
   adapter: PatientSearchAdapter = supabasePatientSearchAdapter
 ): Promise<PatientSearchResult<T>> {
   const patterns = buildPatientSearchPatterns(options.query ?? "")
+  const filterParams: PatientFilterParams = {
+    patterns,
+    createdAfter: options.createdAfter,
+    createdBefore: options.createdBefore,
+    sex: options.sex,
+    idIn: options.idIn,
+  }
+
+  if (options.offset !== undefined) {
+    const [rows, totalCount] = await Promise.all([
+      adapter.queryActivePatients<T>({
+        select: options.select ?? DEFAULT_SELECT,
+        limit: options.limit,
+        patterns,
+        sort: options.sort,
+        offset: options.offset,
+        createdAfter: options.createdAfter,
+        createdBefore: options.createdBefore,
+        sex: options.sex,
+        idIn: options.idIn,
+      }),
+      adapter.countActivePatients(filterParams),
+    ])
+    return {
+      rows,
+      hasMore: options.offset + rows.length < totalCount,
+      totalCount,
+    }
+  }
+
   const shouldPaginate = Boolean(options.paginate && !patterns)
   const fetchLimit = shouldPaginate ? options.limit + 1 : options.limit
 
@@ -293,6 +433,11 @@ export async function searchPatients<T>(
     select: options.select ?? DEFAULT_SELECT,
     limit: fetchLimit,
     patterns,
+    sort: options.sort,
+    createdAfter: options.createdAfter,
+    createdBefore: options.createdBefore,
+    sex: options.sex,
+    idIn: options.idIn,
   })
 
   if (shouldPaginate && rows.length > options.limit) {
@@ -306,4 +451,79 @@ export async function searchPatients<T>(
     rows,
     hasMore: false,
   }
+}
+
+export interface PatientDirectoryStats {
+  total: number
+  newThisMonth: number
+  upcomingPatients: number
+  activeTreatmentPatients: number
+}
+
+/**
+ * Directory overview aggregates (Phase 13.6.2 follow-up): four bounded
+ * count/distinct queries, no per-patient requests.
+ */
+export async function loadPatientDirectoryStats(
+  monthStartIso: string,
+): Promise<PatientDirectoryStats> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const nowIso = new Date().toISOString()
+  const [totalResult, newResult, upcomingResult, treatmentsResult] = await Promise.all([
+    supabase
+      .from("patients")
+      .select("id", { count: "exact", head: true })
+      .is("archived_at", null),
+    supabase
+      .from("patients")
+      .select("id", { count: "exact", head: true })
+      .is("archived_at", null)
+      .gte("created_at", monthStartIso),
+    supabase
+      .from("appointments")
+      .select("patient_id")
+      .eq("status", "scheduled")
+      .gte("start_at", nowIso)
+      .limit(2000),
+    supabase
+      .from("treatments")
+      .select("patient_id")
+      .neq("status", "completed")
+      .limit(2000),
+  ])
+  if (totalResult.error) throw totalResult.error
+  if (newResult.error) throw newResult.error
+  if (upcomingResult.error) throw upcomingResult.error
+  if (treatmentsResult.error) throw treatmentsResult.error
+  return {
+    total: totalResult.count ?? 0,
+    newThisMonth: newResult.count ?? 0,
+    upcomingPatients: new Set((upcomingResult.data ?? []).map((r) => r.patient_id)).size,
+    activeTreatmentPatients: new Set((treatmentsResult.data ?? []).map((r) => r.patient_id)).size,
+  }
+}
+
+/** Patient ids with an upcoming (future scheduled) appointment, bounded. */
+export async function loadUpcomingPatientIds(): Promise<string[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from("appointments")
+    .select("patient_id")
+    .eq("status", "scheduled")
+    .gte("start_at", new Date().toISOString())
+    .limit(2000)
+  if (error) throw error
+  return [...new Set((data ?? []).map((r) => r.patient_id))]
+}
+
+/** Patient ids with a non-completed treatment, bounded. */
+export async function loadActiveTreatmentPatientIds(): Promise<string[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from("treatments")
+    .select("patient_id")
+    .neq("status", "completed")
+    .limit(2000)
+  if (error) throw error
+  return [...new Set((data ?? []).map((r) => r.patient_id))]
 }

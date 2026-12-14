@@ -40,6 +40,7 @@ interface InternationalPhoneInputProps {
   inputRef?: React.Ref<HTMLInputElement>
   required?: boolean
   invalid?: boolean
+  disabled?: boolean
   describedBy?: string
 }
 
@@ -54,6 +55,7 @@ export function InternationalPhoneInput({
   inputRef,
   required,
   invalid,
+  disabled,
   describedBy,
 }: InternationalPhoneInputProps) {
   const [countryOpen, setCountryOpen] = React.useState(false)
@@ -97,6 +99,7 @@ export function InternationalPhoneInput({
           <Button
             type="button"
             variant="ghost"
+            disabled={disabled}
             role="combobox"
             aria-label={`Country calling code, ${selectedCountry?.name ?? country} +${selectedCountry?.callingCode ?? getCountryCallingCode(country)}`}
             aria-expanded={countryOpen}
@@ -156,6 +159,7 @@ export function InternationalPhoneInput({
         value={formatIncompletePhoneNumber(nationalValue, country)}
         onChange={(event) => handlePhoneChange(event.currentTarget.value)}
         onBlur={onBlur}
+        disabled={disabled}
         required={required}
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}

@@ -4,6 +4,8 @@ export const settingsKeys = {
   all: (identity: QueryIdentity) => ["settings", ...queryIdentityKey(identity)] as const,
   googleCalendar: (identity: QueryIdentity, userId: string) =>
     [...settingsKeys.all(identity), "google-calendar", userId] as const,
+  clinic: (identity: QueryIdentity) =>
+    [...settingsKeys.all(identity), "clinic"] as const,
 }
 
 export const settingsPolicy = {

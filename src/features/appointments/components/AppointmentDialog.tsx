@@ -39,11 +39,17 @@ import {
   validateAppointmentSlot,
 } from "@/features/appointments/api/appointments"
 import {
-  SLOT_GRANULARITY_MINUTES,
+  formatMinutes12h,
   getTodayInKolkata,
   isoToKolkataParts,
   parseTimeToMinutes,
 } from "@/shared/lib/date"
+import { useClinicSettings } from "@/features/settings"
+
+function minutesToTime24(totalMinutes: number): string {
+  const wrapped = ((totalMinutes % 1440) + 1440) % 1440
+  return `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`
+}
 import { searchPatients } from "@/features/patients"
 import { patientsKeys, patientsListPolicy } from "@/features/patients"
 import { useAuth } from "@/features/auth"
@@ -99,6 +105,7 @@ export function AppointmentDialog({
   const [patientSearch, setPatientSearch] = React.useState("")
   const [debouncedPatientSearch, setDebouncedPatientSearch] = React.useState("")
   const { state: authState } = useAuth()
+  const { settings: clinicSettings } = useClinicSettings()
   const queryClient = useQueryClient()
   const identity = React.useMemo(
     () =>
@@ -186,6 +193,7 @@ export function AppointmentDialog({
       date,
       time24,
       endTime24,
+      settings: clinicSettings,
     })
 
     if (Object.keys(nextErrors).length > 0) {
@@ -265,6 +273,17 @@ export function AppointmentDialog({
     }
   }
 
+  const timeMin = clinicSettings.allowOutOfHours
+    ? "00:00"
+    : clinicSettings.openingTime
+  const timeMax = clinicSettings.allowOutOfHours
+    ? minutesToTime24(
+        Math.floor(1439 / clinicSettings.slotIntervalMinutes) *
+          clinicSettings.slotIntervalMinutes,
+      )
+    : clinicSettings.closingTime
+  const timeStepSeconds = clinicSettings.slotIntervalMinutes * 60
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -274,7 +293,8 @@ export function AppointmentDialog({
               {editingAppointment ? "Edit Appointment" : "Add Appointment"}
             </DialogTitle>
             <DialogDescription>
-              Clinic hours: 9:00 AM to 8:00 PM (IST).
+              Clinic hours: {formatMinutes12h(clinicSettings.openingMinutes)} to{" "}
+              {formatMinutes12h(clinicSettings.closingMinutes)} (IST).
             </DialogDescription>
           </DialogHeader>
           <form
@@ -424,9 +444,9 @@ export function AppointmentDialog({
                   <Input
                     id="appt-time"
                     type="time"
-                    min="09:00"
-                    max="20:00"
-                    step={SLOT_GRANULARITY_MINUTES * 60}
+                    min={timeMin}
+                    max={timeMax}
+                    step={timeStepSeconds}
                     value={time24}
                     onChange={(e) => {
                       setTime24(e.target.value)
@@ -443,9 +463,9 @@ export function AppointmentDialog({
                   <Input
                     id="appt-end-time"
                     type="time"
-                    min="09:00"
-                    max="20:00"
-                    step={SLOT_GRANULARITY_MINUTES * 60}
+                    min={timeMin}
+                    max={timeMax}
+                    step={timeStepSeconds}
                     value={endTime24}
                     onChange={(event) => {
                       setEndTime24(event.target.value)

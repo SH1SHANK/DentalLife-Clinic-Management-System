@@ -14,6 +14,7 @@ import {
 } from "@/shared/lib/date"
 import {
   CalendarDays,
+  CalendarPlus,
   Check,
   ClipboardList,
   ChevronDown,
@@ -70,6 +71,7 @@ import {
 } from "@/features/appointments/api/appointments"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { useAuth } from "@/features/auth"
+import { useClinicSettings } from "@/features/settings"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { appointmentsKeys, appointmentsPolicy } from "@/features/appointments/api/query-keys"
 import {
@@ -171,11 +173,15 @@ function AgendaList({
   appointmentsByDate,
   selectedAppointmentId,
   onSelect,
+  onGoToday,
+  onCreate,
 }: {
   days: Date[]
   appointmentsByDate: Map<string, CalendarAppointment[]>
   selectedAppointmentId: string | null
   onSelect: (appointment: CalendarAppointment) => void
+  onGoToday: () => void
+  onCreate: () => void
 }) {
   const nowMs = Date.now()
   const total = days.reduce(
@@ -183,9 +189,29 @@ function AgendaList({
     0,
   )
   if (total === 0) {
+    const first = days[0]
+    const last = days[days.length - 1]
     return (
-      <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-        No appointments in this period.
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-border bg-surface px-4 py-10 text-center">
+        <span className="flex size-11 items-center justify-center rounded-full bg-surface-low text-text-muted">
+          <CalendarDays aria-hidden="true" className="size-5" />
+        </span>
+        <p className="mt-3 text-sm font-semibold text-foreground">
+          Nothing scheduled in this period
+        </p>
+        <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-text-muted">
+          {first && last
+            ? `No appointments from ${format(first, "MMM d")} to ${format(last, "MMM d")}. Try another date, or book a new appointment.`
+            : "No appointments in this period. Try another date, or book a new appointment."}
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onGoToday}>
+            Go to today
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={onCreate}>
+            <CalendarPlus aria-hidden="true" /> New appointment
+          </Button>
+        </div>
       </div>
     )
   }
@@ -452,6 +478,7 @@ export function CalendarPage() {
   const todayStr = getTodayInKolkata()
   const today = React.useMemo(() => localDate(todayStr), [todayStr])
   const { state: authState, can } = useAuth()
+  const { settings: clinicSettings } = useClinicSettings()
   const canStartVisit = can("patients.manage")
   const userId = authState.status === "ready" ? authState.userId : "anonymous"
   // Workspace state (13.4): view mode is a non-sensitive persistent
@@ -1378,6 +1405,12 @@ export function CalendarPage() {
                 appointmentsByDate={filteredByDate}
                 selectedAppointmentId={selectedAppointmentId}
                 onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                onGoToday={() => {
+                  const today = localDate(todayStr)
+                  setCursorDate(today)
+                  setMiniMonth(today)
+                }}
+                onCreate={() => openCreate(dateKey(cursorDate))}
               />
             ) : (
               <TimeGrid
@@ -1389,6 +1422,8 @@ export function CalendarPage() {
                 onCreate={openCreate}
                 onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
                 selectedAppointmentId={selectedAppointmentId}
+                openingMinutes={clinicSettings.openingMinutes}
+                closingMinutes={clinicSettings.closingMinutes}
               />
             )}
             {view === "week" && (

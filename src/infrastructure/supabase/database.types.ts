@@ -117,6 +117,49 @@ export type Database = {
           },
         ]
       }
+      clinic_settings: {
+        Row: {
+          allow_out_of_hours: boolean
+          clinic_name: string
+          closing_time: string
+          email: string | null
+          id: boolean
+          opening_time: string
+          phone: string | null
+          slot_interval_minutes: number
+          updated_at: string
+          updated_by: string | null
+          working_days: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          allow_out_of_hours?: boolean
+          clinic_name: string
+          closing_time?: string
+          email?: string | null
+          id: boolean
+          opening_time?: string
+          phone?: string | null
+          slot_interval_minutes?: number
+          updated_at?: string
+          updated_by?: string | null
+          working_days?: number[]
+        }
+        Update: {
+          allow_out_of_hours?: boolean
+          clinic_name?: string
+          closing_time?: string
+          email?: string | null
+          id?: boolean
+          opening_time?: string
+          phone?: string | null
+          slot_interval_minutes?: number
+          updated_at?: string
+          updated_by?: string | null
+          working_days?: number[]
+        }
+        Relationships: []
+      }
       patient_files: {
         Row: {
           archived_at: string | null
@@ -787,6 +830,19 @@ export type Database = {
       }
       submit_access_request: {
         Args: { p_designation?: string; p_email: string; p_full_name: string }
+        Returns: Json
+      }
+      update_clinic_settings: {
+        Args: {
+          p_allow_out_of_hours: boolean
+          p_clinic_name: string
+          p_closing_time: string
+          p_email: string
+          p_opening_time: string
+          p_phone: string
+          p_slot_interval_minutes: number
+          p_working_days: number[]
+        }
         Returns: Json
       }
     }

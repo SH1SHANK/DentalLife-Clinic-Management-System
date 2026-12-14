@@ -61,6 +61,8 @@ export function DashboardGreeting({
   isFetching,
   refreshFailed,
   onRefresh,
+  openingMinutes,
+  closingMinutes,
   className,
 }: {
   derived: TodayDerivation | null
@@ -68,6 +70,8 @@ export function DashboardGreeting({
   userId: string | null
   fullName: string | null | undefined
   designation: string | null | undefined
+  openingMinutes?: number
+  closingMinutes?: number
   loading: boolean
   /** Epoch ms of the last successful snapshot load (0 = none yet). */
   dataUpdatedAt: number
@@ -77,7 +81,15 @@ export function DashboardGreeting({
   className?: string
 }) {
   const greeting = derived
-    ? buildGreeting({ now, derived, userId, fullName, designation })
+    ? buildGreeting({
+        now,
+        derived,
+        userId,
+        fullName,
+        designation,
+        openingMinutes,
+        closingMinutes,
+      })
     : null
 
   return (

@@ -36,13 +36,8 @@ import {
 import { getStatusMeta } from "@/features/appointments/api/status"
 import { cn } from "@/shared/lib/utils"
 
-const GRID_MINUTES = (OPD_END_HOUR - OPD_START_HOUR) * 60
 const PIXELS_PER_MINUTE = 1.6
 const SLOT_MINUTES = 30
-const HOUR_MARKS = Array.from(
-  { length: OPD_END_HOUR - OPD_START_HOUR + 1 },
-  (_, i) => OPD_START_HOUR + i,
-)
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 export function localDate(dateStr: string) {
@@ -214,6 +209,8 @@ export function TimeGrid({
   onCreate,
   onSelect,
   selectedAppointmentId,
+  openingMinutes = OPD_START_HOUR * 60,
+  closingMinutes = OPD_END_HOUR * 60,
 }: {
   days: Date[]
   view: "day" | "week"
@@ -223,25 +220,35 @@ export function TimeGrid({
   onCreate: (date: string, time?: string) => void
   onSelect: (appointment: CalendarAppointment) => void
   selectedAppointmentId?: string | null
+  /** Clinic hours from settings; defaults preserve the deployment hours. */
+  openingMinutes?: number
+  closingMinutes?: number
 }) {
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
   const scrollContainerRef = React.useRef<HTMLDivElement>(null)
   const didInitialScrollRef = React.useRef(false)
+  const gridMinutes = Math.max(0, closingMinutes - openingMinutes)
+  const firstHour = Math.ceil(openingMinutes / 60)
+  const lastHour = Math.floor(closingMinutes / 60)
+  const hourMarks = Array.from(
+    { length: Math.max(0, lastHour - firstHour + 1) },
+    (_, i) => firstHour + i,
+  )
 
   React.useEffect(() => {
     if (didInitialScrollRef.current) return
     const el = scrollContainerRef.current
     if (!el) return
     const includesToday = days.some((d) => dateKey(d) === todayStr)
-    if (includesToday && nowMinutes > OPD_START_HOUR * 60 + 60) {
+    if (includesToday && nowMinutes > openingMinutes + 60) {
       const targetTop = Math.max(
         0,
-        (nowMinutes - OPD_START_HOUR * 60 - 60) * PIXELS_PER_MINUTE,
+        (nowMinutes - openingMinutes - 60) * PIXELS_PER_MINUTE,
       )
       el.scrollTop = targetTop
     }
     didInitialScrollRef.current = true
-  }, [days, nowMinutes, todayStr])
+  }, [days, nowMinutes, openingMinutes, todayStr])
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
@@ -298,32 +305,38 @@ export function TimeGrid({
               "grid grid-cols-[84px_repeat(7,minmax(96px,1fr))]",
               view === "day" && "grid-cols-[84px_minmax(0,1fr)]",
             )}
-            style={{ height: GRID_MINUTES * PIXELS_PER_MINUTE }}
+            style={{ height: gridMinutes * PIXELS_PER_MINUTE }}
           >
             <div className="sticky left-0 z-10 border-r border-border bg-surface">
-              {HOUR_MARKS.slice(0, -1).map((hour) => (
-                <div
-                  key={hour}
-                  className="relative h-[96px] border-b border-border/45"
-                >
-                  <span
-                    className={cn(
-                      "absolute right-2 whitespace-nowrap px-0.5 text-kicker tabular-nums text-muted-foreground",
-                      hour === OPD_START_HOUR ? "top-1" : "-top-2",
-                    )}
+              <div className="relative h-full">
+                {hourMarks.map((hour) => (
+                  <div
+                    key={hour}
+                    className="absolute inset-x-0 border-b border-border/45"
+                    style={{
+                      top: (hour * 60 - openingMinutes) * PIXELS_PER_MINUTE,
+                      height: 60 * PIXELS_PER_MINUTE,
+                    }}
                   >
-                    {formatMinutes12h(hour * 60)}
-                  </span>
-                </div>
-              ))}
+                    <span
+                      className={cn(
+                        "absolute right-2 whitespace-nowrap px-0.5 text-kicker tabular-nums text-muted-foreground",
+                        hour === firstHour ? "top-1" : "-top-2",
+                      )}
+                    >
+                      {formatMinutes12h(hour * 60)}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
             {(view === "day" ? [days[0]] : days).map((day) => {
               const key = dateKey(day)
               const dayAppointments = appointmentsByDate.get(key) ?? []
               const showNow =
                 key === todayStr &&
-                nowMinutes >= OPD_START_HOUR * 60 &&
-                nowMinutes <= OPD_END_HOUR * 60
+                nowMinutes >= openingMinutes &&
+                nowMinutes <= closingMinutes
               return (
                 <div
                   key={key}
@@ -334,14 +347,14 @@ export function TimeGrid({
                       "bg-primary/[0.025]",
                     key === todayStr && "bg-primary/[0.025]",
                   )}
-                  style={{ height: GRID_MINUTES * PIXELS_PER_MINUTE }}
+                  style={{ height: gridMinutes * PIXELS_PER_MINUTE }}
                 >
                   {Array.from(
-                    { length: GRID_MINUTES / SLOT_MINUTES },
+                    { length: Math.floor(gridMinutes / SLOT_MINUTES) },
                     (_, i) => {
                       const offset = i * SLOT_MINUTES
-                      const time = `${String(OPD_START_HOUR + Math.floor(offset / 60)).padStart(2, "0")}:${String(offset % 60).padStart(2, "0")}`
-                      const slotMinutes = OPD_START_HOUR * 60 + offset
+                      const slotMinutes = openingMinutes + offset
+                      const time = `${String(Math.floor(slotMinutes / 60)).padStart(2, "0")}:${String(slotMinutes % 60).padStart(2, "0")}`
                       return (
                         <button
                           key={time}
@@ -351,7 +364,7 @@ export function TimeGrid({
                             (key === todayStr && slotMinutes < nowMinutes)
                           }
                           onClick={() => onCreate(key, time)}
-                          aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(OPD_START_HOUR * 60 + offset)}`}
+                          aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(slotMinutes)}`}
                           className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:pointer-events-none"
                           style={{
                             top: offset * PIXELS_PER_MINUTE,
@@ -361,13 +374,13 @@ export function TimeGrid({
                       )
                     },
                   )}
-                  {HOUR_MARKS.slice(1, -1).map((hour) => (
+                  {hourMarks.slice(1, -1).map((hour) => (
                     <div
                       key={hour}
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-x-0 border-t border-border/55"
                       style={{
-                        top: (hour - OPD_START_HOUR) * 60 * PIXELS_PER_MINUTE,
+                        top: (hour * 60 - openingMinutes) * PIXELS_PER_MINUTE,
                       }}
                     />
                   ))}
@@ -377,14 +390,19 @@ export function TimeGrid({
                       className="pointer-events-none absolute left-0 right-0 z-[5] border-t-2 border-primary"
                       style={{
                         top:
-                          (nowMinutes - OPD_START_HOUR * 60) *
+                          (nowMinutes - openingMinutes) *
                           PIXELS_PER_MINUTE,
                       }}
                     >
                       <span className="absolute -left-1 -top-[5px] size-2 rounded-full bg-primary" />
                     </div>
                   )}
-                  {positionAppointments(dayAppointments).map(
+                  {positionAppointments(
+                    dayAppointments,
+                    PIXELS_PER_MINUTE,
+                    openingMinutes,
+                    closingMinutes,
+                  ).map(
                     ({ appointment, top, height, lane, laneCount }) => {
                       const status = getStatusMeta(appointment.status)
                       const laneWidth = 100 / laneCount

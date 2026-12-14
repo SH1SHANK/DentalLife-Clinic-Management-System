@@ -215,6 +215,21 @@ export function isValidInviteEmail(email: string | null | undefined): boolean {
   return isValidEmail(email)
 }
 
+/** Scheduling rules sourced from database-backed clinic settings. */
+export interface AppointmentSlotSettings {
+  openingMinutes: number
+  closingMinutes: number
+  slotIntervalMinutes: number
+  /** ISO weekday numbers, 1=Monday .. 7=Sunday. */
+  workingDays: number[]
+  allowOutOfHours: boolean
+}
+
+function minutesToTime24(totalMinutes: number): string {
+  const wrapped = ((totalMinutes % 1440) + 1440) % 1440
+  return `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`
+}
+
 export function validateAppointmentSlot(params: {
   hasPatient: boolean
   date: string
@@ -222,6 +237,7 @@ export function validateAppointmentSlot(params: {
   endTime24: string
   today?: string
   nowTime?: string
+  settings?: AppointmentSlotSettings
 }): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!params.hasPatient) {
@@ -230,21 +246,38 @@ export function validateAppointmentSlot(params: {
 
   const today = params.today ?? getTodayInKolkata()
   const nowTime = params.nowTime ?? getCurrentTimeInKolkata()
+  const settings = params.settings
+  const openingMinutes = settings?.openingMinutes ?? OPD_START_HOUR * 60
+  const closingMinutes = settings?.closingMinutes ?? OPD_END_HOUR * 60
+  const intervalMinutes =
+    settings?.slotIntervalMinutes ?? SLOT_GRANULARITY_MINUTES
+  const allowOutOfHours = settings?.allowOutOfHours ?? false
 
   if (!params.date || !isValidDateKey(params.date)) {
     errors.date = "Select a date."
   } else if (params.date < today) {
     errors.date = "Date cannot be in the past."
+  } else if (settings) {
+    const [y, m, d] = params.date.split("-").map(Number)
+    const utc = new Date(Date.UTC(y, m - 1, d, 12))
+    const isoDay = ((utc.getUTCDay() + 6) % 7) + 1
+    if (!settings.workingDays.includes(isoDay)) {
+      const weekday = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "UTC",
+        weekday: "long",
+      }).format(utc)
+      errors.date = `Clinic is closed on ${weekday}s.`
+    }
   }
 
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(params.time24)) {
     errors.time24 = "Select a time."
   } else {
     const mins = parseTimeToMinutes(params.time24)
-    if (mins < OPD_START_HOUR * 60 || mins > OPD_END_HOUR * 60) {
-      errors.time24 = "Time must be between 09:00 AM and 08:00 PM."
-    } else if (mins % SLOT_GRANULARITY_MINUTES !== 0) {
-      errors.time24 = "Use 15-minute slot intervals."
+    if (!allowOutOfHours && (mins < openingMinutes || mins > closingMinutes)) {
+      errors.time24 = `Time must be between ${formatTime12h(minutesToTime24(openingMinutes))} and ${formatTime12h(minutesToTime24(closingMinutes))}.`
+    } else if (mins % intervalMinutes !== 0) {
+      errors.time24 = `Use ${intervalMinutes}-minute slot intervals.`
     } else if (params.date === today && params.time24 < nowTime) {
       errors.time24 = "Time cannot be in the past for today."
     }
@@ -256,10 +289,10 @@ export function validateAppointmentSlot(params: {
     errors.endTime24 = "Select an end time."
   } else if (endMinutes <= startMinutes) {
     errors.endTime24 = "End time must be later than start time."
-  } else if (endMinutes > OPD_END_HOUR * 60) {
-    errors.endTime24 = "The appointment must end by 08:00 PM."
-  } else if (endMinutes % SLOT_GRANULARITY_MINUTES !== 0) {
-    errors.endTime24 = "Use 15-minute slot intervals."
+  } else if (!allowOutOfHours && endMinutes > closingMinutes) {
+    errors.endTime24 = `The appointment must end by ${formatTime12h(minutesToTime24(closingMinutes))}.`
+  } else if (endMinutes % intervalMinutes !== 0) {
+    errors.endTime24 = `Use ${intervalMinutes}-minute slot intervals.`
   }
 
   return errors
@@ -273,7 +306,9 @@ function minutesFromIso(value: string): number {
 
 export function positionAppointments<T extends { start_at: string; end_at: string }>(
   appointments: T[],
-  pixelsPerMinute = 1.6
+  pixelsPerMinute = 1.6,
+  openingMinutes: number = OPD_START_HOUR * 60,
+  closingMinutes: number = OPD_END_HOUR * 60,
 ): Array<{
   appointment: T
   top: number
@@ -281,8 +316,8 @@ export function positionAppointments<T extends { start_at: string; end_at: strin
   lane: number
   laneCount: number
 }> {
-  const startLimit = OPD_START_HOUR * 60
-  const endLimit = OPD_END_HOUR * 60
+  const startLimit = openingMinutes
+  const endLimit = closingMinutes
   const events = appointments
     .map((appointment) => ({
       appointment,

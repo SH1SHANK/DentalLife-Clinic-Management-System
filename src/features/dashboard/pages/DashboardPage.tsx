@@ -41,6 +41,7 @@ import {
   type PalettePatientResult,
 } from "@/features/patients"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useClinicSettings } from "@/features/settings"
 import { cn } from "@/shared/lib/utils"
 import {
   ClinicalQuickActions,
@@ -103,6 +104,7 @@ const ENTRANCE =
  */
 export function DashboardPage() {
   const { can, state: authState } = useAuth()
+  const { settings: clinicSettings } = useClinicSettings()
   const canManagePatients = can("patients.manage")
   const canBookAppointments = can("appointments.view")
   const now = useMinuteClock()
@@ -357,6 +359,8 @@ export function DashboardPage() {
           userId={userId}
           fullName={fullName}
           designation={designation}
+          openingMinutes={clinicSettings.openingMinutes}
+          closingMinutes={clinicSettings.closingMinutes}
           loading={loading}
           dataUpdatedAt={snapshotQuery.dataUpdatedAt}
           isFetching={snapshotQuery.isFetching}

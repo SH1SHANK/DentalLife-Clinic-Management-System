@@ -386,8 +386,13 @@ export function buildGreeting(params: {
   userId: string | null
   fullName: string | null | undefined
   designation: string | null | undefined
+  /** Clinic hours from settings; defaults preserve deployment hours. */
+  openingMinutes?: number
+  closingMinutes?: number
 }): GreetingResult {
   const { now, derived, userId, fullName, designation } = params
+  const openingMinutes = params.openingMinutes ?? OPD_START_HOUR * 60
+  const closingMinutes = params.closingMinutes ?? OPD_END_HOUR * 60
   const displayName = clinicDisplayName(fullName, designation)
   const nowMinutes = derived.nowMinutes
   const seedBase = `${userId ?? displayName ?? "clinic"}|${derived.todayKey}`
@@ -473,7 +478,7 @@ export function buildGreeting(params: {
     ])
     briefing = opening + nextFuturePhrase
   } else if (derived.remaining === 0) {
-    if (nowMinutes >= OPD_END_HOUR * 60) {
+    if (nowMinutes >= closingMinutes) {
       category = "winding-down"
       const standing =
         derived.completed > 0
@@ -552,7 +557,7 @@ export function buildGreeting(params: {
         derived.remaining > 1
           ? `${opening} You have ${derived.remaining} appointments remaining today.`
           : opening
-    } else if (nowMinutes < OPD_START_HOUR * 60 && featuredAppt) {
+    } else if (nowMinutes < openingMinutes && featuredAppt) {
       category = "first-later"
       briefing = pick(category, [
         `A fresh start to the day. Your first appointment is at ${apptTimeLabel(featuredAppt)}.`,

@@ -7,6 +7,7 @@ export {
 export { AppointmentResolveDialog } from "./components/AppointmentResolveDialog"
 export { AppointmentDetailsContent, TimeGrid } from "./components/CalendarViews"
 export type {
+  AppointmentSlotSettings,
   AppointmentStatus,
   CalendarApptRow,
   NormalizedAppointment,

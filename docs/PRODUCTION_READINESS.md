@@ -358,6 +358,53 @@ were not modified.
   structured logs with sensitive-field redaction, generic client errors,
   active-staff re-check per request via caller RLS context.
 
+### PR-18 — Authentication conflated invitation, approval and membership · P1 (architectural) · Prepared + locally verified (ships at release)
+Evidence (audit): direct invites used Supabase `inviteUserByEmail` and
+provisioned an active `staff` row at invite-send time (role always
+`staff`; admins could not be invited); access requests collected a
+password and pre-created the Auth account before approval; approval
+then provisioned membership immediately. Identity, invitation, request
+and membership had no separate durable records, invited users landed on
+generic sign-in/create-account screens, and public signups were disabled
+— so an invitee could not establish credentials through a coherent
+journey at all.
+Resolution (Pass II overhaul, this branch):
+- DB (migration `20261214164409_clinic_invitations`, prepared): new
+  `clinic_invitations` (hash-only tokens, derived status, one outstanding
+  per email, delivery tracking), atomic `accept_clinic_invitation`
+  (verified-email match + row lock + provision + consume + audit in one
+  transaction), `approve_access_request_with_invitation`, regenerate /
+  revoke / record-delivery, sanitized `list_admin_activity`, and a
+  password-free service-role-only `submit_access_request` v2 with
+  optional message (drops the 3-arg overload; PR-14 migration still
+  applies cleanly before it).
+- Edge: new `clinic-invitations` function (caller-JWT RPCs, optional
+  Resend delivery with honest manual fallback, delivery recording);
+  `submit-access-request` rewritten password-free; version-controlled
+  email templates (`_shared/invitation-email.ts`, escaped, HTML+text).
+- Frontend: dedicated `/invite/accept` onboarding (preview, create /
+  existing-account / Google paths, dedicated invalid/expired/revoked/
+  accepted/mismatch states, token scrubbed from URL, sessionStorage
+  round-trip for OAuth/email confirmation); password-free request form
+  with neutral confirmation; sign-in invited-user guidance; Team &
+  Access restructured to Members / Invitations / Requests / Activity
+  with Invite-or-Approve → share (copy / WhatsApp / native / email).
+- Verification: pgTAP `20_pass2_invitations.sql` 30/30 on the isolated
+  stack; full browser E2E on the isolated stack (super-admin creates
+  invitation → invitee creates account → accepts → staff workspace, no
+  Team access); component suites for accept page states + approval flow.
+- Owner release configuration (required, documented in
+  RELEASE_PROCEDURE step 4c): enable public signups in the Auth dashboard
+  (membership remains invitation-gated), add production `/invite/accept`
+  redirect URL, optionally set `RESEND_API_KEY`/`RESEND_FROM`. Until the
+  signup toggle is ON in production, invitee account creation will fail
+  with "Signups not allowed" — verified locally by encountering exactly
+  that failure first.
+- Existing production data: 1 active member, 0 access requests at audit;
+  no backfill required. Legacy `authorize_staff`/`manage-staff` retained
+  untouched for the transition window; frontend no longer calls them for
+  approvals/invites.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):

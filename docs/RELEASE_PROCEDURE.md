@@ -21,9 +21,10 @@ deployments are prohibited.
    typecheck/unit tests and a secret-pattern guard on every push/PR.
    Never reuse a stale `dist/`.
 4. **Backend deploy order (same release window, explicit authorization):**
-   a. Apply any pending migrations (currently two prepared files:
+   a. Apply any pending migrations (currently three prepared files:
       `20261214161912_submit_access_request_service_role_only` — PR-14 —
-      and `20261214163023_clinic_hours_enforcement` — PR-15). PR-14 must
+      `20261214163023_clinic_hours_enforcement` — PR-15 — and
+      `20261214164409_clinic_invitations`). PR-14 must
       land together with its Edge Function (step b); the clinic-hours
       trigger is independently safe to apply before it.
       Apply via Supabase CLI (`supabase migration up`, linked) so the
@@ -35,7 +36,15 @@ deployments are prohibited.
       `submit-access-request` function must land together: the migration
       alone breaks public access requests (deployed function still uses
       the anon key); the function alone is safe.
-   c. Deploy the frontend (step 5).
+   c. **Auth dashboard configuration (required for invitation onboarding):**
+      Authentication → Providers: enable "Allow new users to sign up"
+      (membership remains invitation-gated; accounts alone grant nothing).
+      Redirect URLs: add the production origin's `/invite/accept` (and
+      keep `/create-account`, `/reset-password`, `/overview`). Optional:
+      set Edge secrets `RESEND_API_KEY` + `RESEND_FROM` for emailed
+      invitations; without them delivery is manual sharing (reported as
+      such, never as sent).
+   d. Deploy the frontend (step 5).
 5. **Deploy frontend (explicit authorization required):**
    `npx wrangler pages deploy dist --project-name
    dentallife-hospital-management-system --branch
@@ -72,8 +81,11 @@ deployments are prohibited.
   through `20261214154354_production_fk_indexes`.
 - Prepared, not applied: `20261214161912_submit_access_request_service_role_only`
   (PR-14, with its coordinated Edge Function change — ship together per
-  step 4) and `20261214163023_clinic_hours_enforcement` (PR-15). Both were
-  verified on an isolated local stack (pgTAP 22/22); neither is applied
+  step 4), `20261214163023_clinic_hours_enforcement` (PR-15), and
+  `20261214164409_clinic_invitations` (invitation-first onboarding, with
+  the `clinic-invitations` + updated `submit-access-request` Edge
+  Functions). All were
+  verified on an isolated local stack (pgTAP 22/22 + 30/30); none is applied
   to the primary database.
 - Pre-release DB gate: `supabase test db` (current-schema pgTAP suite in
   `supabase/tests/19_pass2_invariants.sql`) must pass on the isolated

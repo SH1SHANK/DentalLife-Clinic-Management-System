@@ -13,6 +13,33 @@ The Data API exposes `public`, never `internal`. Supabase Auth owns credentials.
 
 Use `SUPABASE_STACK=<development-stack> npm run db:types` after applying forward migrations locally. Do not reset a shared database or seed a clinical environment.
 
+## Invitations and membership lifecycle (Pass II overhaul)
+
+`public.clinic_invitations` is the durable record separating Auth identity,
+invitation, access request, and membership:
+
+- Token: 256-bit random, stored only as SHA-256 hash; plaintext exists only
+  in the creation/regeneration response. One outstanding invitation per
+  normalized email (partial unique index); regeneration rotates the hash
+  on the same row. Expiry defaults to 72h (1h–7d configurable).
+- Status is derived, never stored: accepted (`accepted_at`) > revoked
+  (`revoked_at`) > expired (`expires_at` past) > pending. Delivery is
+  tracked separately (`delivery_attempts`, `last_delivery_status`).
+- `accept_clinic_invitation` is the only provisioning path: it requires an
+  authenticated, email-confirmed user whose verified email matches the
+  invitation, locks the invitation row, inserts the `staff` row with the
+  invitation's role (client-sent roles are never accepted), consumes the
+  invitation, links any access request, and writes audit events — all in
+  one transaction. Concurrent double-accept loses on the row lock +
+  accepted check.
+- Roles invitable: `staff` (admin+), `admin` (super_admin only). Super
+  Admin assignment stays exclusively in `change_staff`.
+- `submit_access_request` v2 is password-free (optional `message`),
+  service-role only; approval via
+  `approve_access_request_with_invitation` issues an invitation instead of
+  provisioning membership. Existing active members and the legacy
+  `authorize_staff` path are untouched by the migration.
+
 ## Clinical invariants and appointment state machine (Pass II WS3)
 
 Enforcement points verified against the isolated local stack

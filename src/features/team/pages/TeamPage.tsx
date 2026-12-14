@@ -54,7 +54,32 @@ export function TeamPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const headerConfig = React.useMemo(() => ({ title: "Team & Access" }), [])
+  const headerConfig = React.useMemo(
+    () => ({
+      title: "Team & Access",
+      headerActions: canManage ? (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 shrink-0 text-text-muted sm:hidden"
+            aria-label="Roles and permissions"
+            title="Roles and permissions"
+            onClick={() => setRolesOpen(true)}
+          >
+            <ShieldCheck aria-hidden="true" />
+          </Button>
+          <Button type="button" variant="primary" size="sm" className="h-9" onClick={() => setInviteOpen(true)}>
+          <UserPlus aria-hidden="true" />
+          <span className="hidden min-[420px]:inline">Invite staff</span>
+          <span className="min-[420px]:hidden">Invite</span>
+          </Button>
+        </>
+      ) : undefined,
+    }),
+    [canManage],
+  )
   useShellHeader(headerConfig)
 
   const { requests, users, loading } = team
@@ -159,7 +184,7 @@ export function TeamPage() {
           <h1 className="font-heading text-[22px] leading-7 font-semibold tracking-[-0.02em]">Team &amp; Access</h1>
           <p className="text-sm text-text-muted">Manage clinic members and control access to DentalLife.</p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="hidden shrink-0 items-center gap-2 sm:flex">
           <Button
             type="button"
             variant="ghost"
@@ -170,12 +195,6 @@ export function TeamPage() {
             <ShieldCheck aria-hidden="true" />
             <span className="hidden sm:inline">Roles &amp; permissions</span>
           </Button>
-          {canManage && (
-            <Button type="button" variant="primary" size="sm" className="h-9" onClick={() => setInviteOpen(true)}>
-              <UserPlus aria-hidden="true" />
-              Invite staff
-            </Button>
-          )}
         </div>
       </div>
 
@@ -194,33 +213,31 @@ export function TeamPage() {
 
       {/* Compact overview strip (segments double as filters) */}
       <div
-        className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1 sm:flex sm:divide-x sm:divide-border-subtle"
+        className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-border bg-border-subtle bg-surface shadow-elev-1 sm:flex sm:gap-0 sm:divide-x sm:divide-border-subtle sm:bg-surface"
         role="group"
         aria-label="Team overview"
       >
-        {overviewSegments.map((segment, segmentIndex) => {
+        {overviewSegments.map((segment) => {
           const Icon = segment.icon
           const content = (
             <>
-              <span aria-hidden="true" className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", segment.iconClass)}>
+              <span aria-hidden="true" className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg sm:size-8", segment.iconClass)}>
                 <Icon className="size-4" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[13px] font-medium text-text-muted sm:truncate">{segment.label}</span>
+                <span className="block text-xs leading-tight font-medium text-text-muted sm:truncate sm:text-[13px]">{segment.label}</span>
                 <span className="flex items-baseline gap-1.5">
                   <span className="font-heading text-lg leading-5 font-semibold tabular-nums">
                     {segment.value ?? "—"}
                   </span>
-                  <span className="text-[11px] text-text-muted sm:truncate">{segment.hint}</span>
+                  <span className="hidden text-[11px] text-text-muted lg:inline">{segment.hint}</span>
                 </span>
               </span>
             </>
           )
           const cls = cn(
-            "flex flex-1 items-center gap-2.5 px-3.5 py-3 text-left transition-colors duration-[var(--motion-press)]",
-            segmentIndex === 2 &&
-              "col-span-2 border-t border-border-subtle sm:col-span-1 sm:border-t-0",
-            segmentIndex < 2 && "border-b border-border-subtle sm:border-b-0",
+            "flex min-w-0 flex-1 flex-col items-start gap-1.5 px-3 py-3 text-left transition-colors duration-[var(--motion-press)] sm:flex-row sm:items-center sm:gap-2.5 sm:px-3.5",
+            "bg-surface",
             segment.selected && "bg-primary-soft/60",
           )
           return segment.onSelect ? (

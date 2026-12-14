@@ -46,6 +46,7 @@ import {
 import {
   AppointmentDetailsContent,
   AppointmentDetailsDialog,
+  MobileMonthCalendar,
   MonthCalendar,
   TimeGrid,
   dateKey,
@@ -1027,6 +1028,18 @@ export function CalendarPage() {
               <ChevronRight aria-hidden="true" className="size-4" />
             </Button>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 px-2.5 sm:hidden"
+            onClick={() => {
+              setCursorDate(today)
+              setMiniMonth(today)
+            }}
+          >
+            Today
+          </Button>
           {desktopSidebarCollapsed && (
             <Button
               variant="outline"
@@ -1407,21 +1420,37 @@ export function CalendarPage() {
               </div>
             ) : view === "month" ? (
               <div className="flex min-h-0 flex-1 flex-col">
-                <MonthCalendar
-                  days={visibleDays}
-                  cursorDate={cursorDate}
-                  todayStr={todayStr}
-                  appointmentsByDate={filteredByDate}
-                  onDateClick={(date) => {
-                    setCursorDate(date)
-                    setMiniMonth(date)
-                    // Phones keep the month grid and show the day's agenda
-                    // beneath it instead of jumping to the day timeline.
-                    if (!isMobileViewport) setView("day")
-                  }}
-                  onCreate={openCreate}
-                  onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
-                />
+                {isMobileViewport ? (
+                  <div
+                    key={`${cursorDate.getFullYear()}-${cursorDate.getMonth()}`}
+                    className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
+                  >
+                    <MobileMonthCalendar
+                      days={visibleDays}
+                      cursorDate={cursorDate}
+                      todayStr={todayStr}
+                      appointmentsByDate={filteredByDate}
+                      onDateClick={(date) => {
+                        setCursorDate(date)
+                        setMiniMonth(date)
+                      }}
+                      onSwipeMonth={(direction) => movePeriod(direction)}
+                    />
+                  </div>
+                ) : (
+                  <MonthCalendar
+                    days={visibleDays}
+                    cursorDate={cursorDate}
+                    todayStr={todayStr}
+                    appointmentsByDate={filteredByDate}
+                    onDateClick={(date) => {
+                      setCursorDate(date)
+                      setView("day")
+                    }}
+                    onCreate={openCreate}
+                    onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                  />
+                )}
                 {isMobileViewport && (
                   <div className="mt-3 max-h-[42%] shrink-0 overflow-y-auto">
                     <DailyAgendaPanel

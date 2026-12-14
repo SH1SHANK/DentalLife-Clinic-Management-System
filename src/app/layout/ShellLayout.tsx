@@ -781,32 +781,15 @@ export function ShellLayout({
         </AppShell>
         {!/^\/patients\/(?:new|[^/]+)\/?$/.test(location.pathname) && (
           <div
-            className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) shadow-(--shadow-elev-3-up) @2xl/app-shell:hidden"
+            className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) @2xl/app-shell:hidden"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
-            {!commandOpen && !moreOpen && (
-              <div className="px-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic("selection")
-                    setCommandOpen(true)
-                  }}
-                  aria-label="Search patients or actions"
-                  className="flex min-h-11 w-full items-center gap-2.5 rounded-full border border-border bg-surface px-4 text-left text-sm text-text-muted shadow-elev-1 outline-none transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
-                >
-                  <Search aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">
-                    Search patients or actions…
-                  </span>
-                </button>
-              </div>
-            )}
             <MobileBottomNav
               pathname={location.pathname}
               canViewTeam={canViewTeam}
               canManageSettings={canManageSettings}
               onMore={() => setMoreOpen(true)}
+              onSearch={() => setCommandOpen(true)}
             />
           </div>
         )}
@@ -944,107 +927,133 @@ export function ShellLayout({
 }
 
 /**
- * Touch-first bottom navigation (Phase 11.5): Today / Patients /
- * Calendar / More, visible only when the sidebar is not docked. Hidden on
- * patient-record form routes so it never competes with the sticky save bar.
- * Secondary destinations live in the More sheet, capability-gated by the
- * caller. Safe-area padded; content scroll padding lives in shell.css.
+ * Touch-first bottom navigation (Pass III): Today / Patients / Search /
+ * Calendar / More as one compact 64px bar. Search is an action (opens
+ * the command palette sheet), not a route; the other four share the
+ * animated accent pill. The bar is rendered inside the fixed shell
+ * stack in ShellLayout (safe-area padding lives there) and hidden on
+ * patient-record form routes so it never competes with the save bar.
  */
 function MobileBottomNav({
   pathname,
   onMore,
+  onSearch,
 }: {
   pathname: string
   canViewTeam: boolean
   canManageSettings: boolean
   onMore: () => void
+  onSearch: () => void
 }) {
   if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
-  // Derived from the same registry as the docked sidebar (no second list).
-  const items = buildNavigation(false)[0].items
+  const destinations = buildNavigation(false)[0].items
     .filter((item) => item.id === "today" || item.id === "patients" || item.id === "calendar")
     .map((item) => ({
-    label: item.label,
-    href: item.href ?? "/today",
-    icon: item.icon ?? LayoutDashboard,
-    active:
-      item.id === "today"
-        ? pathname === "/today" || pathname === "/overview"
-        : item.id === "patients"
-          ? pathname === "/patients"
-          : pathname.startsWith("/calendar"),
-  }))
+      id: item.id,
+      label: item.label,
+      href: item.href ?? "/today",
+      icon: item.icon ?? LayoutDashboard,
+      active:
+        item.id === "today"
+          ? pathname === "/today" || pathname === "/overview"
+          : item.id === "patients"
+            ? pathname === "/patients"
+            : pathname.startsWith("/calendar"),
+    }))
+  const moreActive =
+    pathname.startsWith("/profile") ||
+    pathname.startsWith("/team") ||
+    pathname.startsWith("/settings")
+
+  type NavEntry =
+    | { kind: "link"; id: string; label: string; href: string; icon: React.ElementType; active: boolean }
+    | { kind: "search" | "more"; id: string; label: string; icon: React.ElementType; active: boolean }
+
+  const entries: NavEntry[] = [
+    ...destinations.slice(0, 2).map((d) => ({ kind: "link" as const, ...d })),
+    { kind: "search", id: "search", label: "Search", icon: Search, active: false },
+    ...destinations.slice(2).map((d) => ({ kind: "link" as const, ...d })),
+    { kind: "more", id: "more", label: "More", icon: Ellipsis, active: moreActive },
+  ]
+
+  const itemClass = (active: boolean) =>
+    cn(
+      "flex h-16 flex-col items-center justify-center gap-1 px-1 text-[11px] leading-3 font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+      active
+        ? "text-(--shell-accent)"
+        : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
+    )
+
   return (
-    <nav
-      aria-label="Primary"
-      className="@2xl/app-shell:hidden"
-    >
-      <div className="mx-auto grid max-w-lg grid-cols-4">
-        {items.map((item) => (
-          <Link
-            key={item.href}
-            to={item.href}
-            aria-current={item.active ? "page" : undefined}
-            onClick={() => haptic("selection")}
-            className={cn(
-              "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-kicker font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
-              item.active
-                ? "text-(--shell-accent)"
-                : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
-            )}
-          >
-            <span className="relative flex items-center justify-center rounded-full px-3.5 py-0.5">
-              {item.active && (
-                <motion.span
-                  layoutId="mobile-nav-pill"
-                  transition={springs.responsive}
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-(--shell-accent-soft)"
-                />
-              )}
-              <item.icon aria-hidden="true" className="relative size-5" />
-            </span>
-            {item.label}
-          </Link>
-        ))}
-        <button
-          type="button"
-          onClick={() => {
-            haptic("selection")
-            onMore()
-          }}
-          aria-haspopup="dialog"
-          aria-current={
-            pathname.startsWith("/profile") ||
-            pathname.startsWith("/team") ||
-            pathname.startsWith("/settings")
-              ? "page"
-              : undefined
+    <nav aria-label="Primary" className="@2xl/app-shell:hidden">
+      <div className="mx-auto grid max-w-lg grid-cols-5">
+        {entries.map((entry) => {
+          const Icon = entry.icon
+          if (entry.kind === "search") {
+            return (
+              <button
+                key="search"
+                type="button"
+                onClick={() => {
+                  haptic("selection")
+                  onSearch()
+                }}
+                aria-label="Search patients or actions"
+                aria-haspopup="dialog"
+                className={itemClass(false)}
+              >
+                <span className="flex size-9 items-center justify-center rounded-full bg-(--shell-accent-soft) text-(--shell-accent)">
+                  <Icon aria-hidden="true" className="size-[22px]" />
+                </span>
+                {entry.label}
+              </button>
+            )
           }
-          className={cn(
-            "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-kicker font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
-            pathname.startsWith("/profile") ||
-              pathname.startsWith("/team") ||
-              pathname.startsWith("/settings")
-              ? "text-(--shell-accent)"
-              : "text-(--shell-text-muted) hover:text-(--shell-foreground)",
-          )}
-        >
-          <span className="relative flex items-center justify-center rounded-full px-3.5 py-0.5">
-            {(pathname.startsWith("/profile") ||
-              pathname.startsWith("/team") ||
-              pathname.startsWith("/settings")) && (
-              <motion.span
-                layoutId="mobile-nav-pill"
-                transition={springs.responsive}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-(--shell-accent-soft)"
-              />
-            )}
-            <Ellipsis aria-hidden="true" className="relative size-5" />
-          </span>
-          More
-        </button>
+          const inner = (
+            <>
+              <span className="relative flex items-center justify-center rounded-full px-3 py-0.5">
+                {entry.active && (
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    transition={springs.responsive}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-(--shell-accent-soft)"
+                  />
+                )}
+                <Icon aria-hidden="true" className="relative size-[22px]" />
+              </span>
+              {entry.label}
+            </>
+          )
+          if (entry.kind === "more") {
+            return (
+              <button
+                key="more"
+                type="button"
+                onClick={() => {
+                  haptic("selection")
+                  onMore()
+                }}
+                aria-haspopup="dialog"
+                aria-current={entry.active ? "page" : undefined}
+                className={itemClass(entry.active)}
+              >
+                {inner}
+              </button>
+            )
+          }
+          return (
+            <Link
+              key={entry.id}
+              to={entry.kind === "link" ? entry.href : "/today"}
+              aria-current={entry.active ? "page" : undefined}
+              onClick={() => haptic("selection")}
+              className={itemClass(entry.active)}
+            >
+              {inner}
+            </Link>
+          )
+        })}
       </div>
     </nav>
   )

@@ -60,8 +60,8 @@ function pwaPlugin(): Plugin[] {
       scope: '/',
       display: 'standalone',
       orientation: 'any',
-      theme_color: '#58356d',
-      background_color: '#f3f5f7',
+      theme_color: '#2563eb',
+      background_color: '#f3f4f6',
       icons: [
         {
           src: '/favicons/android-chrome-192x192.png',

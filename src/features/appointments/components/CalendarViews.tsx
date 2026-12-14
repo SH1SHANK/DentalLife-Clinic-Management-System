@@ -167,6 +167,117 @@ export function MonthCalendar({
   )
 }
 
+/**
+ * Mobile month grid (Pass III): compact date cells with status dots
+ * instead of clipped appointment cards. The selected day's agenda
+ * renders beneath it (CalendarPage). Horizontal swipes change month;
+ * the toolbar arrows remain the accessible alternative.
+ */
+export function MobileMonthCalendar({
+  days,
+  cursorDate,
+  todayStr,
+  appointmentsByDate,
+  onDateClick,
+  onSwipeMonth,
+}: {
+  days: Date[]
+  cursorDate: Date
+  todayStr: string
+  appointmentsByDate: Map<string, CalendarAppointment[]>
+  onDateClick: (date: Date) => void
+  onSwipeMonth: (direction: 1 | -1) => void
+}) {
+  const touchStartXRef = React.useRef<number | null>(null)
+  const cursorKey = dateKey(cursorDate)
+  return (
+    <div
+      className="overflow-hidden rounded-xl border border-border bg-surface"
+      onTouchStart={(event) => {
+        touchStartXRef.current = event.touches[0]?.clientX ?? null
+      }}
+      onTouchEnd={(event) => {
+        const startX = touchStartXRef.current
+        touchStartXRef.current = null
+        if (startX === null) return
+        const endX = event.changedTouches[0]?.clientX ?? startX
+        const delta = endX - startX
+        if (Math.abs(delta) < 48) return
+        onSwipeMonth(delta < 0 ? 1 : -1)
+      }}
+    >
+      <div className="grid grid-cols-7 border-b border-border-subtle bg-surface-low/60">
+        {WEEKDAYS.map((day) => (
+          <div
+            key={day}
+            aria-hidden="true"
+            className="py-1.5 text-center text-[11px] font-medium tracking-wide text-text-muted uppercase"
+          >
+            {day}
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7">
+        {days.map((day) => {
+          const key = dateKey(day)
+          const dayAppointments = appointmentsByDate.get(key) ?? []
+          const outside = !isSameMonth(day, cursorDate)
+          const isToday = key === todayStr
+          const isSelected = key === cursorKey
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onDateClick(day)}
+              aria-label={`${format(day, "EEEE, MMMM d")}, ${dayAppointments.length} appointment${dayAppointments.length === 1 ? "" : "s"}${isToday ? ", today" : ""}`}
+              aria-pressed={isSelected}
+              className={cn(
+                "flex min-h-[46px] flex-col items-center gap-1 px-0.5 pt-1.5 pb-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                outside && "text-text-muted/50",
+                isSelected && !isToday && "bg-primary-soft/70",
+                isToday && "bg-primary/[0.06]",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex size-7 items-center justify-center rounded-full text-sm tabular-nums",
+                  isToday
+                    ? "bg-primary font-semibold text-on-primary"
+                    : isSelected
+                      ? "font-semibold text-primary-hover ring-1 ring-primary/60"
+                      : outside
+                        ? "text-text-muted/60"
+                        : "font-medium text-foreground",
+                )}
+              >
+                {format(day, "d")}
+              </span>
+              {dayAppointments.length > 0 && (
+                <span className="flex h-2 items-center gap-[3px]" aria-hidden="true">
+                  {dayAppointments.slice(0, 3).map((appointment) => (
+                    <span
+                      key={appointment.id}
+                      className="size-1.5 rounded-full"
+                      style={{
+                        backgroundColor: getStatusMeta(appointment.status).fg,
+                      }}
+                    />
+                  ))}
+                  {dayAppointments.length > 3 && (
+                    <span className="text-[9px] leading-3 font-semibold text-text-muted tabular-nums">
+                      +{dayAppointments.length - 3}
+                    </span>
+                  )}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function AppointmentPill({
   appointment,
   onClick,

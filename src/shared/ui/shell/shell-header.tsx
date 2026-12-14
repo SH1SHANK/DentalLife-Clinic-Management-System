@@ -103,7 +103,7 @@ export function ShellHeader({
                   <Heading
                     id={titleId}
                     aria-current="page"
-                    className="truncate text-sm font-medium text-(--shell-foreground)"
+                    className="truncate text-[17px] font-semibold text-(--shell-foreground) sm:text-base sm:font-medium"
                   >
                     {title}
                   </Heading>
@@ -113,7 +113,7 @@ export function ShellHeader({
           ) : (
             <Heading
               id={titleId}
-              className="truncate text-sm font-medium text-text sm:text-base"
+              className="truncate text-[17px] font-semibold text-text sm:text-base sm:font-medium"
             >
               {title}
             </Heading>

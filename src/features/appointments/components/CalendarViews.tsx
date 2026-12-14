@@ -72,8 +72,8 @@ export function MonthCalendar({
   onSelect: (appointment: CalendarAppointment) => void
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-      <div className="grid grid-cols-7 border-b border-gray-200 bg-gray-50">
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div className="grid shrink-0 grid-cols-7 border-b border-gray-200 bg-gray-50">
         {WEEKDAYS.map((day) => (
           <div
             key={day}
@@ -83,7 +83,7 @@ export function MonthCalendar({
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7">
+      <div className="grid flex-1 auto-rows-fr grid-cols-7">
         {days.map((day) => {
           const key = dateKey(day)
           const dayAppointments = appointmentsByDate.get(key) ?? []
@@ -91,7 +91,7 @@ export function MonthCalendar({
             <div
               key={key}
               className={cn(
-                "group min-h-[98px] border-b border-r border-border p-1 [&:nth-child(7n)]:border-r-0 sm:min-h-[112px] sm:p-2",
+                "group relative min-h-0 border-b border-r border-border p-1 [&:nth-child(7n)]:border-r-0 sm:p-2",
                 !isSameMonth(day, cursorDate) && "bg-muted/20",
               )}
             >
@@ -212,6 +212,7 @@ export function TimeGrid({
   appointmentsByDate,
   onCreate,
   onSelect,
+  selectedAppointmentId,
 }: {
   days: Date[]
   view: "day" | "week"
@@ -220,6 +221,7 @@ export function TimeGrid({
   appointmentsByDate: Map<string, CalendarAppointment[]>
   onCreate: (date: string, time?: string) => void
   onSelect: (appointment: CalendarAppointment) => void
+  selectedAppointmentId?: string | null
 }) {
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
   const scrollContainerRef = React.useRef<HTMLDivElement>(null)
@@ -299,7 +301,7 @@ export function TimeGrid({
                 >
                   <span
                     className={cn(
-                      "absolute right-2 whitespace-nowrap bg-background px-1 text-kicker tabular-nums text-muted-foreground",
+                      "absolute right-2 whitespace-nowrap px-0.5 text-kicker tabular-nums text-muted-foreground",
                       hour === OPD_START_HOUR ? "top-1" : "-top-2",
                     )}
                   >
@@ -386,14 +388,17 @@ export function TimeGrid({
                           onClick={() => onSelect(appointment)}
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
-                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md px-2 py-1 text-left text-xs leading-tight transition-[filter] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight transition-[filter] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             status.tone,
+                            appointment.id === selectedAppointmentId &&
+                              "ring-2 ring-primary ring-offset-1",
                           )}
                           style={{
                             top,
                             height,
                             left: `calc(${lane * laneWidth}% + 3px)`,
                             width: `calc(${laneWidth}% - 6px)`,
+                            borderLeftColor: status.fg,
                             boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 32%, transparent)`,
                           }}
                         >
@@ -408,7 +413,9 @@ export function TimeGrid({
                           {height >= 30 && (
                             <span className="w-full tabular-nums opacity-80 line-clamp-2">
                               {appointment.timeLabel} ·{" "}
-                              {appointment.reason || status.label}
+                              {laneCount === 1
+                                ? `${appointment.patient_op}${appointment.reason ? ` · ${appointment.reason}` : ""}`
+                                : appointment.reason || status.label}
                             </span>
                           )}
                         </button>
@@ -425,10 +432,9 @@ export function TimeGrid({
   )
 }
 
-export function AppointmentDetailsDialog({
+export function AppointmentDetailsContent({
   appointment,
   saving,
-  onOpenChange,
   onEdit,
   onStatusChange,
   onRetryInvitation,
@@ -441,7 +447,6 @@ export function AppointmentDetailsDialog({
 }: {
   appointment: CalendarAppointment | null
   saving: boolean
-  onOpenChange: (open: boolean) => void
   onEdit: (appointment: CalendarAppointment) => void
   onStatusChange: (status: AppointmentStatus) => void
   onRetryInvitation: () => void
@@ -465,19 +470,11 @@ export function AppointmentDetailsDialog({
     appointment!.status === "scheduled" &&
     new Date(appointment!.end_at).getTime() <= Date.now()
 
+  if (!appointment || !status) return null
+
   return (
     <>
-      <Dialog open={Boolean(appointment)} onOpenChange={onOpenChange}>
-        <DialogContent mobileSheet className="max-w-md">
-          {appointment && status && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{appointment.patient_name}</DialogTitle>
-                <DialogDescription>
-                  OP No. {appointment.patient_op || "Not available"}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4">
                 <Badge
                   variant="outline"
                   className={cn("w-fit ring-1 ring-inset", status.tone)}
@@ -644,11 +641,7 @@ export function AppointmentDetailsDialog({
                     </Button>
                   </div>
                 )}
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      </div>
       <ConfirmDialog
         open={cancelConfirmOpen}
         onOpenChange={setCancelConfirmOpen}
@@ -660,5 +653,32 @@ export function AppointmentDetailsDialog({
         onConfirm={() => onStatusChange("cancelled")}
       />
     </>
+  )
+}
+
+
+/** Mobile/sheet variant of the appointment details (desktop uses the panel). */
+export function AppointmentDetailsDialog(
+  props: Parameters<typeof AppointmentDetailsContent>[0] & {
+    onOpenChange: (open: boolean) => void
+  },
+) {
+  const { appointment, onOpenChange, ...contentProps } = props
+  return (
+    <Dialog open={Boolean(appointment)} onOpenChange={onOpenChange}>
+      <DialogContent mobileSheet className="max-w-md">
+        {appointment && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{appointment.patient_name}</DialogTitle>
+              <DialogDescription>
+                OP No. {appointment.patient_op || "Not available"}
+              </DialogDescription>
+            </DialogHeader>
+            <AppointmentDetailsContent appointment={appointment} {...contentProps} />
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

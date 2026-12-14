@@ -5,7 +5,7 @@ export {
   transitionAppointmentStatus,
 } from "./api/appointments.ts"
 export { AppointmentResolveDialog } from "./components/AppointmentResolveDialog"
-export { TimeGrid } from "./components/CalendarViews"
+export { AppointmentDetailsContent, TimeGrid } from "./components/CalendarViews"
 export type {
   AppointmentStatus,
   CalendarApptRow,

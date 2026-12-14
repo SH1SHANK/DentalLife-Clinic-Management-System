@@ -175,7 +175,7 @@ function Calendar({
             </button>
           </div>
         </div>
-        <table className="w-full border-collapse" role="grid" aria-label={formatCalendarDate(visibleMonth, "MMMM yyyy")} onKeyDown={onGridKeyDown}>
+        <table className="w-full table-fixed border-collapse" role="grid" aria-label={formatCalendarDate(visibleMonth, "MMMM yyyy")} onKeyDown={onGridKeyDown}>
           <thead>
             <tr>
               {weekdayHeaders.map((day) => (
@@ -183,7 +183,7 @@ function Calendar({
                   key={day.toDateString()}
                   scope="col"
                   className={cn(
-                    "text-muted-foreground rounded-md flex-1 font-normal text-meta select-none",
+                    "rounded-md py-1 text-center font-normal text-meta text-muted-foreground select-none",
                     classNames?.weekday,
                   )}
                 >
@@ -210,7 +210,7 @@ function Calendar({
                       key={day.toDateString()}
                       role="gridcell"
                       aria-selected={isSelected}
-                      className="relative w-full h-full p-0 text-center aspect-square select-none"
+                      className="relative p-0 text-center aspect-square select-none"
                     >
                       <button
                         type="button"

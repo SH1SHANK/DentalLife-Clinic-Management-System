@@ -13,6 +13,22 @@ function Probe() {
   return <output>{state.status}:{can("team.manage") ? "admin" : "denied"}</output>
 }
 
+/**
+ * Flush provider work deferred via setTimeout(0) by event-loop TURNS, not
+ * wall-clock milliseconds: each 0ms timer queued after the provider's own
+ * runs after it (FIFO), and `act` flushes the resulting microtask chain
+ * (MSW round-trip + state publish). Fixed-duration sleeps here flaked
+ * under parallel load because a starved event loop could still be behind
+ * a 50ms sleep when the assertion ran.
+ */
+async function flushDeferredWork(rounds = 3) {
+  for (let i = 0; i < rounds; i++) {
+    await act(async () => {
+      await new Promise<void>((resolveTurn) => setTimeout(resolveTurn, 0))
+    })
+  }
+}
+
 afterEach(() => vi.restoreAllMocks())
 
 test("a recovery event invalidates access already in flight and survives token updates", async () => {
@@ -145,7 +161,7 @@ test("focus rechecks the confirmed identity and revokes access when membership c
   active = false
   // Routine focus inside the freshness window must not re-resolve.
   act(() => window.dispatchEvent(new Event("focus")))
-  await new Promise((r) => setTimeout(r, 50))
+  await flushDeferredWork()
   expect(screen.getByText("ready:admin")).toBeInTheDocument()
   const requestsBeforeStaleFocus = accessRequests
   // Once the resolution is stale, focus re-verifies and revocation applies.
@@ -209,7 +225,7 @@ test("TOKEN_REFRESHED rotates credentials without re-resolving membership", asyn
   act(() =>
     subscriptions[0].emit("TOKEN_REFRESHED", { ...session, access_token: "rotated-token" }),
   )
-  await new Promise((r) => setTimeout(r, 50))
+  await flushDeferredWork()
   expect(accessRequests).toBe(before)
   expect(screen.getByText("state:ready:")).toBeInTheDocument()
 })
@@ -230,7 +246,7 @@ test("stale TOKEN_REFRESHED re-resolves membership and applies deactivation", as
 
   // Fresh rotation: no re-resolution (Pass II freshness bound).
   act(() => subscriptions[0].emit("TOKEN_REFRESHED", { ...session, access_token: "rotated-fresh" }))
-  await new Promise((r) => setTimeout(r, 50))
+  await flushDeferredWork()
   expect(accessRequests).toBe(requestsWhenReady)
   expect(screen.getByText("state:ready:")).toBeInTheDocument()
 
@@ -272,11 +288,12 @@ test("cross-tab storage replacement resolves the incoming identity instead of st
 test("transient backend failure on stale-focus recheck keeps the authorized session", async () => {
   const { subscriptions } = observeSession()
   let fail = false
-  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
-    fail
-      ? HttpResponse.json({ message: "503 unavailable" }, { status: 503 })
-      : HttpResponse.json([makeClinicAccess({ role: "admin" })]),
-  ))
+  let failedAttempts = 0
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () => {
+    if (!fail) return HttpResponse.json([makeClinicAccess({ role: "admin" })])
+    failedAttempts++
+    return HttpResponse.json({ message: "503 unavailable" }, { status: 503 })
+  }))
   render(<AuthProvider><ReasonProbe /></AuthProvider>)
   act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("admin")))
   expect(await screen.findByText("state:ready:")).toBeInTheDocument()
@@ -285,7 +302,11 @@ test("transient backend failure on stale-focus recheck keeps the authorized sess
   vi.spyOn(Date, "now").mockImplementation(() => realNow() + 6 * 60_000)
   try {
     act(() => window.dispatchEvent(new Event("focus")))
-    await new Promise((r) => setTimeout(r, 80))
+    // Synchronize on the recheck actually being issued and settled, not
+    // on a fixed sleep: under load the deferred resolution + MSW
+    // round-trip can outlast any fixed duration.
+    await waitFor(() => expect(failedAttempts).toBeGreaterThan(0))
+    await flushDeferredWork()
   } finally {
     vi.spyOn(Date, "now").mockImplementation(realNow)
   }

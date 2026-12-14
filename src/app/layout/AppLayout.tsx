@@ -4,6 +4,7 @@ import { loadUserProfile, profileKeys, profilePolicy } from "@/features/profile"
 import { notifyError } from "@/shared/lib/toast"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { dicebearSeedFromRef } from "@/shared/ui/dicebear-assets/index"
 import { ShellLayout } from "./ShellLayout"
 
 export function AppLayout() {
@@ -32,6 +33,7 @@ export function AppLayout() {
       userName={fullName ?? undefined}
       userRole={role ?? undefined}
       avatarUrl={profileQuery.data?.avatarSignedUrl ?? undefined}
+      avatarSeed={dicebearSeedFromRef(profileQuery.data?.profile.avatar_url) ?? undefined}
       onSignOut={() => void signOut().catch(() => notifyError("Could not sign out. Please try again."))}
     />
   )

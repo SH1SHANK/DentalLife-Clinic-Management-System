@@ -2,51 +2,28 @@ import { Crown, ShieldCheck, User } from "lucide-react"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
 import type { ClinicRole } from "@/features/auth"
-import { cn } from "@/shared/lib/utils"
-
-const AVATAR_TINTS = [
-  "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-  "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
-  "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
-  "bg-slate-200 text-slate-600 dark:bg-slate-500/20 dark:text-slate-300",
-]
-
-export function memberAvatarTint(id: string): string {
-  let hash = 0
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
-  return AVATAR_TINTS[hash % AVATAR_TINTS.length]
-}
-
-export function memberInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("")
-}
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
+import { dicebearSeedFromRef } from "@/shared/ui/dicebear-assets/index"
 
 export function MemberAvatar({
   id,
   name,
+  avatarRef,
   className,
 }: {
   id: string
   name: string
+  /** staff.avatar_url — a dicebear: seed ref, a storage path, or null. */
+  avatarRef?: string | null
   className?: string
 }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-        memberAvatarTint(id),
-        className,
-      )}
-    >
-      {memberInitials(name)}
-    </span>
+    <DicebearAvatar
+      id={id}
+      seed={dicebearSeedFromRef(avatarRef ?? undefined)}
+      name={name}
+      className={className}
+    />
   )
 }
 

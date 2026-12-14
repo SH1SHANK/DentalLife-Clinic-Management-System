@@ -35,6 +35,7 @@ import {
   MenuTrigger,
 } from "@/shared/ui/composites"
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/primitives/tooltip"
 import { loadTeamDirectory, teamKeys, teamPolicy } from "@/features/team"
@@ -124,6 +125,7 @@ interface ShellLayoutProps {
   userName?: string
   userRole?: "super_admin" | "admin" | "staff"
   avatarUrl?: string
+  avatarSeed?: string
   onSignOut: () => void
 }
 
@@ -316,6 +318,8 @@ function SidebarAccountFooter({
   userEmail,
   roleLabel,
   avatarUrl,
+  avatarSeed,
+  userId,
   initials,
   canAdmin,
   isProfileActive,
@@ -328,6 +332,8 @@ function SidebarAccountFooter({
   userEmail?: string
   roleLabel: string
   avatarUrl?: string
+  avatarSeed?: string
+  userId?: string
   initials: string
   canAdmin: boolean
   isProfileActive: boolean
@@ -338,13 +344,20 @@ function SidebarAccountFooter({
   const prefs = useWorkspacePreferences()
   const displayName = userName ?? "Doctor"
 
-  const avatar = (
+  const avatar = avatarUrl ? (
     <Avatar className="size-9 shrink-0">
-      {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+      <AvatarImage src={avatarUrl} alt="" />
       <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary-hover">
         {initials}
       </AvatarFallback>
     </Avatar>
+  ) : (
+    <DicebearAvatar
+      seed={avatarSeed}
+      id={userId}
+      name={displayName}
+      className="size-9 shrink-0"
+    />
   )
 
   const themeOptions: { id: ThemeMode; label: string; icon: React.ElementType }[] = [
@@ -405,12 +418,21 @@ function SidebarAccountFooter({
       </MenuTrigger>
       <MenuContent side={collapsed ? "right" : "top"} align="start" className="w-72 p-2">
         <div className="mb-1 flex items-start gap-3 rounded-lg bg-surface-low px-2.5 py-2.5">
-          <Avatar className="size-10 shrink-0">
-            {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
-            <AvatarFallback className="bg-primary-soft text-sm font-semibold text-primary-hover">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
+          {avatarUrl ? (
+            <Avatar className="size-10 shrink-0">
+              <AvatarImage src={avatarUrl} alt="" />
+              <AvatarFallback className="bg-primary-soft text-sm font-semibold text-primary-hover">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+          ) : (
+            <DicebearAvatar
+              seed={avatarSeed}
+              id={userId}
+              name={displayName}
+              className="size-10 shrink-0"
+            />
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold leading-tight">{displayName}</p>
             <p className="truncate text-xs text-(--shell-text-muted)">{userEmail ?? "Signed in"}</p>
@@ -481,6 +503,7 @@ export function ShellLayout({
   userName,
   userRole = "staff",
   avatarUrl,
+  avatarSeed,
   onSignOut,
 }: ShellLayoutProps) {
   const canViewTeam = hasCapability(userRole, "team.view")
@@ -731,6 +754,8 @@ export function ShellLayout({
               userEmail={userEmail}
               roleLabel={roleLabel}
               avatarUrl={avatarUrl}
+              avatarSeed={avatarSeed}
+              userId={userId}
               initials={accountInitials}
               canAdmin={canManageSettings}
               isProfileActive={location.pathname.startsWith("/profile")}

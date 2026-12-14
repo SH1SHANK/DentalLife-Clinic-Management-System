@@ -299,7 +299,7 @@ export function TeamDirectory({
                         aria-label={`Manage ${u.full_name}`}
                         className="flex min-w-0 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <MemberAvatar id={u.id} name={u.full_name} />
+                        <MemberAvatar id={u.id} name={u.full_name} avatarRef={u.avatar_url} />
                         <span className="min-w-0">
                           <span className="flex items-center gap-2">
                             <span className="truncate text-sm font-semibold text-text">{u.full_name}</span>
@@ -358,7 +358,7 @@ export function TeamDirectory({
           <ul className="flex flex-col divide-y divide-border-subtle md:hidden">
             {filteredUsers.map((u) => (
               <li key={u.id} className="flex items-start gap-3 px-4 py-3">
-                <MemberAvatar id={u.id} name={u.full_name} />
+                <MemberAvatar id={u.id} name={u.full_name} avatarRef={u.avatar_url} />
                 <div className="min-w-0 flex-1">
                   <button
                     type="button"

@@ -1,4 +1,5 @@
 import * as React from "react"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import {
   CalendarDays,
   CalendarPlus,
@@ -427,7 +428,7 @@ export function PatientCommandPalette({
               value={`current-view-${currentPatient.id}`}
               onSelect={() => selectDestination(`/patients/${currentPatient.id}`)}
             >
-              <User className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+              <DicebearAvatar id={currentPatient.id} name={currentPatient.full_name} className="mr-2 size-6 shrink-0" />
               <span>View record</span>
               <span className="ml-auto text-xs tabular-nums text-text-muted">
                 {currentPatient.op_number}
@@ -494,7 +495,7 @@ export function PatientCommandPalette({
                 value={`recent-${p.id}`}
                 onSelect={() => selectPatient(p)}
               >
-                <User className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <DicebearAvatar id={p.id} name={p.full_name} className="mr-2 size-6 shrink-0" />
                 <span className="truncate font-medium">{p.full_name}</span>
                 <span className="ml-auto text-xs tabular-nums text-text-muted">
                   {p.op_number}
@@ -512,7 +513,7 @@ export function PatientCommandPalette({
                 value={`patient-${p.id}`}
                 onSelect={() => selectPatient(p)}
               >
-                <User className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <DicebearAvatar id={p.id} name={p.full_name} className="mr-2 size-6 shrink-0" />
                 <span className="truncate font-medium">
                   <Highlighted text={p.full_name} query={debouncedQuery} />
                 </span>

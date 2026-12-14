@@ -18,6 +18,7 @@ export interface UserDirectoryRecord {
   email: string
   phone: string | null
   designation: string | null
+  avatar_url: string | null
   role: ClinicRole
   status: "active" | "deactivated"
   joined_at: string
@@ -37,7 +38,7 @@ export async function loadTeamDirectory(): Promise<TeamDirectory> {
   if (!supabase) throw new Error("Database client is not configured.")
   const [members, requests] = await Promise.all([
     supabase.from("staff")
-      .select("id,full_name,email,phone,designation,role,status,joined_at,last_login_at")
+      .select("id,full_name,email,phone,designation,avatar_url,role,status,joined_at,last_login_at")
       .order("joined_at"),
     supabase.from("access_requests")
       .select("id,full_name,email,designation,status,requested_at,reviewed_at")

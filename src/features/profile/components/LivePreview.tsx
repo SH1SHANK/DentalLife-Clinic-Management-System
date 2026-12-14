@@ -32,6 +32,7 @@ import {
   type AccentId,
 } from "@/shared/lib/preferences"
 import { cn } from "@/shared/lib/utils"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { SettingsSwitch } from "./SettingsRow"
 
 const NAV_ITEMS = [
@@ -42,9 +43,9 @@ const NAV_ITEMS = [
 ] as const
 
 const SAMPLE_ROWS = [
-  { initials: "PA", name: "Patient A", op: "2026-0501", status: "Scheduled", variant: "scheduled" as const, tint: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" },
-  { initials: "PB", name: "Patient B", op: "2026-0502", status: "Completed", variant: "completed" as const, tint: "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300" },
-  { initials: "PC", name: "Patient C", op: "2026-0503", status: "Past due", variant: "warning" as const, tint: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
+  { initials: "PA", name: "Patient A", op: "2026-0501", status: "Scheduled", variant: "scheduled" as const, seed: "dl-avatar-01" },
+  { initials: "PB", name: "Patient B", op: "2026-0502", status: "Completed", variant: "completed" as const, seed: "dl-avatar-09" },
+  { initials: "PC", name: "Patient C", op: "2026-0503", status: "Past due", variant: "warning" as const, seed: "dl-avatar-17" },
 ]
 
 const ACCENT_LABELS: Record<AccentId, string> = {
@@ -187,9 +188,7 @@ export function LivePreview() {
                     rowSel === index ? "bg-primary-soft/70" : "hover:bg-hover-subtle",
                   )}
                 >
-                  <span aria-hidden="true" className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold", row.tint)}>
-                    {row.initials}
-                  </span>
+                  <DicebearAvatar seed={row.seed} name={row.name} className="size-7 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium">{row.name}</span>
                     <span className="block text-[11px] text-text-muted tabular-nums">{row.op}</span>

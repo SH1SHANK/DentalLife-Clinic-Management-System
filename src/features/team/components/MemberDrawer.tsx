@@ -135,7 +135,7 @@ export function MemberDrawer({
       <aside className="absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col bg-surface shadow-elev-4 motion-safe:animate-in motion-safe:slide-in-from-right-4 motion-safe:fade-in-0 motion-safe:duration-200">
         <div className="bg-primary-soft/60 px-5 py-4 dark:bg-primary-soft/30">
           <div className="flex items-start gap-3.5">
-            <MemberAvatar id={user.id} name={user.full_name} className="size-12 text-sm" />
+            <MemberAvatar id={user.id} name={user.full_name} avatarRef={user.avatar_url} className="size-12 text-sm" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-heading text-lg leading-6 font-semibold tracking-[-0.01em]">{user.full_name}</h2>

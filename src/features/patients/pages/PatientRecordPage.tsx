@@ -1,4 +1,5 @@
 import * as React from "react"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { Link, useParams, useSearchParams } from "react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -642,17 +643,11 @@ export function PatientRecordPage() {
     <div id="patient-overview" className="animate-in fade-in-0 mx-auto w-full max-w-[1400px] scroll-mt-24 px-4 py-5 duration-300 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5">
         <div className="flex min-w-0 items-center gap-4">
-          <span
-            aria-hidden="true"
-            className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary-soft font-heading text-lg font-semibold text-primary-hover"
-          >
-            {patient.full_name
-              .split(" ")
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((part) => part[0]?.toUpperCase())
-              .join("")}
-          </span>
+          <DicebearAvatar
+            id={patient.id}
+            name={patient.full_name}
+            className="size-14 shrink-0 rounded-2xl"
+          />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] sm:text-[1.75rem] sm:leading-8">

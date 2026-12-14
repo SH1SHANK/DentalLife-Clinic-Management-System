@@ -13,6 +13,8 @@ import {
   Palette,
   Pencil,
   RotateCcw,
+  Shuffle,
+  Sparkles,
   ScanFace,
   ShieldCheck,
   SlidersHorizontal,
@@ -64,6 +66,12 @@ import {
 } from "@/shared/pwa/install"
 import { isPasskeySupported, listPasskeys, signOutEverywhere, signOutOtherDevices } from "@/features/auth"
 import { ProfilePhotoDialog } from "../components/ProfilePhotoDialog"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
+import {
+  DICEBEAR_SEEDS,
+  dicebearSeedFromRef,
+  poolSeedForId,
+} from "@/shared/ui/dicebear-assets/index"
 import { PasskeysManager } from "../components/PasskeysManager"
 import { LivePreview } from "../components/LivePreview"
 import { AdministrationTab } from "../components/AdministrationTab"
@@ -79,7 +87,7 @@ import {
   SettingsRow,
   SettingsSwitch,
 } from "../components/SettingsRow"
-import { loadUserProfile, removeUserAvatar, updateUserProfile, uploadUserAvatar, type UserProfileRecord } from "../api/profile.ts"
+import { loadUserProfile, removeUserAvatar, setDicebearAvatar, updateUserProfile, uploadUserAvatar, type UserProfileRecord } from "../api/profile.ts"
 import { profileKeys, profilePolicy } from "../api/query-keys.ts"
 import { useAuth } from "@/features/auth"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -270,6 +278,29 @@ export function ProfilePage() {
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false)
   const [resetOpen, setResetOpen] = React.useState(false)
   const [hapticsOn, setHapticsOn] = React.useState(isHapticsEnabled)
+  const [pickerSeeds, setPickerSeeds] = React.useState<string[]>([])
+  const [pickerSelected, setPickerSelected] = React.useState<string | null>(null)
+  const [savingDicebear, setSavingDicebear] = React.useState(false)
+
+  const sampleAvatarSeeds = React.useCallback((count: number, includeFirst?: string | null) => {
+    const pool = [...DICEBEAR_SEEDS]
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    }
+    if (includeFirst) {
+      return [includeFirst, ...pool.filter((s) => s !== includeFirst)].slice(0, count)
+    }
+    return pool.slice(0, count)
+  }, [])
+
+  React.useEffect(() => {
+    if (!profile || pickerSeeds.length > 0) return
+    const current = dicebearSeedFromRef(profile.avatar_url)
+    setPickerSeeds(sampleAvatarSeeds(12, current))
+    setPickerSelected(current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.id])
   const [passkeyCount, setPasskeyCount] = React.useState<number | null>(null)
   const nameInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -380,6 +411,20 @@ export function ProfilePage() {
     }
   }
 
+  const handleSaveDicebear = async () => {
+    if (!profile || !pickerSelected || savingDicebear) return
+    setSavingDicebear(true)
+    try {
+      await trackCriticalOperation("profile-save", () => setDicebearAvatar(profile.id, pickerSelected))
+      notifySuccess("Avatar updated.")
+      await loadProfile()
+    } catch {
+      notifyError("Could not save this avatar. Please try again.")
+    } finally {
+      setSavingDicebear(false)
+    }
+  }
+
   const handleResetPreferences = () => {
     resetWorkspacePreferences()
     setHapticsEnabled(true)
@@ -424,6 +469,20 @@ export function ProfilePage() {
       </div>
     )
   }
+
+  const currentDicebearSeed = dicebearSeedFromRef(profile.avatar_url)
+  const resolvedAvatarSeed = currentDicebearSeed ?? poolSeedForId(profile.id)
+  const renderResolvedAvatar = (sizeClass: string) =>
+    avatarSignedUrl ? (
+      <Avatar className={cn(sizeClass, "ring-1 ring-border")}>
+        <AvatarImage src={avatarSignedUrl} alt="" />
+        <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary-hover">
+          {initials(profile.full_name)}
+        </AvatarFallback>
+      </Avatar>
+    ) : (
+      <DicebearAvatar seed={resolvedAvatarSeed} name={profile.full_name} className={cn(sizeClass, "ring-1 ring-border")} />
+    )
 
   const activeRole = profile.status === "active"
   const googleLinked = identityProviders.includes("google")
@@ -514,12 +573,7 @@ export function ProfilePage() {
                 {/* Compact identity header (Account only) */}
                 <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-4 shadow-elev-1">
                   <div className="relative shrink-0">
-                    <Avatar className="size-14 ring-1 ring-border">
-                      {avatarSignedUrl && <AvatarImage src={avatarSignedUrl} alt={profile.full_name} />}
-                      <AvatarFallback className="bg-primary-soft text-base font-semibold text-primary-hover">
-                        {initials(profile.full_name)}
-                      </AvatarFallback>
-                    </Avatar>
+                    {renderResolvedAvatar("size-14")}
                     <button
                       type="button"
                       onClick={() => setPhotoOpen(true)}
@@ -644,10 +698,7 @@ export function ProfilePage() {
                         />
                       </Field>
                       <div className="flex items-end gap-3 pb-0.5">
-                        <Avatar className="size-10 shrink-0">
-                          {avatarSignedUrl && <AvatarImage src={avatarSignedUrl} alt="" />}
-                          <AvatarFallback className="text-xs font-semibold">{initials(profile.full_name)}</AvatarFallback>
-                        </Avatar>
+                        {renderResolvedAvatar("size-10 shrink-0")}
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium">Profile photo</p>
                           <p className="text-xs text-text-muted">Shown in the sidebar and on your profile.</p>
@@ -657,6 +708,89 @@ export function ProfilePage() {
                           {profile.avatar_url ? "Change photo" : "Add photo"}
                         </Button>
                       </div>
+                    </div>
+                    <div className="border-t border-border-subtle pt-4 pb-1">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-medium">DiceBear avatar</p>
+                          <p className="mt-0.5 max-w-md text-[13px] leading-relaxed text-text-muted">
+                            Pick a generated clinician avatar, or keep your uploaded photo — a photo
+                            always takes precedence while one is set.
+                          </p>
+                        </div>
+                        <DicebearAvatar
+                          seed={pickerSelected ?? resolvedAvatarSeed}
+                          name={profile.full_name}
+                          className="size-14 shrink-0 ring-1 ring-border"
+                        />
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="DiceBear avatar options">
+                        {pickerSeeds.map((seed) => {
+                          const selected = pickerSelected === seed
+                          return (
+                            <button
+                              key={seed}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              aria-label={`DiceBear avatar ${seed}`}
+                              title={seed}
+                              disabled={savingDicebear}
+                              onClick={() => setPickerSelected(seed)}
+                              className={cn(
+                                "relative flex size-12 shrink-0 items-center justify-center rounded-full outline-none transition-transform duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:hover:scale-105",
+                                selected && "ring-2 ring-primary ring-offset-2 ring-offset-surface",
+                              )}
+                            >
+                              <DicebearAvatar seed={seed} name={profile.full_name} className="size-12" />
+                              {selected && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1"
+                                >
+                                  <Check className="size-2.5" />
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={savingDicebear}
+                          onClick={() => setPickerSeeds(sampleAvatarSeeds(12))}
+                        >
+                          <Shuffle aria-hidden="true" /> Shuffle collection
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={savingDicebear}
+                          onClick={() => {
+                            const seed = DICEBEAR_SEEDS[Math.floor(Math.random() * DICEBEAR_SEEDS.length)]
+                            setPickerSelected(seed)
+                            setPickerSeeds((prev) => (prev.includes(seed) ? prev : [seed, ...prev].slice(0, 12)))
+                          }}
+                        >
+                          <Sparkles aria-hidden="true" /> Randomise
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="ml-auto"
+                          disabled={!pickerSelected || pickerSelected === currentDicebearSeed || savingDicebear}
+                          onClick={() => void handleSaveDicebear()}
+                        >
+                          {savingDicebear ? "Saving…" : "Save avatar"}
+                        </Button>
+                      </div>
+                      <p className="pt-2 text-xs text-text-muted">
+                        Generated locally on this device — only your chosen style seed is saved to your profile.
+                      </p>
                     </div>
                     <p className="pb-3 text-[13px] leading-relaxed text-text-muted">
                       Designation is display-only — it never changes your access role or permissions.

@@ -69,6 +69,7 @@ import {
 } from "@/shared/ui/primitives/table"
 import { formatDateIN, formatKolkataDateTime, getTodayInKolkata, isoToKolkataParts } from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
+import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { notifySuccess } from "@/shared/lib/toast"
 import { ageInYears, patientAgeLabel, SEX_OPTIONS } from "../model/demographics"
 import {
@@ -192,42 +193,8 @@ function countAdvanced(f: AdvancedFilters): number {
   )
 }
 
-const AVATAR_TINTS = [
-  "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
-  "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
-  "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
-  "bg-slate-200 text-slate-600 dark:bg-slate-500/20 dark:text-slate-300",
-]
-
-function avatarTint(id: string): string {
-  let hash = 0
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0
-  return AVATAR_TINTS[hash % AVATAR_TINTS.length]
-}
-
-function initials(name: string): string {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("")
-}
-
 function PatientAvatar({ id, name, className }: { id: string; name: string; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-        avatarTint(id),
-        className,
-      )}
-    >
-      {initials(name)}
-    </span>
-  )
+  return <DicebearAvatar id={id} name={name} className={className} />
 }
 
 function relativeDayLabel(dateKey: string, todayKey: string): string | null {

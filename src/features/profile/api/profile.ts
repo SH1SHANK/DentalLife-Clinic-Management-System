@@ -1,6 +1,7 @@
 import { invokeFunction } from "@/infrastructure/supabase/functions"
 import type { ClinicRole } from "../../../shared/lib/clinic-role.ts"
 import { supabase } from "../../../infrastructure/supabase/client.ts"
+import { DICEBEAR_AVATAR_PREFIX, isDicebearAvatarRef } from "../../../shared/ui/dicebear-assets/index.ts"
 
 const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -87,9 +88,10 @@ export async function loadUserProfile(
   if (!uid) throw new Error("Not signed in.")
   const profile = await adapter.fetchUserProfile(uid)
   if (!profile) throw new Error("Could not load your profile.")
-  const avatarSignedUrl = profile.avatar_url
-    ? await adapter.createAvatarSignedUrl(profile.avatar_url, 3600)
-    : null
+  const avatarSignedUrl =
+    profile.avatar_url && !isDicebearAvatarRef(profile.avatar_url)
+      ? await adapter.createAvatarSignedUrl(profile.avatar_url, 3600)
+      : null
   const identityProviders = await adapter.fetchIdentityProviders().catch(() => [] as string[])
   return { profile, avatarSignedUrl, identityProviders }
 }
@@ -144,5 +146,17 @@ export async function removeUserAvatar(
   adapter: ProfileAdapter = supabaseProfileAdapter
 ): Promise<void> {
   await adapter.updateUserRow(userId, { avatar_url: null })
-  await adapter.removeAvatarObjects([currentAvatarUrl]).catch(() => undefined)
+  // DiceBear refs are seeds, not storage objects — nothing to delete.
+  if (!isDicebearAvatarRef(currentAvatarUrl)) {
+    await adapter.removeAvatarObjects([currentAvatarUrl]).catch(() => undefined)
+  }
+}
+
+/** Persist a DiceBear pool seed as the user's avatar (no SVG stored). */
+export async function setDicebearAvatar(
+  userId: string,
+  seed: string,
+  adapter: ProfileAdapter = supabaseProfileAdapter
+): Promise<void> {
+  await adapter.updateUserRow(userId, { avatar_url: `${DICEBEAR_AVATAR_PREFIX}${seed}` })
 }

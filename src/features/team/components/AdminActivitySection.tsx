@@ -54,9 +54,9 @@ export function AdminActivitySection({ activity, loading, error, onRetry }: Admi
   if (activity.length === 0) {
     return (
       <div className="rounded-xl border border-border bg-surface px-4 py-8 text-center">
-        <p className="text-sm font-medium text-text">No activity yet</p>
+        <p className="text-sm font-medium text-text">A quiet moment.</p>
         <p className="mx-auto mt-1 max-w-sm text-sm text-text-muted">
-          Invitation, membership, and settings events will appear here as administrators work.
+          Relevant team activity will appear here as changes are made.
         </p>
       </div>
     )

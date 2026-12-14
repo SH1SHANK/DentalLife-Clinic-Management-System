@@ -1,5 +1,7 @@
 import * as React from "react"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
+import { EmptyState } from "@/shared/ui/composites/empty-state"
+import { LoadingState } from "@/shared/ui/composites/loading-state"
 import { Link, useParams, useSearchParams } from "react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -171,27 +173,6 @@ function SummaryCard({
     </a>
   ) : (
     <div className={cls}>{content}</div>
-  )
-}
-
-function EmptyState({
-  icon,
-  title,
-  hint,
-  action,
-}: {
-  icon: React.ReactNode
-  title: string
-  hint: string
-  action?: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong/70 px-4 py-5 text-center">
-      <span className="text-outline">{icon}</span>
-      <p className="text-sm font-medium">{title}</p>
-      <p className="max-w-sm text-sm text-text-muted">{hint}</p>
-      {action}
-    </div>
   )
 }
 
@@ -1244,12 +1225,12 @@ export function PatientRecordPage() {
             }
           >
             {appointmentsQuery.isPending ? (
-              <EmptyState icon={<CalendarPlus className="size-6" />} title="Loading appointments…" hint="Please wait a moment." />
+              <LoadingState variant="section" label="Getting appointments ready…" className="min-h-0 py-6" />
             ) : appointments.length === 0 ? (
               <EmptyState
                 icon={<CalendarPlus className="size-6" />}
-                title="No appointments yet"
-                hint="Book the first appointment to start the schedule for this patient."
+                title="A little breathing room."
+                hint="No appointments scheduled for this patient yet. Book the first one to start the schedule."
                 action={
                   <Button variant="outline" size="sm" className="mt-2" onClick={() => setBookOpen(true)}>
                     Book appointment
@@ -1411,12 +1392,12 @@ export function PatientRecordPage() {
 
           <Section title="Visits" count={visits.length} id="visits">
             {visitsQuery.isPending ? (
-              <EmptyState icon={<Stethoscope className="size-6" />} title="Loading visits…" hint="Please wait a moment." />
+              <LoadingState variant="section" label="Retrieving patient history…" className="min-h-0 py-6" />
             ) : visits.length === 0 ? (
               <EmptyState
                 icon={<Stethoscope className="size-6" />}
-                title="No clinical visits yet"
-                hint="Start a visit to record findings, diagnosis and procedures. Walk-ins do not need an appointment first."
+                title="The story starts here."
+                hint="Recorded visits will appear here as care progresses. Walk-ins do not need an appointment first."
                 action={
                   canManage && !archived ? (
                     <Button variant="outline" size="sm" className="mt-2" onClick={() => openVisit(null)}>
@@ -1441,7 +1422,7 @@ export function PatientRecordPage() {
 
           <Section title="Treatments" count={treatments.length} id="treatments">
             {treatmentsQuery.isPending ? (
-              <EmptyState icon={<ClipboardList className="size-6" />} title="Loading treatments…" hint="Please wait a moment." />
+              <LoadingState variant="section" label="Getting treatments ready…" className="min-h-0 py-6" />
             ) : treatments.length === 0 ? (
               <EmptyState
                 icon={<ClipboardList className="size-6" />}
@@ -1550,12 +1531,12 @@ export function PatientRecordPage() {
             }
           >
             {filesQuery.isPending ? (
-              <EmptyState icon={<FolderOpen className="size-6" />} title="Loading files…" hint="Please wait a moment." />
+              <LoadingState variant="section" label="Retrieving clinical documents…" className="min-h-0 py-6" />
             ) : savedFiles.length === 0 ? (
               <EmptyState
                 icon={<FolderOpen className="size-6" />}
-                title="No files yet"
-                hint="X-rays, photos and documents can be added from Edit patient."
+                title="A place for every document."
+                hint="X-rays, photos and documents belong here — add them from Edit patient."
                 action={
                   canManage ? (
                     <Button asChild variant="outline" size="sm" className="mt-2">
@@ -1599,9 +1580,12 @@ export function PatientRecordPage() {
                   </Select>
                 </div>
                 {filteredDocuments.length === 0 ? (
-                  <p className="mt-3 text-sm text-text-muted">
-                    No files match the current search and filters.
-                  </p>
+                  <EmptyState
+                    className="mt-3"
+                    icon={<FolderOpen className="size-6" />}
+                    title="Nothing quite matches."
+                    description="No files match the current search and filters."
+                  />
                 ) : (
                   <div className="mt-2 divide-y divide-border">
                     {filteredDocuments.map((file) => (

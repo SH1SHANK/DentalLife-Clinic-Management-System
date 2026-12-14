@@ -38,14 +38,16 @@ function LandingRedirect() {
   return <Navigate to={target} replace />
 }
 
-function page(element: ReactNode) {
-  return <Suspense fallback={<PageLoading />}>{element}</Suspense>
+function page(element: ReactNode, loadingLabel?: string) {
+  return (
+    <Suspense fallback={<PageLoading label={loadingLabel} />}>{element}</Suspense>
+  )
 }
 
-function guardedPage(path: string, capability: Capability, element: ReactNode): RouteObject {
+function guardedPage(path: string, capability: Capability, element: ReactNode, loadingLabel?: string): RouteObject {
   return {
     element: <RequireCapability capability={capability} />,
-    children: [{ path, element: page(element) }],
+    children: [{ path, element: page(element, loadingLabel) }],
   }
 }
 
@@ -59,26 +61,26 @@ const routes: RouteObject[] = [
       { path: "/home", element: <Navigate to="/" replace /> },
       { path: "/privacy", element: <PrivacyPage /> },
       { path: "/terms", element: <TermsPage /> },
-      { path: "/invite/accept", element: page(<InviteAcceptPage />) },
+      { path: "/invite/accept", element: page(<InviteAcceptPage />, "Checking your invitation…") },
       {
         element: <RequireAuthentication />,
         children: [
           {
             element: (
-              <Suspense fallback={<FullPageLoading />}>
+              <Suspense fallback={<FullPageLoading label="Getting your workspace ready…" />}>
                 <AppLayout />
               </Suspense>
             ),
             children: [
-              guardedPage("/today", "dashboard.view", <DashboardPage />),
-              guardedPage("/overview", "dashboard.view", <DashboardPage />),
-              guardedPage("/patients", "patients.view", <PatientsPage />),
-              guardedPage("/patients/new", "patients.manage", <PatientFormPage />),
-              guardedPage("/patients/:id", "patients.view", <PatientRecordPage />),
-              guardedPage("/patients/:id/edit", "patients.manage", <PatientFormPage />),
-              guardedPage("/calendar", "appointments.view", <CalendarPage />),
-              guardedPage("/profile", "profile.view", <ProfilePage />),
-              guardedPage("/team", "team.view", <TeamPage />),
+              guardedPage("/today", "dashboard.view", <DashboardPage />, "Getting your workspace ready…"),
+              guardedPage("/overview", "dashboard.view", <DashboardPage />, "Getting your workspace ready…"),
+              guardedPage("/patients", "patients.view", <PatientsPage />, "Opening the patient directory…"),
+              guardedPage("/patients/new", "patients.manage", <PatientFormPage />, "Opening the patient form…"),
+              guardedPage("/patients/:id", "patients.view", <PatientRecordPage />, "Retrieving patient history…"),
+              guardedPage("/patients/:id/edit", "patients.manage", <PatientFormPage />, "Opening the patient form…"),
+              guardedPage("/calendar", "appointments.view", <CalendarPage />, "Getting your schedule ready…"),
+              guardedPage("/profile", "profile.view", <ProfilePage />, "Opening your profile…"),
+              guardedPage("/team", "team.view", <TeamPage />, "Opening Team & Access…"),
               { path: "/settings", element: <Navigate to="/profile?tab=administration" replace /> },
               { path: "/login", element: <LandingRedirect /> },
               {

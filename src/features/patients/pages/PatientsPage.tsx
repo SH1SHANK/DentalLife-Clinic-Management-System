@@ -647,11 +647,11 @@ export function PatientsPage() {
     error && patients.length === 0
       ? "Could not load patients."
       : loading && patients.length === 0
-        ? "Loading patients."
+        ? "Opening the patient directory."
         : patients.length === 0
           ? hasActiveContext
-            ? "No matching patients."
-            : "No patients yet."
+            ? "Nothing quite matches."
+            : "Every patient has a story."
           : `${totalCount} matching patient${totalCount === 1 ? "" : "s"}.`
 
   const stats = statsQuery.data
@@ -1226,7 +1226,7 @@ export function PatientsPage() {
         )}
 
         {loading && patients.length === 0 ? (
-          <div className="flex flex-col divide-y divide-border" aria-label="Loading patients">
+          <div className="flex flex-col divide-y divide-border" aria-label="Opening the patient directory">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div key={idx} className="flex items-center gap-4 px-4 py-4 sm:px-5">
                 <Skeleton className="size-10 shrink-0 rounded-full" />
@@ -1243,14 +1243,14 @@ export function PatientsPage() {
               <Empty>
                 <EmptyHeader>
                   <EmptyTitle>
-                    {hasActiveContext ? "No matching patients" : "No patients yet"}
+                    {hasActiveContext ? "Nothing quite matches." : "Every patient has a story."}
                   </EmptyTitle>
                   <EmptyDescription>
                     {hasActiveContext
                       ? searchActive
                         ? `No patients match “${dir.debouncedQuery}”. Try a different search or clear your filters.`
                         : "No patients match your search and filters. Try clearing them."
-                      : "Add your first patient record to get started."}
+                      : "Add your first patient to start keeping their care organised in one place."}
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
@@ -1757,7 +1757,7 @@ export function PatientsPage() {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               {previewQuery.isPending ? (
-                <div className="space-y-3" aria-label="Loading preview">
+                <div className="space-y-3" aria-label="Opening patient preview">
                   <Skeleton className="h-4 w-3/4" />
                   <Skeleton className="h-4 w-1/2" />
                   <Skeleton className="h-20 w-full" />

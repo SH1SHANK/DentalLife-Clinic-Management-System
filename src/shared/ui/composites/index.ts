@@ -35,3 +35,5 @@ export {
   type PopoverContentProps,
   type PopoverProps,
 } from "@/shared/ui/composites/popover"
+export { EmptyState } from "@/shared/ui/composites/empty-state"
+export { LoadingState } from "@/shared/ui/composites/loading-state"

@@ -1,19 +1,8 @@
 import { lazy } from "react"
-import { Spinner } from "@/shared/ui/primitives/spinner"
-import { useDelayedFlag } from "@/shared/lib/useDelayedFlag"
+import { LoadingState } from "@/shared/ui/composites/loading-state"
 
-export function PageLoading() {
-  const show = useDelayedFlag()
-  return (
-    <div className="flex min-h-48 items-center justify-center gap-3 text-base text-muted-foreground">
-      {show && (
-        <>
-          <Spinner aria-hidden="true" />
-          <span>Loading page…</span>
-        </>
-      )}
-    </div>
-  )
+export function PageLoading({ label = "Getting this page ready…" }: { label?: string }) {
+  return <LoadingState variant="section" label={label} className="min-h-48" />
 }
 
 export const InviteAcceptPage = lazy(() =>

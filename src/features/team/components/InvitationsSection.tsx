@@ -78,10 +78,10 @@ export function InvitationsSection({
   if (invitations.length === 0) {
     return (
       <div className="rounded-xl border border-border bg-surface px-4 py-8 text-center">
-        <p className="text-sm font-medium text-text">No invitations yet</p>
+        <p className="text-sm font-medium text-text">Room for someone new.</p>
         <p className="mx-auto mt-1 max-w-sm text-sm text-text-muted">
-          Invitations you create — directly or by approving an access request — will appear here
-          with their status and delivery state.
+          Create an invitation link when you're ready to welcome another team member. Links are
+          shared manually by you and expire on their own.
         </p>
       </div>
     )

@@ -8,22 +8,10 @@ import {
 } from "@/features/auth"
 import { notifyError } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
-import { Spinner } from "@/shared/ui/primitives/spinner"
-import { useDelayedFlag } from "@/shared/lib/useDelayedFlag"
+import { LoadingState } from "@/shared/ui/composites/loading-state"
 
-export function FullPageLoading() {
-  const show = useDelayedFlag()
-  if (!show) {
-    return <div className="min-h-dvh bg-background" aria-hidden="true" />
-  }
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-background">
-      <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
-        <Spinner aria-hidden="true" />
-        <span>Loading DentalLife...</span>
-      </div>
-    </div>
-  )
+export function FullPageLoading({ label = "Loading DentalLife…" }: { label?: string }) {
+  return <LoadingState variant="page" label={label} />
 }
 
 export function RequireAuthentication() {
@@ -32,7 +20,7 @@ export function RequireAuthentication() {
 
   switch (state.status) {
     case "initializing":
-      return <FullPageLoading />
+      return <FullPageLoading label="Checking your clinic access…" />
     case "recovery":
       return (
         <LoginCard

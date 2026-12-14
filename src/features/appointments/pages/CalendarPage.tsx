@@ -60,6 +60,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/shared/ui/composites"
+import { EmptyState } from "@/shared/ui/composites/empty-state"
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/primitives/toggle-group"
 import { useShellHeader } from "@/shared/ui/shell"
 import {
@@ -193,27 +194,27 @@ function AgendaList({
     const first = days[0]
     const last = days[days.length - 1]
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-border bg-surface px-4 py-10 text-center">
-        <span className="flex size-11 items-center justify-center rounded-full bg-surface-low text-text-muted">
-          <CalendarDays aria-hidden="true" className="size-5" />
-        </span>
-        <p className="mt-3 text-sm font-semibold text-foreground">
-          Nothing scheduled in this period
-        </p>
-        <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-text-muted">
-          {first && last
+      <EmptyState
+        variant="full"
+        className="min-h-0 flex-1 rounded-lg border border-border bg-surface"
+        icon={<CalendarDays aria-hidden="true" className="size-6" />}
+        title="A little breathing room."
+        description={
+          first && last
             ? `No appointments from ${format(first, "MMM d")} to ${format(last, "MMM d")}. Try another date, or book a new appointment.`
-            : "No appointments in this period. Try another date, or book a new appointment."}
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onGoToday}>
-            Go to today
-          </Button>
+            : "No appointments in this period. Try another date, or book a new appointment."
+        }
+        action={
           <Button type="button" variant="secondary" size="sm" onClick={onCreate}>
             <CalendarPlus aria-hidden="true" /> New appointment
           </Button>
-        </div>
-      </div>
+        }
+        secondaryAction={
+          <Button type="button" variant="outline" size="sm" onClick={onGoToday}>
+            Go to today
+          </Button>
+        }
+      />
     )
   }
   return (
@@ -1405,7 +1406,7 @@ export function CalendarPage() {
           >
             {loading ? (
               <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
-                Loading appointments…
+                Getting your schedule ready…
               </div>
             ) : view === "month" ? (
               <div className="flex min-h-0 flex-1 flex-col">

@@ -1,6 +1,5 @@
-import { createClient } from "@supabase/supabase-js"
 import { z } from "zod"
-import { json, logEvent, requiredEnv, serviceClient, withEdgeHandler } from "../_shared/clinic-edge.ts"
+import { json, logEvent, serviceClient, withEdgeHandler } from "../_shared/clinic-edge.ts"
 
 const input = z.strictObject({
   full_name: z.string().trim().min(2).max(120),
@@ -21,11 +20,9 @@ Deno.serve((request) =>
     }
     const { full_name, email, designation, password } = parsed.data
 
-    // 1. Quota-checked, privacy-preserving request insert (anon RPC).
-    const anon = createClient(requiredEnv("SUPABASE_URL"), requiredEnv("SUPABASE_ANON_KEY"), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    })
-    const { data, error } = await anon.rpc("submit_access_request", {
+    // 1. Quota-checked, privacy-preserving request insert (service-role RPC;
+    //    anon/authenticated EXECUTE is revoked by migration — PR-14).
+    const { data, error } = await serviceClient().rpc("submit_access_request", {
       p_full_name: full_name,
       p_email: email,
       p_designation: designation || null,

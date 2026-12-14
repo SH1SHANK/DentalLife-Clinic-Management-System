@@ -76,7 +76,9 @@ jsdom load (global timeouts raised). One real code defect fixed along the
 way: `TOKEN_REFRESHED` with a rotated token re-resolved membership on every
 refresh; same-user rotation now keeps the resolved membership (focus-stale
 recheck still revokes promptly). No production data involved — MSW mocks
-only, loopback-guarded as before.
+only, loopback-guarded as before. CI now runs the full gate set (lint,
+typecheck, arch, tests, build, production audit, secret-pattern guard,
+Edge Function typecheck + unit tests) — see `.github/workflows/ci.yml`.
 
 ### PR-02 — Backup/recovery not activated · P1 · Blocked (operator)
 Evidence: `backup.yml` guard skips when secrets are unset; account has only
@@ -214,12 +216,17 @@ this pattern). The design-token source of truth is
 `src/shared/styles/index.css`; new work must consume tokens. No blind
 replacement: each site needs its semantic intent checked.
 
-### PR-12 — Documentation sprawl / stale audit · P3 · Open (Phase 10)
+### PR-12 — Documentation sprawl / stale audit · P3 · Resolved (Phase 10)
 Evidence: 12 `PHASE_*_REPORT.md` files at repo root; older audit makes claims
 since superseded (no CI, report-only CSP was "advisory", direct-write grants
 since revoked by `20261213214725_harden_direct_writes`).
 Remediation: this register supersedes it; archive historical reports under
 `docs/archive/` during Phase 10 consolidation (history preserved via git).
+**Resolution:** all 13 `PHASE_*_REPORT.md` files moved to `docs/archive/`
+via `git mv` (history preserved); links in ARCHITECTURE/DATABASE/
+EDGE_FUNCTIONS/RECOVERY_RUNBOOK/README updated; dead links to four
+never-retained reports neutralized; DATABASE.md migration range updated to
+`20261214154354`; README points at this register.
 
 ### PR-13 — Unindexed audit FKs (advisor info) · P3 · Resolved (Phase 3)
 Evidence: Supabase performance advisor lists 12 FKs without covering indexes,
@@ -236,7 +243,7 @@ Phase 3 auditability spot-check: `internal.audit_logs` contains live events
 for patient saves, file reserve/finalize/archive/preview/download, clinic
 settings, and Google connection changes.
 
-### PR-14 — `submit_access_request` executable by anon/authenticated · P3 · Open (Phase 2/11)
+### PR-14 — `submit_access_request` executable by anon/authenticated · P3 · Prepared for release window (Phase 11)
 Evidence: Supabase security advisor `anon_security_definer_function_executable`
 (1 function). The RPC is quota-checked internally and the only caller is the
 `submit-access-request` Edge Function, which currently calls it with the anon
@@ -246,7 +253,11 @@ Remediation prepared for the release window: switch the Edge Function to the
 service-role client, revoke EXECUTE from `anon`/`authenticated`, grant
 `service_role`. Requires a coordinated Edge Function deployment — therefore
 **not** applied in this programme (no-deploy rule); ship with the release
-candidate. Leaked-password protection is likewise unavailable on the current
+candidate. **Preparation (Phase 11):** done — `submit-access-request` now
+calls the RPC via `serviceClient()` (`deno check` clean) and migration
+`20261214161912_submit_access_request_service_role_only.sql` revokes/grants
+as above. `docs/RELEASE_PROCEDURE.md` step 4 makes them ship together;
+neither is applied/deployed yet. Leaked-password protection is likewise unavailable on the current
 plan (advisor warning) — owner/dashboard action, recorded as accepted
 limitation until plan upgrade.
 

@@ -10,6 +10,7 @@ Internal single-clinic practice management application for DentalLife (React 19,
 - **Files**: Private Cloudflare R2 objects, with authorization and lifecycle state in PostgreSQL. See [Edge configuration](docs/EDGE_FUNCTIONS.md).
 - **Edge Functions**: CORS, structured redacted logging, and deployment are documented in [docs/EDGE_FUNCTIONS.md](docs/EDGE_FUNCTIONS.md).
 - **Design System & Shell**: Application-owned primitives (`src/shared/ui/primitives/`), composites (`src/shared/ui/composites/`), modular shell (`src/shared/ui/shell/`), and semantic shell tokens (`src/shared/styles/shell.css`) are documented in [DESIGN.md](DESIGN.md).
+- **Production readiness**: the maintained findings register, release gates, and programme status live in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md); historical phase reports are archived under `docs/archive/`.
 
 ## Toolchain
 
@@ -50,7 +51,7 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.
 
 ## Authentication and team access
 
-The workspace requires an active staff account. Admins manage staff and the Google connection; only the super-admin manages admin roles. Local migrations do not seed users. Use an authorized development stack with an existing verified administrator for staff workflows. See [Phase 12](PHASE_12_REPORT.md) before changing environments.
+The workspace requires an active staff account. Admins manage staff and the Google connection; only the super-admin manages admin roles. Local migrations do not seed users. Use an authorized development stack with an existing verified administrator for staff workflows. See [Phase 12](docs/archive/PHASE_12_REPORT.md) before changing environments.
 
 ## Verification & Database Types
 

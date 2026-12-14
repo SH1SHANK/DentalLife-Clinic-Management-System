@@ -91,7 +91,7 @@ enabled by default.
 - **Google Calendar:** the integration uses a fixed OAuth refresh token in
   Edge Function secrets. Recovery = re-run the consent flow as the clinic
   Google account and replace `GOOGLE_REFRESH_TOKEN` (see
-  `PHASE_12_2_REPORT.md`). Revoking old token at Google ends the old grant.
+  `docs/archive/PHASE_12_2_REPORT.md`). Revoking old token at Google ends the old grant.
 - **Edge Function secrets** (`GOOGLE_*`, R2 credentials, service role is
   platform-managed): restore values from the password manager; names are
   documented in `supabase/functions/_shared/`.

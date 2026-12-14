@@ -77,29 +77,29 @@ Test isolation is enforced separately by `tests/guard/test-environment.ts`, whic
 | 3 | Testing infrastructure and application resilience | Complete |
 | 4 | Design system consolidation and shell decomposition | Complete |
 | 5 | Feature-first architecture and dependency boundaries | Complete |
-| 6 | Authentication, authorization and team management | Complete; [report](../PHASE_06_REPORT.md) |
+| 6 | Authentication, authorization and team management | Complete; report (not retained) |
 | 6.1 | Administrative transaction protocol and concurrency verification | Complete; reviewed in PR #1 |
 | 6.2 | Fail-closed test environment guard and isolated test build artifacts | Complete; reviewed in PR #1 |
-| 7 | Patient, clinical-record, treatment and file ownership; patient form and file-section decomposition; palette ownership | Complete; [report](../PHASE_07_REPORT.md) |
-| 7.1 | Transactional patient save, optimistic concurrency control and file lifecycle | Complete; [report](../PHASE_07_1_REPORT.md) |
-| 8 | Appointments, calendar and dashboard architecture | Complete; [report](../PHASE_08_REPORT.md) |
+| 7 | Patient, clinical-record, treatment and file ownership; patient form and file-section decomposition; palette ownership | Complete; report (not retained) |
+| 7.1 | Transactional patient save, optimistic concurrency control and file lifecycle | Complete; report (not retained) |
+| 8 | Appointments, calendar and dashboard architecture | Complete; report (not retained) |
 | 8.1 | Scheduling concurrency, async state and timezone correctness | Complete; reviewed in PR #3 |
 | 8.2 | Status model consolidation, dashboard metrics and Google Calendar sync verification | Complete; reviewed in PR #3 |
-| 12 | Single staff identity, transactional clinical saves, direct invitations and private R2 files | [Implementation and cutover](../PHASE_12_REPORT.md); rollout requires approval |
-| 12.1 | Hardening: local from-scratch migration replay, invitation/file lifecycle polish, upload cancellation | Complete (implementation); [report](../PHASE_12_1_REPORT.md); rollout requires approval |
-| 12.2 | Integration finalization: production deploy to Cloudflare Pages, Tremor palette, fixed Google connection (secret-only credential; OAuth tables/callback retired) | Complete; [report](../PHASE_12_2_REPORT.md) |
-| 13.1 | UI primitive engineering: Tremor primitives tokenized to the DentalLife semantic palette/elevation/motion system | Complete (foundation batch); [report](../PHASE_13_1_REPORT.md) |
-| 13.2 | Visual identity & material refinement: canvas/nav/content tonal hierarchy, strengthened elevation, floating header, token cleanup | Complete; [report](../PHASE_13_2_REPORT.md); deployed to Pages production |
-| 13.3 | Motion & interaction engineering: Motion springs, shared selection indicators, drawer drag, route fades, figure count-ups, reduced-motion policy | Complete; [report](../PHASE_13_3_REPORT.md); deployed to Pages production |
-| 13.4 | Shell & navigation engineering: generalized scroll restoration, shortcut set, intent prefetch, state persistence, skip link, mobile pill, header hygiene | Complete; [report](../PHASE_13_4_REPORT.md); deployed to Pages production |
-| 13.4.1 | Core workspace redesign: header-shadow correction, compact patients directory, clinical-first patient record, adaptive dashboard | Complete; [report](../PHASE_13_4_1_REPORT.md); deployed to Pages production |
-| 13.5 | Command palette & productivity: ranked patient/appointment search, contextual commands, session recents, no double-filtering | Complete; [report](../PHASE_13_5_REPORT.md); deployed to Pages production |
-| 13.6 | Daily Clinical Operations Workspace: Overview → Today, dominant today's-appointments surface with contextual actions, conditional needs-attention, upcoming by date, session recents | Complete (core); [report](../PHASE_13_6_REPORT.md); not yet deployed |
-| 13.7 | Appointment lifecycle & Calendar engineering: Start/Record/View visit, complete-without-visit, book again/reschedule, truthful invitation states | Complete (core); [report](../PHASE_13_6_REPORT.md); not yet deployed |
-| 13.8 | Patient registration, consultation & treatment workflows: dedicated consultation dialog, walk-in visits via `create_visit` RPC, new-patient → consultation handoff | Core complete; [report](../PHASE_13_6_REPORT.md); not yet deployed |
-| 13.6.1 | Today workspace visual refinement: canvas/panel composition, compact Quick Actions, restrained Needs attention, tight appointment rows with overflow actions, Recent Patients, accent-line removal | Complete; [report](../PHASE_13_6_1_REPORT.md); not yet deployed |
-| 13.6.2 | Clinical integrity & operational hardening: RPC-only appointment writes (direct grants revoked), backup tooling + runbook, minimal release CI, CSP report-only, clean-commit release procedure | Complete except operator-blocked backup activation/restore demo; [report](../PHASE_13_6_2_REPORT.md); not yet deployed |
-| 12.3 | Patient record view (history page at `/patients/:id`, form at `/edit`) and password-at-request staff access (public Edge function creates the pre-confirmed account) | Complete; [report](../PHASE_12_3_REPORT.md); deployed to Pages production |
+| 12 | Single staff identity, transactional clinical saves, direct invitations and private R2 files | [Implementation and cutover](archive/PHASE_12_REPORT.md); rollout requires approval |
+| 12.1 | Hardening: local from-scratch migration replay, invitation/file lifecycle polish, upload cancellation | Complete (implementation); [report](archive/PHASE_12_1_REPORT.md); rollout requires approval |
+| 12.2 | Integration finalization: production deploy to Cloudflare Pages, Tremor palette, fixed Google connection (secret-only credential; OAuth tables/callback retired) | Complete; [report](archive/PHASE_12_2_REPORT.md) |
+| 13.1 | UI primitive engineering: Tremor primitives tokenized to the DentalLife semantic palette/elevation/motion system | Complete (foundation batch); [report](archive/PHASE_13_1_REPORT.md) |
+| 13.2 | Visual identity & material refinement: canvas/nav/content tonal hierarchy, strengthened elevation, floating header, token cleanup | Complete; [report](archive/PHASE_13_2_REPORT.md); deployed to Pages production |
+| 13.3 | Motion & interaction engineering: Motion springs, shared selection indicators, drawer drag, route fades, figure count-ups, reduced-motion policy | Complete; [report](archive/PHASE_13_3_REPORT.md); deployed to Pages production |
+| 13.4 | Shell & navigation engineering: generalized scroll restoration, shortcut set, intent prefetch, state persistence, skip link, mobile pill, header hygiene | Complete; [report](archive/PHASE_13_4_REPORT.md); deployed to Pages production |
+| 13.4.1 | Core workspace redesign: header-shadow correction, compact patients directory, clinical-first patient record, adaptive dashboard | Complete; [report](archive/PHASE_13_4_1_REPORT.md); deployed to Pages production |
+| 13.5 | Command palette & productivity: ranked patient/appointment search, contextual commands, session recents, no double-filtering | Complete; [report](archive/PHASE_13_5_REPORT.md); deployed to Pages production |
+| 13.6 | Daily Clinical Operations Workspace: Overview → Today, dominant today's-appointments surface with contextual actions, conditional needs-attention, upcoming by date, session recents | Complete (core); [report](archive/PHASE_13_6_REPORT.md); not yet deployed |
+| 13.7 | Appointment lifecycle & Calendar engineering: Start/Record/View visit, complete-without-visit, book again/reschedule, truthful invitation states | Complete (core); [report](archive/PHASE_13_6_REPORT.md); not yet deployed |
+| 13.8 | Patient registration, consultation & treatment workflows: dedicated consultation dialog, walk-in visits via `create_visit` RPC, new-patient → consultation handoff | Core complete; [report](archive/PHASE_13_6_REPORT.md); not yet deployed |
+| 13.6.1 | Today workspace visual refinement: canvas/panel composition, compact Quick Actions, restrained Needs attention, tight appointment rows with overflow actions, Recent Patients, accent-line removal | Complete; [report](archive/PHASE_13_6_1_REPORT.md); not yet deployed |
+| 13.6.2 | Clinical integrity & operational hardening: RPC-only appointment writes (direct grants revoked), backup tooling + runbook, minimal release CI, CSP report-only, clean-commit release procedure | Complete except operator-blocked backup activation/restore demo; [report](archive/PHASE_13_6_2_REPORT.md); not yet deployed |
+| 12.3 | Patient record view (history page at `/patients/:id`, form at `/edit`) and password-at-request staff access (public Edge function creates the pre-confirmed account) | Complete; [report](archive/PHASE_12_3_REPORT.md); deployed to Pages production |
 
 ## Single-clinic backend
 

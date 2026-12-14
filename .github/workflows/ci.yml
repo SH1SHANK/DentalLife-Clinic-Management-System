@@ -1,8 +1,11 @@
 name: CI
 
-# Minimal release-oriented pipeline (Phase 13.6.2 Batch C).
-# Gates only: deterministic install, typecheck, arch boundaries, one
-# production build (includes PWA precache validation). No tests, no deploy.
+# Release gates (production-readiness Phase 11): deterministic install,
+# lint, typecheck, architecture boundaries, full test suite, production
+# build (includes PWA precache validation), production dependency audit,
+# and a secret-pattern guard. No deploy, no production secrets.
+# The test suite is MSW-mocked and loopback-guarded (tests/guard), so it
+# never touches the primary database.
 
 on:
   push:
@@ -21,6 +24,30 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Secret pattern guard
+        run: |
+          if grep -RInE "eyJ[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.git . ; then
+            echo "::error::Possible committed credential material found (see matches above)."
+            exit 1
+          fi
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm run arch:check
+      - run: npm test
       - run: npm run build
+      - run: npm audit --omit=dev
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
+      - name: Typecheck Edge Functions
+        working-directory: supabase/functions
+        run: deno check _shared/clinic-edge.ts _shared/r2.ts submit-access-request/index.ts manage-staff/index.ts google-calendar/index.ts patient-files-r2/index.ts
+      - name: Unit test shared edge helpers
+        working-directory: supabase/functions
+        run: deno task test

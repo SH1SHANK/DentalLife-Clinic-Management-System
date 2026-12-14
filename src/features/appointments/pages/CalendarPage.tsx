@@ -95,7 +95,10 @@ function rangeLabel(view: CalendarView, days: Date[]) {
     )
   const first = days[0]
   const last = days[days.length - 1]
-  if (view === "day") return format(first, "EEEE, MMMM d, yyyy")
+  // Agenda is anchored at the selected date (list runs forward from it),
+  // so its label names that date rather than a week range.
+  if (view === "day" || view === "agenda")
+    return format(first, "EEEE, MMMM d, yyyy")
   if (isSameMonth(first, last)) {
     return `${format(first, "MMMM d")}–${format(last, "d, yyyy")}`
   }
@@ -533,7 +536,15 @@ export function CalendarPage() {
 
   const visibleDays = React.useMemo(() => {
     if (view === "day") return [cursorDate]
-    if (view === "week" || view === "agenda") {
+    // Agenda lists appointments forward from the selected date (a full
+    // calendar date), not the Mon-Sun week containing it.
+    if (view === "agenda") {
+      return eachDayOfInterval({
+        start: cursorDate,
+        end: addDays(cursorDate, 13),
+      })
+    }
+    if (view === "week") {
       return eachDayOfInterval({
         start: startOfWeek(cursorDate, { weekStartsOn: 1 }),
         end: endOfWeek(cursorDate, { weekStartsOn: 1 }),
@@ -990,7 +1001,15 @@ export function CalendarPage() {
               Calendar
             </Button>
           )}
-          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+          <Popover
+            open={datePickerOpen}
+            onOpenChange={(open) => {
+              // Always reopen on the cursor month so the picker month and
+              // the selected date never drift apart.
+              if (open) setMiniMonth(cursorDate)
+              setDatePickerOpen(open)
+            }}
+          >
             <PopoverTrigger asChild>
               <button
                 type="button"
@@ -1044,7 +1063,7 @@ export function CalendarPage() {
                       selected: "bg-primary text-primary-foreground rounded-full",
                     }}
                   />
-                  {(view === "week" || view === "agenda") && (
+                  {view === "week" && (
                     <p className="border-t border-border px-3 py-2 text-center text-xs text-text-muted tabular-nums">
                       Week of {format(visibleDays[0], "d MMM")} –{" "}
                       {format(visibleDays[visibleDays.length - 1], "d MMM yyyy")}

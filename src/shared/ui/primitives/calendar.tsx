@@ -211,13 +211,16 @@ function Calendar({
               {formatCalendarDate(visibleMonth, "MMMM yyyy")}
             </span>
           )}
-          <div className="absolute inset-x-0 flex items-center justify-between">
+          {/* Overlay row must not intercept clicks meant for the centred
+              month/year selects: only the chevron buttons take pointer
+              events, the transparent middle passes through. */}
+          <div className="pointer-events-none absolute inset-x-0 flex items-center justify-between">
             <button
               type="button"
               aria-label="Previous month"
               className={cn(
                 buttonVariants({ variant: "ghost" }),
-                "size-(--cell-size) select-none",
+                "pointer-events-auto size-(--cell-size) select-none",
                 classNames?.button_previous,
               )}
               onClick={() => changeMonth(addMonths(visibleMonth, -1))}
@@ -229,7 +232,7 @@ function Calendar({
               aria-label="Next month"
               className={cn(
                 buttonVariants({ variant: "ghost" }),
-                "size-(--cell-size) select-none",
+                "pointer-events-auto size-(--cell-size) select-none",
                 classNames?.button_next,
               )}
               onClick={() => changeMonth(addMonths(visibleMonth, 1))}

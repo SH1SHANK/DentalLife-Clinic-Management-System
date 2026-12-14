@@ -13,6 +13,7 @@ export function PrivacyPage() {
     <PublicLayout>
       <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
         <p className="text-xs font-medium text-text-muted">Last updated: December 2026</p>
+        <p className="mt-1 text-xs text-cat-violet">Status: draft — pending final approval by the clinic before reliance.</p>
         <h1 className="mt-1 font-heading text-2xl font-semibold tracking-[-0.02em] text-text sm:text-3xl">
           Privacy Policy
         </h1>

@@ -53,11 +53,20 @@ openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
 rm -f "$OUT"
 test -s "$ENC"
 
+# Integrity checksum (Pass II WS10.1): verify after download with
+# `sha256sum -c dentallife-<stamp>.dump.enc.sha256` before decrypting.
+SHA="$(openssl dgst -sha256 "$ENC" | awk '{print $NF}')"
+printf '%s  %s\n' "$SHA" "$(basename "$ENC")" > "$ENC.sha256"
+test -s "$ENC.sha256"
+
 if [ -n "${R2_BACKUP_BUCKET:-}" ]; then
   : "${R2_S3_ENDPOINT:?R2_S3_ENDPOINT is required when R2_BACKUP_BUCKET is set}"
   echo "Uploading to r2://$R2_BACKUP_BUCKET/daily/..."
   AWS_ENDPOINT_URL_S3="$R2_S3_ENDPOINT" \
     aws s3 cp "$ENC" "s3://$R2_BACKUP_BUCKET/daily/$(basename "$ENC")" \
+    --only-show-errors
+  AWS_ENDPOINT_URL_S3="$R2_S3_ENDPOINT" \
+    aws s3 cp "$ENC.sha256" "s3://$R2_BACKUP_BUCKET/daily/$(basename "$ENC").sha256" \
     --only-show-errors
 else
   echo "WARNING: R2_BACKUP_BUCKET not set — backup stays local only ($ENC)."

@@ -46,12 +46,61 @@ equals losing the backups; store it separately from the R2 credentials.
 3. Set GitHub secrets: `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE`,
    `R2_BACKUP_BUCKET`, `R2_S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`,
    `AWS_SECRET_ACCESS_KEY`.
-4. Daily file sync job (add `rclone copy` step syncing finalized objects —
-   *not* the `staging/` prefix — to `files/`).
+4. Daily file sync job — implemented in `.github/workflows/backup.yml`
+   (syncs everything except `staging/` to `files/`); needs the read-only
+   source credentials in step 3 below, otherwise it warns and skips while
+   the database backup still runs.
 5. Authorize an isolated restore exercise (restore into a throwaway
    Supabase project or local Postgres; never over the live primary).
 
 Until 1–3 are done, the scheduled workflow warns and skips by design.
+
+### Owner activation checklist (exact, Pass II WS10.2)
+
+Secret names below are read verbatim from `.github/workflows/backup.yml`
+(`env:` block) — do not rename them, and never paste values into chat,
+docs, or commits.
+
+1. **Create the backup bucket.** Cloudflare dashboard → R2 → Create bucket
+   `dentallife-backups` (preferably in a separate Cloudflare account).
+   Settings → Lifecycle: add rule expiring objects after 35 days for
+   prefixes `daily/` and `files/`.
+2. **Create two scoped R2 API tokens** (R2 → Manage API tokens):
+   - *Backup-write token:* Object **Read & Write** scoped to
+     `dentallife-backups` only → gives `AWS_ACCESS_KEY_ID` /
+     `AWS_SECRET_ACCESS_KEY` below. (Write-only is not offered; scoping to
+     this bucket alone is the containment boundary.)
+   - *Source-read token:* Object **Read** scoped to
+     `dentallife-patient-files-dev` only → gives
+     `R2_SOURCE_ACCESS_KEY_ID` / `R2_SOURCE_SECRET_ACCESS_KEY`.
+   `R2_S3_ENDPOINT` is `https://<account-id>.r2.cloudflarestorage.com`
+   (from the R2 overview page).
+3. **Set GitHub Actions secrets** (repo Settings → Secrets and variables →
+   Actions): `SUPABASE_DB_URL` (primary database connection string —
+   Session pooler or direct; keep it in the password manager too),
+   `BACKUP_PASSPHRASE` (long random passphrase; store separately from the
+   R2 credentials — losing it equals losing the backups),
+   `R2_BACKUP_BUCKET` = `dentallife-backups`,
+   `R2_S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+   `R2_SOURCE_ACCESS_KEY_ID`, `R2_SOURCE_SECRET_ACCESS_KEY`, and optionally
+   `R2_SOURCE_BUCKET` (defaults to `dentallife-patient-files-dev`).
+4. **Run once manually:** Actions → *Daily backup* → Run workflow.
+   Expected: green run; new objects `daily/dentallife-<stamp>.dump.enc`
+   and `.dump.enc.sha256` in the backup bucket, and finalized files under
+   `files/` mirroring the primary bucket (no `staging/` objects).
+   Red run or `::warning::` annotations = a secret is missing/mistyped —
+   the log line names which stage skipped.
+5. **Verify integrity:** download one `.dump.enc` + `.sha256`, run
+   `sha256sum -c <file>.sha256`, then decrypt per the restore section
+   below and `pg_restore --list` on a machine with PostgreSQL 17 client
+   tools. A checksum mismatch means the copy is corrupt — re-run backup.
+6. **Schedule is automatic** once secrets exist (daily 00:00 Asia/Kolkata,
+   cron `30 18 * * *` UTC). Detect failures in the Actions tab (red run =
+   failed backup that night); there is no other alerting — check at least
+   weekly until the restore exercise (step 5 of the blocked list) passes.
+7. **Restore exercise:** still requires explicit authorization and an
+   isolated target (scratch Supabase project or local Postgres). Until it
+   passes, RPO 24h / RTO 4h remain objectives, not capabilities.
 
 ## Database loss / accidental deletion
 

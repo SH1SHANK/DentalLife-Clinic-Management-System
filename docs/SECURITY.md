@@ -23,3 +23,56 @@ Automated tests fail closed against production Supabase endpoints.
 [File operations](EDGE_FUNCTIONS.md) authorize each access before signing. Links are temporary bearer capabilities: deactivation prevents fresh links but does not invalidate an already issued URL before expiry. Do not share links or persist previews. Staging expiry must never target permanent files.
 
 [Calendar invitations](GOOGLE_CALENDAR.md) omit clinical details. The unauthenticated OAuth redirect requires a single-use, expiring state linked to an administrator. A successful API call is not proof of email delivery.
+
+## Permission matrix (Pass II WS2.1)
+
+Verified against live RLS/grants (Pass I) and executable tests on the
+isolated stack (`supabase/tests/19_pass2_invariants.sql`, auth-lifecycle
+integration tests). "RPC" = enforced inside the SECURITY DEFINER function
+with pinned `search_path`; frontend capability checks are usability only.
+
+| Resource / operation | anon | authenticated, no staff row | pending request user | deactivated staff | staff | admin | super_admin | service_role (server) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Patients read | ✗ | ✗ (RLS 0 rows) | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| Patient create/edit | ✗ | ✗ | ✗ | ✗ | ✓ RPC | ✓ RPC | ✓ RPC | ✓ |
+| OP-number change | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ RPC | ✓ RPC | ✓ |
+| Appointments read / save / transition | ✗ | ✗ | ✗ | ✗ | ✓ RPC | ✓ RPC | ✓ RPC | ✓ |
+| Visits create/complete/amend | ✗ | ✗ | ✗ | ✗ | ✓ RPC | ✓ RPC | ✓ RPC | ✓ |
+| Treatments & sessions read/write | ✗ | ✗ | ✗ | ✗ | ✓ RPC | ✓ RPC | ✓ RPC | ✓ |
+| Patient-file metadata read | ✗ | ✗ | ✗ | ✗ | ✓ (finalized) | ✓ all states | ✓ all states | ✓ |
+| File bytes (preview/download URL) | ✗ | ✗ | ✗ | ✗ | ✓ Edge (60s URL) | ✓ | ✓ | ✓ |
+| File reserve/finalize/archive | ✗ | ✗ | ✗ | ✗ | ✓ Edge+RPC | ✓ | ✓ | ✓ |
+| File permanent delete | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ Edge+RPC | ✓ | ✓ |
+| Staff own-profile read/edit | ✗ | ✗ | ✗ | ✗ | ✓ (column-limited) | ✓ | ✓ | ✓ |
+| Staff directory / role / status changes | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ (`change_staff`, Edge approve) | ✓ (+ admin-role mgmt) | ✓ |
+| Access requests read/decide | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
+| Access-request submission RPC | ✗ after PR-14 | ✗ after PR-14 | via Edge only | via Edge only | via Edge only | via Edge only | via Edge only | ✓ (only path after PR-14) |
+| Clinic settings read | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| Clinic settings update | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ RPC (+audit) | ✓ RPC | ✓ |
+| Audit log (`internal.audit_logs`) | ✗ | ✗ | ✗ | ✗ | ✗ direct; ✓ via `visit_amendments` view | same | same | ✓ |
+| Edge: manage-staff | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | n/a |
+| Edge: patient-files-r2 | ✗ | ✗ | ✗ | ✗ | ✓ active | ✓ | ✓ | n/a |
+| Edge: google-calendar | ✗ | ✗ | ✗ | ✗ | ✓ status/actions | ✓ | ✓ | n/a |
+| Edge: submit-access-request | ✓ public, validated + quota RPC | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | executes RPC server-side |
+
+Deactivation semantics: `internal.staff_role()` requires an active staff
+row, so a deactivated user's next database request is denied even with a
+still-valid Auth token; Edge Functions re-check active membership per
+request. Already-issued signed file URLs remain valid until their short
+expiry (60s download / 300s upload) — no new ones can be minted.
+
+## Privacy data inventory (Pass II WS11.3)
+
+| Category | Source | Purpose | Stored in | Access | Processors | Retention / deletion |
+| --- | --- | --- | --- | --- | --- | --- |
+| Staff account (name, email, phone, role, designation, avatar) | Admin approval / staff editing | Sign-in, authorisation, directory | Supabase Auth + `public.staff` | Self + admins (directory) | Supabase | While account exists; deactivate rather than delete (referenced by clinical audit) |
+| Patient demographics (name, OP no., age/DOB, sex, contacts, address, blood group) | Registration by staff | Clinical record identity | `public.patients` (Supabase) | Active staff | Supabase | Clinic retention policy (owner decision, PR-09); archive, never hard-delete |
+| Medical alerts, visits, treatments, notes | Clinical workflow | Care record | `public.patients`, `visits`, `treatments`, `treatment_sessions` | Active staff | Supabase | As above; amendments append-only via audit |
+| Appointments (+ patient email for invitations) | Booking | Scheduling | `public.appointments` | Active staff | Supabase; Google only when invitations enabled (name/email/time, no clinical notes) | As above |
+| Patient files (photos/x-rays/documents) | Upload by staff | Clinical attachments | Cloudflare R2 private bucket; metadata in `public.patient_files` | Active staff via 60s signed URLs | Cloudflare | Lifecycle states in DB; permanent delete is admin-only; backups expire per lifecycle once enabled |
+| Audit records (actor, action, entity, timestamps) | Automatic on mutations | Accountability | `internal.audit_logs` (never Data-API exposed) | No direct client access; amendments view for staff | Supabase | Retained with clinical record |
+| Device preferences (theme, layout, calendar date) | User settings | UX only | Browser local/session storage | This device only | none | Cleared on sign-out locally; no clinical content ever stored here |
+
+Avatar generation is fully local: DiceBear Gaze 3D SVGs are self-hosted
+(CC0) with non-identifying seeds; no identifiers leave the device.
+No analytics, advertising, or session-recording third parties are used.

@@ -12,3 +12,41 @@ The Data API exposes `public`, never `internal`. Supabase Auth owns credentials.
 - The clinic Google credential is fixed backend configuration (`GOOGLE_REFRESH_TOKEN` Edge secret for `GOOGLE_CALENDAR_ACCOUNT_EMAIL`) — there is no connection table. See [Google configuration](GOOGLE_CALENDAR.md).
 
 Use `SUPABASE_STACK=<development-stack> npm run db:types` after applying forward migrations locally. Do not reset a shared database or seed a clinical environment.
+
+## Clinical invariants and appointment state machine (Pass II WS3)
+
+Enforcement points verified against the isolated local stack
+(`supabase/tests/19_pass2_invariants.sql`, 22/22) and the live schema:
+
+| Invariant | Enforced by | Concurrency |
+| --- | --- | --- |
+| Only active staff read/write clinical data | RLS via `internal.staff_role()` (requires active staff row + confirmed, unbanned Auth user); every mutation RPC re-checks | Deactivation applies to the next request regardless of cached frontend state |
+| One visit per appointment | `visits_appointment_id_key` unique | Duplicate completion loses the race at the constraint |
+| No overlapping scheduled appointments | `appointments_no_scheduled_overlap` exclusion constraint (`tstzrange`, scheduled only) | Serialized by the constraint under concurrency |
+| Appointment belongs to its visit's patient | Composite FKs `(appointment_id, patient_id)`, `(visit_id, patient_id)`; `create_visit` rejects patient mismatch | Checked inside the transaction |
+| OP numbers unique (case-insensitive, trimmed) | `lower(btrim(op_number))` unique index + `save_patient_tx` operation replay | Identical operation-id retry is idempotent |
+| Stale edits cannot overwrite newer data | Revision/`updated_at` equality checks + row locks in `save_patient_tx`, `save_appointment_tx`, `transition_appointment_status` | Loser receives PT409 and must reload |
+| Completed appointments are terminal | Trigger `enforce_appointment_invariants` + RPC status guards | — |
+| Archived patients cannot be booked/visited | RPC active-patient checks + trigger archived checks | — |
+| Clinic hours / working days / slot alignment | **Frontend today**; DB trigger enforcement prepared in migration `20261214163023_clinic_hours_enforcement` (locally verified, ships at release) | Until that ships, a direct RPC caller could book out-of-hours |
+
+Appointment transitions (permitted):
+
+```
+scheduled ──transition_appointment_status──▶ completed | no_show | cancelled
+scheduled ──complete_appointment_with_visit──▶ completed (+ visit, atomic)
+scheduled ──create_visit(linked)──▶ completed (+ visit, atomic, unless cancelled)
+scheduled ──save_appointment_tx(edit)──▶ scheduled (reschedule; same patient only)
+cancelled ──▶ scheduled        (reinstate; trigger-enforced)
+no_show   ──▶ scheduled        (reinstate; trigger-enforced)
+completed ──▶ (terminal; no outgoing transitions)
+```
+
+Notes and known permissive edges (accepted single-clinic model, recorded
+in Pass II): `create_visit` does not reject linking a visit to a
+`no_show` appointment (unique constraint still prevents duplicates);
+`transition_appointment_status` can mark `completed` without a visit
+(the complete-with-visit path is the documented clinical flow).
+Changing clinic settings never rewrites historical appointments: hours
+validation (once shipped) applies to inserts and time-changing updates
+of scheduled appointments only.

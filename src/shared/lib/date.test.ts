@@ -48,6 +48,23 @@ describe("date utilities", () => {
       expect(result).toBe("2026-12-11")
     })
 
+    it("rolls over exactly at IST midnight (18:30Z), not before", () => {
+      // Pass II WS3.5 boundary: 18:29Z = 23:59 IST same day;
+      // 18:30Z = 00:00 IST next day — independent of the browser timezone.
+      expect(getTodayInKolkata(new Date("2026-12-10T18:29:00Z"))).toBe("2026-12-10")
+      expect(getTodayInKolkata(new Date("2026-12-10T18:30:00Z"))).toBe("2026-12-11")
+      // Year boundary at the same instant.
+      expect(getTodayInKolkata(new Date("2026-12-31T18:30:00Z"))).toBe("2027-01-01")
+    })
+
+    it("round-trips leap day through Kolkata ISO conversion", () => {
+      const iso = kolkataDateTimeToIso("2028-02-29", "23:45")
+      const parts = isoToKolkataParts(iso)
+      expect(parts.date).toBe("2028-02-29")
+      expect(parts.timeLabel).toContain("11:45")
+      expect(getTodayInKolkata(new Date("2028-02-29T18:30:00Z"))).toBe("2028-03-01")
+    })
+
     it("handles year boundary", () => {
       // 2026-12-31T23:30:00Z is 2027-01-01T05:00:00+05:30 (next year in Kolkata)
       const result = getTodayInKolkata(new Date("2026-12-31T23:30:00Z"))

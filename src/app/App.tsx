@@ -6,6 +6,7 @@ import { ErrorBoundary } from "./ErrorBoundary"
 import { router } from "./router"
 import { initPwa } from "@/shared/pwa/register"
 import { initInstallCapture } from "@/shared/pwa/install"
+import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { UpdatePrompt } from "@/shared/pwa/UpdatePrompt"
 import { QueryProvider } from "./QueryProvider"
 
@@ -14,13 +15,14 @@ const Toaster = lazy(() =>
 )
 
 export function App() {
+  const prefs = useWorkspacePreferences()
   useEffect(() => {
     initInstallCapture()
     initPwa()
   }, [])
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={prefs.motion === "reduced" ? "always" : "user"}>
       <ErrorBoundary>
         <AuthProvider>
           <QueryProvider>

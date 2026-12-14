@@ -30,6 +30,7 @@ export interface ProfileAdapter {
       avatar_url?: string | null
     }
   ) => Promise<void>
+  fetchIdentityProviders: () => Promise<string[]>
   createAvatarSignedUrl: (path: string, expiresInSeconds: number) => Promise<string | null>
   uploadAvatarObject: (path: string, file: File) => Promise<void>
   confirmAvatarObject: (path: string, file: File) => Promise<void>
@@ -56,6 +57,11 @@ export const supabaseProfileAdapter: ProfileAdapter = {
     if (error) throw error
   },
 
+  async fetchIdentityProviders() {
+    if (!supabase) return []
+    const { data } = await supabase.auth.getUser()
+    return (data.user?.identities ?? []).map((identity) => identity.provider)
+  },
   async createAvatarSignedUrl(path) {
     const { url } = await invokeFunction<{ url: string }>("patient-files-r2", {body:{action:"avatar_read",path}})
     return url
@@ -76,7 +82,7 @@ export const supabaseProfileAdapter: ProfileAdapter = {
 
 export async function loadUserProfile(
   adapter: ProfileAdapter = supabaseProfileAdapter
-): Promise<{ profile: UserProfileRecord; avatarSignedUrl: string | null }> {
+): Promise<{ profile: UserProfileRecord; avatarSignedUrl: string | null; identityProviders: string[] }> {
   const uid = await adapter.getCurrentUserId()
   if (!uid) throw new Error("Not signed in.")
   const profile = await adapter.fetchUserProfile(uid)
@@ -84,7 +90,8 @@ export async function loadUserProfile(
   const avatarSignedUrl = profile.avatar_url
     ? await adapter.createAvatarSignedUrl(profile.avatar_url, 3600)
     : null
-  return { profile, avatarSignedUrl }
+  const identityProviders = await adapter.fetchIdentityProviders().catch(() => [] as string[])
+  return { profile, avatarSignedUrl, identityProviders }
 }
 
 export async function updateUserProfile(

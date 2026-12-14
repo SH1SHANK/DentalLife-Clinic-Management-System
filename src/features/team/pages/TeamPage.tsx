@@ -49,9 +49,9 @@ export function TeamPage() {
   ).length
 
   return (
-    <div className="flex flex-col bg-white">
+    <div className="flex flex-col bg-surface">
       {team.error && (
-        <div className="border-b border-gray-200 px-4 py-3 sm:px-6">
+        <div className="border-b border-border px-4 py-3 sm:px-6">
           <Alert variant="destructive">
             <AlertDescription>{team.error}</AlertDescription>
           </Alert>
@@ -60,7 +60,7 @@ export function TeamPage() {
 
       <section
         aria-label="Team at a glance"
-        className="border-b border-gray-200 px-4 py-5 sm:px-6"
+        className="border-b border-border px-4 py-5 sm:px-6"
       >
         <KpiStrip>
           <KpiStripItem
@@ -83,7 +83,7 @@ export function TeamPage() {
         </KpiStrip>
       </section>
 
-      <div className="divide-y divide-gray-200">
+      <div className="divide-y divide-border-subtle">
         <AccessRequests
           pendingRequests={pendingRequests}
           reviewedRequests={reviewedRequests}

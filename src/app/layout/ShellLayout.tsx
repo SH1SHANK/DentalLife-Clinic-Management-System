@@ -47,6 +47,10 @@ import {
   DialogTitle,
 } from "@/shared/ui/primitives/dialog"
 import { haptic } from "@/shared/lib/haptics"
+import {
+  getWorkspacePreferences,
+  useWorkspacePreferences,
+} from "@/shared/lib/preferences"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
 const SIDEBAR_COLLAPSED_KEY = "dentallife:sidebar-collapsed"
@@ -171,9 +175,22 @@ export function ShellLayout({
   const scrollPositionsRef = React.useRef<Record<string, number>>({})
 
   const [defaultSidebarWidth] = React.useState<number>(readStoredSidebarWidth)
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(
-    readStoredSidebarCollapsed,
-  )
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
+    const mode = getWorkspacePreferences().sidebarMode
+    if (mode === "expanded") return false
+    if (mode === "collapsed") return true
+    return readStoredSidebarCollapsed()
+  })
+  const workspacePrefs = useWorkspacePreferences()
+  React.useEffect(() => {
+    if (workspacePrefs.sidebarMode === "expanded") {
+      setSidebarCollapsed(false)
+      writeStoredSidebarCollapsed(false)
+    } else if (workspacePrefs.sidebarMode === "collapsed") {
+      setSidebarCollapsed(true)
+      writeStoredSidebarCollapsed(true)
+    }
+  }, [workspacePrefs.sidebarMode])
   const accountInitials = React.useMemo(() => {
     const localPart = (userEmail ?? "").split("@")[0] ?? ""
     const letters = localPart.replace(/[^a-zA-Z]/g, "")
@@ -359,15 +376,15 @@ export function ShellLayout({
                   aria-label="Account menu"
                   title={collapsed ? (userName ?? userEmail ?? "Account") : undefined}
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-gray-300 bg-white text-xs font-medium text-gray-700">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-(--shell-border-strong) bg-surface text-xs font-medium text-(--shell-foreground)">
                     {accountInitials}
                   </span>
                   {!collapsed && (
                     <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="max-w-full truncate text-sm font-medium text-gray-900 leading-tight">
+                      <span className="max-w-full truncate text-sm font-medium text-(--shell-foreground) leading-tight">
                         {userName ?? "Doctor"}
                       </span>
-                      <span className="max-w-full truncate text-xs text-gray-500">
+                      <span className="max-w-full truncate text-xs text-(--shell-text-muted)">
                         {roleLabel}
                       </span>
                     </span>
@@ -375,7 +392,7 @@ export function ShellLayout({
                   {!collapsed && (
                     <ChevronsUpDown
                       aria-hidden="true"
-                      className="size-4 shrink-0 text-gray-500"
+                      className="size-4 shrink-0 text-(--shell-text-muted)"
                     />
                   )}
                 </Button>

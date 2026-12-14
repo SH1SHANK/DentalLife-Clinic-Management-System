@@ -88,7 +88,7 @@ export function ShellHeader({
                 aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                 aria-expanded={!sidebarCollapsed}
                 aria-controls={sidebarId}
-                className="hidden size-8 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 @2xl/app-shell:inline-flex"
+                className="hidden size-8 shrink-0 items-center justify-center rounded-md text-(--shell-text-muted) transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 @2xl/app-shell:inline-flex"
               >
                 <PanelLeft className="size-[18px] shrink-0" aria-hidden="true" />
               </button>
@@ -110,16 +110,16 @@ export function ShellHeader({
                           {
                             href: crumb.href,
                             className:
-                              "truncate text-gray-500 transition-colors hover:text-gray-900",
+                              "truncate text-(--shell-text-muted) transition-colors hover:text-(--shell-foreground)",
                           },
                           crumb.label,
                         )
                       ) : (
-                        <span className="truncate text-gray-500">{crumb.label}</span>
+                        <span className="truncate text-(--shell-text-muted)">{crumb.label}</span>
                       )}
                     </li>
                     <ChevronRight
-                      className="size-3.5 shrink-0 text-gray-400"
+                      className="size-3.5 shrink-0 text-text-muted"
                       aria-hidden="true"
                     />
                   </Fragment>
@@ -128,7 +128,7 @@ export function ShellHeader({
                   <Heading
                     id={titleId}
                     aria-current="page"
-                    className="truncate text-sm font-medium text-gray-900"
+                    className="truncate text-sm font-medium text-(--shell-foreground)"
                   >
                     {title}
                   </Heading>
@@ -138,7 +138,7 @@ export function ShellHeader({
           ) : (
             <Heading
               id={titleId}
-              className="truncate text-sm font-medium text-gray-900 sm:text-base"
+              className="truncate text-sm font-medium text-text sm:text-base"
             >
               {title}
             </Heading>

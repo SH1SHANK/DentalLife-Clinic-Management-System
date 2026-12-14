@@ -1189,7 +1189,7 @@ export function PatientRecordPage() {
                       onChange={(e) => setDocSearch(e.target.value)}
                       placeholder="Search files by name…"
                       aria-label="Search files by name"
-                      className="h-9 bg-white dark:bg-surface"
+                      className="h-9 bg-surface dark:bg-surface"
                     />
                   </div>
                   <Select value={docFilter} onValueChange={setDocFilter}>
@@ -1293,7 +1293,7 @@ export function PatientRecordPage() {
               {patient.phone && (
                 <a
                   href={`tel:${patient.phone.replace(/[^+\d]/g, "")}`}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-surface"
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-surface px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-surface"
                 >
                   <Phone aria-hidden="true" className="size-[18px] shrink-0" /> Call
                 </a>
@@ -1301,7 +1301,7 @@ export function PatientRecordPage() {
               {patient.email && (
                 <a
                   href={`mailto:${patient.email}`}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-surface"
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-surface px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-surface"
                 >
                   <Mail aria-hidden="true" className="size-[18px] shrink-0" /> Email
                 </a>

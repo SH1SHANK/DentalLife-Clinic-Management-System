@@ -12,7 +12,7 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary-soft text-primary-hover ring-primary/25 dark:bg-blue-400/10 dark:text-blue-400 dark:ring-blue-400/30",
+          "bg-primary-soft text-primary-hover ring-primary/25",
         secondary:
           "bg-surface-low text-text ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
         neutral:
@@ -28,7 +28,7 @@ const badgeVariants = cva(
         outline:
           "bg-surface text-text ring-border-standard dark:bg-gray-950 dark:text-gray-100 dark:ring-gray-700",
         scheduled:
-          "bg-primary-soft text-[var(--status-scheduled-fg)] ring-primary/25 dark:bg-blue-400/10 dark:text-blue-400",
+          "bg-primary-soft text-[var(--status-scheduled-fg)] ring-primary/25",
         "checked-in":
           "bg-warning-soft text-[var(--status-checked-in-fg)] ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500",
         "in-chair":

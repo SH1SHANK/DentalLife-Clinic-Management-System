@@ -72,12 +72,12 @@ export function MonthCalendar({
   onSelect: (appointment: CalendarAppointment) => void
 }) {
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-gray-200 bg-white">
-      <div className="grid shrink-0 grid-cols-7 border-b border-gray-200 bg-gray-50">
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-border bg-surface">
+      <div className="grid shrink-0 grid-cols-7 border-b border-border bg-surface-low">
         {WEEKDAYS.map((day) => (
           <div
             key={day}
-            className="px-1 py-2 text-center text-xs font-medium text-gray-500 sm:px-2 sm:text-left"
+            className="px-1 py-2 text-center text-xs font-medium text-text-muted sm:px-2 sm:text-left"
           >
             {day}
           </div>
@@ -244,7 +244,7 @@ export function TimeGrid({
   }, [days, nowMinutes, todayStr])
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <div
         ref={scrollContainerRef}
         className="calendar-time-scroll min-h-0 flex-1 overflow-auto"

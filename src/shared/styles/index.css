@@ -404,6 +404,158 @@
 }
 
 /* ==========================================================
+   1b. Personal workspace preferences — dark ramp + accent
+   overrides. Applied before first paint from the unified
+   preference store (src/shared/lib/preferences.ts). Only the
+   primary (non-semantic) action ramp changes with accent;
+   status tokens keep their established colours in both modes.
+   Order matters: light accent rules, then the .dark ramp, then
+   .dark[data-accent] ramps (higher specificity wins in dark).
+   ========================================================== */
+
+[data-accent="indigo"] {
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-active: #3730a3;
+  --color-primary-raw: #6366f1;
+  --color-primary-soft: #eef2ff;
+}
+[data-accent="teal"] {
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-primary-active: #134e4a;
+  --color-primary-raw: #14b8a6;
+  --color-primary-soft: #f0fdfa;
+}
+[data-accent="violet"] {
+  --color-primary: #7c3aed;
+  --color-primary-hover: #6d28d9;
+  --color-primary-active: #5b21b6;
+  --color-primary-raw: #8b5cf6;
+  --color-primary-soft: #f5f3ff;
+}
+[data-accent="slate"] {
+  --color-primary: #475569;
+  --color-primary-hover: #334155;
+  --color-primary-active: #1e293b;
+  --color-primary-raw: #64748b;
+  --color-primary-soft: #f1f5f9;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-background: #0f1115;
+  --color-surface: #171a1f;
+  --color-surface-low: #1f232a;
+  --color-surface-high: #2b3038;
+  --color-surface-divider: #2b3038;
+  --color-surface-canvas: #0f1115;
+  --color-surface-nav: #14171c;
+  --color-surface-recessed: #1f232a;
+  --color-surface-selected: rgb(59 130 246 / 0.18);
+  --color-surface-disabled: #1f232a;
+  --color-border-subtle: #262b33;
+  --color-border-standard: #39414d;
+  --color-border-strong: #525c6b;
+  --color-hover-subtle: #21262f;
+  --color-input-bg: #12151a;
+  --color-text: #f3f4f6;
+  --color-text-muted: #9ca3af;
+  --color-outline: #6b7280;
+  --color-outline-light: #262b33;
+  --color-primary: #3b82f6;
+  --color-primary-hover: #2563eb;
+  --color-primary-active: #1d4ed8;
+  --color-primary-raw: #60a5fa;
+  --color-primary-soft: rgb(59 130 246 / 0.16);
+  --color-on-primary: #ffffff;
+  --color-success-soft: rgb(16 185 129 / 0.14);
+  --color-success-text: #6ee7b7;
+  --color-warning-soft: rgb(245 158 11 / 0.14);
+  --color-warning-text: #fcd34d;
+  --color-danger-soft: rgb(239 68 68 / 0.14);
+  --color-danger-text: #fca5a5;
+  --color-info-soft: rgb(59 130 246 / 0.16);
+  --color-info-text: #93c5fd;
+  --color-brand-secondary-soft: rgb(219 39 119 / 0.16);
+  --color-brand-tertiary-soft: rgb(124 58 237 / 0.18);
+  --status-scheduled-bg: rgb(59 130 246 / 0.16);
+  --status-scheduled-fg: #93c5fd;
+  --status-checked-in-bg: rgb(245 158 11 / 0.16);
+  --status-checked-in-fg: #fcd34d;
+  --status-in-chair-bg: rgb(139 92 246 / 0.18);
+  --status-in-chair-fg: #c4b5fd;
+  --status-completed-bg: rgb(16 185 129 / 0.16);
+  --status-completed-fg: #6ee7b7;
+  --status-pending-bg: rgb(156 163 175 / 0.16);
+  --status-pending-fg: #d1d5db;
+  --status-follow-up-due-bg: rgb(245 158 11 / 0.16);
+  --status-follow-up-due-fg: #fcd34d;
+  --status-cancelled-bg: rgb(239 68 68 / 0.16);
+  --status-cancelled-fg: #fca5a5;
+  --status-no-show-bg: rgb(156 163 175 / 0.16);
+  --status-no-show-fg: #d1d5db;
+  --pf-fg: #f3f4f6;
+  --pf-fg-muted: #9ca3af;
+  --pf-border: #4b5563;
+  --pf-disabled-bg: #1f232a;
+  --ring: #3b82f6;
+}
+
+.dark[data-accent="indigo"] {
+  --color-primary: #6366f1;
+  --color-primary-hover: #4f46e5;
+  --color-primary-active: #4338ca;
+  --color-primary-raw: #818cf8;
+  --ring: #6366f1;
+}
+.dark[data-accent="teal"] {
+  --color-primary: #14b8a6;
+  --color-primary-hover: #0f766e;
+  --color-primary-active: #115e59;
+  --color-primary-raw: #2dd4bf;
+  --ring: #14b8a6;
+}
+.dark[data-accent="violet"] {
+  --color-primary: #8b5cf6;
+  --color-primary-hover: #7c3aed;
+  --color-primary-active: #6d28d9;
+  --color-primary-raw: #a78bfa;
+  --ring: #8b5cf6;
+}
+.dark[data-accent="slate"] {
+  --color-primary: #94a3b8;
+  --color-primary-hover: #64748b;
+  --color-primary-active: #475569;
+  --color-primary-raw: #cbd5e1;
+  --ring: #94a3b8;
+}
+
+/* Larger text: rem-based type/spacing scale up together; px-locked
+   layout (sidebar width) is unaffected. Browser zoom still applies. */
+html[data-text-size="large"] {
+  font-size: 17px;
+}
+
+/* Compact density: desktop sidebar rows only (mobile bottom nav and
+   44px form targets are untouched). */
+[data-density="compact"] [data-slot="shell-nav-item"] {
+  height: 2.25rem;
+}
+
+/* User motion preference: mirrors the OS reduced-motion guard. */
+html[data-motion="reduced"] {
+  scroll-behavior: auto;
+}
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 60ms !important;
+}
+
+/* ==========================================================
    2. Patient Form Readability & Accessibility Tokens
    ========================================================== */
 

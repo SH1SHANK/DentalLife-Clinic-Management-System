@@ -59,7 +59,7 @@ function ToggleGroup({
       onValueChange={handleValueChange as never}
       style={{ "--gap": spacing } as React.CSSProperties}
       className={cn(
-        "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-lg data-[spacing=0]:bg-[#f1f5f9] data-[spacing=0]:p-0.5 data-[spacing=0]:border data-[spacing=0]:border-(--color-border-subtle) data-[spacing=default]:data-[variant=outline]:shadow-none",
+        "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-lg data-[spacing=0]:bg-surface-low data-[spacing=0]:p-0.5 data-[spacing=0]:border data-[spacing=0]:border-(--color-border-subtle) data-[spacing=default]:data-[variant=outline]:shadow-none",
         className,
       )}
       {...props}

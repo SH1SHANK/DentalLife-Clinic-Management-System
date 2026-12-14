@@ -503,7 +503,7 @@ export function DashboardPage() {
 
       <section
         aria-label="Quick actions"
-        className="rounded-xl border border-border bg-white px-4 py-5 shadow-(--shadow-elev-1) sm:px-6"
+        className="rounded-xl border border-border bg-surface px-4 py-5 shadow-(--shadow-elev-1) sm:px-6"
       >
         <div className="w-full">
           {can("patients.view") && (
@@ -529,7 +529,7 @@ export function DashboardPage() {
                 }}
                 placeholder="Search patients by name, phone, or OP number…"
                 aria-label="Search patients by name, phone, or OP number"
-                className="h-12 rounded-lg bg-white pl-11 pr-20 text-base shadow-elev-1 placeholder:text-text-muted sm:text-base"
+                className="h-12 rounded-lg bg-surface pl-11 pr-20 text-base shadow-elev-1 placeholder:text-text-muted sm:text-base"
               />
               {heroSearchQuery.isFetching ? (
                 <Spinner
@@ -550,7 +550,7 @@ export function DashboardPage() {
                 </button>
               )}
               {debouncedHeroSearch && (
-                <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl border border-border bg-white shadow-lg">
+                <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl border border-border bg-surface shadow-lg">
                   {heroSearchResults.length > 0 ? (
                     <ul className="divide-y divide-border" role="listbox" aria-label="Patient results">
                       {heroSearchResults.map((patient) => (
@@ -674,7 +674,7 @@ export function DashboardPage() {
         </div>
       ) : snapshot ? (
         <>
-          <div className="overflow-hidden rounded-xl border border-border bg-white shadow-(--shadow-elev-1)">
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-(--shadow-elev-1)">
               <section aria-labelledby="schedule-title" className="min-w-0 px-4 py-4 sm:px-5">
               <SectionHeading
                 id="schedule-title"
@@ -815,7 +815,7 @@ export function DashboardPage() {
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
             <section
               aria-labelledby="upcoming-title"
-              className="min-w-0 rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-5 lg:col-span-7"
+              className="min-w-0 rounded-xl border border-border bg-surface p-4 shadow-(--shadow-elev-1) sm:p-5 lg:col-span-7"
             >
               <SectionHeading
                 id="upcoming-title"
@@ -863,7 +863,7 @@ export function DashboardPage() {
 
             <aside
               aria-labelledby="recent-title"
-              className="min-w-0 rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-5 lg:col-span-5"
+              className="min-w-0 rounded-xl border border-border bg-surface p-4 shadow-(--shadow-elev-1) sm:p-5 lg:col-span-5"
             >
               <SectionHeading
                 id="recent-title"
@@ -947,7 +947,7 @@ export function DashboardPage() {
               placeholder="Search by name, phone, or OP number…"
               aria-label="Search for a patient for a walk-in visit"
               autoFocus
-              className="h-11 bg-white pl-10 pr-10 shadow-elev-1 placeholder:text-text-muted"
+              className="h-11 bg-surface pl-10 pr-10 shadow-elev-1 placeholder:text-text-muted"
             />
             {walkInSearchQuery.isFetching && (
               <Spinner

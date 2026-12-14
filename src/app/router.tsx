@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react"
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
-import type { Capability } from "@/features/auth"
+import { useAuth, type Capability } from "@/features/auth"
+import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { RouteErrorFallback } from "./ErrorBoundary"
 import { FullPageLoading, NotFoundPage, RequireAuthentication, RequireCapability } from "./guards"
 import { showcaseRoute } from "./showcase/showcase-route"
@@ -23,6 +24,20 @@ import {
 const AppLayout = lazy(() =>
   import("./layout/AppLayout").then(({ AppLayout }) => ({ default: AppLayout }))
 )
+
+
+/** Post-sign-in landing: the user's workspace preference, capability-gated. */
+function LandingRedirect() {
+  const { can } = useAuth()
+  const prefs = useWorkspacePreferences()
+  const target =
+    prefs.landingPage === "patients" && can("patients.view")
+      ? "/patients"
+      : prefs.landingPage === "calendar" && can("appointments.view")
+        ? "/calendar"
+        : "/today"
+  return <Navigate to={target} replace />
+}
 
 function page(element: ReactNode) {
   return <Suspense fallback={<PageLoading />}>{element}</Suspense>
@@ -66,13 +81,13 @@ const routes: RouteObject[] = [
               guardedPage("/profile", "profile.view", <ProfilePage />),
               guardedPage("/team", "team.view", <TeamPage />),
               guardedPage("/settings", "settings.manage", <SettingsPage />),
-              { path: "/login", element: <Navigate to="/today" replace /> },
+              { path: "/login", element: <LandingRedirect /> },
               {
                 // Password-recovery emails land here; while in `recovery`
                 // state the guard renders the update form for any path.
-                // Once authorized, send the user to the workspace root.
+                // Once authorized, send the user to their landing page.
                 path: "/reset-password",
-                element: <Navigate to="/today" replace />,
+                element: <LandingRedirect />,
               },
               { path: "*", element: <NotFoundPage /> },
             ],

@@ -3,6 +3,7 @@ import { mapAuthError } from "../model/errors.ts"
 import { authCallbackError, supabase } from "../../../infrastructure/supabase/client.ts"
 import { updateUserProfile } from "../../profile/index.ts"
 import type { AuthActionError, ClinicAccessState } from "./types.ts"
+import { getWorkspacePreferences } from "../../../shared/lib/preferences.ts"
 
 export { authCallbackError }
 
@@ -250,10 +251,13 @@ export async function signInWithGoogle(
   if (!supabase) {
     return { ok: false, message: "Authentication is not configured." }
   }
+  const landing = getWorkspacePreferences().landingPage
+  const landingPath =
+    landing === "patients" ? "/patients" : landing === "calendar" ? "/calendar" : "/overview"
   const target =
     redirectTo ??
     (typeof window !== "undefined"
-      ? `${window.location.origin}/overview`
+      ? `${window.location.origin}${landingPath}`
       : undefined)
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -390,5 +394,24 @@ export async function changeUserPassword(
   if (reauthErr) return { ok: false, message: "Current password is incorrect." }
   const updateErr = await adapter.updateAuthUser({ password: newPassword })
   if (updateErr) return { ok: false, message: mapAuthError(updateErr.message, updateErr.status) }
+  return { ok: true }
+}
+
+/**
+ * Revoke every other session (other devices/browsers) while keeping the
+ * current session signed in. Supabase JS signOut defaults to global scope,
+ * so the ordinary sign-out already ends all sessions; this is the distinct
+ * "keep this device, end the rest" action surfaced from Profile.
+ */
+export async function signOutOtherDevices(): Promise<
+  { ok: true } | { ok: false; message: string }
+> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  const { error } = await supabase.auth.signOut({ scope: "others" })
+  if (error) {
+    return { ok: false, message: mapAuthError(error.message, error.status) }
+  }
   return { ok: true }
 }

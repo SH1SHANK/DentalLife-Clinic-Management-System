@@ -81,6 +81,12 @@ import { useAuth } from "@/features/auth"
 import { useQuery } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { patientSearchContext, type PatientDirectoryState } from "../model/search-context"
+import {
+  PATIENT_DIRECTORY_COLUMNS,
+  getWorkspacePreferences,
+  setWorkspacePreferences,
+  useWorkspacePreferences,
+} from "@/shared/lib/preferences"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
 export interface PatientListRow {
@@ -174,35 +180,6 @@ function ageYearsOf(row: PatientListRow, today: string): number | null {
   return row.legacy_age_years
 }
 
-const PREFS_KEY = "dentallife:patients-table-prefs"
-interface TablePrefs {
-  hiddenCols: string[]
-  density: "comfortable" | "compact"
-}
-function loadPrefs(): TablePrefs {
-  try {
-    const raw = window.localStorage.getItem(PREFS_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<TablePrefs>
-      return {
-        hiddenCols: Array.isArray(parsed.hiddenCols) ? parsed.hiddenCols : [],
-        density: parsed.density === "compact" ? "compact" : "comfortable",
-      }
-    }
-  } catch {
-    // Ignore storage errors; defaults apply.
-  }
-  return { hiddenCols: [], density: "comfortable" }
-}
-
-const OPTIONAL_COLUMNS = [
-  { id: "demographics", label: "Age & sex" },
-  { id: "contact", label: "Contact" },
-  { id: "last_visit", label: "Last visit" },
-  { id: "next_appointment", label: "Next appointment" },
-  { id: "registered", label: "Registered" },
-] as const
-
 export function PatientsPage() {
   const navigate = useNavigate()
   const { state: authState, can } = useAuth()
@@ -223,13 +200,42 @@ export function PatientsPage() {
   const [regTo, setRegTo] = React.useState(initial.regTo)
   const [ageMin, setAgeMin] = React.useState(initial.ageMin)
   const [ageMax, setAgeMax] = React.useState(initial.ageMax)
-  const [sortColumn, setSortColumn] = React.useState<SortColumn>(
-    (initial.sortColumn as SortColumn) || "updated_at",
+  const [sortColumn, setSortColumn] = React.useState<SortColumn>(() =>
+    (getWorkspacePreferences().patientSortColumn as SortColumn) || "updated_at",
   )
-  const [sortDir, setSortDir] = React.useState<"asc" | "desc">(initial.sortDir)
+  const [sortDir, setSortDir] = React.useState<"asc" | "desc">(
+    () => getWorkspacePreferences().patientSortDir,
+  )
   const [page, setPage] = React.useState(initial.page)
-  const [pageSize, setPageSize] = React.useState(initial.pageSize || 25)
-  const [prefs, setPrefs] = React.useState<TablePrefs>(loadPrefs)
+  const [pageSize, setPageSize] = React.useState(
+    () => getWorkspacePreferences().patientPageSize || 25,
+  )
+  const workspace = useWorkspacePreferences()
+  const prefs = {
+    hiddenCols: workspace.patientHiddenCols,
+    density: workspace.density,
+  }
+  const setPrefs = React.useCallback(
+    (
+      updater:
+        | { hiddenCols: string[]; density: "comfortable" | "compact" }
+        | ((
+            prev: { hiddenCols: string[]; density: "comfortable" | "compact" },
+          ) => { hiddenCols: string[]; density: "comfortable" | "compact" }),
+    ) => {
+      const currentPrefs = getWorkspacePreferences()
+      const prev = {
+        hiddenCols: currentPrefs.patientHiddenCols,
+        density: currentPrefs.density,
+      }
+      const next = typeof updater === "function" ? updater(prev) : updater
+      setWorkspacePreferences({
+        patientHiddenCols: next.hiddenCols,
+        density: next.density,
+      })
+    },
+    [],
+  )
   const [previewId, setPreviewId] = React.useState<string | null>(null)
   const [bookPatient, setBookPatient] = React.useState<AppointmentPatientOption | null>(null)
   const [bookOpen, setBookOpen] = React.useState(false)
@@ -238,13 +244,14 @@ export function PatientsPage() {
   const today = getTodayInKolkata()
   const monthStartIso = `${today.slice(0, 8)}01T00:00:00+05:30`
 
+  // Directory defaults persist through the shared workspace store, so the
+  // Profile workspace page and this table never diverge.
   React.useEffect(() => {
-    try {
-      window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
-    } catch {
-      // Ignore storage errors.
-    }
-  }, [prefs])
+    setWorkspacePreferences({ patientSortColumn: sortColumn, patientSortDir: sortDir })
+  }, [sortColumn, sortDir])
+  React.useEffect(() => {
+    setWorkspacePreferences({ patientPageSize: pageSize })
+  }, [pageSize])
 
   React.useEffect(() => {
     patientSearchContext.setState({
@@ -836,7 +843,7 @@ export function PatientsPage() {
               <PopoverContent align="end" className="w-64 p-3">
                 <p className="text-[13px] font-semibold">Visible columns</p>
                 <ul className="mt-2 space-y-1">
-                  {OPTIONAL_COLUMNS.map((column) => {
+                  {PATIENT_DIRECTORY_COLUMNS.map((column) => {
                     const visible = isColumnVisible(column.id)
                     return (
                       <li key={column.id}>

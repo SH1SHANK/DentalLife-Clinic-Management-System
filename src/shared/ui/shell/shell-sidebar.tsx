@@ -78,11 +78,11 @@ export const SidebarContent = memo(function SidebarContent({
             collapsed && "sr-only",
           )}
         >
-          <span className="block truncate text-sm font-semibold leading-tight text-gray-900">
+          <span className="block truncate text-sm font-semibold leading-tight text-text">
             {brand.name}
           </span>
           {brand.description && (
-            <span className="block truncate text-xs leading-tight text-gray-500">
+            <span className="block truncate text-xs leading-tight text-text-muted">
               {brand.description}
             </span>
           )}
@@ -92,7 +92,7 @@ export const SidebarContent = memo(function SidebarContent({
             variant="ghost"
             size="compact-icon"
             className={cn(
-              "size-8 shrink-0 text-gray-500 hover:bg-surface-high/70 hover:text-text",
+              "size-8 shrink-0 text-text-muted hover:bg-surface-high/70 hover:text-text",
               collapsed && "mx-auto",
             )}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -112,7 +112,7 @@ export const SidebarContent = memo(function SidebarContent({
             ref={closeButtonRef}
             variant="ghost"
             size="compact-icon"
-            className="size-8 text-gray-500 hover:bg-surface-high/70 hover:text-text"
+            className="size-8 text-text-muted hover:bg-surface-high/70 hover:text-text"
             aria-label="Close navigation"
             onClick={onClose}
           >
@@ -244,7 +244,6 @@ type NavItemProps = {
 function NavItem({
   item,
   isActive,
-  isQuiet,
   collapsed,
   pillId,
   onSelect,
@@ -256,6 +255,7 @@ function NavItem({
   const shared = {
     "data-active": isActive,
     "data-nav-id": item.id,
+    "data-slot": "shell-nav-item",
     "aria-current": isActive ? ("page" as const) : undefined,
     onClick: () => onSelect(item.id),
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
@@ -267,7 +267,7 @@ function NavItem({
       "transition-[color,background-color,box-shadow] duration-150 hover:bg-surface-high/70 hover:text-text active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-primary/30",
       isActive && "font-semibold text-primary",
       collapsed && "mx-auto w-10 justify-center px-0",
-      isQuiet ? "text-gray-500" : "text-gray-700",
+      "text-(--shell-text-muted)",
     ),
   }
 
@@ -288,7 +288,7 @@ function NavItem({
             "relative size-[18px] shrink-0 transition-colors",
             isActive
               ? "text-primary"
-              : "text-gray-500 group-hover:text-gray-800",
+              : "text-(--shell-text-muted) group-hover:text-(--shell-foreground)",
           )}
         />
       ) : item.color ? (

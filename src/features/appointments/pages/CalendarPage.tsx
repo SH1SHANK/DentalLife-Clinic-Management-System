@@ -78,6 +78,7 @@ import {
   type StatusPatchTracker,
 } from "@/features/appointments/api/optimistic-status"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
+import { getWorkspacePreferences, setWorkspacePreference } from "@/shared/lib/preferences"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { cn } from "@/shared/lib/utils"
 
@@ -185,7 +186,7 @@ function AgendaList({
     )
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-white">
+    <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-surface">
       {days.map((day) => {
         const key = dateKey(day)
         const dayAppointments = appointmentsByDate.get(key) ?? []
@@ -462,20 +463,12 @@ export function CalendarPage() {
   })
   const [miniMonth, setMiniMonth] = React.useState<Date>(cursorDate)
   const [view, setView] = React.useState<CalendarView>(() => {
-    try {
-      const stored = window.localStorage.getItem("dentallife:calendar-view")
-      if (stored === "day" || stored === "week" || stored === "month" || stored === "agenda") return stored
-    } catch {
-      // Ignore storage access errors.
-    }
+    const stored = getWorkspacePreferences().calendarView
+    if (stored) return stored
     return window.matchMedia("(max-width: 639px)").matches ? "day" : "week"
   })
   React.useEffect(() => {
-    try {
-      window.localStorage.setItem("dentallife:calendar-view", view)
-    } catch {
-      // Ignore storage access errors.
-    }
+    setWorkspacePreference("calendarView", view)
   }, [view])
   React.useEffect(() => {
     try {
@@ -946,7 +939,7 @@ export function CalendarPage() {
   })
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
       {/* Toolbar */}
       <div className="flex min-h-[60px] flex-wrap items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
@@ -1050,7 +1043,7 @@ export function CalendarPage() {
             <div className="relative w-56">
               <ListFilter
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400"
+                className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-muted"
               />
               <Input
                 autoFocus

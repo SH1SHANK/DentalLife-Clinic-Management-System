@@ -13,9 +13,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white dark:bg-blue-500 dark:hover:bg-blue-600 dark:disabled:bg-blue-800 dark:disabled:text-blue-400",
+          "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white",
         primary:
-          "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white dark:bg-blue-500 dark:hover:bg-blue-600 dark:disabled:bg-blue-800 dark:disabled:text-blue-400",
+          "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white",
         secondary:
           "border-border-standard bg-surface text-text hover:bg-hover-subtle active:bg-surface-low disabled:text-outline dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60 dark:disabled:text-gray-600",
         muted:

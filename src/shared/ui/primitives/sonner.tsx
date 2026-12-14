@@ -7,8 +7,10 @@ import {
   TriangleAlertIcon,
 } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { isDarkTheme, useWorkspacePreferences } from "@/shared/lib/preferences"
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const prefs = useWorkspacePreferences()
   const [isMobile, setIsMobile] = React.useState(false)
 
   React.useEffect(() => {
@@ -21,7 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
 
   return (
     <Sonner
-      theme="light"
+      theme={isDarkTheme(prefs.theme) ? "dark" : "light"}
       visibleToasts={3}
       gap={8}
       closeButton

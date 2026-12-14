@@ -19,5 +19,6 @@ export {
   requestEmailChange,
   signInWithGoogle,
   signInWithPasskey,
+  signOutOtherDevices,
   type PasskeyRecord,
 } from "./api/auth.ts"

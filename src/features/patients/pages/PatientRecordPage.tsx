@@ -6,8 +6,13 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  CalendarDays,
   CalendarPlus,
+  Check,
+  ChevronDown,
   ClipboardList,
+  Copy,
+  Droplets,
   Download,
   Ellipsis,
   FolderOpen,
@@ -46,9 +51,22 @@ import {
 } from "@/features/patient-files"
 import { listPatientTreatments, listTreatmentSessions, type TreatmentSessionRow } from "@/features/treatments"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
-import { formatDateIN, formatKolkataDateTime, getTodayInKolkata } from "@/shared/lib/date"
+import {
+  formatDateIN,
+  formatKolkataDateTime,
+  getTodayInKolkata,
+  isoToKolkataParts,
+} from "@/shared/lib/date"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Badge } from "@/shared/ui/primitives/badge"
+import { Input } from "@/shared/ui/primitives/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/primitives/select"
 import { Button } from "@/shared/ui/primitives/button"
 import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
@@ -72,8 +90,11 @@ function Section({
   action?: React.ReactNode
 }) {
   return (
-    <section id={id} className="scroll-mt-24">
-      <div className="flex items-baseline gap-2 border-b border-border pb-2">
+    <section
+      id={id}
+      className="scroll-mt-24 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5"
+    >
+      <div className="flex items-baseline gap-2 border-b border-border pb-2.5">
         <h2 className="font-heading text-base font-semibold tracking-[-0.015em]">
           {title}
         </h2>
@@ -87,29 +108,51 @@ function Section({
   )
 }
 
-function Figure({
+function SummaryCard({
+  icon: Icon,
+  iconClassName,
   label,
   value,
   sub,
-  lead = false,
+  href,
+  highlight = false,
 }: {
+  icon: React.ElementType
+  iconClassName: string
   label: string
   value: string
   sub?: string
-  lead?: boolean
+  href?: string
+  highlight?: boolean
 }) {
-  return (
-    <div className="min-w-0 px-4 py-3 first:pl-0 max-lg:odd:pl-0 max-lg:[&:nth-child(3)]:pl-0">
-      <p className="text-xs font-medium tracking-[0.14em] text-text-muted uppercase">{label}</p>
-      <p
-        className={`mt-1 truncate font-heading font-semibold tracking-[-0.015em] tabular-nums ${
-          lead ? "text-2xl leading-7" : "text-lg leading-6"
-        }`}
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconClassName}`}
       >
-        {value}
-      </p>
-      {sub && <p className="mt-0.5 truncate text-sm text-text-muted">{sub}</p>}
-    </div>
+        <Icon className="size-[18px]" aria-hidden="true" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xs font-medium text-text-muted">{label}</span>
+        <span className="mt-0.5 block truncate font-heading text-lg leading-6 font-semibold tracking-[-0.015em] tabular-nums">
+          {value}
+        </span>
+        {sub && <span className="block truncate text-[13px] text-text-muted">{sub}</span>}
+      </span>
+    </>
+  )
+  const cls = `flex items-center gap-3 rounded-xl border p-3.5 text-left transition hover:border-border-strong hover:shadow-elev-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+    highlight
+      ? "border-warning/50 bg-warning-soft/60"
+      : "border-border bg-surface"
+  }`
+  return href ? (
+    <a href={href} className={cls}>
+      {content}
+    </a>
+  ) : (
+    <div className={cls}>{content}</div>
   )
 }
 
@@ -138,22 +181,48 @@ function DetailRow({
   label,
   value,
   href,
+  copyValue,
 }: {
   label: string
   value: string | null | undefined
   href?: string
+  copyValue?: string
 }) {
+  const [copied, setCopied] = React.useState(false)
   if (!value) return null
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
       <dt className="shrink-0 text-sm text-text-muted">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-sm font-medium">
-        {href ? (
-          <a href={href} className="underline-offset-4 hover:text-primary-hover hover:underline">
-            {value}
-          </a>
-        ) : (
-          value
+      <dd className="flex min-w-0 items-center gap-1 text-right text-sm font-medium">
+        <span className="min-w-0 truncate tabular-nums">
+          {href ? (
+            <a href={href} className="underline-offset-4 hover:text-primary-hover hover:underline">
+              {value}
+            </a>
+          ) : (
+            value
+          )}
+        </span>
+        {copyValue && (
+          <button
+            type="button"
+            aria-label={`Copy ${label}`}
+            title={`Copy ${label}`}
+            className="shrink-0 rounded p-1 text-text-muted transition-colors hover:bg-hover-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              void navigator.clipboard?.writeText(copyValue).then(() => {
+                setCopied(true)
+                notifySuccess(`${label} copied.`)
+                window.setTimeout(() => setCopied(false), 1600)
+              })
+            }}
+          >
+            {copied ? (
+              <Check aria-hidden="true" className="size-3.5 text-success" />
+            ) : (
+              <Copy aria-hidden="true" className="size-3.5" />
+            )}
+          </button>
         )}
       </dd>
     </div>
@@ -163,10 +232,13 @@ function DetailRow({
 function VisitEntry({
   visit,
   amendments,
+  defaultOpen = false,
 }: {
   visit: VisitRecord
   amendments: VisitRevision[]
+  defaultOpen?: boolean
 }) {
+  const [open, setOpen] = React.useState(defaultOpen)
   const headline = visit.diagnosis || visit.chief_complaint || "Clinical visit"
   const fields: [string, string | null][] = [
     ["Chief complaint", visit.chief_complaint],
@@ -184,28 +256,42 @@ function VisitEntry({
       <span
         aria-hidden="true"
         className={`absolute top-1.5 -left-[7px] size-[13px] rounded-full ring-2 ring-surface ${
-          visit.amended_at ? "bg-warning" : "bg-primary"
+          visit.amended_at ? "bg-warning" : "bg-teal-500"
         }`}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="font-heading text-base font-semibold tracking-[-0.015em]">{headline}</h3>
         {visit.finalized_at && <Badge variant="completed">Finalized</Badge>}
         {visit.amended_at && <Badge variant="checked-in">Amended</Badge>}
+        {(visible.length > 0 || amendments.length > 0) && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-teal-300 dark:hover:bg-teal-500/10"
+          >
+            {open ? "Hide details" : "Show details"}
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            />
+          </button>
+        )}
       </div>
       <p className="mt-0.5 text-sm text-text-muted tabular-nums">
         {formatKolkataDateTime(visit.visited_at)}
       </p>
-      {visible.length > 0 && (
-        <dl className="mt-3 grid gap-x-6 gap-y-2.5 rounded-lg border border-border-subtle bg-surface px-4 py-3 shadow-elev-1 sm:grid-cols-2">
+      {open && visible.length > 0 && (
+        <dl className="mt-3 grid gap-x-6 gap-y-3 rounded-lg border border-border-subtle bg-surface-low/60 px-4 py-3 sm:grid-cols-2">
           {visible.map(([label, value]) => (
             <div key={label}>
-              <dt className="text-xs font-medium text-text-muted">{label}</dt>
+              <dt className="text-xs font-medium text-teal-700 dark:text-teal-300">{label}</dt>
               <dd className="mt-0.5 text-sm whitespace-pre-wrap">{value}</dd>
             </div>
           ))}
         </dl>
       )}
-      {amendments.length > 0 && (
+      {open && amendments.length > 0 && (
         <div className="mt-3 space-y-2">
           {[...amendments].reverse().map((amendment) => (
             <blockquote
@@ -255,6 +341,10 @@ export function PatientRecordPage() {
   const [resolving, setResolving] = React.useState(false)
   const [editingAppt, setEditingAppt] =
     React.useState<NormalizedAppointment | null>(null)
+  const [showAllAppointments, setShowAllAppointments] = React.useState(false)
+  const [docSearch, setDocSearch] = React.useState("")
+  const [docFilter, setDocFilter] = React.useState("all")
+  const [docSort, setDocSort] = React.useState("newest")
   const [downloadingAll, setDownloadingAll] = React.useState(false)
   const [downloadAllProgress, setDownloadAllProgress] = React.useState<number | null>(null)
   const [archiveOpen, setArchiveOpen] = React.useState(false)
@@ -388,6 +478,13 @@ export function PatientRecordPage() {
     [...appointments]
       .filter((a) => a.status === "scheduled" && a.start_at < now)
       .sort((a, b) => a.start_at.localeCompare(b.start_at))[0] ?? null
+  const orderedAppointments = [
+    ...(nextAppointment ? [nextAppointment] : []),
+    ...pastAppointments,
+  ]
+  const visibleAppointments = showAllAppointments
+    ? orderedAppointments
+    : orderedAppointments.slice(0, 5)
 
   const handleResolveStatus = async (status: AppointmentStatus) => {
     if (!resolveAppt || resolving) return
@@ -425,6 +522,19 @@ export function PatientRecordPage() {
   }
 
   const finalizedFiles = savedFiles.filter((f) => f.upload_status === "finalized")
+  const filteredDocuments = savedFiles
+    .filter((file) => {
+      if (docFilter === "photos" && !(file.mime_type.startsWith("image/") && file.upload_status !== "archived")) return false
+      if (docFilter === "documents" && !(file.mime_type === "application/pdf" && file.upload_status !== "archived")) return false
+      if (docFilter === "archived" && file.upload_status !== "archived") return false
+      const q = docSearch.trim().toLowerCase()
+      return !q || file.original_file_name.toLowerCase().includes(q)
+    })
+    .sort((a, b) => {
+      if (docSort === "oldest") return (a.created_at ?? "").localeCompare(b.created_at ?? "")
+      if (docSort === "name") return a.original_file_name.localeCompare(b.original_file_name)
+      return (b.created_at ?? "").localeCompare(a.created_at ?? "")
+    })
 
   const handleDownloadAll = async () => {
     if (downloadingAll || finalizedFiles.length === 0) return
@@ -529,37 +639,74 @@ export function PatientRecordPage() {
   }
 
   return (
-    <div className="animate-in fade-in-0 mx-auto w-full max-w-[1400px] px-4 py-5 duration-300 sm:px-6">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] sm:text-[2rem] sm:leading-9">
-              {patient.full_name}
-            </h1>
-            <Badge variant="neutral" className="tabular-nums">OP {patient.op_number}</Badge>
-            {archived && <Badge variant="warning">Archived</Badge>}
+    <div id="patient-overview" className="animate-in fade-in-0 mx-auto w-full max-w-[1400px] scroll-mt-24 px-4 py-5 duration-300 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5">
+        <div className="flex min-w-0 items-center gap-4">
+          <span
+            aria-hidden="true"
+            className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary-soft font-heading text-lg font-semibold text-primary-hover"
+          >
+            {patient.full_name
+              .split(" ")
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0]?.toUpperCase())
+              .join("")}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] sm:text-[1.75rem] sm:leading-8">
+                {patient.full_name}
+              </h1>
+              <Badge variant="neutral" className="tabular-nums">
+                OP {patient.op_number}
+              </Badge>
+              {archived && (
+                <Badge
+                  variant="neutral"
+                  className="bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300"
+                >
+                  Archived
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-sm text-text-muted">
+              {ageLabel && (
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays aria-hidden="true" className="size-3.5 text-teal-600 dark:text-teal-400" />
+                  <span className="font-medium text-text">{ageLabel}</span>
+                </span>
+              )}
+              {patient.sex && <span>{patient.sex}</span>}
+              {patient.blood_group && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Droplets aria-hidden="true" className="size-3.5 text-red-500" />
+                  Blood {patient.blood_group}
+                </span>
+              )}
+              {registrationDate && (
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays aria-hidden="true" className="size-3.5 text-blue-500" />
+                  Registered {formatDateIN(registrationDate)}
+                </span>
+              )}
+            </p>
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-text-muted">
-            {ageLabel && <span className="font-medium text-text">{ageLabel}</span>}
-            {patient.sex && <span>{patient.sex}</span>}
-            {patient.blood_group && <span>Blood {patient.blood_group}</span>}
-            {registrationDate && <span>Registered {formatDateIN(registrationDate)}</span>}
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {canManage && !archived && (
-            <Button variant="primary" onClick={() => openVisit(null)}>
+            <Button variant="primary" className="h-10 px-4" onClick={() => openVisit(null)}>
               <Stethoscope data-icon="inline-start" aria-hidden="true" />
               New visit
             </Button>
           )}
-          <Button variant="outline" onClick={() => setBookOpen(true)}>
+          <Button variant="outline" className="h-10 px-4" onClick={() => setBookOpen(true)}>
             <CalendarPlus data-icon="inline-start" aria-hidden="true" />
             Book appointment
           </Button>
           {canManage && (
             <>
-              <Button asChild variant="secondary">
+              <Button asChild variant="secondary" className="h-10 px-4">
                 <Link to={`/patients/${patient.id}/edit`}>
                   <Pencil data-icon="inline-start" aria-hidden="true" />
                   Edit patient
@@ -570,9 +717,10 @@ export function PatientRecordPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     aria-label="More patient actions"
-                    className="text-text-muted"
+                    title="More patient actions"
+                    className="size-10 text-text-muted"
                   >
                     <Ellipsis aria-hidden="true" />
                   </Button>
@@ -599,52 +747,129 @@ export function PatientRecordPage() {
         </div>
       </header>
 
+      <nav
+        aria-label="Patient sections"
+        className="sticky top-0 z-10 mt-4 flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 shadow-elev-1"
+      >
+        {(
+          [
+            ["patient-overview", "Overview"],
+            ["appointments", "Appointments"],
+            ["visits", "Visits"],
+            ["treatments", "Treatments"],
+            ["documents", "Documents"],
+          ] as const
+        ).map(([sectionId, label]) => (
+          <a
+            key={sectionId}
+            href={`#${sectionId}`}
+            className="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-text-muted transition-colors hover:bg-hover-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+
       {patient.medical_alerts && (
-        <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-warning/50 bg-warning-soft px-4 py-3">
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
-          <p className="text-sm">
-            <span className="font-semibold">Medical alerts:</span> {patient.medical_alerts}
+        <div className="mt-4 rounded-xl border border-warning/50 bg-warning-soft px-4 py-3 shadow-elev-1">
+          <p className="flex items-center gap-2 text-sm font-semibold text-warning-text">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            Medical alerts
           </p>
+          {patient.medical_alerts.split(/\n|;/).map((alert) => alert.trim()).filter(Boolean).length > 1 ? (
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-6 text-sm">
+              {patient.medical_alerts
+                .split(/\n|;/)
+                .map((alert) => alert.trim())
+                .filter(Boolean)
+                .map((alert) => (
+                  <li key={alert}>{alert}</li>
+                ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm">{patient.medical_alerts}</p>
+          )}
         </div>
       )}
 
-      <dl
-        className={`mt-5 grid grid-cols-2 divide-x divide-border border-y border-border ${
-          savedFiles.length > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"
-        }`}
-      >
-        <Figure
-          lead
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard
+          icon={CalendarDays}
+          iconClassName="bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400"
           label="Next appointment"
-          value={nextAppointment ? formatKolkataDateTime(nextAppointment.start_at) : "—"}
-          sub={nextAppointment ? nextAppointment.reason || "Scheduled" : "Nothing upcoming"}
+          value={
+            nextAppointment
+              ? formatKolkataDateTime(nextAppointment.start_at)
+              : unresolvedPastAppointment
+                ? formatKolkataDateTime(unresolvedPastAppointment.start_at)
+                : "—"
+          }
+          sub={
+            nextAppointment
+              ? nextAppointment.reason || "Scheduled"
+              : unresolvedPastAppointment
+                ? "Past due — resolve needed"
+                : "Nothing upcoming"
+          }
+          href="#appointments"
+          highlight={Boolean(unresolvedPastAppointment && !nextAppointment)}
         />
-        <Figure
+        <SummaryCard
+          icon={Stethoscope}
+          iconClassName="bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
           label="Last visit"
           value={visits[0] ? formatDateIN(visits[0].visited_at) : "—"}
-          sub={visits[0] ? `${visits.length} visit${visits.length === 1 ? "" : "s"} recorded` : "No visits yet"}
+          sub={
+            visits[0]
+              ? `${visits.length} visit${visits.length === 1 ? "" : "s"} recorded`
+              : "No visits yet"
+          }
+          href="#visits"
         />
-        <Figure
-          label="Active treatment"
-          value={activeTreatment ? activeTreatment.treatment_type.replaceAll("_", " ") : "—"}
+        <SummaryCard
+          icon={ClipboardList}
+          iconClassName="bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+          label="Active treatments"
+          value={
+            activeTreatment
+              ? activeTreatment.treatment_type.replaceAll("_", " ")
+              : "—"
+          }
           sub={
             activeTreatment
               ? `${activeTreatment.status.replaceAll("_", " ")}${activeTreatments > 1 ? ` · +${activeTreatments - 1} more` : ""}`
               : "Nothing active"
           }
+          href="#treatments"
         />
-        {savedFiles.length > 0 && (
-          <Figure
-            label="Files"
-            value={String(savedFiles.length)}
-            sub="Photos & documents"
-          />
-        )}
-      </dl>
+        <SummaryCard
+          icon={FolderOpen}
+          iconClassName="bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300"
+          label="Photos & documents"
+          value={String(finalizedFiles.length)}
+          sub={finalizedFiles.length === 1 ? "Saved file" : "Saved files"}
+          href="#documents"
+        />
+      </div>
 
-      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-10">
-          <Section title="Appointments" count={appointments.length}>
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+        <div className="min-w-0 space-y-6">
+          <Section
+            title="Appointments"
+            count={appointments.length}
+            id="appointments"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={archived}
+                onClick={() => setBookOpen(true)}
+              >
+                <CalendarPlus data-icon="inline-start" aria-hidden="true" />
+                Book appointment
+              </Button>
+            }
+          >
             {appointmentsQuery.isPending ? (
               <EmptyState icon={<CalendarPlus className="size-6" />} title="Loading appointments…" hint="Please wait a moment." />
             ) : appointments.length === 0 ? (
@@ -660,65 +885,85 @@ export function PatientRecordPage() {
               />
             ) : (
               <>
-                {nextAppointment && (
-                  <div className="mb-4 rounded-lg bg-primary-soft px-4 py-3">
-                    <p className="text-xs font-semibold tracking-[0.14em] text-primary-hover uppercase">
-                      Next appointment
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span className="font-heading text-lg font-semibold tabular-nums">
-                        {formatKolkataDateTime(nextAppointment.start_at)}
-                      </span>
-                      <span className="text-sm text-text-muted">
-                        {nextAppointment.reason || "No reason recorded"}
-                      </span>
-                      <Badge variant="scheduled">Scheduled</Badge>
-                      {nextAppointment.invitation_status === "sent" && (
-                        <span className="text-xs text-text-muted">Invitation requested</span>
-                      )}
-                      {nextAppointment.invitation_status === "failed" && (
-                        <span className="text-xs text-danger-text">Invitation failed — retry from Calendar</span>
-                      )}
-                      {canManage && !archived && (
-                        <Button
-                          size="sm"
-                          className="ml-auto"
-                          onClick={() => openVisit(nextAppointment)}
+                <ul className="space-y-2">
+                  {visibleAppointments.map((appointment) => {
+                    const parts = isoToKolkataParts(appointment.start_at)
+                    const [y, m, d] = parts.date.split("-").map(Number)
+                    const monthLabel = new Intl.DateTimeFormat("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                      month: "short",
+                    }).format(new Date(Date.UTC(y, m - 1, d, 12)))
+                    const pastDue =
+                      appointment.status === "scheduled" && appointment.start_at < now
+                    const isNext = appointment.id === nextAppointment?.id
+                    const hasVisit = visits.some(
+                      (v) => v.appointment_id === appointment.id,
+                    )
+                    return (
+                      <li
+                        key={appointment.id}
+                        className={`flex items-center gap-3 rounded-lg border p-3 ${
+                          pastDue
+                            ? "border-warning/50 bg-warning-soft/50"
+                            : isNext
+                              ? "border-border bg-primary-soft/50"
+                              : "border-border-subtle bg-surface-low/50"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`flex w-14 shrink-0 flex-col items-center rounded-lg py-1.5 tabular-nums ${
+                            pastDue
+                              ? "bg-warning-soft text-warning-text"
+                              : "bg-primary-soft text-primary-hover"
+                          }`}
                         >
-                          Start visit
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {pastAppointments.length > 0 && (
-                  <ul className="divide-y divide-border">
-                    {pastAppointments.map((appointment) => (
-                      <li key={appointment.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2.5">
-                        <span className="text-sm font-medium tabular-nums">
-                          {formatKolkataDateTime(appointment.start_at)}
+                          <span className="font-heading text-xl leading-5 font-semibold">
+                            {String(d).padStart(2, "0")}
+                          </span>
+                          <span className="text-[10px] leading-3 font-medium tracking-wide uppercase opacity-80">
+                            {monthLabel} {y}
+                          </span>
                         </span>
-                        <span className="text-sm text-text-muted">{appointment.reason || "No reason recorded"}</span>
-                        <Badge variant={appointment.status === "no_show" ? "no-show" : appointment.status}>
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className="block truncate text-sm font-medium"
+                            title={appointment.reason || "No reason recorded"}
+                          >
+                            {appointment.reason || "No reason recorded"}
+                          </span>
+                          <span className="block truncate text-[13px] text-text-muted tabular-nums">
+                            {formatKolkataDateTime(appointment.start_at)}
+                            {appointment.invitation_status === "sent" &&
+                              " · Invitation requested"}
+                            {appointment.invitation_status === "failed" && (
+                              <span className="text-danger-text">
+                                {" "}
+                                · Invitation failed — retry from Calendar
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <Badge
+                          variant={
+                            appointment.status === "no_show"
+                              ? "no-show"
+                              : appointment.status
+                          }
+                        >
                           {appointment.status.replace("_", " ")}
                         </Badge>
-                        {appointment.status === "scheduled" && appointment.start_at < now && (
-                          <span className="text-xs text-warning-text">past due</span>
-                        )}
-                        {appointment.invitation_status === "sent" && (
-                          <span className="text-xs text-text-muted">Invitation requested</span>
-                        )}
-                        {appointment.invitation_status === "failed" && (
-                          <span className="text-xs text-danger-text">Invitation failed</span>
+                        {pastDue && (
+                          <Badge variant="warning">Past due</Badge>
                         )}
                         {canManage &&
                           !archived &&
                           appointment.status === "scheduled" &&
-                          (appointment.start_at < now ? (
+                          (pastDue ? (
                             <Button
                               size="sm"
                               variant="secondary"
-                              className="ml-auto"
+                              className="shrink-0"
                               onClick={() => setResolveAppt(appointment)}
                             >
                               Resolve
@@ -727,17 +972,17 @@ export function PatientRecordPage() {
                             <Button
                               size="sm"
                               variant="secondary"
-                              className="ml-auto"
+                              className="shrink-0"
                               onClick={() => openVisit(appointment)}
                             >
                               Start visit
                             </Button>
                           ))}
                         {appointment.status === "completed" &&
-                          (visits.some((v) => v.appointment_id === appointment.id) ? (
+                          (hasVisit ? (
                             <a
                               href="#visits"
-                              className="ml-auto text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                              className="shrink-0 text-xs font-semibold text-primary underline-offset-4 hover:underline"
                             >
                               View visit
                             </a>
@@ -747,7 +992,7 @@ export function PatientRecordPage() {
                               <Button
                                 size="sm"
                                 variant="secondary"
-                                className="ml-auto"
+                                className="shrink-0"
                                 onClick={() => openVisit(appointment)}
                               >
                                 Record visit
@@ -755,8 +1000,26 @@ export function PatientRecordPage() {
                             )
                           ))}
                       </li>
-                    ))}
-                  </ul>
+                    )
+                  })}
+                </ul>
+                {orderedAppointments.length > 5 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2 text-primary"
+                    aria-expanded={showAllAppointments}
+                    onClick={() => setShowAllAppointments((v) => !v)}
+                  >
+                    {showAllAppointments
+                      ? "Show fewer appointments"
+                      : `Show all ${orderedAppointments.length} appointments`}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`size-3.5 transition-transform duration-200 ${showAllAppointments ? "rotate-180" : ""}`}
+                    />
+                  </Button>
                 )}
               </>
             )}
@@ -780,14 +1043,19 @@ export function PatientRecordPage() {
               />
             ) : (
               <ol className="relative ml-1.5 border-l border-border">
-                {visits.map((visit) => (
-                  <VisitEntry key={visit.id} visit={visit} amendments={amendmentsByVisit.get(visit.id) ?? []} />
+                {visits.map((visit, index) => (
+                  <VisitEntry
+                    key={visit.id}
+                    visit={visit}
+                    amendments={amendmentsByVisit.get(visit.id) ?? []}
+                    defaultOpen={index === 0}
+                  />
                 ))}
               </ol>
             )}
           </Section>
 
-          <Section title="Treatments" count={treatments.length}>
+          <Section title="Treatments" count={treatments.length} id="treatments">
             {treatmentsQuery.isPending ? (
               <EmptyState icon={<ClipboardList className="size-6" />} title="Loading treatments…" hint="Please wait a moment." />
             ) : treatments.length === 0 ? (
@@ -797,28 +1065,48 @@ export function PatientRecordPage() {
                 hint="Treatments saved on the patient form appear here with their progress."
               />
             ) : (
-              <ul className="divide-y divide-border">
+              <ul className="space-y-2.5">
                 {sortedTreatments.map((treatment) => {
                   const sessions = sessionsQuery.data?.get(treatment.id) ?? []
+                  const completed = treatment.status === "completed"
+                  const statusTint =
+                    treatment.status === "in_progress"
+                      ? "bg-violet-50 text-violet-700 ring-violet-300 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/25"
+                      : completed
+                        ? "bg-emerald-50 text-emerald-700 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25"
+                        : "bg-blue-50 text-blue-700 ring-blue-300 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/25"
+                  const lastSession = sessions[sessions.length - 1]
                   return (
-                    <li key={treatment.id} className="py-3.5">
+                    <li
+                      key={treatment.id}
+                      className={`rounded-lg border border-border-subtle border-l-[3px] p-3.5 ${
+                        completed
+                          ? "border-l-slate-300 bg-surface-low/50 opacity-80"
+                          : "border-l-violet-400 bg-surface-low/60"
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                         <span className="font-heading text-base font-semibold capitalize">
                           {treatment.treatment_type.replaceAll("_", " ")}
                         </span>
-                        <Badge variant="neutral" className="capitalize">{treatment.status.replaceAll("_", " ")}</Badge>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ring-1 ring-inset ${statusTint}`}
+                        >
+                          {treatment.status.replaceAll("_", " ")}
+                        </span>
                         {treatment.treatment_date && (
-                          <span className="ml-auto text-sm text-text-muted tabular-nums">
-                            {formatDateIN(treatment.treatment_date)}
+                          <span className="ml-auto text-[13px] text-text-muted tabular-nums">
+                            Started {formatDateIN(treatment.treatment_date)}
                           </span>
                         )}
                       </div>
                       {treatment.tooth_numbers && treatment.tooth_numbers.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs text-text-muted">Teeth</span>
                           {treatment.tooth_numbers.map((tooth) => (
                             <span
                               key={tooth}
-                              className="rounded-sm border border-border-standard bg-surface px-1.5 py-0.5 text-xs font-medium tabular-nums"
+                              className="rounded-sm border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium tabular-nums text-violet-800 dark:border-violet-500/25 dark:bg-violet-500/10 dark:text-violet-200"
                             >
                               {tooth}
                             </span>
@@ -831,80 +1119,35 @@ export function PatientRecordPage() {
                       {treatment.notes && (
                         <p className="mt-1 text-sm whitespace-pre-wrap">{treatment.notes}</p>
                       )}
-                      {sessions.length > 0 && (
-                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-text-muted">
-                          <History aria-hidden="true" className="size-3.5" />
-                          {sessions.length} session{sessions.length === 1 ? "" : "s"}:{" "}
-                          {sessions.map((s) => formatDateIN(s.performed_at)).join(" · ")}
-                        </p>
-                      )}
+                      <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-text-muted">
+                        <History aria-hidden="true" className="size-3.5 text-violet-500" />
+                        {sessions.length > 0 ? (
+                          <>
+                            {sessions.length} session{sessions.length === 1 ? "" : "s"}
+                            {lastSession
+                              ? ` · Last activity ${formatDateIN(lastSession.performed_at)}`
+                              : ""}
+                          </>
+                        ) : (
+                          "No sessions recorded yet"
+                        )}
+                        {treatment.estimated_date && (
+                          <span className="tabular-nums">
+                            · Estimate {formatDateIN(treatment.estimated_date)}
+                          </span>
+                        )}
+                      </p>
                     </li>
                   )
                 })}
               </ul>
             )}
           </Section>
-        </div>
-
-        <aside className="space-y-10 lg:sticky lg:top-20">
-          <section>
-            <h2 className="border-b border-border pb-2 font-heading text-base font-semibold tracking-[-0.015em]">
-              Patient details
-            </h2>
-            <dl className="mt-1">
-              <DetailRow label="Date of birth" value={patient.date_of_birth ? formatDateIN(patient.date_of_birth) : null} />
-              <DetailRow label="Recorded age" value={ageLabel && !patient.date_of_birth ? ageLabel : null} />
-              <DetailRow label="Sex" value={patient.sex} />
-              <DetailRow label="Blood group" value={patient.blood_group} />
-              <DetailRow
-                label="Phone"
-                value={patient.phone}
-                href={patient.phone ? `tel:${patient.phone.replace(/[^+\d]/g, "")}` : undefined}
-              />
-              <DetailRow label="Second phone" value={patient.phone_secondary} href={patient.phone_secondary ? `tel:${patient.phone_secondary.replace(/[^+\d]/g, "")}` : undefined} />
-              <DetailRow label="Email" value={patient.email} href={patient.email ? `mailto:${patient.email}` : undefined} />
-            </dl>
-            {(patient.address || patient.general_notes) && (
-              <dl className="mt-3 grid gap-3">
-                {patient.address && (
-                  <div>
-                    <dt className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
-                      <MapPin aria-hidden="true" className="size-3.5" /> Address
-                    </dt>
-                    <dd className="mt-0.5 text-sm whitespace-pre-wrap">{patient.address}</dd>
-                  </div>
-                )}
-                {patient.general_notes && (
-                  <div>
-                    <dt className="text-xs font-medium text-text-muted">General notes</dt>
-                    <dd className="mt-0.5 text-sm whitespace-pre-wrap">{patient.general_notes}</dd>
-                  </div>
-                )}
-              </dl>
-            )}
-            <div className="mt-4 flex gap-2.5">
-              {patient.phone && (
-                <a
-                  href={`tel:${patient.phone.replace(/[^+\d]/g, "")}`}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Phone aria-hidden="true" className="size-[18px] shrink-0" /> Call
-                </a>
-              )}
-              {patient.email && (
-                <a
-                  href={`mailto:${patient.email}`}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Mail aria-hidden="true" className="size-[18px] shrink-0" /> Email
-                </a>
-              )}
-            </div>
-          </section>
 
           <Section
             title="Photos & documents"
             count={savedFiles.length}
+            id="documents"
             action={
               finalizedFiles.length > 0 ? (
                 <Button
@@ -928,25 +1171,205 @@ export function PatientRecordPage() {
               <EmptyState
                 icon={<FolderOpen className="size-6" />}
                 title="No files yet"
-                hint="X-rays, photos and documents can be added from Edit record."
+                hint="X-rays, photos and documents can be added from Edit patient."
+                action={
+                  canManage ? (
+                    <Button asChild variant="outline" size="sm" className="mt-2">
+                      <Link to={`/patients/${patient.id}/edit`}>Add files</Link>
+                    </Button>
+                  ) : undefined
+                }
               />
             ) : (
-              <div className="divide-y divide-border">
-                {savedFiles.map((file) => (
-                  <SavedPatientFileRow
-                    key={file.id}
-                    file={file}
-                    visits={visits}
-                    previewIndex={previewIndexForSaved(previewItems, file.id)}
-                    canRemove={false}
-                    busy={false}
-                    onPreview={setPreviewIndex}
-                    onRequestDelete={() => undefined}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-[180px] flex-1">
+                    <Input
+                      value={docSearch}
+                      onChange={(e) => setDocSearch(e.target.value)}
+                      placeholder="Search files by name…"
+                      aria-label="Search files by name"
+                      className="h-9 bg-white dark:bg-surface"
+                    />
+                  </div>
+                  <Select value={docFilter} onValueChange={setDocFilter}>
+                    <SelectTrigger aria-label="Filter files" className="h-9 w-[150px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All files</SelectItem>
+                      <SelectItem value="photos">Photos</SelectItem>
+                      <SelectItem value="documents">Documents</SelectItem>
+                      <SelectItem value="archived">Archived</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={docSort} onValueChange={setDocSort}>
+                    <SelectTrigger aria-label="Sort files" className="h-9 w-[150px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="newest">Newest first</SelectItem>
+                      <SelectItem value="oldest">Oldest first</SelectItem>
+                      <SelectItem value="name">Name</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {filteredDocuments.length === 0 ? (
+                  <p className="mt-3 text-sm text-text-muted">
+                    No files match the current search and filters.
+                  </p>
+                ) : (
+                  <div className="mt-2 divide-y divide-border">
+                    {filteredDocuments.map((file) => (
+                      <SavedPatientFileRow
+                        key={file.id}
+                        file={file}
+                        visits={visits}
+                        previewIndex={previewIndexForSaved(previewItems, file.id)}
+                        canRemove={false}
+                        busy={false}
+                        onPreview={setPreviewIndex}
+                        onRequestDelete={() => undefined}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </Section>
+        </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-20">
+          <section
+            aria-labelledby="patient-info-title"
+            className="rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5"
+          >
+            <h2
+              id="patient-info-title"
+              className="border-b border-border pb-2.5 font-heading text-base font-semibold tracking-[-0.015em]"
+            >
+              Patient information
+            </h2>
+
+            <h3 className="mt-4 text-sm font-semibold text-text">Demographics</h3>
+            <dl className="mt-1">
+              <DetailRow label="Date of birth" value={patient.date_of_birth ? formatDateIN(patient.date_of_birth) : null} />
+              <DetailRow label="Recorded age" value={ageLabel && !patient.date_of_birth ? ageLabel : null} />
+              <DetailRow label="Sex" value={patient.sex} />
+              <DetailRow label="Blood group" value={patient.blood_group} />
+            </dl>
+
+            <h3 className="mt-5 text-sm font-semibold text-text">Contact information</h3>
+            <dl className="mt-1">
+              <DetailRow
+                label="Phone"
+                value={patient.phone}
+                href={patient.phone ? `tel:${patient.phone.replace(/[^+\d]/g, "")}` : undefined}
+                copyValue={patient.phone ?? undefined}
+              />
+              <DetailRow
+                label="Second phone"
+                value={patient.phone_secondary}
+                href={patient.phone_secondary ? `tel:${patient.phone_secondary.replace(/[^+\d]/g, "")}` : undefined}
+                copyValue={patient.phone_secondary ?? undefined}
+              />
+              <DetailRow
+                label="Email"
+                value={patient.email}
+                href={patient.email ? `mailto:${patient.email}` : undefined}
+                copyValue={patient.email ?? undefined}
+              />
+            </dl>
+            {patient.address && (
+              <div className="mt-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+                  <MapPin aria-hidden="true" className="size-3.5" /> Address
+                </p>
+                <p className="mt-0.5 text-sm whitespace-pre-wrap">{patient.address}</p>
+              </div>
+            )}
+
+            <div className="mt-4 flex gap-2.5">
+              {patient.phone && (
+                <a
+                  href={`tel:${patient.phone.replace(/[^+\d]/g, "")}`}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-surface"
+                >
+                  <Phone aria-hidden="true" className="size-[18px] shrink-0" /> Call
+                </a>
+              )}
+              {patient.email && (
+                <a
+                  href={`mailto:${patient.email}`}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border-standard bg-white px-4 text-sm font-semibold text-foreground shadow-elev-1 transition-colors hover:border-border-strong hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-surface"
+                >
+                  <Mail aria-hidden="true" className="size-[18px] shrink-0" /> Email
+                </a>
+              )}
+            </div>
+
+            {patient.general_notes && (
+              <div className="mt-4 rounded-lg bg-surface-low p-3">
+                <h3 className="text-sm font-semibold text-text">Additional notes</h3>
+                <p className="mt-1 text-sm whitespace-pre-wrap">{patient.general_notes}</p>
+              </div>
+            )}
+
+            {canManage && (
+              <Button asChild variant="secondary" className="mt-4 w-full">
+                <Link to={`/patients/${patient.id}/edit`}>
+                  <Pencil data-icon="inline-start" aria-hidden="true" />
+                  Edit patient
+                </Link>
+              </Button>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="recent-files-title"
+            className="rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5"
+          >
+            <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2.5">
+              <h2
+                id="recent-files-title"
+                className="font-heading text-base font-semibold tracking-[-0.015em]"
+              >
+                Recent files
+              </h2>
+              <span className="text-sm text-text-muted tabular-nums">
+                {finalizedFiles.length}
+              </span>
+            </div>
+            {finalizedFiles.length === 0 ? (
+              <p className="mt-3 text-sm text-text-muted">
+                No saved files yet. Photos and documents can be added from
+                Edit patient.
+              </p>
+            ) : (
+              <>
+                <div className="mt-1 divide-y divide-border">
+                  {finalizedFiles.slice(0, 3).map((file) => (
+                    <SavedPatientFileRow
+                      key={file.id}
+                      file={file}
+                      visits={visits}
+                      previewIndex={previewIndexForSaved(previewItems, file.id)}
+                      canRemove={false}
+                      busy={false}
+                      onPreview={setPreviewIndex}
+                      onRequestDelete={() => undefined}
+                    />
+                  ))}
+                </div>
+                <a
+                  href="#documents"
+                  className="mt-2 inline-block text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  View all documents
+                </a>
+              </>
+            )}
+          </section>
         </aside>
       </div>
 

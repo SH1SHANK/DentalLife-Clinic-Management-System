@@ -3,6 +3,7 @@ import { Archive, Check, Download, FileText, Image as ImageIcon, Trash2 } from "
 import type { VisitSummary } from "@/features/clinical-records"
 import { notifyError } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
+import { formatDateIN } from "@/shared/lib/date"
 import { downloadPatientFile } from "../api/patient-files"
 import { useFilePreview } from "../hooks/useFilePreview"
 import {
@@ -86,9 +87,9 @@ export function SavedPatientFileRow({
             : <ImageIcon className="size-5 text-muted-foreground" aria-hidden="true" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-base font-medium text-foreground">{file.original_file_name}</span>
+          <span className="block truncate text-base font-medium text-foreground" title={file.original_file_name}>{file.original_file_name}</span>
           <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-[var(--pf-fg-muted)]">
-            <span>{formatBytes(file.file_size)} · {categoryLabel(file.category)}</span>
+            <span>{formatBytes(file.file_size)} · {categoryLabel(file.category)}{file.created_at ? ` · ${formatDateIN(file.created_at)}` : ""}</span>
             {saved ? (
               <span className="inline-flex items-center gap-1 font-medium text-[var(--color-success)]">
                 <Check className="size-4" aria-hidden="true" />Saved

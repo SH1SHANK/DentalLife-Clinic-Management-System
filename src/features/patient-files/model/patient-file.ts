@@ -14,6 +14,7 @@ export interface SavedPatientFile {
   visit_id: string | null
   upload_status: "reserved" | "finalized" | "archived" | "deletion_pending"
   uploaded_by: string | null
+  created_at?: string
 }
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024 // 50 MB

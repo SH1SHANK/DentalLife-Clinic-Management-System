@@ -19,7 +19,7 @@ export async function loadPatientFiles(patientId: string): Promise<SavedPatientF
   if (!supabase) throw new Error("Database client is not configured.")
   const { data, error } = await supabase
     .from("patient_files")
-    .select("id, category, original_file_name, mime_type, file_size, description, visit_id, upload_status, uploaded_by")
+    .select("id, category, original_file_name, mime_type, file_size, description, visit_id, upload_status, uploaded_by, created_at")
     .eq("patient_id", patientId)
     .in("upload_status", ["reserved", "finalized", "archived", "deletion_pending"])
     .order("created_at", { ascending: false })

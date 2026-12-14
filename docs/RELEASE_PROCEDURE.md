@@ -119,10 +119,13 @@ deployments are prohibited.
   password minimum 8. Google + passkey (RP = production domain)
   were already enabled and verified live with the owner.
 - **Backup waiver (owner, 15 Dec 2026):** the release proceeded under
-  an explicit owner risk waiver — no `dentallife-backups` bucket,
-  scoped credentials, GitHub secrets, or demonstrated restore exist
-  yet. This waives only this release's gate; completing backup +
-  isolated restore remains mandatory before further schema releases.
+  an explicit owner risk waiver. Since then the `dentallife-backups`
+  bucket was created with a 35-day expiry lifecycle, and
+  `scripts/setup-backup-secrets.sh` + the `backup-restore-test`
+  workflow were added. Still pending owner action: run the wizard
+  (scoped R2 tokens + DB URL + passphrase into GitHub secrets), then
+  dispatch Daily backup and Backup restore test. The waiver does not
+  extend to further schema releases until a restore passes.
 - Pre-release DB gate for future releases: `supabase test db` (all
   pgTAP suites) must pass on the isolated stack after a fresh
   `supabase db reset`.

@@ -5,9 +5,11 @@ RPO 24h (daily backup), RTO 4h for database+files restoration by the
 operator. No procedure below is marked verified until an isolated restore
 exercise is explicitly authorized and performed.
 
-Status review 2026-12-14 (production-readiness Phase 7): backup activation
-(PR-02) remains blocked on operator bucket/secrets; objectives above stand
-as the proposal for owner approval. No third-party monitoring/analytics was
+Status review 2026-12-15 (release closure): the `dentallife-backups`
+bucket exists (APAC, 35-day expiry lifecycle). Backup activation
+(PR-02) is now blocked only on owner-held secrets entered via
+`scripts/setup-backup-secrets.sh`; first backup + isolated restore
+remain unexecuted until then. No third-party monitoring/analytics was
 added — see Observability.
 
 ## Observability (existing infrastructure only)
@@ -38,9 +40,11 @@ equals losing the backups; store it separately from the R2 credentials.
 
 ## Blocked setup (requires operator decisions/authorisation)
 
-1. Create R2 bucket `dentallife-backups` with a 35-day lifecycle expiry rule
-   on `daily/` and `files/` prefixes. Prefer a **different Cloudflare
-   account** for the backup bucket to avoid correlated account loss.
+1. ~~Create R2 bucket `dentallife-backups` with a 35-day lifecycle expiry
+   rule on `daily/` and `files/` prefixes.~~ **Done 2026-12-15** (same
+   account, APAC, 35-day expiry rule verified via wrangler). A separate
+   Cloudflare account remains preferable long-term for correlated-loss
+   resistance; not a release blocker.
 2. Create a backup-scoped R2 API token (Object Read & Write on the backup
    bucket only).
 3. Set GitHub secrets: `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE`,
@@ -98,8 +102,10 @@ docs, or commits.
    cron `30 18 * * *` UTC). Detect failures in the Actions tab (red run =
    failed backup that night); there is no other alerting — check at least
    weekly until the restore exercise (step 5 of the blocked list) passes.
-7. **Restore exercise:** still requires explicit authorization and an
-   isolated target (scratch Supabase project or local Postgres). Until it
+7. **Restore exercise:** automated as the manual-dispatch
+   `backup-restore-test.yml` workflow (download + checksum + decrypt +
+   restore into a throwaway PostgreSQL service + production count
+   comparison). Dispatch it after the first successful backup. Until it
    passes, RPO 24h / RTO 4h remain objectives, not capabilities.
 
 ## Database loss / accidental deletion

@@ -695,6 +695,44 @@ Bundle: MiniSearch enters the already-shared facade chunk (precache
 2383 -> 2411 KiB, 21.5% headroom, budget unchanged); zxcvbn remains a
 separate async chunk excluded from precache.
 
+### PR-27 — Release consolidation & closure · P1 (operational) · Deployed; backup execution pending owner secrets
+- **Reconciliation (verified against live infrastructure):** migration
+  ledger complete through `20261215120000_clinical_text_search`.
+  Edge: clinic-invitations v1, submit-access-request v2
+  (no-verify-jwt), google-calendar v7, patient-files-r2 v6,
+  manage-staff v12 (410). Pages production serves `17a0d178`
+  (code commit `1b8b585`); later commits are docs/tooling only, so no
+  redeploy was performed. Zero error-level Edge logs over the
+  inspected window; R2 buckets private with no public domains.
+- **Synthetic artifacts cleaned up:** ZZ Test Staff/Admin memberships
+  deactivated via `change_staff` (Auth bans applied, sessions and
+  refresh tokens revoked — verified: exactly one active Super Admin
+  remains); synthetic patient OP 2026-9999 and its test file archived
+  through the UI (audit history preserved). Deactivated-session guard
+  verified live ("Account deactivated", no clinical data).
+- **Backup infrastructure (agent-side complete, execution gated):**
+  `dentallife-backups` bucket created (APAC) with an enabled 35-day
+  expiry lifecycle. Remaining steps need owner-held values only the
+  owner should type: `scripts/setup-backup-secrets.sh` (hidden prompts
+  -> GitHub secrets) and dashboard creation of the two scoped R2
+  tokens. `backup-restore-test.yml` (manual dispatch) downloads,
+  checksum-verifies, decrypts, restores into a throwaway PostgreSQL,
+  and compares table counts with production. Until the wizard has run
+  and both workflows pass, backup/restore remain **BLOCKED** — the
+  earlier release waiver does not extend to this phase.
+- **Final gates at frozen RC:** typecheck/arch clean, lint 0 errors
+  (53 pre-existing warnings), app tests 353/353, pgTAP 79/79 fresh
+  replay, Deno 7/7, build green (precache 2411 KiB, 21.5% headroom;
+  initial JS 143.0 kB gzip), audit 0 vulnerabilities.
+- **Post-release maintenance programme:** weekly — check backup
+  workflow runs + Edge error logs (`supabase logs --service edge`);
+  monthly — dependency audit and advisors review; quarterly —
+  Super Admin recovery drill (runbook) + restore-test workflow;
+  per release — frozen-RC gates + RELEASE_PROCEDURE sequence.
+  Owner decisions still open: backup passphrase/R2 token custody
+  (wizard), Super Admin recovery custodians + drill cadence,
+  privileged-action (session-theft) risk acceptance, legal readiness.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):

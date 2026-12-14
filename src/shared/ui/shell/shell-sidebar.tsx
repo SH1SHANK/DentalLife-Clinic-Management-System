@@ -31,7 +31,10 @@ export type SidebarContentProps = {
   brand: AppShellProps["brand"]
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
-  search?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
+  search?: ReactNode | ((state: {
+    collapsed: boolean
+    setHoverSuspended?: (suspended: boolean) => void
+  }) => ReactNode)
   footer?: ReactNode | ((state: {
     collapsed: boolean
     setHoverSuspended?: (suspended: boolean) => void
@@ -146,7 +149,7 @@ export const SidebarContent = memo(function SidebarContent({
 
       {search && (
         <div className={cn("shrink-0 px-3 pb-3", collapsed && "px-2 pb-2")}>
-          {typeof search === "function" ? search({ collapsed }) : search}
+          {typeof search === "function" ? search({ collapsed, setHoverSuspended }) : search}
         </div>
       )}
 
@@ -156,7 +159,7 @@ export const SidebarContent = memo(function SidebarContent({
         className="app-shell-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
       >
         <HoverHighlightList>
-          {navigation.map((section, index) => (
+          {navigation.map((section) => (
             <NavSection
               key={section.id}
               title={section.title}
@@ -165,11 +168,7 @@ export const SidebarContent = memo(function SidebarContent({
               pillId={pillId}
               onSelect={onSelect}
               collapsed={collapsed}
-              className={
-                index < navigation.length - 1
-                  ? "border-b border-(--shell-border)"
-                  : undefined
-              }
+
             />
           ))}
         </HoverHighlightList>
@@ -285,11 +284,10 @@ function NavItem({
       if (event.pointerType !== "touch") highlight?.show(event.currentTarget)
     },
     className: cn(
-      "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm font-medium leading-none outline-none",
+      "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-3 text-sm font-medium leading-none outline-none",
       "transition-[color,background-color] duration-150 hover:bg-(--shell-hover) hover:text-(--shell-foreground) active:scale-[0.98] active:duration-100 focus-visible:ring-2 focus-visible:ring-ring",
-      isActive && "font-semibold text-(--shell-accent)",
       collapsed && "mx-auto w-10 justify-center px-0",
-      "text-(--shell-text-muted)",
+      isActive ? "font-semibold text-(--shell-accent)" : "text-(--shell-text-muted)",
     ),
   }
 
@@ -362,7 +360,7 @@ function NavItem({
   if (!collapsed) return <li>{element}</li>
 
   return (
-    <li>
+    <li className={item.spacedBefore ? "mt-3" : undefined}>
       <Tooltip>
         <TooltipTrigger asChild>{element}</TooltipTrigger>
         <TooltipContent side="right">

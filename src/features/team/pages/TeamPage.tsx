@@ -31,9 +31,13 @@ export function TeamPage() {
   const team = useTeamManagement(auth)
   const canManage = auth.can("team.manage")
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   // Backward-compatible deep links from the previous tabbed layout.
   React.useEffect(() => {
+    if (searchParams.get("invite") === "1" && canManage) {
+      setInviteOpen(true)
+      setSearchParams({}, { replace: true })
+    }
     const legacyTab = searchParams.get("tab")
     if (legacyTab === "roles") {
       setRolesOpen(true)

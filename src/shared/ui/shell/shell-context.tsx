@@ -9,6 +9,8 @@ export type ShellNavItem = {
   color?: string
   count?: number
   href?: string
+  /** Extra top spacing when this item follows the primary group (no heading). */
+  spacedBefore?: boolean
 }
 
 export type ShellNavSection = {
@@ -33,7 +35,10 @@ export type AppShellProps = Omit<
   brand: { name: string; description?: string; logo?: ReactNode }
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
-  sidebarSearch?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
+  sidebarSearch?: ReactNode | ((state: {
+    collapsed: boolean
+    setHoverSuspended?: (suspended: boolean) => void
+  }) => ReactNode)
   sidebarFooter?: ReactNode | ((state: {
     collapsed: boolean
     /** Suspend hover-collapse (e.g. while the account menu is open). */

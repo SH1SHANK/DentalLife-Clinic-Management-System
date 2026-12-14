@@ -13,7 +13,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  SlidersHorizontal,
+  Stethoscope,
   Sun,
   User,
   UserRound,
@@ -31,7 +31,6 @@ import {
   Menu,
   MenuContent,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
   MenuTrigger,
 } from "@/shared/ui/composites"
@@ -135,111 +134,172 @@ interface ShellLayoutProps {
  * live in the account menu, administration is permission-gated here.
  */
 function buildNavigation(canViewTeam: boolean, teamPendingCount?: number): ShellNavSection[] {
-  const sections: ShellNavSection[] = [
-    {
-      id: "clinic",
-      title: "Practice",
-      items: [
-        { id: "today", label: "Today", href: "/today", icon: LayoutDashboard },
-        { id: "patients", label: "Patients", href: "/patients", icon: Users },
-        { id: "calendar", label: "Calendar", href: "/calendar", icon: CalendarDays },
-      ],
-    },
+  const items: ShellNavSection["items"] = [
+    { id: "today", label: "Today", href: "/today", icon: LayoutDashboard },
+    { id: "patients", label: "Patients", href: "/patients", icon: Users },
+    { id: "calendar", label: "Calendar", href: "/calendar", icon: CalendarDays },
   ]
   if (canViewTeam) {
-    sections.push({
-      id: "admin",
-      title: "Administration",
-      items: [
-        {
-          id: "team",
-          label: "Team & Access",
-          href: "/team",
-          icon: ShieldCheck,
-          ...(teamPendingCount !== undefined && teamPendingCount > 0
-            ? { count: teamPendingCount }
-            : {}),
-        },
-      ],
+    items.push({
+      id: "team",
+      label: "Team & Access",
+      href: "/team",
+      icon: ShieldCheck,
+      spacedBefore: true,
+      ...(teamPendingCount !== undefined && teamPendingCount > 0
+        ? { count: teamPendingCount }
+        : {}),
     })
   }
-  return sections
+  return [{ id: "clinic", items }]
 }
 
+function QuickActionItem({
+  icon: Icon,
+  tint,
+  label,
+  shortcut,
+  onSelect,
+}: {
+  icon: React.ElementType
+  tint: string
+  label: string
+  shortcut?: string
+  onSelect: () => void
+}) {
+  return (
+    <MenuItem className="min-h-10 text-sm" onSelect={onSelect}>
+      <span aria-hidden="true" className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", tint)}>
+        <Icon className="size-4" />
+      </span>
+      {label}
+      {shortcut && (
+        <kbd className="ml-auto rounded border border-border bg-surface-low px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">
+          {shortcut}
+        </kbd>
+      )}
+    </MenuItem>
+  )
+}
+
+/**
+ * Sidebar quick-action launcher: registration, booking and patient search
+ * (one palette entry), plus route-contextual actions (new visit on a
+ * patient record, invite staff on Team & Access). Suspends hover-collapse
+ * while open so portalled menus never strand the overlay.
+ */
 function QuickActionsMenu({
   collapsed,
+  setHoverSuspended,
   canRegister,
   canBook,
+  canInvite,
+  pathname,
   shortcutLabel,
   onNavigate,
   onOpenPalette,
 }: {
   collapsed: boolean
+  setHoverSuspended?: (suspended: boolean) => void
   canRegister: boolean
   canBook: boolean
+  canInvite: boolean
+  pathname: string
   shortcutLabel: string
   onNavigate: (path: string) => void
   onOpenPalette: () => void
 }) {
   const [open, setOpen] = React.useState(false)
+  const recordMatch = pathname.match(/^\/patients\/([^/]+)$/)
+  const recordPatientId = recordMatch && recordMatch[1] !== "new" ? recordMatch[1] : null
+  const onTeamPage = pathname.startsWith("/team")
+
+  const triggerClass =
+    "border-primary/25 bg-primary-soft/70 text-primary-hover shadow-none hover:bg-primary-soft hover:text-primary-hover"
+
   return (
-    <span className="relative block">
-      <Menu open={open} onOpenChange={setOpen}>
-        <MenuTrigger asChild>
-          {collapsed ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="mx-auto flex size-10 shadow-none"
-                  aria-label="Quick actions"
-                >
-                  <Plus aria-hidden="true" className="size-[18px]" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right">Quick actions</TooltipContent>
-            </Tooltip>
-          ) : (
-            <Button type="button" variant="outline" className="h-10 w-full justify-between shadow-none">
-              <span className="flex items-center gap-2">
-                <Plus aria-hidden="true" className="size-4" />
-                Quick actions
-              </span>
-              <ChevronDown
-                aria-hidden="true"
-                className={cn("size-4 text-text-muted transition-transform duration-150", open && "rotate-180")}
-              />
-            </Button>
-          )}
-        </MenuTrigger>
-        <MenuContent side={collapsed ? "right" : "bottom"} align="start" className="w-60 p-1.5">
-          {canRegister && (
-            <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/patients/new")}>
-              <UserPlus aria-hidden="true" /> Register patient
-            </MenuItem>
-          )}
-          {canBook && (
-            <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/calendar?newAppointment=1")}>
-              <CalendarPlus aria-hidden="true" /> Book appointment
-            </MenuItem>
-          )}
-          <MenuItem className="min-h-10 text-sm" onSelect={onOpenPalette}>
-            <Search aria-hidden="true" /> Find patient
-            <kbd className="ml-auto rounded border border-border bg-surface-low px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">
-              {shortcutLabel}
-            </kbd>
-          </MenuItem>
-          <MenuItem className="min-h-10 text-sm" onSelect={onOpenPalette}>
-            <Ellipsis aria-hidden="true" /> Open command palette
-            <kbd className="ml-auto rounded border border-border bg-surface-low px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">
-              {shortcutLabel}
-            </kbd>
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-    </span>
+    <Menu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        setHoverSuspended?.(next)
+      }}
+    >
+      <MenuTrigger asChild>
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className={cn("mx-auto flex size-10", triggerClass)}
+                aria-label="Quick actions"
+              >
+                <Plus aria-hidden="true" className="size-[18px]" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Quick actions</TooltipContent>
+          </Tooltip>
+        ) : (
+          <Button type="button" variant="outline" className={cn("h-10 w-full justify-between", triggerClass)}>
+            <span className="flex items-center gap-2">
+              <Plus aria-hidden="true" className="size-4" />
+              Quick actions
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn("size-4 transition-transform duration-150", open && "rotate-180")}
+            />
+          </Button>
+        )}
+      </MenuTrigger>
+      <MenuContent side={collapsed ? "right" : "bottom"} align="start" className="w-64 p-1.5">
+        {canRegister && (
+          <QuickActionItem
+            icon={UserPlus}
+            tint="bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
+            label="Register patient"
+            onSelect={() => onNavigate("/patients/new")}
+          />
+        )}
+        {canBook && (
+          <QuickActionItem
+            icon={CalendarPlus}
+            tint="bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
+            label="Book appointment"
+            onSelect={() => onNavigate("/calendar?newAppointment=1")}
+          />
+        )}
+        {recordPatientId && canRegister && (
+          <QuickActionItem
+            icon={Stethoscope}
+            tint="bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+            label="New visit"
+            onSelect={() => {
+              window.dispatchEvent(
+                new CustomEvent("dentallife:start-visit", { detail: { patientId: recordPatientId } }),
+              )
+            }}
+          />
+        )}
+        {onTeamPage && canInvite && (
+          <QuickActionItem
+            icon={Users}
+            tint="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+            label="Invite staff"
+            onSelect={() => onNavigate("/team?invite=1")}
+          />
+        )}
+        <QuickActionItem
+          icon={Search}
+          tint="bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+          label="Find patient"
+          shortcut={shortcutLabel}
+          onSelect={onOpenPalette}
+        />
+      </MenuContent>
+    </Menu>
   )
 }
 
@@ -338,7 +398,7 @@ function SidebarAccountFooter({
         </Button>
       </MenuTrigger>
       <MenuContent side={collapsed ? "right" : "top"} align="start" className="w-72 p-2">
-        <div className="flex items-center gap-3 px-2 py-2">
+        <div className="mb-1 flex items-start gap-3 rounded-lg bg-surface-low px-2.5 py-2.5">
           <Avatar className="size-10 shrink-0">
             {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
             <AvatarFallback className="bg-primary-soft text-sm font-semibold text-primary-hover">
@@ -348,32 +408,24 @@ function SidebarAccountFooter({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold leading-tight">{displayName}</p>
             <p className="truncate text-xs text-(--shell-text-muted)">{userEmail ?? "Signed in"}</p>
+            <Badge variant="secondary" className="mt-1.5">
+              {roleLabel}
+            </Badge>
           </div>
-          <Badge variant="secondary" className="shrink-0">
-            {roleLabel}
-          </Badge>
         </div>
-        <MenuSeparator />
-        <MenuLabel>Account</MenuLabel>
         <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=overview")}>
           <UserRound aria-hidden="true" /> My profile
         </MenuItem>
         <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=appearance")}>
-          <Palette aria-hidden="true" /> Appearance
-        </MenuItem>
-        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=workspace")}>
-          <SlidersHorizontal aria-hidden="true" /> Workspace preferences
+          <Palette aria-hidden="true" /> Appearance &amp; preferences
         </MenuItem>
         <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=security")}>
           <ShieldCheck aria-hidden="true" /> Security &amp; sign-in
         </MenuItem>
         {canAdmin && (
-          <>
-            <MenuLabel>Administration</MenuLabel>
-            <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=administration")}>
-              <Building2 aria-hidden="true" /> Clinic administration
-            </MenuItem>
-          </>
+          <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=administration")}>
+            <Building2 aria-hidden="true" /> Clinic administration
+          </MenuItem>
         )}
         <MenuSeparator />
         <div className="px-2 pt-1 pb-2">
@@ -394,7 +446,7 @@ function SidebarAccountFooter({
                   className={cn(
                     "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
-                      ? "bg-surface text-foreground shadow-elev-1"
+                      ? "bg-primary-soft font-semibold text-primary-hover ring-1 ring-primary/30"
                       : "text-text-muted hover:text-foreground",
                   )}
                 >
@@ -623,11 +675,14 @@ export function ShellLayout({
           defaultSidebarWidth={defaultSidebarWidth}
           sidebarCollapsed={sidebarCollapsed}
           sidebarHoverExpand={hoverExpand}
-          sidebarSearch={({ collapsed: searchCollapsed }) => (
+          sidebarSearch={({ collapsed: searchCollapsed, setHoverSuspended }) => (
             <QuickActionsMenu
               collapsed={searchCollapsed}
+              setHoverSuspended={setHoverSuspended}
               canRegister={hasCapability(userRole, "patients.manage")}
               canBook={hasCapability(userRole, "appointments.view")}
+              canInvite={hasCapability(userRole, "team.manage")}
+              pathname={location.pathname}
               shortcutLabel={shortcutLabel}
               onNavigate={(path) => navigate(path)}
               onOpenPalette={() => {

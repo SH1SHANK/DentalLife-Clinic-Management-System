@@ -45,7 +45,7 @@ export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = {
   textSize: "standard",
   motion: "system",
   landingPage: "today",
-  sidebarMode: "remember",
+  sidebarMode: "hover",
   calendarView: null,
   patientSortColumn: "updated_at",
   patientSortDir: "desc",

@@ -26,6 +26,7 @@ import { PasswordStrengthMeter } from "../components/PasswordStrength"
 import { AuthSuccessMark } from "../components/AuthSuccessMark"
 import { useSpringValue } from "@/shared/lib/spring"
 import { GoogleSignInButton } from "../components/GoogleSignInButton"
+import { AuthDiscoveryMessage } from "@/shared/ui/composites/contextual-tip"
 
 const TOKEN_STORAGE_KEY = "dentallife:invite-token"
 const TOKEN_PERSIST_KEY = "dentallife:invite-token:persist"
@@ -719,6 +720,9 @@ export function InviteAcceptPage() {
               email. Possession of this link alone does not grant access —
               your verified email must match the invitation.
             </p>
+            <div className="mt-2 border-t border-border pt-4">
+              <AuthDiscoveryMessage />
+            </div>
           </>
         )}
 

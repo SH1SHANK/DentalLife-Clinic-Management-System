@@ -131,8 +131,7 @@ export function useSpringValue(
   const prefs = useWorkspacePreferences()
   const osReduced = useOsReducedMotion()
   const reduced = prefs.motion === "reduced" || (prefs.motion === "system" && osReduced)
-  const springRef = React.useRef<SpringInstance | null>(null)
-  if (!springRef.current) springRef.current = createSpring(initial, preset)
+  const [spring] = React.useState(() => createSpring(initial, preset))
   const [value, setValue] = React.useState(initial)
   const rafRef = React.useRef<number | null>(null)
   const lastRef = React.useRef<number | null>(null)
@@ -149,7 +148,6 @@ export function useSpringValue(
 
   const setTarget = React.useCallback(
     (next: number, override?: SpringPresetName | Partial<SpringPreset>) => {
-      const spring = springRef.current!
       if (reduced) {
         stop()
         spring.snap(next)
@@ -173,7 +171,7 @@ export function useSpringValue(
       }
       rafRef.current = requestAnimationFrame(tick)
     },
-    [reduced, stop],
+    [reduced, spring, stop],
   )
 
   return [value, setTarget]

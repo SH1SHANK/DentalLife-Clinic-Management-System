@@ -2,10 +2,15 @@ import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { usePageMeta } from "@/shared/lib/usePageMeta"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
+import { AuthBrandPanel, AuthMobileHeader } from "./AuthBrandPanel"
 
 /**
- * Shared authentication surface modeled on Tremor Login 3/4:
- * centered, single-column workspace authentication without decorative split panels.
+ * Shared authentication surface (Pass II redesign, D3 Motion direction):
+ * asymmetric split screen on desktop — persistent branded panel (45%)
+ * beside a calm, borderless form column (55%, ~440px) — and a compact
+ * branded header + full-width form on mobile. The brand panel mounts once
+ * here and persists across sign-in / recovery / onboarding transitions;
+ * only the form column content changes.
  */
 export function AuthShell({
   title,
@@ -27,59 +32,50 @@ export function AuthShell({
   })
 
   return (
-    <div className="flex min-h-dvh flex-col justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="flex items-center justify-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-md bg-surface p-1.5 shadow-xs ring-1 ring-border">
-            <img
-              src="/brand-assets/logo-no-bg.webp"
-              alt="DentalLife"
-              width={24}
-              height={24}
-              className="size-6 shrink-0 object-contain"
-            />
-          </span>
-          <span className="font-heading text-lg font-semibold tracking-[-0.02em] text-text">
-            DentalLife
-          </span>
-        </div>
+    <div className="grid min-h-dvh bg-background text-text lg:grid-cols-[45%_55%]">
+      <AuthBrandPanel />
 
-        <div className="mt-6 rounded-lg border border-border bg-surface px-6 py-8 shadow-xs sm:px-8">
-          <div className="mb-6">
-            {kicker ? (
-              <p className="mb-1.5 text-xs font-medium text-text-muted">
-                {kicker}
-              </p>
+      <div className="relative flex min-h-dvh min-w-0 flex-col">
+        <AuthMobileHeader />
+
+        <div className="flex flex-1 items-center justify-center px-5 py-8 sm:px-8 lg:py-12">
+          <div className="w-full max-w-[440px]">
+            <div className="mb-6">
+              {kicker ? (
+                <p className="mb-2 text-[11px] font-semibold tracking-[0.14em] text-primary uppercase">
+                  {kicker}
+                </p>
+              ) : null}
+              <h1 className="font-heading text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] text-text sm:text-[32px]">
+                {title}
+              </h1>
+              {subtitle ? (
+                <p className="mt-2 text-[15px] leading-relaxed text-text-muted">{subtitle}</p>
+              ) : null}
+            </div>
+
+            {notice ? (
+              <Alert className="mb-5">
+                <AlertDescription>{notice}</AlertDescription>
+              </Alert>
             ) : null}
-            <h1 className="font-heading text-xl font-semibold tracking-[-0.02em] text-text">
-              {title}
-            </h1>
-            {subtitle ? (
-              <p className="mt-1 text-sm text-text-muted">{subtitle}</p>
-            ) : null}
+
+            {children}
           </div>
-
-          {notice ? (
-            <Alert className="mb-5">
-              <AlertDescription>{notice}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          {children}
         </div>
 
-        <div className="mt-6 flex flex-col items-center gap-2 text-center text-xs text-text-muted">
+        <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-xs text-text-muted sm:px-8">
           <p>Authorized clinic staff only</p>
-          <div className="flex items-center gap-3">
-            <Link to="/home" className="hover:text-text hover:underline">
+          <div className="mt-1.5 flex items-center justify-center gap-3">
+            <Link to="/home" className="rounded-sm outline-none hover:text-text hover:underline focus-visible:ring-2 focus-visible:ring-primary/40">
               Home
             </Link>
             <span aria-hidden="true">·</span>
-            <Link to="/privacy" className="hover:text-text hover:underline">
+            <Link to="/privacy" className="rounded-sm outline-none hover:text-text hover:underline focus-visible:ring-2 focus-visible:ring-primary/40">
               Privacy Policy
             </Link>
             <span aria-hidden="true">·</span>
-            <Link to="/terms" className="hover:text-text hover:underline">
+            <Link to="/terms" className="rounded-sm outline-none hover:text-text hover:underline focus-visible:ring-2 focus-visible:ring-primary/40">
               Terms of Service
             </Link>
           </div>

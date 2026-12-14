@@ -43,6 +43,10 @@
      icon/category chips that are neither accent nor clinical status.
      Single ownership here replaces raw teal/violet/indigo palette classes
      scattered across features; dark values below in .dark) ---------- */
+  /* Authentication brand panel (Pass II D3 direction): deep Royal Blue
+     ink in light mode; neutral near-black window in dark. Single owner
+     for the split-screen composition — feature code never hardcodes it. */
+  --color-auth-panel: color-mix(in srgb, var(--color-primary-active) 86%, black);
   --color-cat-teal-soft: #f0fdfa;
   --color-cat-teal: #0f766e;
   --color-cat-violet-soft: #f5f3ff;
@@ -161,6 +165,7 @@
   --shadow-focus: 0 0 0 0.22rem rgb(37 99 235 / 0.25);
 
   /* ---------- Tremor Raw motion keyframes ---------- */
+  --animate-auth-drift: auth-drift 26s ease-in-out infinite alternate;
   --animate-hide: hide 110ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-down-and-fade: slideDownAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-left-and-fade: slideLeftAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -509,6 +514,7 @@
   --color-info-text: #93c5fd;
   --color-brand-secondary-soft: rgb(219 39 119 / 0.16);
   --color-brand-tertiary-soft: rgb(124 58 237 / 0.18);
+  --color-auth-panel: #0b0b0e;
   --color-cat-teal-soft: rgb(20 184 166 / 0.12);
   --color-cat-teal: #5eead4;
   --color-cat-violet-soft: rgb(139 92 246 / 0.14);
@@ -683,6 +689,18 @@ html[data-motion="reduced"] *::after {
   font-size: var(--pf-text-base);
   line-height: 1.45;
   color: var(--pf-fg);
+}
+
+
+/* Auth ambient drift (transform-only, compositor friendly). Paused by the
+   global reduced-motion guard and on mobile via media query below. */
+@keyframes auth-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(3%, 2%, 0) scale(1.06); }
+}
+
+@media (max-width: 1023px) {
+  .auth-ambient-drift { animation: none !important; }
 }
 
 /* Dark form scope: soft tints follow the dark accent ramp instead of the

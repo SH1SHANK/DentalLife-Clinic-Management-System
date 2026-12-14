@@ -115,7 +115,10 @@
   },
 
   "storage": {
-    "enabled": false
+    // Enabled (Pass II WS4.2): applied migrations insert into
+    // storage.buckets, so the schema must exist for a fresh local replay.
+    // The application itself stores files in Cloudflare R2, not here.
+    "enabled": true
   },
 
   "auth": {

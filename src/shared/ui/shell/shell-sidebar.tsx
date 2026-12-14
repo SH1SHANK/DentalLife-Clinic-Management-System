@@ -485,7 +485,7 @@ export function DesktopSidebar({
         }, 300)
       }}
       className={cn(
-        "shell-sidebar-elev relative hidden w-(--shell-sidebar-width) shrink-0 flex-col border-r border-(--shell-border) bg-(--shell-sidebar) transition-[width] duration-[var(--motion-dialog)] ease-[var(--ease-out)] motion-reduce:transition-none @2xl/app-shell:flex",
+        "relative hidden w-(--shell-sidebar-width) shrink-0 flex-col border-r border-(--shell-border) bg-(--shell-sidebar) transition-[width] duration-[var(--motion-dialog)] ease-[var(--ease-out)] motion-reduce:transition-none @2xl/app-shell:flex",
       )}
     >
       <div

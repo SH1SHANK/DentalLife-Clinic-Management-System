@@ -32,13 +32,9 @@
   --color-brand-secondary: #db2777; /* pink-600 */
   --color-brand-secondary-hover: #be185d; /* pink-700 */
   --color-brand-secondary-soft: #fdf2f8; /* pink-50 */
-  --color-on-brand-secondary: #ffffff;
-
   /* ---------- Brand: tertiary (violet, brand panel only) ---------- */
   --color-brand-tertiary: #7c3aed; /* violet-600 */
   --color-brand-tertiary-soft: #f5f3ff; /* violet-50 */
-  --color-on-brand-tertiary: #ffffff;
-
   /* ---------- Decorative category tints (Pass II PR-11 consolidation:
      icon/category chips that are neither accent nor clinical status.
      Single ownership here replaces raw teal/violet/indigo palette classes
@@ -72,15 +68,10 @@
   /* ---------- Semantic appointment & treatment status pairs (Tremor ramps) ---------- */
   --status-scheduled-bg: #eff6ff;
   --status-scheduled-fg: #1e40af;
-  --status-checked-in-bg: #fffbeb;
   --status-checked-in-fg: #92400e;
-  --status-in-chair-bg: #f5f3ff;
   --status-in-chair-fg: #5b21b6;
   --status-completed-bg: #ecfdf5;
   --status-completed-fg: #065f46;
-  --status-pending-bg: #f3f4f6;
-  --status-pending-fg: #4b5563;
-  --status-follow-up-due-bg: #fffbeb;
   --status-follow-up-due-fg: #92400e;
   --status-cancelled-bg: #fef2f2;
   --status-cancelled-fg: #991b1b;
@@ -143,7 +134,6 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 14px;
-  --radius-pill: 9999px;
   --radius-sheet: 16px; /* bottom sheets only (11.11 corner families) */
 
   /* ---------- Shadows: semantic elevation system (Phase 11.10) ----------
@@ -154,16 +144,11 @@
   --shadow-elev-1: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(17 24 39 / 0.06), 0 8px 20px -8px rgb(17 24 39 / 0.12);
   --shadow-elev-2: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 2px rgb(17 24 39 / 0.12), 0 6px 14px -4px rgb(17 24 39 / 0.14);
   --shadow-elev-3: 0 2px 6px rgb(17 24 39 / 0.08), 0 16px 32px -12px rgb(17 24 39 / 0.16);
-  --shadow-elev-3-up: 0 -1px 3px rgb(17 24 39 / 0.06), 0 -12px 24px -8px rgb(17 24 39 / 0.12);
   --shadow-elev-4: 0 0 0 1px rgb(17 24 39 / 0.06), 0 4px 10px rgb(17 24 39 / 0.08), 0 20px 48px -12px rgb(17 24 39 / 0.22);
   --shadow-elev-5: 0 0 0 1px rgb(17 24 39 / 0.08), 0 8px 20px rgb(17 24 39 / 0.12), 0 36px 80px -16px rgb(17 24 39 / 0.32);
   --shadow-elev-6: 0 0 0 1px rgb(17 24 39 / 0.08), 0 12px 28px rgb(17 24 39 / 0.14), 0 44px 96px -16px rgb(17 24 39 / 0.36);
   --shadow-xs: var(--shadow-elev-1);
   --shadow-sm: var(--shadow-elev-1);
-  --shadow-md: var(--shadow-elev-3);
-  --shadow-lg: var(--shadow-elev-5);
-  --shadow-focus: 0 0 0 0.22rem rgb(37 99 235 / 0.25);
-
   /* ---------- Tremor Raw motion keyframes ---------- */
   --animate-auth-drift: auth-drift 26s ease-in-out infinite alternate;
   --animate-hide: hide 110ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -209,20 +194,11 @@
 
   /* ---------- Stacking (separate from elevation visuals) ---------- */
   --z-nav: 30;
-  --z-header: 40;
   --z-bottomnav: 40;
   --z-dropdown: 50;
   --z-popover: 60;
-  --z-dialog: 80;
-  --z-sheet: 85;
   --z-update: 90;
   --z-toast: 100;
-
-  --space-xs: 4px;
-  --space-sm: 12px;
-  --space-md: 24px;
-  --space-lg: 40px;
-  --space-xl: 64px;
 
   /* ---------- shadcn/ui semantic role aliases ---------- */
   --background: var(--color-background);
@@ -264,26 +240,15 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
@@ -391,29 +356,23 @@
 :root .app-shell-layer {
   --shell-background: var(--color-background);
   --shell-sidebar: var(--color-surface-nav);
-  --shell-panel: var(--color-surface);
   --shell-control: var(--color-surface);
   --shell-muted: var(--color-surface-low);
-  --shell-muted-hover: var(--color-surface-high);
   --shell-border: var(--color-outline-light);
   --shell-border-strong: var(--color-border-strong);
   --shell-foreground: var(--color-text);
   --shell-text-muted: var(--color-text-muted);
   --shell-text-subtle: var(--color-text-muted);
-  --shell-icon: var(--color-text);
   --shell-accent: var(--color-primary);
-  --shell-accent-hover: var(--color-primary-hover);
   --shell-accent-soft: var(--color-primary-soft);
   --shell-accent-foreground: #ffffff;
   --shell-hover: rgb(37 109 153 / 0.06);
-  --shell-accent-shadow: var(--shadow-elev-2);
   --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 1px 2px rgb(39 45 53 / 0.06);
   --shell-menu-shadow: var(--shadow-elev-4);
   --shell-ring: var(--color-primary);
   --shell-success: var(--color-success);
   --shell-warning: var(--color-warning);
   --shell-danger: var(--color-danger);
-  --shell-danger-solid: var(--color-danger);
   --shell-danger-solid-hover: #b91c1c; /* red-700 */
 }
 
@@ -484,7 +443,6 @@
   --color-surface-low: #202329;
   --color-surface-high: #252830;
   --color-surface-divider: #272b33;
-  --color-surface-canvas: #101114;
   --color-surface-nav: #15171b;
   --color-surface-recessed: #202329;
   --color-surface-selected: color-mix(in srgb, var(--color-primary) 16%, transparent);
@@ -510,9 +468,6 @@
   --color-warning-text: #fcd34d;
   --color-danger-soft: rgb(239 68 68 / 0.14);
   --color-danger-text: #fca5a5;
-  --color-info-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  --color-info-text: #93c5fd;
-  --color-brand-secondary-soft: rgb(219 39 119 / 0.16);
   --color-brand-tertiary-soft: rgb(124 58 237 / 0.18);
   --color-auth-panel: #0b0b0e;
   --color-cat-teal-soft: rgb(20 184 166 / 0.12);
@@ -521,15 +476,10 @@
   --color-cat-violet: #c4b5fd;
   --status-scheduled-bg: rgb(59 130 246 / 0.16);
   --status-scheduled-fg: #93c5fd;
-  --status-checked-in-bg: rgb(245 158 11 / 0.16);
   --status-checked-in-fg: #fcd34d;
-  --status-in-chair-bg: rgb(139 92 246 / 0.18);
   --status-in-chair-fg: #c4b5fd;
   --status-completed-bg: rgb(16 185 129 / 0.16);
   --status-completed-fg: #6ee7b7;
-  --status-pending-bg: rgb(156 163 175 / 0.16);
-  --status-pending-fg: #d1d5db;
-  --status-follow-up-due-bg: rgb(245 158 11 / 0.16);
   --status-follow-up-due-fg: #fcd34d;
   --status-cancelled-bg: rgb(239 68 68 / 0.16);
   --status-cancelled-fg: #fca5a5;
@@ -670,7 +620,6 @@ html[data-motion="reduced"] *::after {
   --pf-accent-soft: #eff6ff;
   --pf-fg-muted: #6e7582;
   --shell-accent: #2563eb;
-  --shell-accent-hover: #1d4ed8;
   --shell-accent-soft: #eff6ff;
   --shell-accent-foreground: #ffffff;
   --shell-ring: #2563eb;
@@ -783,27 +732,6 @@ html[data-motion="reduced"] *::after {
   align-items: center;
 }
 
-.patient-form-scope .pf-section-label {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-primary-hover);
-  line-height: 1.3;
-}
-
-.patient-form-scope .pf-subsection-label {
-  border-top: 1px solid var(--color-outline-light);
-  padding-top: 0.5rem;
-  color: var(--color-primary-hover);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  line-height: 1.3;
-}
-
-.patient-form-scope .pf-helper,
 .patient-form-scope .pf-error {
   font-size: 0.75rem; /* 12px field-level validation */
   line-height: 1.35;

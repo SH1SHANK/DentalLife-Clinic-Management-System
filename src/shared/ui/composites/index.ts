@@ -16,17 +16,8 @@ export {
   type MenuProps,
 } from "@/shared/ui/composites/menu"
 export {
-  CollectionToolbar,
   FormSection,
-  KpiStrip,
-  KpiStripItem,
-  PageHeader,
-  SettingsSection,
-  type CollectionToolbarProps,
   type FormSectionProps,
-  type KpiStripItemProps,
-  type PageHeaderProps,
-  type SettingsSectionProps,
 } from "@/shared/ui/composites/page-layout"
 export {
   Popover,

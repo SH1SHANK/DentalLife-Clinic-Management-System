@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ImagePlus, Loader2, Trash2, ZoomIn, ZoomOut } from "lucide-react"
+import { ImagePlus, Trash2, ZoomIn, ZoomOut } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/shared/ui/primitives/dialog"
 import { cn } from "@/shared/lib/utils"
+import { Spinner } from "@/shared/ui/primitives/spinner"
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
 const MAX_BYTES = 2 * 1024 * 1024
@@ -339,7 +340,7 @@ export function ProfilePhotoDialog({
               disabled={!selected || uploading}
               onClick={() => void handleUpload()}
             >
-              {uploading ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+              {uploading ? <Spinner aria-hidden="true" /> : null}
               {uploading ? "Uploading…" : "Use photo"}
             </Button>
           </div>

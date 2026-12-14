@@ -18,8 +18,6 @@ const buttonVariants = cva(
           "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white",
         secondary:
           "border-border-standard bg-surface text-text hover:bg-hover-subtle active:bg-surface-low disabled:text-outline",
-        muted:
-          "shadow-none border-transparent bg-surface-low text-text hover:bg-surface-high disabled:bg-surface-low disabled:text-outline",
         destructive:
           "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white",
         danger:
@@ -28,14 +26,11 @@ const buttonVariants = cva(
           "border-border-standard bg-surface text-text hover:bg-hover-subtle disabled:text-outline",
         ghost:
           "shadow-none border-transparent bg-transparent text-text hover:bg-hover-subtle disabled:text-outline",
-        link: "shadow-none border-transparent text-primary underline-offset-4 hover:underline dark:text-primary-raw",
       },
       size: {
         default: "h-9 px-3 py-2",
         sm: "h-8 rounded-md gap-1.5 px-2.5 text-xs",
         md: "h-8 rounded-md gap-1.5 px-2.5 text-sm",
-        compact: "h-[30px] rounded-md gap-1.5 px-2.5 text-xs [&_svg]:size-3",
-        lg: "h-10 rounded-md px-4",
         icon: "size-9 rounded-md",
         "icon-sm": "size-8 rounded-md",
         "compact-icon": "size-[30px] rounded-md [&_svg]:size-4",

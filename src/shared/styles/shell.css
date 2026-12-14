@@ -3,29 +3,22 @@
 .app-shell-layer {
   --shell-background: #ffffff;
   --shell-sidebar: #f9fafb;
-  --shell-panel: #f9fafb;
   --shell-control: #ffffff;
   --shell-muted: #f3f4f6;
-  --shell-muted-hover: #e5e7eb;
   --shell-border: #e5e7eb;
   --shell-border-strong: #d1d5db;
   --shell-foreground: #161616;
   --shell-text-muted: #5c5c5c;
   --shell-text-subtle: #737373;
-  --shell-icon: #161616;
   --shell-hover: rgb(0 0 0 / 0.045);
   --shell-accent: #2563eb;
-  --shell-accent-hover: #3b82f6;
   --shell-accent-soft: #eff6ff;
   --shell-accent-foreground: #f9fbff;
   --shell-success: #16a34a;
   --shell-warning: #d97706;
   --shell-danger: #e5484d;
-  --shell-danger-solid: #dc2626;
-  --shell-danger-solid-hover: #c81e1e;
   --shell-ring: #8b8b8b;
   --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
-  --shell-accent-shadow: var(--shadow-elev-2);
   --shell-menu: #ffffff;
   --shell-menu-highlight: rgb(0 0 0 / 0.06);
   --shell-menu-shadow: var(--shadow-elev-4);
@@ -37,16 +30,13 @@
 .app-shell-layer.dark {
   --shell-background: #101114;
   --shell-sidebar: #15171b;
-  --shell-panel: #101114;
   --shell-control: #191b20;
   --shell-muted: #202329;
-  --shell-muted-hover: #252830;
   --shell-border: #272b33;
   --shell-border-strong: #343943;
   --shell-foreground: #f1f3f5;
   --shell-text-muted: #9aa3b2;
   --shell-text-subtle: #9aa3b2;
-  --shell-icon: #f1f3f5;
   --shell-hover: rgb(255 255 255 / 0.045);
   --shell-accent-soft: rgb(42 119 163 / 0.16);
   --shell-success: #22c55e;
@@ -54,8 +44,6 @@
   --shell-danger: #f97373;
   --shell-ring: #676767;
   --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.06);
-  --shell-accent-shadow: 0 4px 4px rgb(42 42 42 / 0.32), 0 0 0 1px #0e0e0e, inset 0 4px 6px rgb(255 255 255 / 0.2),
-    inset 0 0 0 1px rgb(255 255 255 / 0.15), inset 0 -8px 14px rgb(0 0 0 / 0.15);
   --shell-menu: #1f232a;
   --shell-menu-highlight: rgb(255 255 255 / 0.07);
   --shell-menu-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.06),
@@ -119,6 +107,3 @@
 }
 
 /* Docked sidebar separation — crisp hairline border matching Planner. */
-.shell-sidebar-elev {
-  box-shadow: none;
-}

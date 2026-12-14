@@ -132,17 +132,13 @@ export function ShowcasePage() {
           <Button>Default</Button>
           <Button variant="primary">Primary</Button>
           <Button variant="secondary">Secondary</Button>
-          <Button variant="muted">Muted</Button>
           <Button variant="destructive">Destructive</Button>
           <Button variant="danger">Danger</Button>
           <Button variant="outline">Outline</Button>
           <Button variant="ghost">Ghost</Button>
-          <Button variant="link">Link</Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm">Small</Button>
-          <Button size="compact">Compact</Button>
-          <Button size="lg">Large</Button>
           <Button size="icon" aria-label="Icon button example">+</Button>
           <Button disabled>Disabled</Button>
           <Button aria-busy="true">

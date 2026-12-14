@@ -39,7 +39,7 @@ export function UploadChoiceDialog({
           <DialogTitle>Add clinical files</DialogTitle>
           <DialogDescription>
             Take a clinical photo or choose images and documents from this
-            device. Images (JPEG, PNG, WebP) or PDF, up to 15 MB each.
+            device. Images (JPEG, PNG, WebP) or PDF, up to 50 MB each.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2.5">

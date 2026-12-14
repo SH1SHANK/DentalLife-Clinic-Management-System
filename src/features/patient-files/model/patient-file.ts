@@ -16,7 +16,7 @@ export interface SavedPatientFile {
   uploaded_by: string | null
 }
 
-export const MAX_FILE_BYTES = 15 * 1024 * 1024 // 15 MB
+export const MAX_FILE_BYTES = 50 * 1024 * 1024 // 50 MB
 export const MAX_BATCH_COUNT = 20
 
 const visitDateFormatter = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" })

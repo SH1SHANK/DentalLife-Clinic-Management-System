@@ -123,8 +123,22 @@ export function StagedPatientFileRow({
         </div>
       </div>
 
-      {item.status === "uploading" && (
-        <Progress value={item.progress} label="Upload progress" />
+      {(item.status === "uploading" || item.status === "queued") && (
+        <Progress
+          value={
+            item.status === "uploading"
+              ? item.phase === "uploaded"
+                ? 100
+                : item.progress
+              : 0
+          }
+          label="Upload progress"
+          className={
+            item.status === "uploading" && item.phase === "uploaded"
+              ? "animate-pulse"
+              : undefined
+          }
+        />
       )}
 
       {item.status === "failed" && (

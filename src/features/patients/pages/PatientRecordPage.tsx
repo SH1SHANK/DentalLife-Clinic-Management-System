@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   CalendarPlus,
   ClipboardList,
+  Download,
   Ellipsis,
   FolderOpen,
   History,
@@ -39,6 +40,7 @@ import {
   FilePreviewDialog,
   SavedPatientFileRow,
   buildPreviewItems,
+  downloadAllPatientFiles,
   loadPatientFiles,
   previewIndexForSaved,
 } from "@/features/patient-files"
@@ -61,11 +63,13 @@ function Section({
   count,
   children,
   id,
+  action,
 }: {
   title: string
   count?: number
   children: React.ReactNode
   id?: string
+  action?: React.ReactNode
 }) {
   return (
     <section id={id} className="scroll-mt-24">
@@ -76,6 +80,7 @@ function Section({
         {count !== undefined && (
           <span className="text-sm text-text-muted tabular-nums">{count}</span>
         )}
+        {action && <div className="ml-auto self-center">{action}</div>}
       </div>
       <div className="mt-4">{children}</div>
     </section>
@@ -250,6 +255,8 @@ export function PatientRecordPage() {
   const [resolving, setResolving] = React.useState(false)
   const [editingAppt, setEditingAppt] =
     React.useState<NormalizedAppointment | null>(null)
+  const [downloadingAll, setDownloadingAll] = React.useState(false)
+  const [downloadAllProgress, setDownloadAllProgress] = React.useState<number | null>(null)
   const [archiveOpen, setArchiveOpen] = React.useState(false)
   const [archiving, setArchiving] = React.useState(false)
   const [previewIndex, setPreviewIndex] = React.useState<number | null>(null)
@@ -414,6 +421,27 @@ export function PatientRecordPage() {
       notifyError("Could not update this appointment. Check your connection and try again.")
     } finally {
       setResolving(false)
+    }
+  }
+
+  const finalizedFiles = savedFiles.filter((f) => f.upload_status === "finalized")
+
+  const handleDownloadAll = async () => {
+    if (downloadingAll || finalizedFiles.length === 0) return
+    setDownloadingAll(true)
+    setDownloadAllProgress(0)
+    try {
+      await downloadAllPatientFiles(
+        savedFiles,
+        `${patient?.full_name ?? "Patient"} files`,
+        setDownloadAllProgress,
+      )
+      notifySuccess("All files downloaded as a ZIP.")
+    } catch {
+      notifyError("Could not download all files. Try downloading them individually.")
+    } finally {
+      setDownloadingAll(false)
+      setDownloadAllProgress(null)
     }
   }
 
@@ -874,7 +902,26 @@ export function PatientRecordPage() {
             </div>
           </section>
 
-          <Section title="Photos & documents" count={savedFiles.length}>
+          <Section
+            title="Photos & documents"
+            count={savedFiles.length}
+            action={
+              finalizedFiles.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={downloadingAll}
+                  onClick={() => void handleDownloadAll()}
+                >
+                  <Download data-icon="inline-start" aria-hidden="true" />
+                  {downloadingAll
+                    ? `Preparing ${downloadAllProgress ?? 0}%`
+                    : `Download all (${finalizedFiles.length})`}
+                </Button>
+              ) : undefined
+            }
+          >
             {filesQuery.isPending ? (
               <EmptyState icon={<FolderOpen className="size-6" />} title="Loading files…" hint="Please wait a moment." />
             ) : savedFiles.length === 0 ? (

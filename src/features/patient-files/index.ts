@@ -1,4 +1,5 @@
 export {
+  downloadAllPatientFiles,
   loadPatientFiles,
   requestPatientFileDeletion,
   uploadPatientFileBatch,

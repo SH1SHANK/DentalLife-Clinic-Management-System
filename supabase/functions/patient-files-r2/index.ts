@@ -14,7 +14,7 @@ import {
 
 const imageMime = z.enum(["image/jpeg", "image/png", "image/webp"])
 const fileMime = imageMime.or(z.literal("application/pdf"))
-const fileSize = z.int().positive().max(15 * 1024 * 1024)
+const fileSize = z.int().positive().max(50 * 1024 * 1024)
 const avatarPath = z.string().regex(/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp)$/)
 const input = z.discriminatedUnion("action", [
   z.object({

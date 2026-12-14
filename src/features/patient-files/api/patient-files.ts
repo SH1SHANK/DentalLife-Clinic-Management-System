@@ -64,9 +64,7 @@ export async function fetchPatientFile(fileId: string, disposition: "inline" | "
   return response.blob()
 }
 
-export async function downloadPatientFile(file: SavedPatientFile) {
-  const blob = await fetchPatientFile(file.id, "attachment")
-  const link = document.createElement("a")
+function patientFileDownloadName(file: SavedPatientFile): string {
   const extension = file.mime_type === "application/pdf" ? "pdf" : file.mime_type === "image/jpeg" ? "jpg" : file.mime_type.slice(6)
   const safeBase = file.original_file_name
     .replace(/\.[^.]+$/, "")
@@ -74,7 +72,66 @@ export async function downloadPatientFile(file: SavedPatientFile) {
     .replace(/[\u0000-\u001f\u007f]/g, "")
     .trim()
     .replace(/^\.+|\.+$/g, "") || "file"
-  link.download = `${safeBase}.${extension}`
+  return `${safeBase}.${extension}`
+}
+
+export async function downloadPatientFile(file: SavedPatientFile) {
+  const blob = await fetchPatientFile(file.id, "attachment")
+  const link = document.createElement("a")
+  link.download = patientFileDownloadName(file)
+  link.href = URL.createObjectURL(blob)
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+const limitDownload = pLimit(3)
+
+/**
+ * Downloads every finalized file as one ZIP (JSZip lazily imported so the
+ * main bundle stays lean). Progress reports 0–80 while fetching files
+ * (3 at a time, fresh presigned URL per file) and 80–100 while zipping.
+ */
+export async function downloadAllPatientFiles(
+  files: SavedPatientFile[],
+  archiveBaseName: string,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  const finalized = files.filter((file) => file.upload_status === "finalized")
+  if (finalized.length === 0) {
+    throw new Error("No saved files to download.")
+  }
+  const { default: JSZip } = await import("jszip")
+  const zip = new JSZip()
+  const usedNames = new Set<string>()
+  let completed = 0
+  await Promise.all(
+    finalized.map((file) =>
+      limitDownload(async () => {
+        const blob = await fetchPatientFile(file.id, "attachment")
+        let name = patientFileDownloadName(file)
+        if (usedNames.has(name)) {
+          const dot = name.lastIndexOf(".")
+          const stem = dot >= 0 ? name.slice(0, dot) : name
+          const ext = dot >= 0 ? name.slice(dot) : ""
+          let n = 2
+          while (usedNames.has(`${stem} (${n})${ext}`)) n++
+          name = `${stem} (${n})${ext}`
+        }
+        usedNames.add(name)
+        zip.file(name, blob)
+        completed++
+        onProgress?.(Math.round((completed / finalized.length) * 80))
+      }),
+    ),
+  )
+  const blob = await zip.generateAsync({ type: "blob" }, (metadata) => {
+    onProgress?.(80 + Math.round(metadata.percent * 0.2))
+  })
+  const safeName =
+    archiveBaseName.replace(/[/\\]/g, "_").trim().replace(/^\.+|\.+$/g, "") ||
+    "patient-files"
+  const link = document.createElement("a")
+  link.download = `${safeName}.zip`
   link.href = URL.createObjectURL(blob)
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
@@ -99,7 +156,11 @@ function putFile(url: string, item: StagedPatientFile, progress: (percent: numbe
     }
     xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new FileRequestError("Upload interrupted. Check your connection and try again.", 503))
     xhr.open("PUT", url)
-    xhr.timeout = 120_000
+    // Scale the timeout with size (assumes ~200 KB/s worst-case clinic link).
+    xhr.timeout = Math.min(
+      900_000,
+      Math.max(120_000, Math.ceil(item.processedBlob.size / (200 * 1024)) * 1000),
+    )
     xhr.setRequestHeader("Content-Type", item.processedMime)
     xhr.setRequestHeader("If-None-Match", "*")
     xhr.send(item.processedBlob)
@@ -111,7 +172,7 @@ type Reservation = { fileId: string } & (
   | { status: "finalized" }
 )
 
-const limitUpload = pLimit(3)
+const limitUpload = pLimit(4)
 
 export async function uploadPatientFileBatch(
   patientId: string,

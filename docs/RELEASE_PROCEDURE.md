@@ -21,8 +21,11 @@ deployments are prohibited.
    typecheck/unit tests and a secret-pattern guard on every push/PR.
    Never reuse a stale `dist/`.
 4. **Backend deploy order (same release window, explicit authorization):**
-   a. Apply any pending migrations (currently only
-      `20261214161912_submit_access_request_service_role_only` — PR-14).
+   a. Apply any pending migrations (currently two prepared files:
+      `20261214161912_submit_access_request_service_role_only` — PR-14 —
+      and `20261214163023_clinic_hours_enforcement` — PR-15). PR-14 must
+      land together with its Edge Function (step b); the clinic-hours
+      trigger is independently safe to apply before it.
       Apply via Supabase CLI (`supabase migration up`, linked) so the
       recorded version matches the filename, or via Supabase MCP and
       rename the local file to the returned version.
@@ -68,5 +71,10 @@ deployments are prohibited.
 - Applied remotely (additive; safe for the current production frontend):
   through `20261214154354_production_fk_indexes`.
 - Prepared, not applied: `20261214161912_submit_access_request_service_role_only`
-  (PR-14) with its coordinated Edge Function change — ship together per
-  step 4.
+  (PR-14, with its coordinated Edge Function change — ship together per
+  step 4) and `20261214163023_clinic_hours_enforcement` (PR-15). Both were
+  verified on an isolated local stack (pgTAP 22/22); neither is applied
+  to the primary database.
+- Pre-release DB gate: `supabase test db` (current-schema pgTAP suite in
+  `supabase/tests/19_pass2_invariants.sql`) must pass on the isolated
+  stack before authorization.

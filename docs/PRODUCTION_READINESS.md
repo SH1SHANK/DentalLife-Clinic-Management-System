@@ -93,6 +93,14 @@ system of record, so object recovery additionally needs the copy/sync
 procedure in the runbook). Remediation: operator creates bucket + secrets
 (checklist in RECOVERY_RUNBOOK), runs one manual backup, performs an isolated
 restore exercise. No code change can substitute.
+**Pass II (WS10):** backup script now writes a SHA-256 sidecar uploaded
+with each dump; the workflow gained a guarded finalized-files sync
+(excludes `staging/`; needs separate read-only source secrets, skips
+with a warning otherwise); RECOVERY_RUNBOOK gained the exact owner
+activation checklist (verbatim secret names from `backup.yml`, scoped
+token instructions, expected objects, integrity verification, failure
+detection). Implementation-ready; activation + restore exercise remain
+owner actions — gate stays BLOCKED.
 **Phase 7 review:** `docs/RECOVERY_RUNBOOK.md` already defines the proposed
 objectives (RPO 24 h, RTO 4 h), per-asset mechanisms, and a
 verified-vs-theoretical table; an Observability section now records that
@@ -201,6 +209,15 @@ Research limitation recorded honestly: authoritative web sources were
 unreachable from this environment during the pass (search provider HTTP 402,
 MeitY HTTP 403), so DPDP Act/Rules commencement and CERT-In applicability
 must be verified by counsel against current sources before approval.
+**Pass II retry:** authoritative sources remained unreachable from this
+environment (web search HTTP 402; MeitY HTTP 403; India Code transport
+error; PRS India 404) — recorded as an exact limitation, not filled by
+guesswork. Both pages now carry a visible “draft — pending final
+approval” marker so they cannot be mistaken for effective policy.
+Owner checklist outstanding: legal entity name, operating address,
+responsible/grievance contacts, jurisdiction confirmation, patient-record
+retention periods, backup retention, staff-data retention, minor/guardian
+handling, incident-response duties, processor agreements.
 
 ### PR-10 — Single-operator recovery · P2 · Open (Phase 7/10)
 Evidence: exactly 1 `staff` row (the super_admin/owner). Owner account
@@ -208,13 +225,27 @@ recovery depends on Supabase dashboard access and credential custody.
 Remediation: confirm the recovery section of `docs/RECOVERY_RUNBOOK.md`,
 owner credential custody, and consider a second admin. Owner action.
 
-### PR-11 — Palette utility classes bypass semantic tokens in places · P3 · Open (Phase 4/6)
+### PR-11 — Palette utility classes bypass semantic tokens in places · P3 · **Resolved (Pass II)**
 Evidence: ~150 `bg-/text-/border-{gray,blue,slate,…}` occurrences in feature
 TSX (mostly deliberate icon/status tints with paired `dark:` variants that
 currently render correctly; the patient-form dark failure class came from
 this pattern). The design-token source of truth is
 `src/shared/styles/index.css`; new work must consume tokens. No blind
 replacement: each site needs its semantic intent checked.
+**Resolution (Pass II WS1/WS7):** closed. Interactive blue → primary
+tokens; semantic hues → success/warning/danger soft+text; neutrals →
+surface/text/border; decorative teal/violet/indigo → new consolidated
+`--color-cat-teal` / `--color-cat-violet` pairs in `index.css` (single
+ownership, light+dark values); appointment status dots → accent-independent
+`--status-*-fg` vars; fill foregrounds → `text-on-primary`; primitives
+(label/card/dialog/page-layout/confirm-dialog) tokenized at the shared
+level. Remaining raw-palette hits are deliberate exceptions only: Google
+brand button, switch thumb, radio indicator, scrims, accent swatch data,
+and the Profile wireframe mock. Regression guard:
+`src/shared/styles/theme-tokens.test.ts` (dark patient-form contract +
+zero palette utilities allowed in `src/shared/ui`). Dark form verified in
+Ardia at 390px post-migration (labels 241,243,245 on dark inputs; dark
+selected pill; visible radio rings).
 
 ### PR-12 — Documentation sprawl / stale audit · P3 · Resolved (Phase 10)
 Evidence: 12 `PHASE_*_REPORT.md` files at repo root; older audit makes claims
@@ -243,7 +274,7 @@ Phase 3 auditability spot-check: `internal.audit_logs` contains live events
 for patient saves, file reserve/finalize/archive/preview/download, clinic
 settings, and Google connection changes.
 
-### PR-14 — `submit_access_request` executable by anon/authenticated · P3 · Prepared for release window (Phase 11)
+### PR-14 — `submit_access_request` executable by anon/authenticated · P3 · Prepared + locally verified; ships at release
 Evidence: Supabase security advisor `anon_security_definer_function_executable`
 (1 function). The RPC is quota-checked internally and the only caller is the
 `submit-access-request` Edge Function, which currently calls it with the anon
@@ -257,9 +288,55 @@ candidate. **Preparation (Phase 11):** done — `submit-access-request` now
 calls the RPC via `serviceClient()` (`deno check` clean) and migration
 `20261214161912_submit_access_request_service_role_only.sql` revokes/grants
 as above. `docs/RELEASE_PROCEDURE.md` step 4 makes them ship together;
-neither is applied/deployed yet. Leaked-password protection is likewise unavailable on the current
+neither is applied/deployed yet. **Pass II local verification (isolated
+stack):** pgTAP asserts anon/authenticated EXECUTE = false, service_role
+= true, runtime anon call denied (42501), service_role call succeeds;
+HTTP check against local PostgREST: anon 401, service_role 200. The
+Edge Function path (zod validation → quota RPC → pre-confirmed Auth
+creation → non-enumerating response) is unchanged. Leaked-password protection is likewise unavailable on the current
 plan (advisor warning) — owner/dashboard action, recorded as accepted
 limitation until plan upgrade.
+
+### PR-15 — Clinic hours enforced only in the frontend · P2 · Prepared (ships at release)
+Evidence: `validateAppointmentSlot` runs in the browser; `save_appointment_tx`
+does not check opening hours, working days, or interval alignment, so a
+direct RPC caller with a staff token could book at 03:00 or on a closed
+day (overlap/interval DB checks still apply).
+Remediation prepared: migration `20261214163023_clinic_hours_enforcement`
+extends `internal.enforce_appointment_invariants` to validate scheduled
+appointments against `clinic_settings` in Asia/Kolkata (same-day, working
+day, within hours, interval-aligned; `allow_out_of_hours` bypass; only
+inserts and time-changing updates). Verified on the isolated stack via
+`19_pass2_invariants.sql` (Sunday/pre-opening/unaligned all PT409).
+**Not applied to production** — ships in the release window (step 4 of
+RELEASE_PROCEDURE, alongside PR-14). Impact until then: business-rule
+bypass requires an authenticated staff token used outside the UI;
+single-clinic insider-threat weight is low, hence P2 not P1.
+
+### PR-16 — pgTAP suite stale against current schema · P2 · Resolved (Pass II)
+Evidence: all 14 files in `supabase/tests/` targeted the pre-Phase-12
+schema (`public.users`, dropped Google sync jobs) and failed at setup
+against the current database; the suite gave false "DB tests exist"
+confidence while executing nothing.
+Resolution: files archived to `supabase/tests-archive/` (history
+preserved, README explains supersession); new
+`supabase/tests/19_pass2_invariants.sql` (22 tests, current schema:
+grants incl. PR-14, RLS role gating for active/deactivated/non-member,
+overlap exclusion, clinic-hours trigger, completed-terminal) passes on
+the isolated stack via `supabase test db`. Run it before every release
+(RELEASE_PROCEDURE gate list).
+
+### PR-17 — Local stack could not replay migrations · P2 · Resolved (Pass II)
+Evidence: fresh `supabase start` failed at
+`20261206231600_rls_and_storage.sql` (`relation "storage.buckets" does
+not exist`) because `supabase/config.jsonc` set `"storage": {"enabled":
+false}` while applied migrations insert into `storage.buckets`.
+Resolution: storage enabled locally (application files remain in R2;
+the local storage schema is only needed for replay). Full history then
+replays cleanly, including both prepared release migrations, and
+generated types semantically match the reconstructed schema (all public
+table columns equal; API function set equal). Historical migrations
+were not modified.
 
 ### Verified-good (no finding)
 - RLS enabled on every public table and `internal.audit_logs`; every policy
@@ -281,32 +358,62 @@ limitation until plan upgrade.
   structured logs with sensitive-field redaction, generic client errors,
   active-staff re-check per request via caller RLS context.
 
-## Release gates (final assessment, Phase 12 — 14 Dec 2026)
+## Performance budgets (Pass II WS6.4, measured at HEAD)
 
-Re-verified at HEAD `5e4c5a0` on top of programme commit `92092ed`:
-fresh production build (precache 2973 KiB of 3072 KiB budget), lint
-0 errors (52 pre-existing compiler-heuristic warnings, unchanged set),
-typecheck/arch pass, full test suite 289/289 (twice), production
-dependency audit clean, Edge Functions `deno check` + unit tests pass.
-Live re-inspection: Supabase security advisors report only the three
-known items (intentional anon RPC = PR-14, authenticated definer API =
-intended surface, leaked-password protection = plan limit); remote
-migrations end at `20261214154354` (PR-14 correctly unapplied); Pages
-production unchanged at `2a615fcb`; R2 still has only the patient-files
-bucket. Final build served with `_headers` applied loads `/login` in
-Ardia with a clean console under the enforced CSP.
+Fresh-install build after vendor splitting (gzip):
+
+| Budget | Limit | Measured | Headroom |
+| --- | --- | --- | --- |
+| Initial JS (entry + vendor-react + vendor-supabase) | 200 kB gzip | 18.2 + 68.2 + 56.8 = **143.2 kB** | 28% |
+| Precache total | 3072 KiB raw | **2962 KiB** (65 entries) | 3.6% |
+| Largest lazy route chunk (phone-validation chunk) | 120 kB gzip | 79.8 kB | 33% |
+| Dashboard / form / profile lazy chunks | 60 kB gzip each | 23–25 kB | >55% |
+
+Vendor splitting cut initial JS from ~263 kB gzip (single 971 kB entry)
+to 143 kB (-46%) and, more importantly, gives React/Supabase their own
+stable hashes so app-only updates don't re-download them. Precache
+headroom remains thin by design (offline shell completeness); the
+3072 KiB validator budget is unchanged and must not be raised to mask
+growth without re-measuring. Network/runtime profiling beyond bundle
+sizes was limited to code-path inspection (no duplicate membership or
+settings fetches found; gallery of queries uses staleTime policies) —
+field Core Web Vitals are not claimed without production RUM.
+
+Cache security (WS8.1, verified on the preview build in Ardia): a single
+Workbox precache (102 entries, static assets only); zero API/Auth/
+clinical responses cached — the only "supabase" hit is the
+`vendor-supabase` JS filename. `localStorage` holds only
+`dentallife:workspace-prefs`. SW update prompt verified build-to-build
+(Pass I + II). Offline navigation behaviour is code- and cache-evidenced
+(NavigationRoute allowlist covers every route); Ardia has no network
+emulation, so a true offline reload could not be exercised — recorded
+as a verification limitation, to confirm on a real device pre-release.
+
+## Release gates (final assessment, Pass II — 14 Dec 2026)
+
+Re-verified from a fresh `npm ci` at HEAD: typecheck, arch:check, lint
+(0 errors; 52 pre-existing React-Compiler heuristic warnings, unchanged
+set), **297/297 tests**, production build (budgets above), production
+dependency audit clean, `deno check` + Edge unit tests (5/5), pgTAP
+22/22 on the isolated stack, migration replay from scratch clean,
+generated-types semantic match, secret-pattern grep clean. Browser:
+enforced-CSP preview loads `/login` with a clean console; mobile
+spot-checks at 320px (Today, no horizontal overflow) and 390px light +
+dark (patient form labels/values/tokens correct) via Ardia.
 
 | Gate | Status | Basis |
 | --- | --- | --- |
-| Security | PASS WITH ACCEPTED LIMITATIONS | RLS/RPC posture verified live; CSP enforced and verified locally (re-verify on deployed RC incl. upload/preview); PR-14 prepared to ship with RC; leaked-password protection unavailable on current plan (owner/platform decision) |
-| Data integrity | PASS WITH ACCEPTED LIMITATIONS | DB invariants, constraints, indexes and audit coverage verified live; **recovery unproven** — no backup has ever run or been restored (PR-02), so this gate passes only for the current demo-scale data, not for real clinical records |
-| Quality | PASS | typecheck, arch, lint (0 errors), 289/289 tests, production build, prod audit clean, deno checks green; CI enforces the same gates |
-| UX / PWA | PASS WITH ACCEPTED LIMITATIONS | SW navigation + prompt update verified; auth/public dark surfaces fixed and verified; residual PR-11 palette-class debt in feature components (renders correctly today; tokenize opportunistically) |
-| Operational | **BLOCKED** | PR-02: backup bucket/secrets + isolated restore exercise (operator); PR-10: owner recovery custody confirmation |
-| Legal & privacy | **BLOCKED** | PR-09: owner/counsel approval of expanded pages, concrete retention periods, jurisdiction wording, DPDP/CERT-In verification against current authoritative sources |
+| Security | PASS WITH ACCEPTED LIMITATIONS | Permission matrix executed (pgTAP + HTTP + unit/adversarial suites); CSP enforced and exercised on login/public/preview (authenticated upload/preview paths rely on the added directives — re-verify once on the deployed RC); PR-14 + clinic-hours migrations prepared, locally verified, ship at release; leaked-password protection plan-limited (owner decision) |
+| Data integrity | PASS WITH ACCEPTED LIMITATIONS | Invariants/state machine documented and DB-tested (overlap, transitions, terminals, revision locks, cross-patient FKs); **recovery still unproven** — no backup has run (PR-02), so this passes for current demo-scale data only |
+| Quality | PASS | Full gate set green from fresh install; CI enforces the same; pgTAP current-schema suite restored |
+| UX / PWA | PASS | PR-11 palette debt eliminated with regression guard; SW routes/update/cache verified (offline reload limitation noted above); mobile spot-checks clean |
+| Operational | **BLOCKED** | PR-02 backup activation + isolated restore exercise (exact owner checklist in RECOVERY_RUNBOOK); PR-10 recovery custody confirmation |
+| Legal & privacy | **BLOCKED** | PR-09 owner/counsel approval, retention periods, jurisdiction/entity details; authoritative-source research still unreachable from this environment (exact failures recorded) |
 
-**Release recommendation:** the codebase is a verified release candidate.
-Deployment remains blocked on (1) explicit release authorization,
-(2) backup activation + restore demonstration before real patient data
-(PR-02), and (3) legal approval (PR-09). Ship order and rollback are in
-`docs/RELEASE_PROCEDURE.md`; PR-14 ships in the same window (step 4).
+**Release recommendation (Pass II):** the release candidate is deeply
+hardened and independently verified; remaining blockers are owner actions,
+not engineering: (1) backup activation + restore demonstration before real
+patient data, (2) legal approval, (3) explicit deployment authorization
+(ship order in `docs/RELEASE_PROCEDURE.md` step 4: migrations incl. PR-14
+and clinic-hours → Edge Functions → frontend; re-verify CSP on prod incl.
+file upload/preview, public access request, and one offline PWA reload).

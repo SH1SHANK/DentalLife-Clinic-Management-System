@@ -198,31 +198,31 @@ function initials(name: string): string {
 function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
   const darkHalf = (key: string) => (
     <div key={key} className="flex h-full flex-1">
-      <div className="w-[30%] space-y-1.5 bg-gray-800 p-1.5">
-        <div className="h-2 w-3/4 rounded-full bg-blue-500/70" />
-        <div className="h-1.5 w-full rounded-full bg-gray-600" />
-        <div className="h-1.5 w-5/6 rounded-full bg-gray-700" />
+      <div className="w-[30%] space-y-1.5 bg-surface-high p-1.5">
+        <div className="h-2 w-3/4 rounded-full bg-primary/70" />
+        <div className="h-1.5 w-full rounded-full bg-text-muted" />
+        <div className="h-1.5 w-5/6 rounded-full bg-text-muted/70" />
       </div>
-      <div className="flex-1 space-y-1.5 bg-gray-900 p-1.5">
-        <div className="h-2 w-2/3 rounded-full bg-gray-600" />
-        <div className="h-1.5 w-full rounded-full bg-gray-700" />
-        <div className="h-1.5 w-4/5 rounded-full bg-blue-500" />
-        <div className="h-1.5 w-full rounded-full bg-gray-700" />
+      <div className="flex-1 space-y-1.5 bg-surface-low p-1.5">
+        <div className="h-2 w-2/3 rounded-full bg-text-muted" />
+        <div className="h-1.5 w-full rounded-full bg-text-muted/70" />
+        <div className="h-1.5 w-4/5 rounded-full bg-primary" />
+        <div className="h-1.5 w-full rounded-full bg-text-muted/70" />
       </div>
     </div>
   )
   const lightHalf = (key: string) => (
     <div key={key} className="flex h-full flex-1">
-      <div className="w-[30%] space-y-1.5 bg-gray-100 p-1.5">
-        <div className="h-2 w-3/4 rounded-full bg-blue-600" />
-        <div className="h-1.5 w-full rounded-full bg-gray-300" />
-        <div className="h-1.5 w-5/6 rounded-full bg-gray-200" />
+      <div className="w-[30%] space-y-1.5 bg-surface-low p-1.5">
+        <div className="h-2 w-3/4 rounded-full bg-primary" />
+        <div className="h-1.5 w-full rounded-full bg-border-standard" />
+        <div className="h-1.5 w-5/6 rounded-full bg-surface-high" />
       </div>
       <div className="flex-1 space-y-1.5 bg-white p-1.5">
-        <div className="h-2 w-2/3 rounded-full bg-gray-300" />
-        <div className="h-1.5 w-full rounded-full bg-gray-200" />
-        <div className="h-1.5 w-4/5 rounded-full bg-blue-600" />
-        <div className="h-1.5 w-full rounded-full bg-gray-200" />
+        <div className="h-2 w-2/3 rounded-full bg-border-standard" />
+        <div className="h-1.5 w-full rounded-full bg-surface-high" />
+        <div className="h-1.5 w-4/5 rounded-full bg-primary" />
+        <div className="h-1.5 w-full rounded-full bg-surface-high" />
       </div>
     </div>
   )
@@ -1456,7 +1456,7 @@ export function ProfilePage() {
                                 aria-hidden="true"
                                 className={cn(
                                   "flex size-4 items-center justify-center rounded border",
-                                  visible ? "border-primary bg-primary text-white" : "border-border bg-surface",
+                                  visible ? "border-primary bg-primary text-on-primary" : "border-border bg-surface",
                                 )}
                               >
                                 {visible && <Check className="size-3" />}

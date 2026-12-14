@@ -39,6 +39,15 @@
   --color-brand-tertiary-soft: #f5f3ff; /* violet-50 */
   --color-on-brand-tertiary: #ffffff;
 
+  /* ---------- Decorative category tints (Pass II PR-11 consolidation:
+     icon/category chips that are neither accent nor clinical status.
+     Single ownership here replaces raw teal/violet/indigo palette classes
+     scattered across features; dark values below in .dark) ---------- */
+  --color-cat-teal-soft: #f0fdfa;
+  --color-cat-teal: #0f766e;
+  --color-cat-violet-soft: #f5f3ff;
+  --color-cat-violet: #6d28d9;
+
   /* ---------- Semantic status (Tremor emerald/amber/red ramps) ---------- */
   --color-success: #059669; /* emerald-600 */
   --color-success-soft: #ecfdf5; /* emerald-50 */
@@ -500,6 +509,10 @@
   --color-info-text: #93c5fd;
   --color-brand-secondary-soft: rgb(219 39 119 / 0.16);
   --color-brand-tertiary-soft: rgb(124 58 237 / 0.18);
+  --color-cat-teal-soft: rgb(20 184 166 / 0.12);
+  --color-cat-teal: #5eead4;
+  --color-cat-violet-soft: rgb(139 92 246 / 0.14);
+  --color-cat-violet: #c4b5fd;
   --status-scheduled-bg: rgb(59 130 246 / 0.16);
   --status-scheduled-fg: #93c5fd;
   --status-checked-in-bg: rgb(245 158 11 / 0.16);

@@ -50,16 +50,16 @@ export function PatientIdentitySection({
       description="OP number, registration date, and demographics."
       aside={
         !isNew ? (
-          <p className="text-xs font-medium text-gray-500">
+          <p className="text-xs font-medium text-text-muted">
             Registered{" "}
-            <span className="tabular-nums text-gray-900">
+            <span className="tabular-nums text-text">
               {formatDateIN(registrationDate)}
             </span>
           </p>
         ) : undefined
       }
       icon={UserRound}
-      iconClassName="text-blue-600 dark:text-blue-400"
+      iconClassName="text-primary-hover"
     >
       <div className="grid grid-cols-12 gap-4">
     <Field
@@ -155,7 +155,7 @@ export function PatientIdentitySection({
       >
         <FieldLabel htmlFor="date-of-birth" className="pf-label">
           Date of birth
-          {age !== null && <span className="tabular-nums text-gray-500"> · {age} yrs</span>}
+          {age !== null && <span className="tabular-nums text-text-muted"> · {age} yrs</span>}
         </FieldLabel>
         <DateInputWithPicker
           id="date-of-birth"

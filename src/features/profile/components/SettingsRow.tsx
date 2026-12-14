@@ -20,13 +20,13 @@ export type SettingsIconTint =
   | "slate"
 
 const TINT_CLASSES: Record<SettingsIconTint, string> = {
-  blue: "bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400",
-  indigo: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
-  emerald: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
-  violet: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
-  teal: "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300",
-  amber: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-  slate: "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300",
+  blue: "bg-primary-soft text-primary-hover",
+  indigo: "bg-cat-violet-soft text-cat-violet",
+  emerald: "bg-success-soft text-success-text",
+  violet: "bg-cat-violet-soft text-cat-violet",
+  teal: "bg-cat-teal-soft text-cat-teal",
+  amber: "bg-warning-soft text-warning-text",
+  slate: "bg-surface-low text-text-muted",
 }
 
 export function SettingsIcon({

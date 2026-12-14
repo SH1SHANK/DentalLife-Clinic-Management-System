@@ -88,7 +88,7 @@ export function KpiStripItem({
           className={cn(
             "text-2xl font-semibold tracking-[-0.02em]",
             tone === "accent" && "text-primary-hover",
-            tone === "warn" && "text-amber-700",
+            tone === "warn" && "text-warning-text",
             tone === "default" && "text-text",
           )}
         >

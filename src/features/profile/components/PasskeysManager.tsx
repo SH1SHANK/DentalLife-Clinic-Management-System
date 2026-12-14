@@ -130,7 +130,7 @@ export function PasskeysManager({ onCountChange }: { onCountChange?: (count: num
             <li key={pk.id} className="flex items-center gap-3.5 py-3 first:pt-1 last:pb-1">
               <span
                 aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-text"
               >
                 <ScanFace className="size-[18px]" />
               </span>

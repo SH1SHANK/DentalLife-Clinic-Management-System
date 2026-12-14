@@ -77,11 +77,11 @@ import { FIELD_DOM_ID, type PatientFormValues } from "../model/patient-form"
 import { patientAgeLabel } from "../model/demographics"
 
 const FORM_SECTIONS = [
-  { id: "pf-details", label: "Patient details", icon: UserRound, dot: "bg-blue-500" },
-  { id: "pf-contact", label: "Contact information", icon: Phone, dot: "bg-teal-500" },
-  { id: "pf-clinical", label: "Medical information", icon: HeartPulse, dot: "bg-rose-500" },
-  { id: "pf-treatments", label: "Treatments", icon: ClipboardList, dot: "bg-violet-500" },
-  { id: "pf-files", label: "Photos & documents", icon: FolderOpen, dot: "bg-slate-400" },
+  { id: "pf-details", label: "Patient details", icon: UserRound, dot: "bg-primary" },
+  { id: "pf-contact", label: "Contact information", icon: Phone, dot: "bg-cat-teal" },
+  { id: "pf-clinical", label: "Medical information", icon: HeartPulse, dot: "bg-danger" },
+  { id: "pf-treatments", label: "Treatments", icon: ClipboardList, dot: "bg-cat-violet" },
+  { id: "pf-files", label: "Photos & documents", icon: FolderOpen, dot: "bg-text-muted" },
 ] as const
 
 const MOBILE_FORM_TABS: { id: string; label: string; targets: string[] }[] = [
@@ -142,19 +142,19 @@ function FormSectionNav({
                 }}
                 className={`relative flex h-10 items-center gap-2.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   isActive
-                    ? "bg-blue-50 font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
+                    ? "bg-primary-soft font-medium text-primary-hover"
                     : "text-text-muted hover:bg-hover-subtle hover:text-foreground"
                 }`}
               >
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-blue-600 dark:bg-blue-400"
+                    className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary"
                   />
                 )}
                 <Icon
                   aria-hidden="true"
-                  className={`size-[18px] shrink-0 ${isActive ? "text-blue-600 dark:text-blue-400" : ""}`}
+                  className={`size-[18px] shrink-0 ${isActive ? "text-primary-hover" : ""}`}
                 />
                 {section.label}
                 {count > 0 && (
@@ -982,7 +982,7 @@ export function PatientFormPage() {
               title="Photos & documents"
               description="Radiographs, intraoral photos, and consent forms."
               icon={FolderOpen}
-                iconClassName="text-slate-500 dark:text-slate-400"
+                iconClassName="text-text-muted"
             >
               <PhotosDocumentsSection
                 patientId={id}

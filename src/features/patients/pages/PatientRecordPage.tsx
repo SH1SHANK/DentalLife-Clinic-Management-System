@@ -274,7 +274,7 @@ function VisitEntry({
       <span
         aria-hidden="true"
         className={`absolute top-1.5 -left-[7px] size-[13px] rounded-full ring-2 ring-surface ${
-          visit.amended_at ? "bg-warning" : "bg-teal-500"
+          visit.amended_at ? "bg-warning" : "bg-cat-teal"
         }`}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -286,7 +286,7 @@ function VisitEntry({
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-teal-300 dark:hover:bg-teal-500/10"
+            className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-cat-teal transition-colors hover:bg-cat-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {open ? "Hide details" : "Show details"}
             <ChevronDown
@@ -303,7 +303,7 @@ function VisitEntry({
         <dl className="mt-3 grid gap-x-6 gap-y-3 rounded-lg border border-border-subtle bg-surface-low/60 px-4 py-3 sm:grid-cols-2">
           {visible.map(([label, value]) => (
             <div key={label}>
-              <dt className="text-xs font-medium text-teal-700 dark:text-teal-300">{label}</dt>
+              <dt className="text-xs font-medium text-cat-teal">{label}</dt>
               <dd className="mt-0.5 text-sm whitespace-pre-wrap">{value}</dd>
             </div>
           ))}
@@ -757,7 +757,7 @@ export function PatientRecordPage() {
               {archived && (
                 <Badge
                   variant="neutral"
-                  className="bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300"
+                  className="bg-surface-low text-text-muted"
                 >
                   Archived
                 </Badge>
@@ -766,7 +766,7 @@ export function PatientRecordPage() {
             <p className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-sm text-text-muted">
               {ageLabel && (
                 <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays aria-hidden="true" className="size-3.5 text-teal-600 dark:text-teal-400" />
+                  <CalendarDays aria-hidden="true" className="size-3.5 text-cat-teal" />
                   <span className="font-medium text-text">
                     <span className="hidden sm:inline">{ageLabel}</span>
                     <span className="sm:hidden">{ageLabel.split(" recorded")[0]}</span>
@@ -776,13 +776,13 @@ export function PatientRecordPage() {
               {patient.sex && <span>{patient.sex}</span>}
               {patient.blood_group && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Droplets aria-hidden="true" className="size-3.5 text-red-500" />
+                  <Droplets aria-hidden="true" className="size-3.5 text-danger-text" />
                   Blood {patient.blood_group}
                 </span>
               )}
               {registrationDate && (
                 <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays aria-hidden="true" className="size-3.5 text-blue-500" />
+                  <CalendarDays aria-hidden="true" className="size-3.5 text-primary" />
                   Registered {formatDateIN(registrationDate)}
                 </span>
               )}
@@ -867,7 +867,7 @@ export function PatientRecordPage() {
           }}
           className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1 py-2.5 text-[12px] font-medium text-text outline-none transition-[transform,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
         >
-          <span className="flex size-11 items-center justify-center rounded-full bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+          <span className="flex size-11 items-center justify-center rounded-full bg-cat-teal-soft text-cat-teal">
             <Phone aria-hidden="true" className="size-5" />
           </span>
           Call
@@ -881,7 +881,7 @@ export function PatientRecordPage() {
           }}
           className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1 py-2.5 text-[12px] font-medium text-text outline-none transition-[transform,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] disabled:opacity-45"
         >
-          <span className="flex size-11 items-center justify-center rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+          <span className="flex size-11 items-center justify-center rounded-full bg-cat-violet-soft text-cat-violet">
             <CalendarPlus aria-hidden="true" className="size-5" />
           </span>
           Appointment
@@ -1002,7 +1002,7 @@ export function PatientRecordPage() {
       <div className="order-5 mt-4 hidden grid-cols-2 gap-3 sm:order-none sm:grid lg:grid-cols-4">
         <SummaryCard
           icon={CalendarDays}
-          iconClassName="bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400"
+          iconClassName="bg-primary-soft text-primary-hover"
           label="Next appointment"
           value={
             nextAppointment
@@ -1023,7 +1023,7 @@ export function PatientRecordPage() {
         />
         <SummaryCard
           icon={Stethoscope}
-          iconClassName="bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
+          iconClassName="bg-cat-teal-soft text-cat-teal"
           label="Last visit"
           value={visits[0] ? formatDateIN(visits[0].visited_at) : "—"}
           sub={
@@ -1035,7 +1035,7 @@ export function PatientRecordPage() {
         />
         <SummaryCard
           icon={ClipboardList}
-          iconClassName="bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+          iconClassName="bg-cat-violet-soft text-cat-violet"
           label="Active treatments"
           value={
             activeTreatment
@@ -1051,7 +1051,7 @@ export function PatientRecordPage() {
         />
         <SummaryCard
           icon={FolderOpen}
-          iconClassName="bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300"
+          iconClassName="bg-surface-low text-text-muted"
           label="Photos & documents"
           value={String(finalizedFiles.length)}
           sub={finalizedFiles.length === 1 ? "Saved file" : "Saved files"}
@@ -1142,7 +1142,7 @@ export function PatientRecordPage() {
             href="#visits"
             className="flex min-h-12 items-center gap-3 px-3.5 py-2.5 outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">
+            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-cat-teal-soft text-cat-teal">
               <Stethoscope className="size-[18px]" />
             </span>
             <span className="flex-1 text-sm font-medium">Last visit</span>
@@ -1155,7 +1155,7 @@ export function PatientRecordPage() {
             href="#treatments"
             className="flex min-h-12 items-center gap-3 px-3.5 py-2.5 outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
+            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-cat-violet-soft text-cat-violet">
               <ClipboardList className="size-[18px]" />
             </span>
             <span className="flex-1 text-sm font-medium">Active treatments</span>
@@ -1170,7 +1170,7 @@ export function PatientRecordPage() {
             href="#documents"
             className="flex min-h-12 items-center gap-3 px-3.5 py-2.5 outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300">
+            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted">
               <FolderOpen className="size-[18px]" />
             </span>
             <span className="flex-1 text-sm font-medium">Photos &amp; documents</span>
@@ -1455,18 +1455,18 @@ export function PatientRecordPage() {
                   const completed = treatment.status === "completed"
                   const statusTint =
                     treatment.status === "in_progress"
-                      ? "bg-violet-50 text-violet-700 ring-violet-300 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/25"
+                      ? "bg-cat-violet-soft text-cat-violet ring-cat-violet/30"
                       : completed
-                        ? "bg-emerald-50 text-emerald-700 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/25"
-                        : "bg-blue-50 text-blue-700 ring-blue-300 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/25"
+                        ? "bg-success-soft text-success-text ring-success/30"
+                        : "bg-primary-soft text-primary-hover ring-primary/30"
                   const lastSession = sessions[sessions.length - 1]
                   return (
                     <li
                       key={treatment.id}
                       className={`rounded-lg border border-border-subtle border-l-[3px] p-3.5 ${
                         completed
-                          ? "border-l-slate-300 bg-surface-low/50 opacity-80"
-                          : "border-l-violet-400 bg-surface-low/60"
+                          ? "border-l-border-strong bg-surface-low/50 opacity-80"
+                          : "border-l-cat-violet bg-surface-low/60"
                       }`}
                     >
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -1490,7 +1490,7 @@ export function PatientRecordPage() {
                           {treatment.tooth_numbers.map((tooth) => (
                             <span
                               key={tooth}
-                              className="rounded-sm border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs font-medium tabular-nums text-violet-800 dark:border-violet-500/25 dark:bg-violet-500/10 dark:text-violet-200"
+                              className="rounded-sm border border-cat-violet/30 bg-cat-violet-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-cat-violet"
                             >
                               {tooth}
                             </span>
@@ -1504,7 +1504,7 @@ export function PatientRecordPage() {
                         <p className="mt-1 text-sm whitespace-pre-wrap">{treatment.notes}</p>
                       )}
                       <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-text-muted">
-                        <History aria-hidden="true" className="size-3.5 text-violet-500" />
+                        <History aria-hidden="true" className="size-3.5 text-cat-violet" />
                         {sessions.length > 0 ? (
                           <>
                             {sessions.length} session{sessions.length === 1 ? "" : "s"}
@@ -1867,7 +1867,7 @@ export function PatientRecordPage() {
                     href={`tel:${String(number).replace(/[^+\d]/g, "")}`}
                     className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 text-base font-medium tabular-nums outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="flex size-9 items-center justify-center rounded-full bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                    <span className="flex size-9 items-center justify-center rounded-full bg-cat-teal-soft text-cat-teal">
                       <Phone aria-hidden="true" className="size-4" />
                     </span>
                     {String(number)}

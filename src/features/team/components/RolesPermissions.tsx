@@ -14,9 +14,9 @@ const ROLE_ICONS: Record<ClinicRole, React.ElementType> = {
 }
 
 const ROLE_TINTS: Record<ClinicRole, string> = {
-  super_admin: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
-  admin: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
-  staff: "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300",
+  super_admin: "bg-cat-violet-soft text-cat-violet",
+  admin: "bg-primary-soft text-primary-hover",
+  staff: "bg-surface-low text-text-muted",
 }
 
 /**

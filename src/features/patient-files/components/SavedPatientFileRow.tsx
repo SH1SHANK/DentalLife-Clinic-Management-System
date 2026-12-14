@@ -139,7 +139,7 @@ export function SavedPatientFileRow({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-10 text-destructive hover:bg-red-50 hover:text-destructive dark:hover:bg-red-500/10"
+              className="size-10 text-destructive hover:bg-danger-soft hover:text-destructive"
               disabled={busy || downloading}
               aria-label={`${action} ${file.original_file_name}`}
               title={action === "Retry deletion" ? "Retry deletion" : "Delete permanently"}

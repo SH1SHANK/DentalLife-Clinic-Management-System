@@ -28,7 +28,7 @@ export function PatientClinicalSection({
       title="Medical history & notes"
       description="Allergies, current medications, blood group, and clinical reminders."
       icon={HeartPulse}
-      iconClassName="text-rose-500"
+      iconClassName="text-danger-text"
     >
       <div className="flex min-w-0 flex-col gap-4">
 

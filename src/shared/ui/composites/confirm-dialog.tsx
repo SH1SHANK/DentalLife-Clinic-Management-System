@@ -36,7 +36,7 @@ export function ConfirmDialog({
         <AlertDialogPrimitive.Overlay
           className={cn(
             "fixed inset-0 z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)]",
-            isDark ? "bg-black/55" : "bg-[rgb(39_45_53/0.35)]",
+            "bg-black/45",
           )}
         />
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4 max-sm:items-end max-sm:p-0">

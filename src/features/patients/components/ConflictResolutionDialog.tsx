@@ -86,13 +86,13 @@ export function ConflictResolutionDialog({
                     </span>
                   </div>
                   <div className="grid grid-cols-[auto_1fr] gap-2 text-sm">
-                    <span className="font-medium text-blue-700 dark:text-blue-400">
+                    <span className="font-medium text-primary-hover">
                       Theirs:
                     </span>
                     <span>{conflict.current || "(empty)"}</span>
                   </div>
                   <div className="grid grid-cols-[auto_1fr] gap-2 text-sm">
-                    <span className="font-medium text-green-700 dark:text-green-400">
+                    <span className="font-medium text-success-text">
                       Yours:
                     </span>
                     <span>{conflict.local || "(empty)"}</span>

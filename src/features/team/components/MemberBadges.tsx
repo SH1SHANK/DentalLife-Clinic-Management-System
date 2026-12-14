@@ -31,7 +31,7 @@ export function MemberAvatar({
 export function RoleBadge({ role }: { role: ClinicRole }) {
   if (role === "super_admin") {
     return (
-      <Badge className="border-violet-600/30 bg-violet-600/10 text-violet-700 dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-300">
+      <Badge className="border-cat-violet/30 bg-cat-violet-soft text-cat-violet">
         <Crown aria-hidden="true" />
         Super Admin
       </Badge>
@@ -39,7 +39,7 @@ export function RoleBadge({ role }: { role: ClinicRole }) {
   }
   if (role === "admin") {
     return (
-      <Badge className="border-blue-600/30 bg-blue-600/10 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300">
+      <Badge className="border-primary/30 bg-primary-soft text-primary-hover">
         <ShieldCheck aria-hidden="true" />
         Admin
       </Badge>

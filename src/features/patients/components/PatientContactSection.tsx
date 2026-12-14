@@ -30,7 +30,7 @@ export function PatientContactSection({
       title="Contact information"
       description="Primary and secondary phone numbers, email, and residential address."
       icon={Phone}
-      iconClassName="text-teal-600 dark:text-teal-400"
+      iconClassName="text-cat-teal"
     >
       <div className="flex min-w-0 flex-col gap-4">
         {/* Phone | Secondary phone */}

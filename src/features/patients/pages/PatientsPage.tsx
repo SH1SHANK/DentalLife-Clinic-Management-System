@@ -668,36 +668,36 @@ export function PatientsPage() {
       label: "All patients",
       value: stats?.total,
       icon: Users,
-      iconClass: "bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400",
-      selectedClass: "bg-blue-50/80 dark:bg-blue-500/10",
-      barClass: "bg-blue-600 dark:bg-blue-400",
+      iconClass: "bg-primary-soft text-primary-hover",
+      selectedClass: "bg-primary-soft",
+      barClass: "bg-primary",
       filter: "all",
     },
     {
       label: "New this month",
       value: stats?.newThisMonth,
       icon: UserPlus,
-      iconClass: "bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300",
-      selectedClass: "bg-teal-50/80 dark:bg-teal-500/10",
-      barClass: "bg-teal-600 dark:bg-teal-400",
+      iconClass: "bg-cat-teal-soft text-cat-teal",
+      selectedClass: "bg-cat-teal-soft",
+      barClass: "bg-cat-teal",
       filter: "recent",
     },
     {
       label: "Upcoming",
       value: stats?.upcomingPatients,
       icon: CalendarDays,
-      iconClass: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
-      selectedClass: "bg-indigo-50/80 dark:bg-indigo-500/10",
-      barClass: "bg-indigo-600 dark:bg-indigo-400",
+      iconClass: "bg-cat-violet-soft text-cat-violet",
+      selectedClass: "bg-cat-violet-soft",
+      barClass: "bg-cat-violet",
       filter: "upcoming",
     },
     {
       label: "Active treatments",
       value: stats?.activeTreatmentPatients,
       icon: ClipboardList,
-      iconClass: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
-      selectedClass: "bg-violet-50/80 dark:bg-violet-500/10",
-      barClass: "bg-violet-600 dark:bg-violet-400",
+      iconClass: "bg-cat-violet-soft text-cat-violet",
+      selectedClass: "bg-cat-violet-soft",
+      barClass: "bg-cat-violet",
       filter: "active",
     },
   ]
@@ -824,7 +824,7 @@ export function PatientsPage() {
           aria-hidden="true"
           className={cn(
             "flex size-4 shrink-0 items-center justify-center rounded border",
-            checked ? "border-primary bg-primary text-white" : "border-border bg-surface",
+            checked ? "border-primary bg-primary text-on-primary" : "border-border bg-surface",
           )}
         >
           {checked && <Check className="size-3" />}
@@ -1054,7 +1054,7 @@ export function PatientsPage() {
               <SlidersHorizontal aria-hidden="true" className="size-4" />
               Filters
               {advancedCount > 0 && (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
                   {advancedCount}
                 </span>
               )}
@@ -1101,7 +1101,7 @@ export function PatientsPage() {
                   <SlidersHorizontal aria-hidden="true" className="size-4" />
                   <span className="hidden sm:inline">Filters</span>
                   {advancedCount > 0 && (
-                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white">
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
                       {advancedCount}
                     </span>
                   )}
@@ -1139,7 +1139,7 @@ export function PatientsPage() {
                           <span
                             aria-hidden="true"
                             className={`flex size-4 items-center justify-center rounded border ${
-                              visible ? "border-primary bg-primary text-white" : "border-border bg-surface"
+                              visible ? "border-primary bg-primary text-on-primary" : "border-border bg-surface"
                             }`}
                           >
                             {visible && <Check className="size-3" />}
@@ -1445,7 +1445,7 @@ export function PatientsPage() {
                             <TableCell className={cn("px-4", cellPad)}>
                               {nextParts ? (
                                 <span className="flex items-start gap-2">
-                                  <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                                  <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-hover" />
                                   <span className="min-w-0">
                                     <span className="block truncate text-sm font-medium text-text tabular-nums">
                                       {formatDateIN(nextParts.date)} · {nextParts.timeLabel}
@@ -1455,8 +1455,8 @@ export function PatientsPage() {
                                       {row.next_reason || "Appointment"}
                                     </span>
                                     {pastDueParts && (
-                                      <span className="flex items-center gap-1.5 text-xs text-amber-700 tabular-nums dark:text-amber-300">
-                                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+                                      <span className="flex items-center gap-1.5 text-xs text-warning-text tabular-nums">
+                                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
                                         Past due {formatDateIN(pastDueParts.date)}
                                         {pastDueCount > 1 ? ` · ${pastDueCount} unresolved` : ""}
                                       </span>
@@ -1465,16 +1465,16 @@ export function PatientsPage() {
                                 </span>
                               ) : pastDueParts ? (
                                 <span className="flex items-start gap-2">
-                                  <span aria-hidden="true" className="mt-[7px] size-2 shrink-0 rounded-full bg-amber-500" />
+                                  <span aria-hidden="true" className="mt-[7px] size-2 shrink-0 rounded-full bg-warning" />
                                   <span className="min-w-0">
                                     <span className="flex flex-wrap items-baseline gap-x-1.5">
-                                      <span className="text-sm font-medium text-amber-700 dark:text-amber-300">Past due</span>
+                                      <span className="text-sm font-medium text-warning-text">Past due</span>
                                       <span className="text-xs text-text-muted tabular-nums">
                                         {formatDateIN(pastDueParts.date)}
                                       </span>
                                     </span>
                                     {pastDueCount > 1 && (
-                                      <span className="block text-xs text-amber-700/90 dark:text-amber-300/90">
+                                      <span className="block text-xs text-warning-text">
                                         {pastDueCount} unresolved appointments
                                       </span>
                                     )}
@@ -1544,7 +1544,7 @@ export function PatientsPage() {
                                   {(row.past_due_start_at || phone) && <MenuSeparator />}
                                   {row.past_due_start_at && (
                                     <MenuItem
-                                      className="min-h-10 text-sm text-amber-700 dark:text-amber-300"
+                                      className="min-h-10 text-sm text-warning-text"
                                       onSelect={() => navigate(`/patients/${row.id}`)}
                                     >
                                       <CalendarDays aria-hidden="true" /> Resolve past-due appointment
@@ -1609,7 +1609,7 @@ export function PatientsPage() {
                                 {isoToKolkataParts(row.next_start_at).timeLabel}
                               </span>
                             ) : row.past_due_start_at ? (
-                              <span className="font-medium text-amber-700 dark:text-amber-300">
+                              <span className="font-medium text-warning-text">
                                 Past due {formatDateIN(isoToKolkataParts(row.past_due_start_at).date)}
                               </span>
                             ) : (
@@ -1798,7 +1798,7 @@ export function PatientsPage() {
                   {(previewPatient.past_due_count ?? 0) > 0 && previewPatient.past_due_start_at && (
                     <div>
                       <dt className="text-xs font-medium text-text-muted">Unresolved appointments</dt>
-                      <dd className="mt-0.5 font-medium text-amber-700 tabular-nums dark:text-amber-300">
+                      <dd className="mt-0.5 font-medium text-warning-text tabular-nums">
                         Past due · {formatDateIN(isoToKolkataParts(previewPatient.past_due_start_at).date)}
                         {(previewPatient.past_due_count ?? 0) > 1
                           ? ` · ${previewPatient.past_due_count} appointments`

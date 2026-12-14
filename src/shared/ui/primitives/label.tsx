@@ -14,7 +14,7 @@ function Label({
       data-slot="label"
       tremor-id="tremor-raw"
       className={cn(
-        "flex items-center gap-2 text-sm leading-none font-medium text-gray-900 select-none dark:text-gray-50 group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:text-gray-400 peer-disabled:cursor-not-allowed peer-disabled:text-gray-400",
+        "flex items-center gap-2 text-sm leading-none font-medium text-text select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:text-text-muted peer-disabled:cursor-not-allowed peer-disabled:text-text-muted",
         className,
       )}
       {...props}

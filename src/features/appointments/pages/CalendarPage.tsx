@@ -109,11 +109,11 @@ function rangeLabel(view: CalendarView, days: Date[]) {
 }
 
 const STATUS_FILTERS = [
-  { id: "scheduled", label: "Scheduled", dot: "bg-blue-500" },
-  { id: "completed", label: "Completed", dot: "bg-emerald-500" },
-  { id: "cancelled", label: "Cancelled", dot: "bg-red-500" },
-  { id: "no_show", label: "No show", dot: "bg-slate-400" },
-  { id: "pastdue", label: "Past due", dot: "bg-amber-500" },
+  { id: "scheduled", label: "Scheduled", dot: "bg-primary" },
+  { id: "completed", label: "Completed", dot: "bg-[var(--status-completed-fg)]" },
+  { id: "cancelled", label: "Cancelled", dot: "bg-[var(--status-cancelled-fg)]" },
+  { id: "no_show", label: "No show", dot: "bg-text-muted" },
+  { id: "pastdue", label: "Past due", dot: "bg-warning" },
 ] as const
 
 function StatusFilterList({
@@ -246,7 +246,7 @@ function AgendaList({
                         appointment.id === selectedAppointmentId
                           ? "bg-primary-soft/60"
                           : pastDue
-                            ? "bg-amber-50/70 dark:bg-amber-500/5"
+                            ? "bg-warning-soft"
                             : ""
                       }`}
                     >
@@ -265,7 +265,7 @@ function AgendaList({
                         </span>
                       </span>
                       {pastDue && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
                           Past due
                         </span>
                       )}
@@ -358,7 +358,7 @@ function DailyAgendaPanel({
               <section key={group.id} className="mt-4" aria-label={group.label}>
                 <h4
                   className={`text-xs font-semibold tracking-wide uppercase ${
-                    group.id === "attention" ? "text-amber-600 dark:text-amber-400" : "text-text-muted"
+                    group.id === "attention" ? "text-warning-text" : "text-text-muted"
                   }`}
                 >
                   {group.label}
@@ -1181,7 +1181,7 @@ export function CalendarPage() {
                 {hiddenStatuses.size > 0 && (
                   <span
                     aria-label={`${hiddenStatuses.size} filters active`}
-                    className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white"
+                    className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary"
                   >
                     {hiddenStatuses.size}
                   </span>
@@ -1325,8 +1325,8 @@ export function CalendarPage() {
             <dl className="mt-2.5 space-y-1.5 text-sm">
               {[
                 { label: "Appointments", value: dayCounts.total, cls: "text-foreground" },
-                { label: "Upcoming", value: dayCounts.upcoming, cls: "text-blue-600 dark:text-blue-400" },
-                { label: "Completed", value: dayCounts.completed, cls: "text-emerald-600 dark:text-emerald-400" },
+                { label: "Upcoming", value: dayCounts.upcoming, cls: "text-primary-hover" },
+                { label: "Completed", value: dayCounts.completed, cls: "text-success-text" },
               ].map((row) => (
                 <div key={row.label} className="flex items-baseline justify-between gap-3">
                   <dt className="text-text-muted">{row.label}</dt>
@@ -1337,16 +1337,16 @@ export function CalendarPage() {
               ))}
               {dayCounts.pastdue > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-amber-700 dark:text-amber-300">Past due</dt>
-                  <dd className="font-heading text-base font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                  <dt className="text-warning-text">Past due</dt>
+                  <dd className="font-heading text-base font-semibold text-warning-text tabular-nums">
                     {dayCounts.pastdue}
                   </dd>
                 </div>
               )}
               {dayCounts.noVisitRecorded > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-amber-700 dark:text-amber-300">No visit recorded</dt>
-                  <dd className="font-heading text-base font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                  <dt className="text-warning-text">No visit recorded</dt>
+                  <dd className="font-heading text-base font-semibold text-warning-text tabular-nums">
                     {dayCounts.noVisitRecorded}
                   </dd>
                 </div>

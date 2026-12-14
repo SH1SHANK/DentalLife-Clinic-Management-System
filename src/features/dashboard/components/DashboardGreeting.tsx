@@ -27,7 +27,7 @@ const GREETING_ICONS: Record<
 > = {
   sunrise: {
     Icon: Sunrise,
-    tint: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+    tint: "bg-warning-soft text-warning-text",
   },
   sun: {
     Icon: Sun,
@@ -35,7 +35,7 @@ const GREETING_ICONS: Record<
   },
   sunset: {
     Icon: Sunset,
-    tint: "bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300",
+    tint: "bg-warning-soft text-warning-text",
   },
   moon: {
     Icon: MoonStar,

@@ -24,7 +24,7 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
       title="Treatment done"
       description="Select procedures completed and the treatment date."
       icon={ClipboardList}
-      iconClassName="text-violet-600 dark:text-violet-400"
+      iconClassName="text-cat-violet"
     >
       <div className="flex min-w-0 flex-col gap-4">
         <fieldset className="flex flex-col gap-2">

@@ -71,14 +71,14 @@ export function ClinicalQuickActions({
           onClick={onNewAppointment}
           className={cn(
             tileClass,
-            "border border-border bg-surface text-foreground hover:border-indigo-400/60 hover:bg-hover-subtle dark:hover:border-indigo-400/40",
+            "border border-border bg-surface text-foreground hover:border-cat-violet/60 hover:bg-hover-subtle dark:hover:border-cat-violet/40",
           )}
         >
-          <span className={cn(iconBox, "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300")}>
+          <span className={cn(iconBox, "bg-cat-violet-soft text-cat-violet")}>
             <CalendarPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="w-full min-w-0 text-center @lg:w-auto @lg:text-left">
-            <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-indigo-700 @lg:truncate @lg:text-sm @lg:leading-5 dark:group-hover:text-indigo-300">
+            <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-cat-violet @lg:truncate @lg:text-sm @lg:leading-5">
               <span className="@lg:hidden">Appointment</span>
               <span className="hidden @lg:inline">New appointment</span>
             </span>
@@ -86,7 +86,7 @@ export function ClinicalQuickActions({
               Schedule a consultation.
             </span>
           </span>
-          {arrow("text-indigo-600 dark:text-indigo-300")}
+          {arrow("text-cat-violet")}
         </button>
       )}
 
@@ -96,21 +96,21 @@ export function ClinicalQuickActions({
           onClick={onNewVisit}
           className={cn(
             tileClass,
-            "border border-border bg-surface text-foreground hover:border-teal-600/40 hover:bg-hover-subtle",
+            "border border-border bg-surface text-foreground hover:border-cat-teal/50 hover:bg-hover-subtle",
           )}
         >
-          <span className={cn(iconBox, "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300")}>
+          <span className={cn(iconBox, "bg-cat-teal-soft text-cat-teal")}>
             <Stethoscope aria-hidden="true" className="size-5" />
           </span>
           <span className="w-full min-w-0 text-center @lg:w-auto @lg:text-left">
-            <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-teal-700 @lg:truncate @lg:text-sm @lg:leading-5 dark:group-hover:text-teal-300">
+            <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-cat-teal @lg:truncate @lg:text-sm @lg:leading-5">
               New visit
             </span>
             <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
               Record a walk-in or consultation.
             </span>
           </span>
-          {arrow("text-teal-600 dark:text-teal-300")}
+          {arrow("text-cat-teal")}
         </button>
       )}
     </section>

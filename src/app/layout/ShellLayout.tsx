@@ -274,7 +274,7 @@ function QuickActionsMenu({
         {canRegister && (
           <QuickActionItem
             icon={UserPlus}
-            tint="bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
+            tint="bg-primary-soft text-primary-hover"
             label="Register patient"
             onSelect={() => onNavigate("/patients/new")}
           />
@@ -282,7 +282,7 @@ function QuickActionsMenu({
         {canBook && (
           <QuickActionItem
             icon={CalendarPlus}
-            tint="bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
+            tint="bg-cat-teal-soft text-cat-teal"
             label="Book appointment"
             onSelect={() => onNavigate("/calendar?newAppointment=1")}
           />
@@ -290,7 +290,7 @@ function QuickActionsMenu({
         {recordPatientId && canRegister && (
           <QuickActionItem
             icon={Stethoscope}
-            tint="bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+            tint="bg-cat-violet-soft text-cat-violet"
             label="New visit"
             onSelect={() => {
               window.dispatchEvent(
@@ -302,14 +302,14 @@ function QuickActionsMenu({
         {onTeamPage && canInvite && (
           <QuickActionItem
             icon={Users}
-            tint="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+            tint="bg-success-soft text-success-text"
             label="Invite staff"
             onSelect={() => onNavigate("/team?invite=1")}
           />
         )}
         <QuickActionItem
           icon={Search}
-          tint="bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+          tint="bg-cat-violet-soft text-cat-violet"
           label="Find patient"
           shortcut={shortcutLabel}
           onSelect={onOpenPalette}
@@ -829,7 +829,7 @@ export function ShellLayout({
                 label: "My profile",
                 href: "/profile",
                 icon: User,
-                tint: "bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400",
+                tint: "bg-primary-soft text-primary-hover",
               },
               ...(canViewTeam
                 ? [
@@ -837,7 +837,7 @@ export function ShellLayout({
                       label: "Team & Access",
                       href: "/team",
                       icon: ShieldCheck,
-                      tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
+                      tint: "bg-cat-violet-soft text-cat-violet",
                     },
                   ]
                 : []),
@@ -847,7 +847,7 @@ export function ShellLayout({
                       label: "Clinic administration",
                       href: "/profile?tab=administration",
                       icon: Building2,
-                      tint: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
+                      tint: "bg-cat-violet-soft text-cat-violet",
                     },
                   ]
                 : []),
@@ -855,7 +855,7 @@ export function ShellLayout({
                 label: "Appearance & preferences",
                 href: "/profile?tab=preferences",
                 icon: Palette,
-                tint: "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+                tint: "bg-cat-teal-soft text-cat-teal",
               },
             ].map((item) => (
               <Link

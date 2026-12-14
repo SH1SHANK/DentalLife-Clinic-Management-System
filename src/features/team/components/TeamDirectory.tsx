@@ -234,7 +234,7 @@ export function TeamDirectory({
           <SlidersHorizontal aria-hidden="true" className="size-4" />
           Filters
           {activeFilterCount > 0 && (
-            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white">
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-on-primary">
               {activeFilterCount}
             </span>
           )}

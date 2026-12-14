@@ -143,7 +143,7 @@ export function TeamPage() {
       value: loading ? undefined : activeUsers,
       hint: `${activeAdmins} admin${activeAdmins === 1 ? "" : "s"} · ${activeStaff} staff`,
       icon: Users,
-      iconClass: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
+      iconClass: "bg-success-soft text-success-text",
       selected: statusFilter === "active",
       onSelect: () => setStatusFilter(statusFilter === "active" ? "all" : "active"),
     },
@@ -154,8 +154,8 @@ export function TeamPage() {
       icon: Clock3,
       iconClass:
         pendingRequests.length > 0
-          ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
-          : "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300",
+          ? "bg-warning-soft text-warning-text"
+          : "bg-surface-low text-text-muted",
       selected: false,
       onSelect: pendingRequests.length > 0 ? scrollToPending : undefined,
     },
@@ -164,7 +164,7 @@ export function TeamPage() {
       value: loading ? undefined : deactivatedCount,
       hint: "Access disabled",
       icon: UserMinus,
-      iconClass: "bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300",
+      iconClass: "bg-surface-low text-text-muted",
       selected: statusFilter === "deactivated",
       onSelect: () => setStatusFilter(statusFilter === "deactivated" ? "all" : "deactivated"),
     },

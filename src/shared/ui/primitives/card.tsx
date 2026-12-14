@@ -42,7 +42,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "font-semibold text-text dark:text-gray-50",
+        "font-semibold text-text",
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-text-muted dark:text-gray-400", className)}
+      className={cn("text-sm text-text-muted", className)}
       {...props}
     />
   )

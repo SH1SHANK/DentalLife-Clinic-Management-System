@@ -92,7 +92,65 @@ export function TermsPage() {
 
           <section className="pt-6">
             <h2 className="text-base font-semibold text-text">
-              6. Contact
+              6. Availability
+            </h2>
+            <p className="mt-2">
+              DentalLife is provided for the clinic&apos;s internal use. The
+              clinic remains responsible for verifying clinical records,
+              maintaining its own operational backups and continuity
+              arrangements, and for decisions taken using information shown in
+              the system. Service interruptions may occur during maintenance,
+              provider outages, or loss of connectivity; the appointment record
+              in DentalLife remains authoritative over third-party calendar
+              copies.
+            </p>
+          </section>
+
+          <section className="pt-6">
+            <h2 className="text-base font-semibold text-text">
+              7. Intellectual Property
+            </h2>
+            <p className="mt-2">
+              The DentalLife application, its design, and its underlying
+              software are owned by their respective rights holders and
+              licensed for use as part of the clinic&apos;s system. Clinical
+              records entered through the application belong to the clinic&apos;s
+              practice records. Open-source components are used under their
+              respective licences.
+            </p>
+          </section>
+
+          <section className="pt-6">
+            <h2 className="text-base font-semibold text-text">
+              8. Governing Law
+            </h2>
+            <p className="mt-2">
+              These Terms are governed by the laws applicable to the
+              clinic&apos;s place of operation in India.
+            </p>
+          </section>
+
+          <section className="pt-6">
+            <h2 className="text-base font-semibold text-text">
+              9. Third-Party Notices
+            </h2>
+            <p className="mt-2">
+              DentalLife includes open-source components, used under their
+              respective licences: React, React Router, Radix UI primitives,
+              TanStack Query, Tailwind CSS, Motion, Sonner, cmdk, Zod,
+              Supabase JS, libphonenumber-js, p-limit, clsx, tailwind-merge,
+              React Hook Form, and React Error Boundary (MIT); class-variance-authority
+              (Apache-2.0); Lucide icons (ISC); JSZip (MIT or GPL-3.0-or-later,
+              used under MIT); Workbox (MIT). The Manrope and Outfit fonts are
+             used under the SIL Open Font License 1.1. Avatar illustrations
+              ("Gaze 3D" by DiceBear) are licensed under CC0 1.0. Full licence
+              texts accompany each component in its distribution package.
+            </p>
+          </section>
+
+          <section className="pt-6">
+            <h2 className="text-base font-semibold text-text">
+              10. Contact
             </h2>
             <p className="mt-2">
               Questions regarding these Terms of Service may be directed to{" "}

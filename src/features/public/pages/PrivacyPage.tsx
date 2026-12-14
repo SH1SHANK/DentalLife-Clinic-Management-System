@@ -20,7 +20,10 @@ export function PrivacyPage() {
           This Privacy Policy explains how DentalLife Clinic Management System
           (&ldquo;DentalLife&rdquo;) collects, uses, stores, and protects
           information when clinic staff and administrators use the application
-          and its optional Google integrations.
+          and its optional Google integrations. DentalLife is operated by the
+          clinic for its own staff; the clinic is responsible for the patient
+          and staff information processed in the system. Infrastructure
+          providers acting as processors are listed in section 4.
         </p>
 
         <div className="mt-8 space-y-8 divide-y divide-border text-sm leading-relaxed text-text-muted">
@@ -83,7 +86,7 @@ export function PrivacyPage() {
 
           <section className="pt-6">
             <h2 className="text-base font-semibold text-text">
-              3. How Information Is Used &amp; Stored
+              3. How Information Is Used, Stored &amp; Secured
             </h2>
             <p className="mt-2">
               All clinical and administrative data is used exclusively to operate
@@ -91,25 +94,64 @@ export function PrivacyPage() {
               access workflows. Patient files are stored privately in Cloudflare
               R2. Only authorized staff can request short-lived access links.
             </p>
-          </section>
-
-          <section className="pt-6">
-            <h2 className="text-base font-semibold text-text">
-              4. Data Sharing &amp; Retention
-            </h2>
             <p className="mt-2">
-              DentalLife does not sell or rent personal or clinical data to third
-              parties. Data is processed only by infrastructure providers
-              required for the database, authentication, file storage and optional
-              appointment invitations. Clinic administrators may deactivate
-              staff accounts, archive patient records, or disconnect Google
-              Calendar at any time.
+              Security measures include: access limited to individually approved
+              staff accounts with clinic-defined roles (staff, administrator,
+              super-administrator); database-level access rules that only permit
+              active staff accounts; encrypted connections (HTTPS) for all
+              application traffic; private file storage with short-lived,
+              per-request access links; and audit records of sensitive actions
+              (for example file previews, downloads, and settings changes) kept
+              for clinic administration and security review.
             </p>
           </section>
 
           <section className="pt-6">
             <h2 className="text-base font-semibold text-text">
-              5. Contact
+              4. Processors, Sharing, Transfers &amp; Retention
+            </h2>
+            <p className="mt-2">
+              DentalLife does not sell or rent personal or clinical data to third
+              parties. Data is processed only by the providers required to run
+              the service: Supabase (database and sign-in hosting), Cloudflare
+              (application hosting and private file storage), and — only when
+              the clinic enables them — Google (calendar invitations and staff
+              sign-in). Depending on these providers&apos; infrastructure, data
+              may be processed on servers located outside India. Clinic
+              administrators may deactivate staff accounts, archive patient
+              records, or disconnect Google Calendar at any time.
+            </p>
+            <p className="mt-2">
+              Retention: staff account data is kept while the account is active
+              and as needed thereafter for security and audit records. Patient
+              and clinical records are retained for the period the clinic
+              determines under applicable professional and legal record-keeping
+              obligations; records are not automatically deleted by the system.
+              Backup copies, when enabled by the clinic operator, are retained
+              on a rolling daily basis and expire after a defined period.
+            </p>
+          </section>
+
+          <section className="pt-6">
+            <h2 className="text-base font-semibold text-text">
+              5. Your Rights &amp; Grievances
+            </h2>
+            <p className="mt-2">
+              Patients and staff may contact the clinic at the email in section 6
+              to request access to their personal information, correction of
+              inaccurate or incomplete information, or erasure where applicable.
+              Erasure may be limited where the clinic must retain records under
+              applicable law or professional obligations, or where the request
+              concerns another person&apos;s data. If a patient is a minor, a
+              parent or lawful guardian may make these requests on their behalf.
+              The clinic will acknowledge grievances and privacy requests and
+              respond within a reasonable period.
+            </p>
+          </section>
+
+          <section className="pt-6">
+            <h2 className="text-base font-semibold text-text">
+              6. Contact
             </h2>
             <p className="mt-2">
               For privacy questions, data access requests, or integration

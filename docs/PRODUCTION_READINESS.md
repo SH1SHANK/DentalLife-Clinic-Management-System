@@ -174,6 +174,18 @@ so no record-age deletion exists anywhere (correctly — clinical retention is
 an owner/legal decision, not a code default).
 Remediation: expand both pages with factual technical content (Phase 8);
 owner/counsel approval remains a Legal-gate requirement. Nothing invented.
+**Resolution (content):** both pages expanded — responsible-party framing
+without invented entity details, processor list (Supabase/Cloudflare/Google),
+security measures, retention approach, possible non-India processing,
+patient/staff rights and guardian requests, availability and IP terms,
+Indian governing-law statement, and an evidence-based third-party notices
+section (licence types read from installed package metadata; DiceBear
+Gaze 3D is CC0). **Still blocked:** owner/counsel approval, confirmation of
+the legal entity/jurisdiction wording, and concrete retention periods.
+Research limitation recorded honestly: authoritative web sources were
+unreachable from this environment during the pass (search provider HTTP 402,
+MeitY HTTP 403), so DPDP Act/Rules commencement and CERT-In applicability
+must be verified by counsel against current sources before approval.
 
 ### PR-10 — Single-operator recovery · P2 · Open (Phase 7/10)
 Evidence: exactly 1 `staff` row (the super_admin/owner). Owner account

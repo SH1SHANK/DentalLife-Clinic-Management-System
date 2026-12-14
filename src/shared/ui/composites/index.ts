@@ -37,3 +37,5 @@ export {
 } from "@/shared/ui/composites/popover"
 export { EmptyState } from "@/shared/ui/composites/empty-state"
 export { LoadingState } from "@/shared/ui/composites/loading-state"
+export { ErrorPage, DiagnosticDetails } from "@/shared/ui/composites/error-page"
+export { CopyFeedbackButton } from "@/shared/ui/composites/copy-feedback-button"

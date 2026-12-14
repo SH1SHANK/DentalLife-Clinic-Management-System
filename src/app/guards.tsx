@@ -9,6 +9,8 @@ import {
 import { notifyError } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
 import { LoadingState } from "@/shared/ui/composites/loading-state"
+import { ErrorPage } from "@/shared/ui/composites/error-page"
+import { classifyError } from "@/shared/lib/error-kind"
 
 export function FullPageLoading({ label = "Loading DentalLife…" }: { label?: string }) {
   return <LoadingState variant="page" label={label} />
@@ -107,28 +109,27 @@ export function RequireCapability({ capability }: { capability: Capability }) {
 
 export function NotFoundPage() {
   const { can } = useAuth()
+  const classified = classifyError({ status: 404 })
   return (
-    <div className="flex min-h-64 items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-lg border border-border bg-surface p-6 text-center shadow-xs">
-        <h1 className="font-heading text-lg font-semibold text-text">
-          Page not found
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-text-muted">
-          That page doesn't exist in DentalLife. Your saved work is unaffected.
-        </p>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-          {can("patients.view") && (
-            <Button asChild>
-              <Link to="/patients">Patients</Link>
-            </Button>
-          )}
-          {can("dashboard.view") && (
-            <Button variant="outline" asChild>
-              <Link to="/today">Today</Link>
-            </Button>
-          )}
-        </div>
-      </div>
+    <div className="flex min-h-64 items-center justify-center">
+      <ErrorPage
+        classified={classified}
+        diagnostic={{ classified, route: window.location.pathname }}
+        actions={
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {can("patients.view") && (
+              <Button asChild>
+                <Link to="/patients">Patients</Link>
+              </Button>
+            )}
+            {can("dashboard.view") && (
+              <Button variant="outline" asChild>
+                <Link to="/today">Today</Link>
+              </Button>
+            )}
+          </div>
+        }
+      />
     </div>
   )
 }

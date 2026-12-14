@@ -50,14 +50,12 @@ export function ContextualTip({ surface, permission, intervalMs = 12_000, paused
   const reducedMotion = usePrefersReducedMotion()
   const [hovered, setHovered] = React.useState(false)
   const [focused, setFocused] = React.useState(false)
-  const lastIdRef = React.useRef<string | null>(null)
-  const [current, setCurrent] = React.useState<DentalifeMessage | null>(() => {
-    const picked = selectDentalifeMessage({ surface, permission })
-    lastIdRef.current = picked?.id ?? null
-    return picked
-  })
+  const [current, setCurrent] = React.useState<DentalifeMessage | null>(() =>
+    selectDentalifeMessage({ surface, permission }),
+  )
 
   const pausedNow = paused || hovered || focused
+  const currentId = current?.id ?? null
 
   React.useEffect(() => {
     if (pausedNow) return
@@ -66,15 +64,12 @@ export function ContextualTip({ surface, permission, intervalMs = 12_000, paused
       const next = selectDentalifeMessage({
         surface,
         permission,
-        excludeIds: lastIdRef.current ? [lastIdRef.current] : [],
+        excludeIds: currentId ? [currentId] : [],
       })
-      if (next) {
-        lastIdRef.current = next.id
-        setCurrent(next)
-      }
+      if (next) setCurrent(next)
     }, intervalMs)
     return () => clearInterval(timer)
-  }, [surface, permission, intervalMs, pausedNow])
+  }, [surface, permission, intervalMs, pausedNow, currentId])
 
   if (!current) return null
 

@@ -1,30 +1,37 @@
 import * as React from "react"
+import { Link, useRouteError } from "react-router"
 import { RefreshCw } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
-import { ErrorState } from "@/shared/ui/composites/error-state"
+import { ErrorPage } from "@/shared/ui/composites/error-page"
+import { classifyError } from "@/shared/lib/error-kind"
 import { ErrorBoundary as ReactErrorBoundary } from "react-error-boundary"
 
-interface AppErrorFallbackProps {
-  title?: string
-  description?: string
-  onReset?: () => void
-  onReload?: () => void
-}
-
 /**
- * Accessible recovery screen for unexpected UI or route rendering errors.
- * Never renders stack traces or clinical state.
+ * Classified recovery screen for unexpected UI or route rendering
+ * errors. Copy follows the error kind (404 detour, failed-import
+ * update hint, session expired, …) with a sanitized, copyable
+ * diagnostic report. Never renders stack traces or clinical state,
+ * and never clears authentication state.
  */
 export function AppErrorFallback({
-  title = "Something went wrong",
-  description = "DentalLife encountered an unexpected display error. Your clinical records were not modified. Try again or reload the page.",
+  error,
   onReset,
   onReload = () => window.location.reload(),
-}: AppErrorFallbackProps) {
+}: {
+  error?: unknown
+  onReset?: () => void
+  onReload?: () => void
+}) {
+  const classified = classifyError(error)
+  const message = error instanceof Error ? error.message : undefined
   return (
-    <ErrorState
-      title={title}
-      description={description}
+    <ErrorPage
+      classified={classified}
+      diagnostic={{
+        classified,
+        message,
+        route: typeof window !== "undefined" ? window.location.pathname : undefined,
+      }}
       actions={
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {onReset ? (
@@ -50,15 +57,18 @@ interface ErrorBoundaryProps {
 
 /**
  * Application-level error boundary (react-error-boundary, adopted 11.9 —
- * replaces a hand-written class boundary). Errors are intentionally not
- * logged: raw errors can carry clinical context in their messages.
+ * replaces a hand-written class boundary). Errors are classified for
+ * copy/diagnostics only; raw errors can carry clinical context, so the
+ * diagnostic report passes through the allowlist scrubber and nothing
+ * is sent anywhere.
  */
 export function ErrorBoundary({ children, onReset, onReload }: ErrorBoundaryProps) {
   return (
     <ReactErrorBoundary
       onError={() => {}}
-      fallbackRender={({ resetErrorBoundary }) => (
+      fallbackRender={({ error, resetErrorBoundary }) => (
         <AppErrorFallback
+          error={error}
           onReset={() => {
             onReset?.()
             resetErrorBoundary()
@@ -73,11 +83,31 @@ export function ErrorBoundary({ children, onReset, onReload }: ErrorBoundaryProp
 }
 
 export function RouteErrorFallback() {
+  const error = useRouteError()
+  return <RouteErrorContent error={error} />
+}
+
+export function RouteErrorContent({ error }: { error?: unknown }) {
+  const classified = classifyError(error)
+  const message = error instanceof Error ? error.message : undefined
   return (
-    <AppErrorFallback
-      title="Unable to display this page"
-      description="This view encountered an unexpected error. Try reloading or returning to the patients list."
-      onReset={() => window.location.assign("/patients")}
+    <ErrorPage
+      classified={classified}
+      diagnostic={{
+        classified,
+        message,
+        route: typeof window !== "undefined" ? window.location.pathname : undefined,
+      }}
+      actions={
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <Button type="button" asChild>
+            <Link to="/today">Go to overview</Link>
+          </Button>
+          <Button type="button" variant="outline" onClick={() => window.location.reload()}>
+            Reload page
+          </Button>
+        </div>
+      }
     />
   )
 }

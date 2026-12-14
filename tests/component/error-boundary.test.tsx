@@ -1,10 +1,11 @@
 import { render, screen } from "@testing-library/react"
+import { MemoryRouter } from "react-router"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, test, vi } from "vitest"
 import {
   AppErrorFallback,
   ErrorBoundary,
-  RouteErrorFallback,
+  RouteErrorContent,
 } from "@/app/ErrorBoundary"
 
 function Bomb({ getShouldThrow }: { getShouldThrow: () => boolean }) {
@@ -31,7 +32,7 @@ describe("ErrorBoundary & resilience fallbacks", () => {
 
     const alert = screen.getByRole("alert")
     expect(alert).toBeInTheDocument()
-    expect(screen.getByText("Something went wrong")).toBeInTheDocument()
+    expect(screen.getByText(/couldn't load/i)).toBeInTheDocument()
     expect(alert.textContent).not.toContain("OP-2026-0501")
     expect(alert.textContent).not.toContain("Sensitive clinical failure")
 
@@ -51,10 +52,14 @@ describe("ErrorBoundary & resilience fallbacks", () => {
   })
 
   test("RouteErrorFallback renders accessible route recovery UI", () => {
-    render(<RouteErrorFallback />)
+    render(
+      <MemoryRouter>
+        <RouteErrorContent error={{ status: 404 }} />
+      </MemoryRouter>,
+    )
     expect(screen.getByRole("alert")).toBeInTheDocument()
-    expect(screen.getByText("Unable to display this page")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument()
+    expect(screen.getByText(/detour/i)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /go to overview/i })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /reload page/i })).toBeInTheDocument()
   })
 })

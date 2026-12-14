@@ -1,7 +1,7 @@
-import * as React from "react"
-import { Check, Copy, Mail, MessageCircle, Share2 } from "lucide-react"
+import { Mail, MessageCircle, Share2 } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Input } from "@/shared/ui/primitives/input"
+import { CopyFeedbackButton } from "@/shared/ui/composites/copy-feedback-button"
 import { notifySuccess } from "@/shared/lib/toast"
 import {
   buildInvitationMessage,
@@ -33,7 +33,6 @@ export function ShareInvitationPanel({
   clinicName,
   onShared,
 }: ShareInvitationPanelProps) {
-  const [copied, setCopied] = React.useState(false)
   const { link, invitation } = result
   const messageInput: InvitationMessageInput = {
     recipientName,
@@ -63,14 +62,11 @@ export function ShareInvitationPanel({
   }
 
   async function copyLink() {
-    if (await copyText(link, "Invitation link copied.")) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    }
+    return copyText(link, "Invitation link copied.")
   }
 
   async function copyMessage() {
-    await copyText(message, "Invitation message copied.")
+    return copyText(message, "Invitation message copied.")
   }
 
   async function nativeShare() {
@@ -103,10 +99,12 @@ export function ShareInvitationPanel({
           className="min-w-0 flex-1 text-xs"
           onFocus={(e) => e.target.select()}
         />
-        <Button type="button" variant="primary" className="h-10 shrink-0 pointer-coarse:h-11" onClick={() => void copyLink()}>
-          {copied ? <Check data-icon="inline-start" aria-hidden="true" /> : <Copy data-icon="inline-start" aria-hidden="true" />}
-          {copied ? "Copied" : "Copy invitation link"}
-        </Button>
+        <CopyFeedbackButton
+          variant="primary"
+          className="h-10 shrink-0 pointer-coarse:h-11"
+          label="Copy invitation link"
+          onCopy={copyLink}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -128,10 +126,12 @@ export function ShareInvitationPanel({
             Share…
           </Button>
         ) : null}
-        <Button type="button" variant="outline" className="h-10 w-full pointer-coarse:h-11" onClick={() => void copyMessage()}>
-          <Copy data-icon="inline-start" aria-hidden="true" />
-          Copy invitation message
-        </Button>
+        <CopyFeedbackButton
+          variant="outline"
+          className="h-10 w-full pointer-coarse:h-11"
+          label="Copy invitation message"
+          onCopy={copyMessage}
+        />
       </div>
     </div>
   )

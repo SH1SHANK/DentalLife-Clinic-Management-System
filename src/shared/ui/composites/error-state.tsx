@@ -14,12 +14,14 @@ export function ErrorState({
   actions,
   variant = "page",
   className,
+  icon,
 }: {
   title: string
   description?: string
   actions?: ReactNode
   variant?: "page" | "inline"
   className?: string
+  icon?: ReactNode
 }) {
   if (variant === "inline") {
     return (
@@ -50,7 +52,7 @@ export function ErrorState({
     >
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center shadow-sm">
         <div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <AlertTriangle className="size-5" aria-hidden="true" />
+          {icon ?? <AlertTriangle className="size-5" aria-hidden="true" />}
         </div>
         <h1 className="font-heading text-lg font-semibold text-foreground">{title}</h1>
         {description ? (

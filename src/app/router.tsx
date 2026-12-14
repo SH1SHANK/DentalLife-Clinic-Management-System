@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react"
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
 import { useAuth, type Capability } from "@/features/auth"
 import { useWorkspacePreferences } from "@/shared/lib/preferences"
-import { RouteErrorFallback } from "./ErrorBoundary"
+import { ErrorBoundary, RouteErrorFallback } from "./ErrorBoundary"
 import { FullPageLoading, NotFoundPage, RequireAuthentication, RequireCapability } from "./guards"
 import { showcaseRoute } from "./showcase/showcase-route"
 import {
@@ -67,9 +67,11 @@ const routes: RouteObject[] = [
         children: [
           {
             element: (
-              <Suspense fallback={<FullPageLoading label="Getting your workspace ready…" />}>
-                <AppLayout />
-              </Suspense>
+              <ErrorBoundary>
+                <Suspense fallback={<FullPageLoading label="Getting your workspace ready…" />}>
+                  <AppLayout />
+                </Suspense>
+              </ErrorBoundary>
             ),
             children: [
               guardedPage("/today", "dashboard.view", <DashboardPage />, "Getting your workspace ready…"),

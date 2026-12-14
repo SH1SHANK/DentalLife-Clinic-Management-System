@@ -4,6 +4,16 @@ import path from 'node:path'
 import { defineConfig, type Plugin, type UserConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { assertRegularBuildOutput } from './tests/guard/test-environment.ts'
+import { execSync } from 'node:child_process'
+
+function resolveBuildId(): string {
+  if (process.env.VITE_APP_BUILD_ID) return process.env.VITE_APP_BUILD_ID
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim() || 'dev'
+  } catch {
+    return 'dev'
+  }
+}
 
 // Test artifacts belong to vite.test.config.ts; a regular build must never
 // write into that directory and must never be served to the browser suite.
@@ -110,6 +120,9 @@ function pwaPlugin(): Plugin[] {
 // never inherits the regular-build guard and vice versa.
 export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
   return {
+    define: {
+      'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(resolveBuildId()),
+    },
     build: {
       // Stable vendor chunks (Pass II WS6): React and Supabase JS change
       // rarely, so isolating them keeps their content hashes stable across

@@ -16,4 +16,4 @@ try {
     if (prefs.textSize && prefs.textSize !== "standard") root.dataset.textSize = prefs.textSize;
     if (prefs.motion === "reduced") root.dataset.motion = "reduced";
   }
-} catch (e) { /* defaults apply */ }
+} catch { /* defaults apply */ }

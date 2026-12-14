@@ -35,6 +35,9 @@ function pwaPlugin(): Plugin[] {
         // All hashed JS/CSS (entry + route chunks): bounded by the build,
         // versioned by filename hash, so offline navigation to lazy routes
         // keeps working after install. Still static-only — no data caching.
+        // Exception below: the JSZip chunk is excluded — ZIP export fetches
+        // presigned files over the network, so it can never work offline and
+        // precaching it would only tax every install (~94 KiB).
         'assets/*.js',
         'assets/*.css',
         // Manrope subsets load on demand via unicode-range; only
@@ -48,6 +51,7 @@ function pwaPlugin(): Plugin[] {
         'favicons/*',
         'brand-assets/*',
       ],
+      globIgnores: ['assets/jszip.min-*.js'],
       maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
     },
     includeAssets: ['favicon.svg', 'favicons/*.png'],

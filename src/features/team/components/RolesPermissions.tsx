@@ -1,8 +1,9 @@
-import { Check, Crown, Minus, ShieldCheck, User } from "lucide-react"
-import type { ClinicRole } from "@/features/auth"
-import { ALL_CAPABILITIES, CAPABILITY_LABELS, ROLE_EXPLANATIONS } from "../model/role-info"
-import { hasCapability } from "@/features/auth"
+import * as React from "react"
+import { Check, ChevronDown, Crown, Minus, ShieldCheck, User } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
+import { hasCapability, type ClinicRole } from "@/features/auth"
 import { cn } from "@/shared/lib/utils"
+import { ALL_CAPABILITIES, CAPABILITY_LABELS, ROLE_EXPLANATIONS } from "../model/role-info"
 
 const ROLE_ORDER: ClinicRole[] = ["super_admin", "admin", "staff"]
 
@@ -19,100 +20,124 @@ const ROLE_TINTS: Record<ClinicRole, string> = {
 }
 
 /**
- * Roles & Permissions reference (read-only): descriptions and the comparison
- * matrix are derived from the enforced capability model, never invented.
+ * Roles & Permissions reference dialog (progressive disclosure): compact
+ * role descriptions first, the full capability matrix on demand. Content is
+ * derived from the enforced capability model — read-only by design.
  */
-export function RolesPermissions({ activeCounts }: { activeCounts: Record<ClinicRole, number> }) {
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="grid items-start gap-4 md:grid-cols-3">
-        {ROLE_ORDER.map((role) => {
-          const info = ROLE_EXPLANATIONS[role]
-          const Icon = ROLE_ICONS[role]
-          return (
-            <section
-              key={role}
-              aria-label={`${info.title} role`}
-              className="rounded-xl border border-border bg-surface px-5 py-4 shadow-elev-1"
-            >
-              <div className="flex items-center gap-3">
-                <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", ROLE_TINTS[role])}>
-                  <Icon className="size-[18px]" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-heading text-[15px] font-semibold">{info.title}</h3>
-                  <p className="text-xs text-text-muted tabular-nums">
-                    {activeCounts[role]} active member{activeCounts[role] === 1 ? "" : "s"}
-                  </p>
-                </div>
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-text-muted">{info.description}</p>
-              <ul className="mt-3 space-y-1.5">
-                {info.responsibilities.map((item) => (
-                  <li key={item} className="flex items-start gap-2 text-sm">
-                    <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              {info.restrictions.length > 0 && (
-                <p className="mt-3 border-t border-border-subtle pt-3 text-[13px] leading-relaxed text-text-muted">
-                  {info.restrictions.join(". ")}.
-                </p>
-              )}
-            </section>
-          )
-        })}
-      </div>
+export function RolesPermissionsDialog({
+  open,
+  onOpenChange,
+  activeCounts,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  activeCounts: Record<ClinicRole, number>
+}) {
+  const [matrixOpen, setMatrixOpen] = React.useState(false)
 
-      <section
-        aria-label="Permission comparison"
-        className="overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1"
-      >
-        <div className="border-b border-border-subtle px-5 py-4">
-          <h3 className="font-heading text-[15px] font-semibold">What each role can do</h3>
-          <p className="mt-0.5 text-[13px] text-text-muted">
-            The exact permissions enforced by DentalLife for every account.
-          </p>
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl" mobileSheet>
+        <DialogHeader>
+          <DialogTitle>Roles &amp; permissions</DialogTitle>
+          <DialogDescription>
+            What each clinic role can do in DentalLife. These permissions are enforced by the
+            server for every account — they cannot be edited here.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex max-h-[65vh] flex-col gap-5 overflow-y-auto pr-1">
+          <ul className="divide-y divide-border-subtle rounded-xl border border-border">
+            {ROLE_ORDER.map((role) => {
+              const info = ROLE_EXPLANATIONS[role]
+              const Icon = ROLE_ICONS[role]
+              return (
+                <li key={role} className="flex gap-3.5 px-4 py-3.5">
+                  <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", ROLE_TINTS[role])}>
+                    <Icon className="size-[18px]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-heading text-[15px] font-semibold">{info.title}</span>
+                      <span className="text-xs text-text-muted tabular-nums">
+                        {activeCounts[role]} active member{activeCounts[role] === 1 ? "" : "s"}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-text-muted">{info.description}</p>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-text-muted">
+                      <span className="font-medium text-text">Mainly: </span>
+                      {info.responsibilities.join(" · ")}
+                    </p>
+                    {info.restrictions.length > 0 && (
+                      <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
+                        <span className="font-medium text-text">Restrictions: </span>
+                        {info.restrictions.join(". ")}.
+                      </p>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          <div className="rounded-xl border border-border">
+            <button
+              type="button"
+              aria-expanded={matrixOpen}
+              onClick={() => setMatrixOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span>
+                <span className="block text-sm font-semibold">Compare permissions</span>
+                <span className="block text-[13px] text-text-muted">Every capability, each role.</span>
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn("size-4 shrink-0 text-text-muted transition-transform duration-150", matrixOpen && "rotate-180")}
+              />
+            </button>
+            {matrixOpen && (
+              <div className="overflow-x-auto border-t border-border-subtle">
+                <table className="w-full min-w-[560px] border-collapse text-sm">
+                  <caption className="sr-only">Capability comparison by clinic role</caption>
+                  <thead>
+                    <tr className="bg-surface-low text-left">
+                      <th scope="col" className="px-4 py-2.5 text-[13px] font-medium text-text-muted">Capability</th>
+                      {ROLE_ORDER.map((role) => (
+                        <th key={role} scope="col" className="px-3 py-2.5 text-center text-[13px] font-medium text-text-muted">
+                          {ROLE_EXPLANATIONS[role].title}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {ALL_CAPABILITIES.map((capability) => (
+                      <tr key={capability} className="transition-colors hover:bg-hover-subtle">
+                        <th scope="row" className="px-4 py-2 text-left font-normal">
+                          {CAPABILITY_LABELS[capability]}
+                        </th>
+                        {ROLE_ORDER.map((role) => (
+                          <td key={role} className="px-3 py-2 text-center">
+                            {hasCapability(role, capability) ? (
+                              <span className="inline-flex items-center justify-center text-success" aria-label="Included">
+                                <Check aria-hidden="true" className="size-4" />
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center justify-center text-text-muted" aria-label="Not included">
+                                <Minus aria-hidden="true" className="size-4" />
+                              </span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
-            <caption className="sr-only">Capability comparison by clinic role</caption>
-            <thead>
-              <tr className="bg-surface-low text-left">
-                <th scope="col" className="px-5 py-3 text-[13px] font-medium text-text-muted">Capability</th>
-                {ROLE_ORDER.map((role) => (
-                  <th key={role} scope="col" className="px-4 py-3 text-center text-[13px] font-medium text-text-muted">
-                    {ROLE_EXPLANATIONS[role].title}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-subtle">
-              {ALL_CAPABILITIES.map((capability) => (
-                <tr key={capability} className="transition-colors hover:bg-hover-subtle">
-                  <th scope="row" className="px-5 py-2.5 text-left font-normal">
-                    {CAPABILITY_LABELS[capability]}
-                  </th>
-                  {ROLE_ORDER.map((role) => (
-                    <td key={role} className="px-4 py-2.5 text-center">
-                      {hasCapability(role, capability) ? (
-                        <span className="inline-flex items-center justify-center text-success" aria-label="Included">
-                          <Check aria-hidden="true" className="size-4" />
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center justify-center text-text-muted" aria-label="Not included">
-                          <Minus aria-hidden="true" className="size-4" />
-                        </span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

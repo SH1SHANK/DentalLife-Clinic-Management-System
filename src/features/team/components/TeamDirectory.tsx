@@ -2,13 +2,17 @@ import * as React from "react"
 import {
   ArrowDown,
   ArrowUp,
+  Copy,
   Ellipsis,
-  RefreshCw,
+  Eye,
   Search,
   UserCheck,
   UserMinus,
+  UserRound,
   X,
 } from "lucide-react"
+import { useNavigate } from "react-router"
+import { notifySuccess } from "@/shared/lib/toast"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
@@ -42,7 +46,6 @@ export function TeamDirectory({
   users,
   loading,
   currentUserId,
-  onRefresh,
   onAction,
   canManage,
   onOpenMember,
@@ -52,13 +55,13 @@ export function TeamDirectory({
   users: UserDirectoryRow[]
   loading: boolean
   currentUserId?: string
-  onRefresh: () => void
   onAction: (action: PendingAction) => void
   canManage: (target: UserDirectoryRow, action: StaffMemberAction) => boolean
   onOpenMember: (user: UserDirectoryRow) => void
   statusFilter: "all" | "active" | "deactivated"
   onStatusFilterChange: (value: "all" | "active" | "deactivated") => void
 }) {
+  const navigate = useNavigate()
   const prefs = useWorkspacePreferences()
   const [search, setSearch] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState<"all" | ClinicRole>("all")
@@ -112,8 +115,26 @@ export function TeamDirectory({
     const canDemote = canManage(u, "demote_to_staff")
     const canStatus = canManage(u, statusAction)
     const hasRoutine = canPromote || canDemote
+    const isSelf = u.id === currentUserId
     return (
       <>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onOpenMember(u)}>
+          <Eye aria-hidden="true" /> View member
+        </MenuItem>
+        <MenuItem
+          className="min-h-10 text-sm"
+          onSelect={() => {
+            void navigator.clipboard?.writeText(u.email).then(() => notifySuccess("Email copied."))
+          }}
+        >
+          <Copy aria-hidden="true" /> Copy email address
+        </MenuItem>
+        {isSelf && (
+          <MenuItem className="min-h-10 text-sm" onSelect={() => navigate("/profile")}>
+            <UserRound aria-hidden="true" /> Go to my profile
+          </MenuItem>
+        )}
+        {(hasRoutine || canStatus) && <MenuSeparator />}
         {canPromote && (
           <MenuItem className="min-h-10 text-sm" onSelect={() => onAction({ type: "promote_to_admin", user: u })}>
             <ArrowUp aria-hidden="true" /> Promote to Admin
@@ -145,14 +166,15 @@ export function TeamDirectory({
     )
   }
 
-  const hasMenuActions = (u: UserDirectoryRow) =>
-    canManage(u, "promote_to_admin") ||
-    canManage(u, "demote_to_staff") ||
-    canManage(u, u.status === "active" ? "deactivate" : "reactivate")
-
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pt-4 pb-3">
+        <h2 className="font-heading text-[15px] font-semibold">Team members</h2>
+        <span className="text-[13px] text-text-muted tabular-nums">
+          {users.length} member{users.length === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-4 py-3">
         <div className="relative w-full max-w-xs flex-1">
           <Search
             aria-hidden="true"
@@ -199,18 +221,6 @@ export function TeamDirectory({
               <SelectItem value="last-login">Last sign-in</SelectItem>
             </SelectContent>
           </Select>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9"
-            disabled={loading}
-            onClick={onRefresh}
-            aria-label="Refresh team directory"
-          >
-            <RefreshCw aria-hidden="true" />
-            <span className="hidden sm:inline">Refresh</span>
-          </Button>
         </div>
       </div>
 
@@ -320,35 +330,23 @@ export function TeamDirectory({
                     </TableCell>
                     <TableCell className={cn("px-4", cellPad)}>
                       <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-9 shadow-none"
-                          aria-label={`Manage ${u.full_name}`}
-                          onClick={() => onOpenMember(u)}
-                        >
-                          Manage
-                        </Button>
-                        {hasMenuActions(u) && (
-                          <Menu>
-                            <MenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-9 text-text-muted"
-                                aria-label={`More actions for ${u.full_name}`}
-                                title="More actions"
-                              >
-                                <Ellipsis aria-hidden="true" />
-                              </Button>
-                            </MenuTrigger>
-                            <MenuContent align="end" className="w-56 p-1.5">
-                              {renderMenuItems(u)}
-                            </MenuContent>
-                          </Menu>
-                        )}
+                        <Menu>
+                          <MenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-9 text-text-muted"
+                              aria-label={`Actions for ${u.full_name}`}
+                              title="More actions"
+                            >
+                              <Ellipsis aria-hidden="true" />
+                            </Button>
+                          </MenuTrigger>
+                          <MenuContent align="end" className="w-56 p-1.5">
+                            {renderMenuItems(u)}
+                          </MenuContent>
+                        </Menu>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -378,16 +376,23 @@ export function TeamDirectory({
                     {u.designation && <span className="text-xs text-text-muted">{u.designation}</span>}
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 shrink-0 shadow-none"
-                  aria-label={`Manage ${u.full_name}`}
-                  onClick={() => onOpenMember(u)}
-                >
-                  Manage
-                </Button>
+                <Menu>
+                  <MenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-9 shrink-0 text-text-muted"
+                      aria-label={`Actions for ${u.full_name}`}
+                      title="More actions"
+                    >
+                      <Ellipsis aria-hidden="true" />
+                    </Button>
+                  </MenuTrigger>
+                  <MenuContent align="end" className="w-56 p-1.5">
+                    {renderMenuItems(u)}
+                  </MenuContent>
+                </Menu>
               </li>
             ))}
           </ul>

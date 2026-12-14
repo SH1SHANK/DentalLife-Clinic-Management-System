@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CheckCircle2, Clock3, ShieldCheck, UserCheck, X, XCircle } from "lucide-react"
+import { CheckCircle2, ChevronDown, Clock3, UserCheck, X, XCircle } from "lucide-react"
 import { formatKolkataDateTime as formatKolkataDate, getTodayInKolkata, isoToKolkataParts } from "@/shared/lib/date"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
@@ -158,6 +158,8 @@ export function AccessRequests({
   onAction: (action: PendingAction) => void
 }) {
   const [historyFilter, setHistoryFilter] = React.useState<"all" | "approved" | "rejected">("all")
+  const [historyOpen, setHistoryOpen] = React.useState(false)
+  const [queueExpanded, setQueueExpanded] = React.useState(false)
   const [reviewId, setReviewId] = React.useState<string | null>(null)
   const today = getTodayInKolkata()
 
@@ -181,132 +183,134 @@ export function AccessRequests({
 
   return (
     <div className="flex flex-col gap-5">
-      <section aria-label="Pending access requests">
-        {pendingRequests.length === 0 ? (
-          <div className="flex items-start gap-3 rounded-xl border border-border bg-surface px-5 py-4 shadow-elev-1">
-            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-              <ShieldCheck className="size-[18px]" />
-            </span>
-            <div>
-              <h3 className="text-sm font-semibold">You&apos;re all caught up</h3>
-              <p className="mt-0.5 text-[13px] text-text-muted">
-                New clinic access requests will appear here for review.
-              </p>
-            </div>
+      {pendingRequests.length > 0 && (
+        <section
+          id="pending-access-requests"
+          aria-label="Pending access requests"
+          className="scroll-mt-24 overflow-hidden rounded-xl border border-warning/50 bg-surface shadow-elev-1"
+        >
+          <div className="flex items-center gap-2.5 border-b border-warning/30 bg-warning-soft/70 px-4 py-3 dark:bg-warning-soft/40">
+            <Clock3 aria-hidden="true" className="size-4 shrink-0 text-warning-text" />
+            <h3 className="text-sm font-semibold text-warning-text">
+              {pendingRequests.length} waiting for review
+            </h3>
+            <span className="text-[13px] text-warning-text/80">Approve to grant Staff access.</span>
           </div>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1">
-            <div className="border-b border-border-subtle px-5 py-3.5">
-              <h3 className="font-heading text-[15px] font-semibold">
-                Waiting for review{" "}
-                <span className="ml-1 text-sm font-medium text-text-muted tabular-nums">
-                  {pendingRequests.length} pending
-                </span>
-              </h3>
-            </div>
-            <ul className="divide-y divide-border-subtle">
-              {pendingRequests.map((req) => (
-                <li key={req.id} className="flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-hover-subtle sm:flex-row sm:items-center sm:justify-between">
+          <ul className="divide-y divide-border-subtle">
+            {(queueExpanded ? pendingRequests : pendingRequests.slice(0, 5)).map((req) => (
+              <li key={req.id} className="flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-hover-subtle sm:flex-row sm:items-center sm:justify-between">
+                <button
+                  type="button"
+                  onClick={() => setReviewId(req.id)}
+                  aria-label={`Review access request from ${req.full_name}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <MemberAvatar id={req.id} name={req.full_name} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{req.full_name}</span>
+                    <span className="block truncate text-[13px] text-text-muted">
+                      {req.email}
+                      {req.designation ? ` · ${req.designation}` : ""}
+                    </span>
+                    <span className="block text-xs text-text-muted tabular-nums">
+                      {formatKolkataDate(req.requested_at)} · {waitingLabel(req.requested_at, today)}
+                    </span>
+                  </span>
+                </button>
+                {canManage && (
+                  <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
+                    <Button size="sm" variant="outline" onClick={() => setReviewId(req.id)}>
+                      Review
+                    </Button>
+                    <Button size="sm" onClick={() => onAction({ type: "approve", request: req })}>
+                      <UserCheck aria-hidden="true" /> Approve
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {pendingRequests.length > 5 && (
+            <button
+              type="button"
+              aria-expanded={queueExpanded}
+              onClick={() => setQueueExpanded((v) => !v)}
+              className="flex w-full items-center justify-center gap-1.5 border-t border-border-subtle py-2.5 text-[13px] font-medium text-primary outline-none transition-colors hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              {queueExpanded ? "Show fewer requests" : `Show all ${pendingRequests.length} requests`}
+              <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-transform duration-150", queueExpanded && "rotate-180")} />
+            </button>
+          )}
+        </section>
+      )}
+
+      {reviewedRequests.length > 0 && (
+        <section aria-label="Reviewed requests">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded-md text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Request history
+              <span className="text-xs font-medium text-text-muted tabular-nums">({reviewedRequests.length})</span>
+              <ChevronDown aria-hidden="true" className={cn("size-3.5 text-text-muted transition-transform duration-150", historyOpen && "rotate-180")} />
+            </button>
+            {historyOpen && (
+              <div className="flex gap-1 rounded-lg border border-border bg-surface-low p-1" role="group" aria-label="Filter reviewed requests">
+                {(
+                  [
+                    ["all", "All"],
+                    ["approved", "Approved"],
+                    ["rejected", "Declined"],
+                  ] as const
+                ).map(([value, label]) => (
                   <button
+                    key={value}
                     type="button"
-                    onClick={() => setReviewId(req.id)}
-                    aria-label={`Review access request from ${req.full_name}`}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-pressed={historyFilter === value}
+                    onClick={() => setHistoryFilter(value)}
+                    className={cn(
+                      "h-7 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      historyFilter === value
+                        ? "bg-surface text-foreground shadow-elev-1"
+                        : "text-text-muted hover:text-foreground",
+                    )}
                   >
-                    <MemberAvatar id={req.id} name={req.full_name} />
-                    <span className="min-w-0">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {historyOpen &&
+            (visibleHistory.length === 0 ? (
+              <p className="mt-3 text-sm text-text-muted">No {historyFilter} requests yet.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-border-subtle rounded-xl border border-border bg-surface shadow-elev-1">
+                {visibleHistory.map((req) => (
+                  <li key={req.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold">{req.full_name}</span>
-                        <Badge variant="warning">
-                          <Clock3 aria-hidden="true" /> Pending
+                        <span className="truncate text-sm font-medium">{req.full_name}</span>
+                        <Badge variant={req.status === "approved" ? "success" : "secondary"}>
+                          {req.status === "approved" ? <CheckCircle2 aria-hidden="true" /> : <XCircle aria-hidden="true" />}
+                          {req.status === "approved" ? "Approved" : "Declined"}
                         </Badge>
                       </span>
                       <span className="block truncate text-[13px] text-text-muted">
                         {req.email}
                         {req.designation ? ` · ${req.designation}` : ""}
                       </span>
-                      <span className="block text-xs text-text-muted tabular-nums">
-                        {formatKolkataDate(req.requested_at)} · {waitingLabel(req.requested_at, today)}
-                      </span>
-                    </span>
-                  </button>
-                  {canManage && (
-                    <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
-                      <Button size="sm" onClick={() => onAction({ type: "approve", request: req })}>
-                        <UserCheck aria-hidden="true" /> Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-danger/50 text-danger-text hover:bg-danger-soft hover:text-danger-text"
-                        onClick={() => onAction({ type: "reject", request: req })}
-                      >
-                        Decline
-                      </Button>
                     </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      {reviewedRequests.length > 0 && (
-        <section aria-label="Reviewed requests">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-heading text-[15px] font-semibold">Request history</h3>
-            <div className="flex gap-1 rounded-lg border border-border bg-surface-low p-1" role="group" aria-label="Filter reviewed requests">
-              {(
-                [
-                  ["all", "All"],
-                  ["approved", "Approved"],
-                  ["rejected", "Declined"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={historyFilter === value}
-                  onClick={() => setHistoryFilter(value)}
-                  className={cn(
-                    "h-7 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    historyFilter === value
-                      ? "bg-surface text-foreground shadow-elev-1"
-                      : "text-text-muted hover:text-foreground",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {visibleHistory.length === 0 ? (
-            <p className="mt-3 text-sm text-text-muted">No {historyFilter} requests yet.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-border-subtle rounded-xl border border-border bg-surface shadow-elev-1">
-              {visibleHistory.map((req) => (
-                <li key={req.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium">{req.full_name}</span>
-                      <Badge variant={req.status === "approved" ? "success" : "secondary"}>
-                        {req.status === "approved" ? <CheckCircle2 aria-hidden="true" /> : <XCircle aria-hidden="true" />}
-                        {req.status === "approved" ? "Approved" : "Declined"}
-                      </Badge>
-                    </span>
-                    <span className="block truncate text-[13px] text-text-muted">
-                      {req.email}
-                      {req.designation ? ` · ${req.designation}` : ""}
-                    </span>
-                  </div>
-                  <p className="shrink-0 text-xs text-text-muted tabular-nums">
-                    {req.reviewed_at ? `Reviewed ${formatKolkataDate(req.reviewed_at)}` : `Requested ${formatKolkataDate(req.requested_at)}`}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
+                    <p className="shrink-0 text-xs text-text-muted tabular-nums">
+                      {req.reviewed_at ? `Reviewed ${formatKolkataDate(req.reviewed_at)}` : `Requested ${formatKolkataDate(req.requested_at)}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ))}
         </section>
       )}
 

@@ -115,3 +115,77 @@ Deno.test("sanitizeErrorClass categorizes failures without leaking raw messages"
   assertEquals(sanitizeErrorClass(new Error("Unexpected crash")), "internal_error")
 })
 
+
+Deno.test("requireClinicMember enforces active membership server-side", async () => {
+  Deno.env.set("SUPABASE_URL", "http://local.test")
+  Deno.env.set("SUPABASE_ANON_KEY", "anon-key")
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+  const { requireClinicMember, requireClinicAdmin, ClinicAuthError } = await import("./clinic-edge.ts")
+
+  const roles = new Map<string, string>([
+    ["u-staff", "staff"],
+    ["u-admin", "admin"],
+  ])
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    const auth = headers.get("authorization") ?? ""
+    const tokenUser = auth.startsWith("Bearer token-") ? auth.slice("Bearer token-".length) : null
+    if (url.includes("/auth/v1/user")) {
+      if (tokenUser && roles.has(tokenUser)) {
+        return Response.json({
+          id: tokenUser,
+          email: `${tokenUser}@clinic.test`,
+          email_confirmed_at: new Date().toISOString(),
+          aud: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+        })
+      }
+      return Response.json({ message: "invalid JWT" }, { status: 401 })
+    }
+    if (url.includes("/rest/v1/staff")) {
+      const parsed = new URL(url)
+      const idParam = parsed.searchParams.get("id") ?? ""
+      const userId = idParam.replace("eq.", "")
+      const role = roles.get(userId)
+      return Response.json(role ? [{ role }] : [])
+    }
+    return originalFetch(input as never, init)
+  }) as typeof fetch
+
+  const requestFor = (token: string) =>
+    new Request("http://local.test/functions/v1/x", { method: "POST", headers: { authorization: `Bearer ${token}` } })
+
+  try {
+    const staff = await requireClinicMember(requestFor("token-u-staff"))
+    assertEquals(staff.role, "staff")
+
+    let deniedStatus = 0
+    try {
+      await requireClinicAdmin(requestFor("token-u-staff"))
+    } catch (error) {
+      assert(error instanceof ClinicAuthError)
+      deniedStatus = (error as InstanceType<typeof ClinicAuthError>).status
+    }
+    assertEquals(deniedStatus, 403)
+
+    const admin = await requireClinicAdmin(requestFor("token-u-admin"))
+    assertEquals(admin.role, "admin")
+
+    let nonMemberStatus = 0
+    try {
+      await requireClinicMember(requestFor("token-u-unknown"))
+    } catch (error) {
+      assert(error instanceof ClinicAuthError)
+      nonMemberStatus = (error as InstanceType<typeof ClinicAuthError>).status
+    }
+    // Unknown user: Auth lookup fails (401) before membership is consulted,
+    // and either way no clinical access is granted.
+    assertEquals(nonMemberStatus, 401)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

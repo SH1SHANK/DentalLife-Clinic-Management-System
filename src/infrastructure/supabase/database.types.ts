@@ -689,17 +689,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      authorize_staff: {
-        Args: {
-          p_actor: string
-          p_designation?: string
-          p_email?: string
-          p_invited_id?: string
-          p_name?: string
-          p_request?: string
-        }
-        Returns: Json
-      }
       begin_google_invitation: {
         Args: {
           p_account: string

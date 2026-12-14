@@ -1,0 +1,13 @@
+-- Retire the legacy direct-provisioning RPC (Pass II auth verification).
+--
+-- authorize_staff provisioned public.staff rows directly (used by the old
+-- manage-staff Edge actions and the Supabase-native invite flow). The
+-- invitation-first architecture provisions membership ONLY through
+-- accept_clinic_invitation. The manage-staff Edge actions now return 410,
+-- and the frontend no longer calls either path, so this RPC is dropped.
+-- It was service_role-only; no client grants are affected.
+--
+-- Prepared and verified against the isolated local stack. NOT applied to
+-- the primary database in this pass; ships in the release window after
+-- the manage-staff retirement (same window, frontend already migrated).
+drop function if exists public.authorize_staff(uuid, text, text, text, uuid, uuid);

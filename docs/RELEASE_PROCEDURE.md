@@ -21,10 +21,13 @@ deployments are prohibited.
    typecheck/unit tests and a secret-pattern guard on every push/PR.
    Never reuse a stale `dist/`.
 4. **Backend deploy order (same release window, explicit authorization):**
-   a. Apply any pending migrations (currently three prepared files:
+   a. Apply any pending migrations (currently four prepared files:
       `20261214161912_submit_access_request_service_role_only` — PR-14 —
-      `20261214163023_clinic_hours_enforcement` — PR-15 — and
-      `20261214164409_clinic_invitations`). PR-14 must
+      `20261214163023_clinic_hours_enforcement` — PR-15,
+      `20261214164409_clinic_invitations`, and
+      `20261214180250_retire_authorize_staff` — legacy provisioning
+      retirement; apply it only together with the retired manage-staff
+      Edge deployment in step b). PR-14 must
       land together with its Edge Function (step b); the clinic-hours
       trigger is independently safe to apply before it.
       Apply via Supabase CLI (`supabase migration up`, linked) so the
@@ -84,7 +87,9 @@ deployments are prohibited.
   step 4), `20261214163023_clinic_hours_enforcement` (PR-15), and
   `20261214164409_clinic_invitations` (invitation-first onboarding, with
   the `clinic-invitations` + updated `submit-access-request` Edge
-  Functions). All were
+  Functions), and `20261214180250_retire_authorize_staff` (drops the
+  legacy direct-provisioning RPC; the retired manage-staff actions
+  return 410). All were
   verified on an isolated local stack (pgTAP 22/22 + 30/30); none is applied
   to the primary database.
 - Pre-release DB gate: `supabase test db` (current-schema pgTAP suite in

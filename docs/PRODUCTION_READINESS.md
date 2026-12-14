@@ -358,7 +358,7 @@ were not modified.
   structured logs with sensitive-field redaction, generic client errors,
   active-staff re-check per request via caller RLS context.
 
-### PR-18 — Authentication conflated invitation, approval and membership · P1 (architectural) · Prepared + locally verified (ships at release)
+### PR-18 — Authentication conflated invitation, approval and membership · P1 (architectural) · Implementation complete, release verification pending
 Evidence (audit): direct invites used Supabase `inviteUserByEmail` and
 provisioned an active `staff` row at invite-send time (role always
 `staff`; admins could not be invited); access requests collected a
@@ -441,6 +441,43 @@ authentication mechanisms, not invitation delivery). Verified: zero
 provider references in code/config/CI (grep), deno 5/5, pgTAP 52/52 on
 fresh replay, full app suite + build green, browser E2E on the isolated
 stack (create -> copy/share panel -> onboard).
+
+### PR-21 — Authentication security & lifecycle verification · P1 · Verified locally; release verification pending
+Scope: Phases I–XVII of the authentication verification directive,
+executed against the isolated local stack (production untouched).
+Findings closed in this pass:
+- **Legacy provisioning bypass (P1):** `manage-staff` approve/create_staff
+  still provisioned membership directly via `authorize_staff`. Retired:
+  actions now return 410 after the admin gate (verified live against the
+  local stack), frontend dead exports and the whole native-invite path
+  (`/create-account`, CreateAccountPage, verify/complete helpers, setup
+  schema) removed, and `authorize_staff` is dropped by prepared migration
+  `20261214180250_retire_authorize_staff`. `sync_staff_identity` trigger
+  kept (benign email/last-login sync, no provisioning).
+- **Public-signup isolation (verified, no defect):** synthetic non-member
+  gets zero patient rows (RLS), 403 on save_patient_tx and on
+  patient-files-r2 / clinic-invitations Edge, 403 on google-calendar
+  status; anon gets 401; stale-session browser proof lands on the
+  restricted screen with no data. Edge requireClinicMember/Admin covered
+  by new deno unit tests (mocked Auth/PostgREST transport).
+- **RBAC/concurrency (pgTAP `21_pass2_authz.sql`, 15 tests):** super_admin
+  not invitable (PT400), re-create revokes previous token (exactly one
+  outstanding), already-member acceptance PT409, non-member RPC 42501,
+  staff/admin promotion refusals, super-admin demote/deactivate lifecycle,
+  self-change refusal, submit rate-limit (20 stored, 21st rate_limited),
+  authorize_staff absent. Totals: pgTAP 67/67.
+- **Browser E2E (isolated stack):** Staff invite onboarded (prior pass);
+  Admin invite onboarded to Team & Access (this pass); deactivation of the
+  live admin session via change_staff → reload shows Account deactivated
+  with no directory data (backend ban + staff_role denial).
+- **Lint:** the overhaul's new set-state-in-effect warning resolved by
+  restructuring the invite preview fetch (promise continuations).
+Remaining release-verification items (not closable locally): real Google
+OAuth callback/linking, real email-confirmation delivery on the hosted
+project (local mailer-only), production Auth dashboard settings
+(signup toggle + redirect allowlist), and post-deploy CSP exercise on
+authenticated upload/preview paths. PR-18 remains classified
+**implementation complete, release verification pending**.
 
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 

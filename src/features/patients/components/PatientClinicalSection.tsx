@@ -1,3 +1,4 @@
+import { HeartPulse } from "lucide-react"
 import type { UseFormReturn } from "react-hook-form"
 import { FormSection } from "@/shared/ui/composites"
 import { Field, FieldLabel } from "@/shared/ui/primitives/field"
@@ -26,7 +27,8 @@ export function PatientClinicalSection({
       id="pf-clinical"
       title="Medical history & notes"
       description="Allergies, current medications, blood group, and clinical reminders."
-      className="scroll-mt-24 pt-8"
+      icon={HeartPulse}
+      iconClassName="text-rose-500"
     >
       <div className="flex min-w-0 flex-col gap-4">
 

@@ -1,7 +1,7 @@
 import type { CountryCode } from "libphonenumber-js/min"
 import type { UseFormReturn } from "react-hook-form"
 import { Controller } from "react-hook-form"
-import { AlertCircle } from "lucide-react"
+import { AlertCircle, Phone } from "lucide-react"
 import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
@@ -28,18 +28,19 @@ export function PatientContactSection({
     <FormSection
       id="pf-contact"
       title="Contact information"
-      description="Primary phone, alternate number, email, and residential address."
-      className="scroll-mt-24 pt-8"
+      description="Primary and secondary phone numbers, email, and residential address."
+      icon={Phone}
+      iconClassName="text-teal-600 dark:text-teal-400"
     >
       <div className="flex min-w-0 flex-col gap-4">
-        {/* Phone | Second phone */}
+        {/* Phone | Secondary phone */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field
           className="gap-1.5"
           data-invalid={Boolean(form.formState.errors.phone) || undefined}
         >
           <FieldLabel htmlFor="phone" className="pf-label">
-            Phone{" "}
+            Primary phone{" "}
             <span aria-hidden="true" className="pf-required">*<span className="sr-only">(required)</span></span>
           </FieldLabel>
           <Controller
@@ -81,7 +82,7 @@ export function PatientContactSection({
           }
         >
           <FieldLabel htmlFor="phone-secondary" className="pf-label">
-            Second phone
+            Secondary phone
           </FieldLabel>
           <Controller
             control={form.control}

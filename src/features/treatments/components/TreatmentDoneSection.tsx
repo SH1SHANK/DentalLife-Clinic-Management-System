@@ -1,3 +1,4 @@
+import { ClipboardList } from "lucide-react"
 import * as React from "react"
 import { DateInputWithPicker } from "@/features/patients"
 import { FormSection } from "@/shared/ui/composites"
@@ -22,7 +23,8 @@ export const TreatmentDoneSection = React.memo(function TreatmentDoneSection({
       id="pf-treatments"
       title="Treatment done"
       description="Select procedures completed and the treatment date."
-      className="scroll-mt-24 pt-8"
+      icon={ClipboardList}
+      iconClassName="text-violet-600 dark:text-violet-400"
     >
       <div className="flex min-w-0 flex-col gap-4">
         <fieldset className="flex flex-col gap-2">

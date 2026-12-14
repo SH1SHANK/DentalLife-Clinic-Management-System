@@ -147,6 +147,9 @@ export interface FormSectionProps {
   title: React.ReactNode
   description?: React.ReactNode
   aside?: React.ReactNode
+  /** Small semantic icon aligned with the section title. */
+  icon?: React.ElementType
+  iconClassName?: string
   children: React.ReactNode
   className?: string
 }
@@ -156,6 +159,8 @@ export function FormSection({
   title,
   description,
   aside,
+  icon: Icon,
+  iconClassName,
   children,
   className,
 }: FormSectionProps) {
@@ -169,8 +174,14 @@ export function FormSection({
         <div className="min-w-0">
           <h2
             id={id ? `${id}-heading` : undefined}
-            className="text-base font-semibold text-text"
+            className="flex items-center gap-2 text-base font-semibold text-text"
           >
+            {Icon && (
+              <Icon
+                aria-hidden="true"
+                className={`size-[18px] shrink-0 ${iconClassName ?? "text-text-muted"}`}
+              />
+            )}
             {title}
           </h2>
           {description && (
@@ -181,7 +192,7 @@ export function FormSection({
         </div>
         {aside && <div className="shrink-0">{aside}</div>}
       </div>
-      <div className="mt-4 min-w-0">{children}</div>
+      <div className="mt-5 min-w-0">{children}</div>
     </section>
   )
 }

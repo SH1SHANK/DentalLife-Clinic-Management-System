@@ -334,7 +334,7 @@ export function ShellLayout({
               type="button"
               onClick={openPatientSearch}
               aria-label="Search patients by name, OP number or phone"
-              className="flex h-10 w-full max-w-xl items-center gap-2.5 rounded-lg border border-border bg-surface-low/60 px-3.5 text-left text-sm text-text-muted transition-colors hover:border-border-strong hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-9 w-full max-w-[620px] items-center gap-2.5 rounded-lg border border-border bg-surface-low/60 px-3.5 text-left text-sm text-text-muted transition-colors hover:border-border-strong hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Search className="size-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">

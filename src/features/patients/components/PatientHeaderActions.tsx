@@ -34,7 +34,7 @@ export function PatientHeaderActions({
         <Button
           type="button"
           variant="primary"
-          className="h-10 gap-2 px-4 text-sm font-semibold"
+          className="h-9 gap-2 px-3.5 text-sm font-semibold shadow-none"
           onClick={onBookAppointment}
         >
           Book appointment

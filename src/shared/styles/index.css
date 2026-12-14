@@ -424,8 +424,8 @@
   --shell-accent-foreground: #ffffff;
   --shell-ring: #2563eb;
   --pf-text-base: 1rem;          /* 16px minimum everywhere */
-  --pf-text-label: 1rem;         /* 16px semibold */
-  --pf-text-control: 1.0625rem;  /* 17px input & chip text */
+  --pf-text-label: 0.8125rem;         /* 16px semibold */
+  --pf-text-control: 0.875rem;  /* 17px input & chip text */
   --pf-text-helper: 1rem;        /* 16px */
   --pf-control-h: 2.5rem;       /* 44px */
   --pf-tap-min: 2.75rem;         /* 44px */
@@ -494,7 +494,7 @@
 
 .patient-form-scope .pf-label {
   font-size: var(--pf-text-label);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--pf-fg);
   line-height: 1.35;
 }
@@ -533,12 +533,16 @@
 
 .patient-form-scope .pf-helper,
 .patient-form-scope .pf-error {
-  font-size: 0.8125rem; /* 13px field-level validation */
+  font-size: 0.75rem; /* 12px field-level validation */
   line-height: 1.35;
 }
 
 .patient-form-scope [data-invalid="true"] :is(input, textarea, select) {
   border-color: var(--color-danger);
+}
+
+.patient-form-scope :is(input:not([type="checkbox"]):not([type="radio"]), textarea) {
+  border-radius: 0.5rem;
 }
 
 /* Form-scope controls: keep native selects and composite inputs on the same border/height as plain fields. */

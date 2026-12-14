@@ -66,7 +66,7 @@ export function ShellHeader({
 
   return (
     <header className="sticky top-0 z-10 shrink-0 border-b border-border-subtle bg-surface">
-      <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
+      <div className="flex h-14 items-center justify-between gap-2 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <Button
             ref={menuButtonRef}

@@ -123,9 +123,12 @@ function FormSectionNav({
   return (
     <nav
       aria-label="Patient form sections"
-      className="sticky top-[72px] z-10 lg:top-24"
+      className="sticky top-[68px] z-10 lg:top-20"
     >
-      <ol className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1.5 shadow-elev-1 lg:flex-col lg:overflow-visible">
+      <p className="hidden px-3 pb-1.5 text-xs font-semibold text-text-muted lg:block">
+        Patient information
+      </p>
+      <ol className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
         {FORM_SECTIONS.map((section) => {
           const Icon = section.icon
           const count = errorCounts[section.id] ?? 0
@@ -135,17 +138,22 @@ function FormSectionNav({
               <a
                 href={`#${section.id}`}
                 aria-current={isActive ? "true" : undefined}
-                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`relative flex h-10 items-center gap-2.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   isActive
-                    ? "bg-surface-low text-foreground shadow-elev-1"
+                    ? "bg-blue-50 font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
                     : "text-text-muted hover:bg-hover-subtle hover:text-foreground"
                 }`}
               >
-                <span
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-blue-600 dark:bg-blue-400"
+                  />
+                )}
+                <Icon
                   aria-hidden="true"
-                  className={`size-1.5 shrink-0 rounded-full ${section.dot}`}
+                  className={`size-[18px] shrink-0 ${isActive ? "text-blue-600 dark:text-blue-400" : ""}`}
                 />
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
                 {section.label}
                 {count > 0 && (
                   <span
@@ -266,8 +274,16 @@ export function PatientFormPage() {
 
   const headerConfig = React.useMemo(
     () => ({
-      title: isNew ? "New Patient" : watchedFullName || "Patient",
-      breadcrumbs: [{ label: "Patients", href: "/patients" }],
+      title: isNew ? "Register patient" : "Edit",
+      breadcrumbs: isNew
+        ? [{ label: "Patients", href: "/patients" }]
+        : [
+            { label: "Patients", href: "/patients" },
+            {
+              label: watchedFullName || "Patient",
+              href: `/patients/${id}`,
+            },
+          ],
       headerActions: (
         <PatientHeaderActions
           isNew={isNew}
@@ -715,14 +731,21 @@ export function PatientFormPage() {
         noValidate
         className="flex flex-col"
       >
-        <div className="px-4 pt-4 sm:px-6">
-          <div className="mx-auto w-full max-w-[1440px] rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div className="flex min-w-0 items-center gap-4">
+        <div className="mx-auto w-full max-w-[1200px] px-4 pt-6 sm:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0">
+              <Link
+                to={isNew ? "/patients" : `/patients/${id}`}
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-text-muted transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ArrowLeft aria-hidden="true" className="size-3.5" />
+                {isNew ? "Back to patients" : "Back to patient"}
+              </Link>
+              <div className="mt-1.5 flex items-center gap-3">
                 {!isNew && persistedPatient && (
                   <span
                     aria-hidden="true"
-                    className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary-soft font-heading text-base font-semibold text-primary-hover"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft font-heading text-base font-semibold text-primary-hover"
                   >
                     {persistedPatient.full_name
                       .split(" ")
@@ -733,18 +756,11 @@ export function PatientFormPage() {
                   </span>
                 )}
                 <div className="min-w-0">
-                  <Link
-                    to={isNew ? "/patients" : `/patients/${id}`}
-                    className="inline-flex items-center gap-1 text-sm font-medium text-text-muted transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ArrowLeft aria-hidden="true" className="size-4" />
-                    {isNew ? "Back to patients" : "Back to patient"}
-                  </Link>
-                  <h1 className="mt-0.5 font-heading text-2xl font-semibold tracking-[-0.02em]">
+                  <h1 className="font-heading text-2xl leading-7 font-semibold tracking-[-0.02em]">
                     {isNew ? "Register patient" : "Edit patient"}
                   </h1>
                   {!isNew && persistedPatient ? (
-                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-text-muted">
                       <span className="font-medium text-text">
                         {persistedPatient.full_name}
                       </span>
@@ -756,38 +772,36 @@ export function PatientFormPage() {
                       {persistedPatient.blood_group && (
                         <span>Blood {persistedPatient.blood_group}</span>
                       )}
-                      {persistedPatient.phone && (
-                        <span className="tabular-nums">{persistedPatient.phone}</span>
-                      )}
                     </p>
                   ) : (
-                    <p className="mt-1 text-sm text-text-muted">
+                    <p className="mt-0.5 text-[13px] text-text-muted">
                       Essential details first — anything else can be added later.
                     </p>
                   )}
                 </div>
               </div>
-              {guardianNote && (
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-warning/50 bg-warning-soft px-2.5 py-1.5 text-xs font-semibold text-warning-text">
-                  <UserRound aria-hidden="true" className="size-3.5" />
-                  {guardianNote}
-                </span>
-              )}
-              {persistedPatient?.medical_alerts && !guardianNote && (
-                <span className="flex max-w-[36ch] shrink-0 items-center gap-1.5 rounded-lg border border-warning/50 bg-warning-soft px-2.5 py-1.5 text-xs font-medium text-warning-text">
-                  <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span className="truncate">{persistedPatient.medical_alerts}</span>
-                </span>
-              )}
             </div>
+            {guardianNote ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-low px-2.5 py-1.5 text-xs font-medium text-text-muted">
+                <UserRound aria-hidden="true" className="size-3.5" />
+                {guardianNote}
+              </span>
+            ) : persistedPatient?.medical_alerts ? (
+              <div className="w-full max-w-md rounded-lg border border-warning/50 bg-warning-soft px-3 py-2 sm:ml-auto sm:w-auto">
+                <p className="text-[13px] font-semibold text-warning-text">
+                  Medical alerts
+                </p>
+                <p className="mt-0.5 text-[13px] whitespace-pre-wrap">
+                  {persistedPatient.medical_alerts}
+                </p>
+              </div>
+            ) : null}
           </div>
-        </div>
 
-        <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6">
-          <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
             <FormSectionNav errorCounts={sectionErrorCounts} />
             <div className="min-w-0 space-y-4">
-          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
+          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
             <PatientIdentitySection
               form={form}
               isNew={isNew}
@@ -799,7 +813,7 @@ export function PatientFormPage() {
               watchedSex={watchedSex}
             />
           </div>
-          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
+          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
             <PatientContactSection
               form={form}
               selectedPhoneCountry={selectedPhoneCountry}
@@ -808,24 +822,25 @@ export function PatientFormPage() {
               onSecondaryPhoneCountryChange={setSecondaryPhoneCountry}
             />
           </div>
-          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
+          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
             <PatientClinicalSection
               form={form}
               watchedBloodGroup={watchedBloodGroup}
             />
           </div>
-          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
+          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
             <TreatmentDoneSection
               draft={treatment.draft}
               onDraftChange={treatment.setDraft}
             />
           </div>
-          <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
+          <div className="rounded-xl border border-border bg-surface p-6 shadow-none">
             <FormSection
               id="pf-files"
               title="Photos & documents"
               description="Radiographs, intraoral photos, and consent forms."
-              className="scroll-mt-24"
+              icon={FolderOpen}
+                iconClassName="text-slate-500 dark:text-slate-400"
             >
               <PhotosDocumentsSection
                 patientId={id}

@@ -88,7 +88,7 @@ export function InternationalPhoneInput({
     <div
       data-slot="phone-input"
       className={cn(
-        "flex min-w-0 rounded-md border bg-surface transition-[color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40",
+        "flex h-10 min-w-0 items-stretch overflow-hidden rounded-lg border border-input bg-surface transition-[color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40",
         invalid ? "border-destructive" : "border-input",
       )}
     >
@@ -100,7 +100,7 @@ export function InternationalPhoneInput({
             role="combobox"
             aria-label={`Country calling code, ${selectedCountry?.name ?? country} +${selectedCountry?.callingCode ?? getCountryCallingCode(country)}`}
             aria-expanded={countryOpen}
-            className="h-11 min-h-[44px] w-20 shrink-0 justify-between gap-1 rounded-none px-2 text-base font-medium text-foreground hover:bg-muted focus-visible:ring-0 focus-visible:ring-offset-0"
+            className="h-full min-h-0 w-[4.5rem] shrink-0 justify-between gap-1 rounded-none border-r border-border/70 px-2.5 text-sm font-medium text-foreground hover:bg-muted focus-visible:ring-0 focus-visible:ring-offset-0"
           >
             <span aria-hidden="true">
               +{selectedCountry?.callingCode ?? getCountryCallingCode(country)}
@@ -160,7 +160,7 @@ export function InternationalPhoneInput({
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        className="h-11 min-w-0 rounded-none border-0 bg-transparent tabular-nums focus-visible:border-0 focus-visible:ring-0"
+        className="h-full min-w-0 rounded-none border-0 bg-transparent px-2.5 text-sm tabular-nums shadow-none focus-visible:border-0 focus-visible:ring-0"
       />
     </div>
   )

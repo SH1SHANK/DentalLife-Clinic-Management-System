@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CalendarDays } from "lucide-react"
+import { CalendarDays, ChevronsLeft, ChevronsRight } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Calendar } from "@/shared/ui/primitives/calendar"
 import {
@@ -7,7 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/shared/ui/composites"
-import { formatDateIN, isValidDateKey } from "@/shared/lib/date"
+import { addMonths, formatDateIN, isValidDateKey } from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
 
 interface DateInputWithPickerProps {
@@ -38,9 +38,11 @@ function toDateKey(date: Date): string {
 }
 
 /**
- * Date field built on the Tremor Calendar primitive in a Popover
- * (Phase 13.6.2): replaces the native date input so selection looks and
- * behaves like the rest of the system. Value stays YYYY-MM-DD.
+ * Date field built on the Tremor Calendar primitive in a Popover.
+ * Matches standard input dimensions (40px, 8px radius, no shadow);
+ * year steppers keep distant dates (e.g. DOB) efficient to reach.
+ * Disabled fields render as a refined read-only surface with the actual
+ * value — never an empty-looking disabled input.
  */
 export function DateInputWithPicker({
   id,
@@ -62,6 +64,21 @@ export function DateInputWithPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  if (disabled) {
+    return (
+      <div
+        id={id}
+        aria-readonly="true"
+        className={cn(
+          "flex h-10 w-full min-w-0 items-center truncate rounded-lg border border-border bg-surface-low px-3 text-sm text-text tabular-nums",
+          className,
+        )}
+      >
+        {selected ? formatDateIN(value) : placeholder}
+      </div>
+    )
+  }
+
   const handleSelect = (date: Date | undefined) => {
     if (!date) return
     const key = toDateKey(date)
@@ -79,11 +96,10 @@ export function DateInputWithPicker({
           id={id}
           name={name}
           variant="outline"
-          disabled={disabled}
           aria-haspopup="dialog"
           aria-label={selected ? formatDateIN(value) : placeholder}
           className={cn(
-            "h-11 w-full min-w-0 justify-between gap-2 bg-white px-3 text-base font-normal",
+            "h-10 w-full min-w-0 justify-between gap-2 rounded-lg px-3 text-sm font-normal shadow-none",
             !selected && "text-muted-foreground",
             className,
           )}
@@ -107,8 +123,30 @@ export function DateInputWithPicker({
           onSelect={handleSelect}
           className="[--cell-size:--spacing(9)]"
         />
-        {selected && !disabled && (
-          <div className="border-t border-border px-3 py-2">
+        <div className="flex items-center justify-between border-t border-border px-2 py-1.5">
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Previous year"
+              title="Previous year"
+              onClick={() => setMonth((m) => addMonths(m, -12))}
+            >
+              <ChevronsLeft aria-hidden="true" className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Next year"
+              title="Next year"
+              onClick={() => setMonth((m) => addMonths(m, 12))}
+            >
+              <ChevronsRight aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
+          {selected && (
             <Button
               type="button"
               variant="ghost"
@@ -121,8 +159,8 @@ export function DateInputWithPicker({
             >
               Clear date
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )

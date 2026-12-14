@@ -493,3 +493,53 @@ Do:
   fallback) at natural heights.
 - **Headings:** sentence-case 17px semibold via typography alone — the
   decorative accent rule above section headings is removed.
+
+## Pass II revision (authentication experience, D3 Motion direction)
+
+The authentication surface (sign-in, request access, invitation
+acceptance, recovery, restricted states) shares one shell:
+`src/features/auth/components/AuthShell.tsx` + `AuthBrandPanel.tsx`.
+
+- **Layout:** desktop split-screen (~45% brand panel / 55% form column,
+  form ~440px, no enclosing card); mobile gets a compact branded header
+  and full-width form — never a squashed desktop composition. The brand
+  panel mounts once in the shell and persists across auth-mode
+  transitions; only form content changes.
+- **Colour:** single Royal Signal Blue accent
+  (`--color-primary` #2563EB family, unchanged tokens). Brand panel uses
+  `--color-auth-panel` (deep blue ink in light mode, neutral near-black
+  in dark). Neutral surfaces stay on the existing semantic ladder — the
+  D3 reference values were integrated into those tokens, not layered as
+  a competing theme. Semantic colours remain status-only.
+- **Ambient composition:** transform-only drift (`animate-auth-drift`,
+  26s alternate), fine grid texture with radial mask, concentric arcs,
+  and a synthetic "today schedule" card whose selection pill glides on
+  the `soft` spring and cycles every 2.6s. All decorative layers are
+  `aria-hidden` + `pointer-events-none`, pause when the document is
+  hidden, simplify on mobile (drift disabled below `lg`), and render
+  statically under reduced motion. No clinical data is ever fetched or
+  shown; labels are synthetic.
+- **Springs:** `src/shared/lib/spring.ts` — an independent typed
+  integrator (semi-implicit Euler, 120Hz sub-stepping, dt clamped for
+  background tabs, per-instance preset copies). The supplied
+  d3motion-pro runtime carries no licence file, so no code was copied;
+  preset stiffness/damping values follow its documented table
+  (follow 900/50, settle 280/22, soft 260/24, lead 620/36, trail 190/19,
+  pop 520/16, fade 420/32). Existing motion/react springs remain for
+  workspace layout animation; the two systems do not compete (auth
+  micro-interactions use this module, workspace uses motion/react).
+- **Micro-interactions adopted:** dual-edge spring pill on the invite
+  mode switch (lead/trail), password-strength segmented meter with
+  drawn SVG rule checks (advisory only; policy stays ≥8 + match),
+  drawn-check success mark with pop settle, crossfaded button states
+  via existing primitives. Not adopted (deliberately): magnetic
+  buttons, goo filters, particles, OTP inputs (no OTP backend), video
+  export hooks.
+- **Radii:** concentric rule `inner = max(4, outer − padding)` applied
+  in the brand composition (28px card / 18px rows); existing token
+  scale unchanged elsewhere.
+- **Accessibility/motion:** springs snap under app or OS reduced-motion;
+  ambient drift pauses when hidden; touch targets ≥44px and 16px inputs
+  on mobile auth (existing primitives); decorative content never takes
+  focus. Verified in Ardia at 320/390/1440 in light+dark, plus the full
+  invitation onboarding E2E on the isolated stack.

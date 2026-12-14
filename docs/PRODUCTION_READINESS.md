@@ -405,6 +405,23 @@ Resolution (Pass II overhaul, this branch):
   untouched for the transition window; frontend no longer calls them for
   approvals/invites.
 
+### PR-19 — Authentication experience redesign (D3 Motion direction) · P2 · Resolved (prepared)
+Evidence: the pre-redesign auth surface was a generic centred card with
+no branding continuity across sign-in/recovery/onboarding transitions.
+Resolution: split-screen auth shell with persistent animated brand panel
+(ambient drift, grid, concentric arcs, spring-cycling synthetic schedule
+composition), borderless form column, mobile branded header; independent
+typed spring module (`src/shared/lib/spring.ts`, per-instance presets,
+dt-clamped, reduced-motion snap, rAF stops at settle) — the supplied
+`d3motion-pro` runtime has no licence file, so its formulas were
+re-implemented rather than copied; password-strength meter (advisory),
+dual-edge spring mode switch on the invite page, drawn-check success
+marks. No auth contracts, CSP, or backend behaviour changed.
+Verified: Ardia desktop split in light+dark (incl. fixing a headline
+inheritance defect found by inspection), mobile 320/390 (no overflow),
+invite E2E at 390 with strength meter, reduced-motion pill stability,
+311/311 tests, build within precache budget (3016/3072 KiB).
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):
@@ -453,7 +470,7 @@ dark (patient form labels/values/tokens correct) via Ardia.
 | Security | PASS WITH ACCEPTED LIMITATIONS | Permission matrix executed (pgTAP + HTTP + unit/adversarial suites); CSP enforced and exercised on login/public/preview (authenticated upload/preview paths rely on the added directives — re-verify once on the deployed RC); PR-14 + clinic-hours migrations prepared, locally verified, ship at release; leaked-password protection plan-limited (owner decision) |
 | Data integrity | PASS WITH ACCEPTED LIMITATIONS | Invariants/state machine documented and DB-tested (overlap, transitions, terminals, revision locks, cross-patient FKs); **recovery still unproven** — no backup has run (PR-02), so this passes for current demo-scale data only |
 | Quality | PASS | Full gate set green from fresh install; CI enforces the same; pgTAP current-schema suite restored |
-| UX / PWA | PASS | PR-11 palette debt eliminated with regression guard; SW routes/update/cache verified (offline reload limitation noted above); mobile spot-checks clean |
+| UX / PWA | PASS | PR-11 palette debt eliminated with regression guard; SW routes/update/cache verified (offline reload limitation noted above); mobile spot-checks clean; auth experience redesigned per PR-19 and browser-verified light/dark/mobile |
 | Operational | **BLOCKED** | PR-02 backup activation + isolated restore exercise (exact owner checklist in RECOVERY_RUNBOOK); PR-10 recovery custody confirmation |
 | Legal & privacy | **BLOCKED** | PR-09 owner/counsel approval, retention periods, jurisdiction/entity details; authoritative-source research still unreachable from this environment (exact failures recorded) |
 

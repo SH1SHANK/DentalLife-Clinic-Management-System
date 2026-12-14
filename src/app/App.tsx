@@ -22,7 +22,7 @@ export function App() {
   }, [])
 
   return (
-    <MotionConfig reducedMotion={prefs.motion === "reduced" ? "always" : "user"}>
+    <MotionConfig reducedMotion={prefs.motion === "reduced" ? "always" : prefs.motion === "full" ? "never" : "user"}>
       <ErrorBoundary>
         <AuthProvider>
           <QueryProvider>

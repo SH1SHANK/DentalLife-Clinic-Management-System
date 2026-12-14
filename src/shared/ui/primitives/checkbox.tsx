@@ -16,11 +16,10 @@ function Checkbox({
       checked={checked}
       className={cn(
         "peer relative inline-flex size-4 shrink-0 appearance-none items-center justify-center rounded-sm shadow-elev-recessed outline-hidden ring-1 ring-inset transition duration-[var(--motion-select)] ease-[var(--ease-out)] enabled:cursor-pointer",
-        "text-white dark:text-gray-50",
-        "bg-surface dark:bg-gray-950",
-        "ring-border-standard dark:ring-gray-800",
+        "text-white",
+        "bg-surface",
+        "ring-border-standard",
         "data-disabled:bg-surface-disabled data-disabled:text-outline data-disabled:ring-border-standard",
-        "dark:data-disabled:bg-gray-800 dark:data-disabled:text-gray-500 dark:data-disabled:ring-gray-700",
         "enabled:data-[state=checked]:bg-primary enabled:data-[state=checked]:ring-0 enabled:data-[state=checked]:ring-transparent",
         "enabled:data-[state=indeterminate]:bg-primary enabled:data-[state=indeterminate]:ring-0 enabled:data-[state=indeterminate]:ring-transparent",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1",

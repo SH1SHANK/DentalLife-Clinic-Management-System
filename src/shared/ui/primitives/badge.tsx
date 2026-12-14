@@ -14,35 +14,35 @@ const badgeVariants = cva(
         default:
           "bg-primary-soft text-primary-hover ring-primary/25",
         secondary:
-          "bg-surface-low text-text ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
+          "bg-surface-low text-text ring-border-standard/70",
         neutral:
-          "bg-surface-low text-text ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400 dark:ring-gray-400/20",
+          "bg-surface-low text-text ring-border-standard/70",
         success:
-          "bg-success-soft text-success-text ring-success/30 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-emerald-400/20",
+          "bg-success-soft text-success-text ring-success/30",
         warning:
-          "bg-warning-soft text-warning-text ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500 dark:ring-yellow-400/20",
+          "bg-warning-soft text-warning-text ring-warning/30",
         destructive:
-          "bg-danger-soft text-danger-text ring-danger/25 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
+          "bg-danger-soft text-danger-text ring-danger/25",
         danger:
-          "bg-danger-soft text-danger-text ring-danger/25 dark:bg-red-400/10 dark:text-red-400 dark:ring-red-400/20",
+          "bg-danger-soft text-danger-text ring-danger/25",
         outline:
-          "bg-surface text-text ring-border-standard dark:bg-gray-950 dark:text-gray-100 dark:ring-gray-700",
+          "bg-surface text-text ring-border-standard",
         scheduled:
           "bg-primary-soft text-[var(--status-scheduled-fg)] ring-primary/25",
         "checked-in":
-          "bg-warning-soft text-[var(--status-checked-in-fg)] ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500",
+          "bg-warning-soft text-[var(--status-checked-in-fg)] ring-warning/30",
         "in-chair":
-          "bg-brand-tertiary-soft text-[var(--status-in-chair-fg)] ring-brand-tertiary/25 dark:bg-purple-400/10 dark:text-purple-400",
+          "bg-brand-tertiary-soft text-[var(--status-in-chair-fg)] ring-brand-tertiary/25",
         completed:
-          "bg-success-soft text-[var(--status-completed-fg)] ring-success/30 dark:bg-emerald-400/10 dark:text-emerald-400",
+          "bg-success-soft text-[var(--status-completed-fg)] ring-success/30",
         pending:
-          "bg-surface-low text-text-muted ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400",
+          "bg-surface-low text-text-muted ring-border-standard/70",
         "follow-up-due":
-          "bg-warning-soft text-[var(--status-follow-up-due-fg)] ring-warning/30 dark:bg-yellow-400/10 dark:text-yellow-500",
+          "bg-warning-soft text-[var(--status-follow-up-due-fg)] ring-warning/30",
         cancelled:
-          "bg-danger-soft text-[var(--status-cancelled-fg)] ring-danger/25 dark:bg-red-400/10 dark:text-red-400",
+          "bg-danger-soft text-[var(--status-cancelled-fg)] ring-danger/25",
         "no-show":
-          "bg-surface-low text-[var(--status-no-show-fg)] ring-border-standard/70 dark:bg-gray-400/10 dark:text-gray-400",
+          "bg-surface-low text-[var(--status-no-show-fg)] ring-border-standard/70",
       },
     },
     defaultVariants: {

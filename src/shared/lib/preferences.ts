@@ -14,10 +14,10 @@ import * as React from "react"
  */
 
 export type ThemeMode = "system" | "light" | "dark"
-export type AccentId = "blue" | "indigo" | "teal" | "violet" | "slate"
-export type Density = "comfortable" | "compact"
-export type TextSize = "standard" | "large"
-export type MotionPref = "system" | "reduced"
+export type AccentId = "blue" | "ocean" | "indigo" | "teal" | "emerald" | "violet" | "rose" | "slate"
+export type Density = "compact" | "balanced" | "comfortable" | "spacious"
+export type TextSize = "small" | "standard" | "large" | "xlarge"
+export type MotionPref = "system" | "full" | "reduced"
 export type LandingPage = "today" | "patients" | "calendar"
 export type SidebarMode = "remember" | "expanded" | "collapsed"
 export type CalendarDefaultView = "day" | "week" | "month" | "agenda"
@@ -41,7 +41,7 @@ export interface WorkspacePreferences {
 export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = {
   theme: "system",
   accent: "blue",
-  density: "comfortable",
+  density: "balanced",
   textSize: "standard",
   motion: "system",
   landingPage: "today",
@@ -67,7 +67,7 @@ const LEGACY_CALENDAR_VIEW_KEY = "dentallife:calendar-view"
 const LEGACY_PATIENT_TABLE_KEY = "dentallife:patients-table-prefs"
 
 const THEMES: readonly ThemeMode[] = ["system", "light", "dark"]
-const ACCENTS: readonly AccentId[] = ["blue", "indigo", "teal", "violet", "slate"]
+const ACCENTS: readonly AccentId[] = ["blue", "ocean", "indigo", "teal", "emerald", "violet", "rose", "slate"]
 const CALENDAR_VIEWS: readonly CalendarDefaultView[] = ["day", "week", "month", "agenda"]
 const PATIENT_PAGE_SIZES: readonly number[] = [25, 50, 100]
 
@@ -81,9 +81,25 @@ function sanitize(raw: unknown, base: WorkspacePreferences): WorkspacePreference
   const record = raw as Record<string, unknown>
   if (isOneOf(record.theme, THEMES)) next.theme = record.theme
   if (isOneOf(record.accent, ACCENTS)) next.accent = record.accent
-  if (record.density === "comfortable" || record.density === "compact") next.density = record.density
-  if (record.textSize === "standard" || record.textSize === "large") next.textSize = record.textSize
-  if (record.motion === "system" || record.motion === "reduced") next.motion = record.motion
+  if (
+    record.density === "compact" ||
+    record.density === "balanced" ||
+    record.density === "comfortable" ||
+    record.density === "spacious"
+  ) {
+    next.density = record.density
+  }
+  if (
+    record.textSize === "small" ||
+    record.textSize === "standard" ||
+    record.textSize === "large" ||
+    record.textSize === "xlarge"
+  ) {
+    next.textSize = record.textSize
+  }
+  if (record.motion === "system" || record.motion === "full" || record.motion === "reduced") {
+    next.motion = record.motion
+  }
   if (record.landingPage === "today" || record.landingPage === "patients" || record.landingPage === "calendar") {
     next.landingPage = record.landingPage
   }
@@ -120,7 +136,12 @@ function seedFromLegacy(base: WorkspacePreferences): WorkspacePreferences {
           (value): value is string => typeof value === "string",
         )
       }
-      if (parsed.density === "compact" || parsed.density === "comfortable") {
+      if (
+        parsed.density === "compact" ||
+        parsed.density === "balanced" ||
+        parsed.density === "comfortable" ||
+        parsed.density === "spacious"
+      ) {
         next.density = parsed.density
       }
     }
@@ -168,9 +189,9 @@ export function applyWorkspacePreferences(prefs: WorkspacePreferences): void {
   root.style.colorScheme = dark ? "dark" : "light"
   if (prefs.accent === "blue") delete root.dataset.accent
   else root.dataset.accent = prefs.accent
-  if (prefs.density === "compact") root.dataset.density = "compact"
+  if (prefs.density !== "comfortable") root.dataset.density = prefs.density
   else delete root.dataset.density
-  if (prefs.textSize === "large") root.dataset.textSize = "large"
+  if (prefs.textSize !== "standard") root.dataset.textSize = prefs.textSize
   else delete root.dataset.textSize
   if (prefs.motion === "reduced") root.dataset.motion = "reduced"
   else delete root.dataset.motion

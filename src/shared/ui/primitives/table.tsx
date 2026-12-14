@@ -13,7 +13,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
         data-slot="table"
         tremor-id="tremor-raw"
         className={cn(
-          "w-full caption-bottom border-b border-border-subtle tabular-nums dark:border-gray-800",
+          "w-full caption-bottom border-b border-border-subtle tabular-nums",
           className,
         )}
         {...props}
@@ -37,7 +37,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
     <tbody
       data-slot="table-body"
       className={cn(
-        "divide-y divide-gray-200 dark:divide-gray-800",
+        "divide-y divide-border-subtle",
         className,
       )}
       {...props}
@@ -50,7 +50,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t border-border-subtle text-left font-medium text-text dark:border-gray-800 dark:text-gray-50",
+        "border-t border-border-subtle text-left font-medium text-text",
         className,
       )}
       {...props}
@@ -63,7 +63,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "hover:bg-hover-subtle data-[state=selected]:bg-primary-soft dark:hover:bg-gray-900/40",
+        "hover:bg-hover-subtle data-[state=selected]:bg-primary-soft",
         "[&_td:last-child]:pr-4 [&_th:last-child]:pr-4",
         "[&_td:first-child]:pl-4 [&_th:first-child]:pl-4",
         className,
@@ -78,7 +78,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "border-b border-border-subtle px-4 py-3.5 text-left text-sm font-semibold text-text dark:border-gray-800 dark:text-gray-50",
+        "border-b border-border-subtle px-4 py-3.5 text-left text-sm font-semibold text-text",
         className,
       )}
       {...props}
@@ -91,7 +91,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "p-4 text-sm text-text-muted dark:text-gray-400",
+        "p-4 text-sm text-text-muted",
         className,
       )}
       {...props}

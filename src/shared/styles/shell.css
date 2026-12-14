@@ -35,18 +35,18 @@
 .dark .app-shell-layer,
 .app-shell.dark,
 .app-shell-layer.dark {
-  --shell-background: #161616;
-  --shell-sidebar: var(--shell-background);
-  --shell-panel: var(--shell-background);
-  --shell-control: #1e1e1e;
-  --shell-muted: #2a2a2a;
-  --shell-muted-hover: #333333;
-  --shell-border: #232323;
-  --shell-border-strong: #393939;
-  --shell-foreground: #f9fbff;
-  --shell-text-muted: #9a9a9a;
-  --shell-text-subtle: #808080;
-  --shell-icon: #f9fbff;
+  --shell-background: #101114;
+  --shell-sidebar: #15171b;
+  --shell-panel: #101114;
+  --shell-control: #191b20;
+  --shell-muted: #202329;
+  --shell-muted-hover: #252830;
+  --shell-border: #272b33;
+  --shell-border-strong: #343943;
+  --shell-foreground: #f1f3f5;
+  --shell-text-muted: #9aa3b2;
+  --shell-text-subtle: #9aa3b2;
+  --shell-icon: #f1f3f5;
   --shell-hover: rgb(255 255 255 / 0.045);
   --shell-accent-soft: rgb(42 119 163 / 0.16);
   --shell-success: #22c55e;

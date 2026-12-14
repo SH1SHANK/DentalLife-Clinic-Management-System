@@ -735,7 +735,14 @@ export function PatientsPage() {
     )
   }
 
-  const cellPad = density === "compact" ? "py-2" : "py-3"
+  const cellPad =
+    density === "compact"
+      ? "py-1.5"
+      : density === "balanced"
+        ? "py-2.5"
+        : density === "spacious"
+          ? "py-4"
+          : "py-3"
 
   // The one directory search, rendered into the application header slot.
   // Inline JSX (not a component) so keystrokes never remount the input.

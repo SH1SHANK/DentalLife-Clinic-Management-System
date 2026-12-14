@@ -17,18 +17,18 @@ const buttonVariants = cva(
         primary:
           "border-transparent bg-primary text-on-primary shadow-elev-2 hover:bg-primary-hover active:bg-primary-active active:shadow-elev-1 disabled:bg-primary/35 disabled:text-white",
         secondary:
-          "border-border-standard bg-surface text-text hover:bg-hover-subtle active:bg-surface-low disabled:text-outline dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60 dark:disabled:text-gray-600",
+          "border-border-standard bg-surface text-text hover:bg-hover-subtle active:bg-surface-low disabled:text-outline",
         muted:
-          "shadow-none border-transparent bg-surface-low text-text hover:bg-surface-high disabled:bg-surface-low disabled:text-outline dark:bg-gray-900 dark:text-gray-50 dark:hover:bg-gray-800/80 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
+          "shadow-none border-transparent bg-surface-low text-text hover:bg-surface-high disabled:bg-surface-low disabled:text-outline",
         destructive:
-          "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white dark:bg-red-700 dark:hover:bg-red-600 dark:disabled:bg-red-950 dark:disabled:text-red-400",
+          "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white",
         danger:
-          "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white dark:bg-red-700 dark:hover:bg-red-600 dark:disabled:bg-red-950 dark:disabled:text-red-400",
+          "border-transparent bg-danger text-white hover:bg-danger/90 active:bg-danger/80 disabled:bg-danger/40 disabled:text-white",
         outline:
-          "border-border-standard bg-surface text-text hover:bg-hover-subtle disabled:text-outline dark:border-gray-800 dark:bg-gray-950 dark:text-gray-50 dark:hover:bg-gray-900/60",
+          "border-border-standard bg-surface text-text hover:bg-hover-subtle disabled:text-outline",
         ghost:
-          "shadow-none border-transparent bg-transparent text-text hover:bg-hover-subtle disabled:text-outline dark:text-gray-50 dark:hover:bg-gray-800/80 dark:disabled:text-gray-600",
-        link: "shadow-none border-transparent text-primary underline-offset-4 hover:underline dark:text-blue-400",
+          "shadow-none border-transparent bg-transparent text-text hover:bg-hover-subtle disabled:text-outline",
+        link: "shadow-none border-transparent text-primary underline-offset-4 hover:underline dark:text-primary-raw",
       },
       size: {
         default: "h-9 px-3 py-2",

@@ -413,6 +413,27 @@
    .dark[data-accent] ramps (higher specificity wins in dark).
    ========================================================== */
 
+[data-accent="ocean"] {
+  --color-primary: #0369a1;
+  --color-primary-hover: #075985;
+  --color-primary-active: #0c4a6e;
+  --color-primary-raw: #0284c7;
+  --color-primary-soft: #f0f9ff;
+}
+[data-accent="emerald"] {
+  --color-primary: #047857;
+  --color-primary-hover: #065f46;
+  --color-primary-active: #064e3b;
+  --color-primary-raw: #059669;
+  --color-primary-soft: #ecfdf5;
+}
+[data-accent="rose"] {
+  --color-primary: #be185d;
+  --color-primary-hover: #9d174d;
+  --color-primary-active: #831843;
+  --color-primary-raw: #db2777;
+  --color-primary-soft: #fdf2f8;
+}
 [data-accent="indigo"] {
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
@@ -444,30 +465,30 @@
 
 .dark {
   color-scheme: dark;
-  --color-background: #0f1115;
-  --color-surface: #171a1f;
-  --color-surface-low: #1f232a;
-  --color-surface-high: #2b3038;
-  --color-surface-divider: #2b3038;
-  --color-surface-canvas: #0f1115;
-  --color-surface-nav: #14171c;
-  --color-surface-recessed: #1f232a;
-  --color-surface-selected: rgb(59 130 246 / 0.18);
-  --color-surface-disabled: #1f232a;
-  --color-border-subtle: #262b33;
-  --color-border-standard: #39414d;
-  --color-border-strong: #525c6b;
-  --color-hover-subtle: #21262f;
-  --color-input-bg: #12151a;
-  --color-text: #f3f4f6;
-  --color-text-muted: #9ca3af;
+  --color-background: #101114;
+  --color-surface: #191b20;
+  --color-surface-low: #202329;
+  --color-surface-high: #252830;
+  --color-surface-divider: #272b33;
+  --color-surface-canvas: #101114;
+  --color-surface-nav: #15171b;
+  --color-surface-recessed: #202329;
+  --color-surface-selected: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  --color-surface-disabled: #202329;
+  --color-border-subtle: #272b33;
+  --color-border-standard: #343943;
+  --color-border-strong: #464d59;
+  --color-hover-subtle: #292d35;
+  --color-input-bg: #17191e;
+  --color-text: #f1f3f5;
+  --color-text-muted: #9aa3b2;
   --color-outline: #6b7280;
-  --color-outline-light: #262b33;
-  --color-primary: #3b82f6;
-  --color-primary-hover: #2563eb;
-  --color-primary-active: #1d4ed8;
+  --color-outline-light: #272b33;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-active: #1e40af;
   --color-primary-raw: #60a5fa;
-  --color-primary-soft: rgb(59 130 246 / 0.16);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
   --color-on-primary: #ffffff;
   --color-success-soft: rgb(16 185 129 / 0.14);
   --color-success-text: #6ee7b7;
@@ -475,7 +496,7 @@
   --color-warning-text: #fcd34d;
   --color-danger-soft: rgb(239 68 68 / 0.14);
   --color-danger-text: #fca5a5;
-  --color-info-soft: rgb(59 130 246 / 0.16);
+  --color-info-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
   --color-info-text: #93c5fd;
   --color-brand-secondary-soft: rgb(219 39 119 / 0.16);
   --color-brand-tertiary-soft: rgb(124 58 237 / 0.18);
@@ -495,52 +516,111 @@
   --status-cancelled-fg: #fca5a5;
   --status-no-show-bg: rgb(156 163 175 / 0.16);
   --status-no-show-fg: #d1d5db;
-  --pf-fg: #f3f4f6;
-  --pf-fg-muted: #9ca3af;
-  --pf-border: #4b5563;
-  --pf-disabled-bg: #1f232a;
-  --ring: #3b82f6;
+  --pf-fg: #f1f3f5;
+  --pf-fg-muted: #9aa3b2;
+  --pf-border: #464d59;
+  --pf-disabled-bg: #202329;
+  --ring: #60a5fa;
 }
 
+/* Accent *text* on dark surfaces uses the raw (400-level) ramp: the filled
+   primary (600-level) keeps white button text at AA, while small text in
+   the same hue needs the lighter step to reach 4.5:1. One token-level rule
+   covers every text-primary-hover consumer. */
+.dark .text-primary-hover {
+  color: var(--color-primary-raw);
+}
+.dark .hover\:text-primary-hover:hover {
+  color: var(--color-primary-raw);
+}
+
+.dark[data-accent="ocean"] {
+  --color-primary: #0369a1;
+  --color-primary-hover: #075985;
+  --color-primary-active: #0c4a6e;
+  --color-primary-raw: #38bdf8;
+  --ring: #38bdf8;
+}
 .dark[data-accent="indigo"] {
-  --color-primary: #6366f1;
-  --color-primary-hover: #4f46e5;
-  --color-primary-active: #4338ca;
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-active: #3730a3;
   --color-primary-raw: #818cf8;
-  --ring: #6366f1;
+  --ring: #818cf8;
 }
 .dark[data-accent="teal"] {
-  --color-primary: #14b8a6;
-  --color-primary-hover: #0f766e;
-  --color-primary-active: #115e59;
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-primary-active: #134e4a;
   --color-primary-raw: #2dd4bf;
-  --ring: #14b8a6;
+  --ring: #2dd4bf;
+}
+.dark[data-accent="emerald"] {
+  --color-primary: #047857;
+  --color-primary-hover: #065f46;
+  --color-primary-active: #064e3b;
+  --color-primary-raw: #34d399;
+  --ring: #34d399;
 }
 .dark[data-accent="violet"] {
-  --color-primary: #8b5cf6;
-  --color-primary-hover: #7c3aed;
-  --color-primary-active: #6d28d9;
+  --color-primary: #7c3aed;
+  --color-primary-hover: #6d28d9;
+  --color-primary-active: #5b21b6;
   --color-primary-raw: #a78bfa;
-  --ring: #8b5cf6;
+  --ring: #a78bfa;
+}
+.dark[data-accent="rose"] {
+  --color-primary: #be185d;
+  --color-primary-hover: #9d174d;
+  --color-primary-active: #831843;
+  --color-primary-raw: #fb7185;
+  --ring: #fb7185;
 }
 .dark[data-accent="slate"] {
-  --color-primary: #94a3b8;
-  --color-primary-hover: #64748b;
-  --color-primary-active: #475569;
+  --color-primary: #475569;
+  --color-primary-hover: #334155;
+  --color-primary-active: #1e293b;
   --color-primary-raw: #cbd5e1;
-  --ring: #94a3b8;
+  --ring: #cbd5e1;
 }
 
 /* Larger text: rem-based type/spacing scale up together; px-locked
    layout (sidebar width) is unaffected. Browser zoom still applies. */
+html[data-text-size="small"] {
+  font-size: 15px;
+}
 html[data-text-size="large"] {
-  font-size: 17px;
+  font-size: 18px;
+}
+html[data-text-size="xlarge"] {
+  font-size: 20px;
 }
 
 /* Compact density: desktop sidebar rows only (mobile bottom nav and
    44px form targets are untouched). */
 [data-density="compact"] [data-slot="shell-nav-item"] {
   height: 2.25rem;
+}
+[data-density="balanced"] [data-slot="shell-nav-item"] {
+  height: 2.375rem;
+}
+[data-density="spacious"] [data-slot="shell-nav-item"] {
+  height: 2.75rem;
+}
+
+/* Density-driven control heights inside the Profile workspace scope only
+   (the patient form keeps its own accessible 40px controls everywhere). */
+[data-density="compact"] .density-scope [data-slot="input"],
+[data-density="compact"] .density-scope [data-slot="select-trigger"] {
+  height: 2rem;
+}
+[data-density="balanced"] .density-scope [data-slot="input"],
+[data-density="balanced"] .density-scope [data-slot="select-trigger"] {
+  height: 2.25rem;
+}
+[data-density="spacious"] .density-scope [data-slot="input"],
+[data-density="spacious"] .density-scope [data-slot="select-trigger"] {
+  height: 3rem;
 }
 
 /* User motion preference: mirrors the OS reduced-motion guard. */

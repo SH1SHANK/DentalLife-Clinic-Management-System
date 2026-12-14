@@ -100,9 +100,16 @@ export interface SettingsRowProps {
 /** One setting: leading icon, title + description, trailing control. */
 export function SettingsRow({ icon, tint = "slate", title, description, children, className }: SettingsRowProps) {
   const prefs = useWorkspacePreferences()
-  const compact = prefs.density === "compact"
+  const padY =
+    prefs.density === "compact"
+      ? "py-2"
+      : prefs.density === "balanced"
+        ? "py-2.5"
+        : prefs.density === "spacious"
+          ? "py-5"
+          : "py-3.5"
   return (
-    <div className={cn("flex items-center gap-3.5", compact ? "py-2.5" : "py-3.5", className)}>
+    <div className={cn("flex items-center gap-3.5", padY, className)}>
       {icon && <SettingsIcon icon={icon} tint={tint} />}
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-text">{title}</p>

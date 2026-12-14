@@ -16,7 +16,7 @@ function Card({
       data-slot="card"
       tremor-id="tremor-raw"
       className={cn(
-        "relative flex min-w-0 flex-col gap-5 rounded-lg border border-border-subtle bg-surface py-5 text-left shadow-elev-1 dark:border-gray-900 dark:bg-[#090E1A]",
+        "relative flex min-w-0 flex-col gap-5 rounded-lg border border-border-subtle bg-surface py-5 text-left shadow-elev-1",
         className,
       )}
       {...props}

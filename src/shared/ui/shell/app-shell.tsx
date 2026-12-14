@@ -148,10 +148,9 @@ export function AppShell({
   const [isHoverExpanded, setIsHoverExpanded] = useState(false)
   const [hoverSuspended, setHoverSuspended] = useState(false)
   // Leaving hover mode (preference change) must not strand expanded
-  // content inside the collapsed rail.
-  useEffect(() => {
-    if (!sidebarHoverExpand && isHoverExpanded) setIsHoverExpanded(false)
-  }, [sidebarHoverExpand, isHoverExpanded])
+  // content inside the collapsed rail: derive the shown state instead
+  // of resetting it in an effect.
+  const shownHoverExpanded = sidebarHoverExpand && isHoverExpanded
   const shownTab = useRef(activeTab)
   const isDark = useScopedDark(rootRef, className)
 
@@ -162,7 +161,7 @@ export function AppShell({
 
   const clampWidth = (nextWidth: number) =>
     Math.round(Math.min(maxSidebarWidth, Math.max(minSidebarWidth, nextWidth)))
-  const effectiveCollapsed = isSidebarCollapsed && !isHoverExpanded
+  const effectiveCollapsed = isSidebarCollapsed && !shownHoverExpanded
   // Collapsed rail always occupies 60px; hover expansion overlays the
   // workspace (see DesktopSidebar) instead of resizing it.
   const width = isSidebarCollapsed ? 60 : clampWidth(dragWidth ?? committedWidth)
@@ -340,7 +339,7 @@ export function AppShell({
           <DesktopSidebar
             sidebarId={sidebarId}
             isSidebarCollapsed={isSidebarCollapsed}
-            isHoverExpanded={isHoverExpanded}
+            isHoverExpanded={shownHoverExpanded}
             setIsHoverExpanded={setIsHoverExpanded}
             hoverEnabled={sidebarHoverExpand}
             hoverSuspended={hoverSuspended}

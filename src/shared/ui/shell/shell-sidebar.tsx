@@ -415,7 +415,9 @@ export function DesktopSidebar({
   const expandTimer = useRef<number | null>(null)
   const collapseTimer = useRef<number | null>(null)
   const suspendedRef = useRef(hoverSuspended)
-  suspendedRef.current = hoverSuspended
+  useEffect(() => {
+    suspendedRef.current = hoverSuspended
+  }, [hoverSuspended])
 
   const clearTimers = () => {
     if (expandTimer.current !== null) window.clearTimeout(expandTimer.current)

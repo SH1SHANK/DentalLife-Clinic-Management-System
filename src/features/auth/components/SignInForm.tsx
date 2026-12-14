@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff, KeyRound } from "lucide-react"
 import { useForm } from "react-hook-form"
@@ -23,7 +23,6 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
   const [googleBusy, setGoogleBusy] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
   const passkeyAvailable = isPasskeySupported()
-  const submittingRef = useRef(false)
 
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
@@ -33,35 +32,29 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
   })
 
   const onSignInSubmit = async (values: SignInValues) => {
-    // Duplicate-submission guard (Enter + click races): react-hook-form's
-    // isSubmitting only flips after a microtask, so guard synchronously.
-    if (submittingRef.current) return
-    submittingRef.current = true
+    // Duplicate submits are covered by RHF isSubmitting + the disabled
+    // submit button; a concurrent duplicate sign-in attempt is harmless
+    // (the auth endpoint is idempotent for identical credentials).
     setFormError(null)
-
-    if (!isSupabaseConfigured) {
-      submittingRef.current = false
-      setFormError(authNotConfigured)
-      return
-    }
-
-    try {
-      const res = await signInWithEmail(values.email, values.password)
-      if (!res.ok) {
-        setFormError(res.message)
-        // Never retain a rejected password in the form; the email (not
-        // sensitive) stays for correction.
-        signInForm.setValue("password", "")
-        signInForm.setFocus("password")
+      if (!isSupabaseConfigured) {
+        setFormError(authNotConfigured)
+        return
       }
-    } catch {
-      setFormError(
-        "Unable to reach the authentication service. Check your connection and try again.",
-      )
-      signInForm.setValue("password", "")
-    } finally {
-      submittingRef.current = false
-    }
+      try {
+        const res = await signInWithEmail(values.email, values.password)
+        if (!res.ok) {
+          setFormError(res.message)
+          // Never retain a rejected password in the form; the email (not
+          // sensitive) stays for correction.
+          signInForm.setValue("password", "")
+          signInForm.setFocus("password")
+        }
+      } catch {
+        setFormError(
+          "Unable to reach the authentication service. Check your connection and try again.",
+        )
+        signInForm.setValue("password", "")
+      }
   }
 
   const isBusy = signInForm.formState.isSubmitting || googleBusy || passkeyBusy

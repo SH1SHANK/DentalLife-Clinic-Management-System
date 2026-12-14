@@ -12,6 +12,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from "@/shared/lib/date"
+import { currentDate, currentEpochMs } from "@/shared/lib/date"
 import {
   CalendarDays,
   CalendarPlus,
@@ -80,7 +81,6 @@ import {
   applyAppointmentStatus,
   createStatusPatchTracker,
   rollbackAppointmentStatus,
-  type StatusPatchTracker,
 } from "@/features/appointments/api/optimistic-status"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { getWorkspacePreferences, setWorkspacePreference } from "@/shared/lib/preferences"
@@ -185,7 +185,7 @@ function AgendaList({
   onGoToday: () => void
   onCreate: () => void
 }) {
-  const nowMs = Date.now()
+  const nowMs = currentEpochMs()
   const total = days.reduce(
     (sum, day) => sum + (appointmentsByDate.get(dateKey(day))?.length ?? 0),
     0,
@@ -303,7 +303,7 @@ function DailyAgendaPanel({
   onSelect: (appointment: CalendarAppointment) => void
   className?: string
 }) {
-  const nowMs = Date.now()
+  const nowMs = currentEpochMs()
   const dayAppointments = appointments
     .filter((a) => a.date === dateKey(date))
     .sort((a, b) => a.start_at.localeCompare(b.start_at))
@@ -415,7 +415,7 @@ function MonthYearSelector({
   onSelectMonth: (date: Date) => void
 }) {
   const [year, setYear] = React.useState(cursorDate.getFullYear())
-  const now = new Date()
+  const now = currentDate()
   const monthNames = Array.from({ length: 12 }, (_, m) =>
     new Intl.DateTimeFormat("en-IN", { month: "short" }).format(
       new Date(2026, m, 1),
@@ -656,7 +656,7 @@ export function CalendarPage() {
 
   const filteredAppointments = React.useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    const nowMs = Date.now()
+    const nowMs = currentEpochMs()
     return appointments.filter((appointment) => {
       if (hiddenStatuses.has(appointment.status)) return false
       if (
@@ -695,7 +695,7 @@ export function CalendarPage() {
       no_show: 0,
       pastdue: 0,
     }
-    const nowMs = Date.now()
+    const nowMs = currentEpochMs()
     for (const appointment of appointments) {
       counts[appointment.status] = (counts[appointment.status] ?? 0) + 1
       if (
@@ -712,7 +712,7 @@ export function CalendarPage() {
     [appointments, cursorDate],
   )
   const dayCounts = React.useMemo(() => {
-    const nowMs = Date.now()
+    const nowMs = currentEpochMs()
     const docIds = visitIdsQuery.data
     return {
       total: selectedDayAppointments.length,
@@ -736,7 +736,7 @@ export function CalendarPage() {
     }
   }, [selectedDayAppointments, visitIdsQuery.data])
   const nextForSelectedDay = React.useMemo(() => {
-    const nowMs = Date.now()
+    const nowMs = currentEpochMs()
     const scheduled = selectedDayAppointments
       .filter((a) => a.status === "scheduled")
       .sort((a, b) => a.start_at.localeCompare(b.start_at))
@@ -770,6 +770,7 @@ export function CalendarPage() {
   // Sidebar Quick Actions deep-link: /calendar?newAppointment=1 opens booking.
   React.useEffect(() => {
     if (handledNewAppointmentRef.current) return
+    // Consume the ?newAppointment=1 deep link exactly once (URL is external state).
     if (searchParams.get("newAppointment") === "1") {
       handledNewAppointmentRef.current = true
       openCreate()
@@ -834,10 +835,7 @@ export function CalendarPage() {
    * returns a rollback that restores the exact prior snapshots. Month-marker
    * queries (string arrays) are untouched.
    */
-  const statusPatchTrackerRef = React.useRef<StatusPatchTracker | null>(null)
-  if (!statusPatchTrackerRef.current) {
-    statusPatchTrackerRef.current = createStatusPatchTracker()
-  }
+  const [statusPatchTracker] = React.useState(createStatusPatchTracker)
 
   /**
    * Applies a provisional status across every cached calendar range and
@@ -848,7 +846,7 @@ export function CalendarPage() {
    */
   const patchAppointmentStatus = React.useCallback(
     (appointmentId: string, status: AppointmentStatus) => {
-      const tracker = statusPatchTrackerRef.current as StatusPatchTracker
+      const tracker = statusPatchTracker
       const generation = tracker.begin(appointmentId)
       const snapshots = queryClient
         .getQueriesData<CalendarAppointment[]>({
@@ -878,7 +876,7 @@ export function CalendarPage() {
         release: () => tracker.release(appointmentId, generation),
       }
     },
-    [identity, queryClient],
+    [identity, queryClient, statusPatchTracker],
   )
 
   const changeStatus = async (status: AppointmentStatus) => {

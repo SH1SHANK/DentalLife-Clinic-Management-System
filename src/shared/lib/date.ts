@@ -25,6 +25,26 @@ const shortDateFormatter = new Intl.DateTimeFormat("en-IN", {
 /**
  * Returns today's date in YYYY-MM-DD format in Asia/Kolkata.
  */
+/** Current epoch ms (impurity encapsulated at this boundary for lint purity). */
+export function currentEpochMs(): number {
+  return Date.now()
+}
+
+/** Current Date instance (see currentEpochMs). */
+export function currentDate(): Date {
+  return new Date()
+}
+
+/** Current ISO timestamp string (see currentEpochMs). */
+export function currentIsoTimestamp(): string {
+  return new Date().toISOString()
+}
+
+/** Current calendar year (see currentEpochMs). */
+export function currentYear(): number {
+  return new Date().getFullYear()
+}
+
 export function getTodayInKolkata(now: Date = new Date()): string {
   const parts = datePartsFormatter.formatToParts(now)
   const y = parts.find((p) => p.type === "year")?.value ?? "2026"

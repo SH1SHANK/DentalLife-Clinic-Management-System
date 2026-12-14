@@ -35,10 +35,13 @@ export function DicebearAvatar({
   const [failed, setFailed] = React.useState(false)
   const resolvedSeed = seed ?? (id ? poolSeedForId(id) : "dl-avatar-01")
   const src = avatarUrlForSeed(resolvedSeed)
-
-  React.useEffect(() => {
+  const [prevSrc, setPrevSrc] = React.useState(src)
+  if (src !== prevSrc) {
+    // Reset the failure flag when the image source changes (render-adjust
+    // pattern; an effect here would flash the previous failure state).
+    setPrevSrc(src)
     setFailed(false)
-  }, [src])
+  }
 
   return (
     <span

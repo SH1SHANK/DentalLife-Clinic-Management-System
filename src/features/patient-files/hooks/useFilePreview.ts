@@ -14,6 +14,7 @@ export function useFilePreview(fileId: string | null) {
     gcTime: 0,
   })
   const [preview, setPreview] = useState<{ blob: Blob; url: string }>()
+  // Object URL lifecycle is an external resource: create/revoke follows blob identity.
   useEffect(() => {
     const blob = query.data
     if (!blob) return

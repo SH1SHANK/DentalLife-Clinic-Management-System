@@ -138,6 +138,7 @@ export function AppointmentDialog({
   const [saving, setSaving] = React.useState(false)
   const savingRef = React.useRef(false)
 
+  // Dialog mount initialization from props (controlled dialog; keyed remount avoided).
   React.useEffect(() => {
     if (!open) return
     setErrors({})

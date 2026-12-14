@@ -9,6 +9,7 @@ import {
   getTodayInKolkata,
   isSameMonth,
   parseTimeToMinutes,
+  currentEpochMs,
 } from "@/shared/lib/date"
 import { Clock3, UserRound } from "lucide-react"
 import { Link } from "react-router"
@@ -604,7 +605,7 @@ export function AppointmentDetailsContent({
   const isPastDueAppt =
     Boolean(appointment) &&
     appointment!.status === "scheduled" &&
-    new Date(appointment!.end_at).getTime() <= Date.now()
+    new Date(appointment!.end_at).getTime() <= currentEpochMs()
 
   if (!appointment || !status) return null
 

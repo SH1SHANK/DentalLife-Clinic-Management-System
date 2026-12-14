@@ -126,6 +126,7 @@ export function ClinicalVisitDialog({
   const [associateUnresolved, setAssociateUnresolved] = React.useState(false)
   const retrospective = isRetrospectiveAppointment(appointment)
 
+  // Dialog mount initialization from props (controlled dialog; keyed remount avoided).
   React.useEffect(() => {
     if (!open) return
     setChiefComplaint(appointment?.reason ?? "")

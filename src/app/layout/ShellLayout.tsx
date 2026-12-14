@@ -552,10 +552,10 @@ export function ShellLayout({
     if (mode === "collapsed") return true
     return readStoredSidebarCollapsed()
   })
-  const [hoverExpand, setHoverExpand] = React.useState(
-    () => getWorkspacePreferences().sidebarHoverExpand,
-  )
   const workspacePrefs = useWorkspacePreferences()
+  const hoverExpand = workspacePrefs.sidebarHoverExpand
+  // External preferences store is the source of truth: mode changes force
+  // the collapsed state and clear any manual override.
   React.useEffect(() => {
     if (workspacePrefs.sidebarMode === "expanded") {
       setSidebarCollapsed(false)
@@ -565,9 +565,6 @@ export function ShellLayout({
       writeStoredSidebarCollapsed(true)
     }
   }, [workspacePrefs.sidebarMode])
-  React.useEffect(() => {
-    setHoverExpand(workspacePrefs.sidebarHoverExpand)
-  }, [workspacePrefs.sidebarHoverExpand])
   const accountInitials = React.useMemo(() => {
     const parts = (userName ?? "").trim().split(/\s+/).filter(Boolean)
     if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
@@ -605,7 +602,9 @@ export function ShellLayout({
   const shortcutLabel = isMac ? "⌘K" : "Ctrl+K"
 
   const sidebarCollapsedRef = React.useRef(sidebarCollapsed)
-  sidebarCollapsedRef.current = sidebarCollapsed
+  React.useEffect(() => {
+    sidebarCollapsedRef.current = sidebarCollapsed
+  }, [sidebarCollapsed])
 
   // Global shortcuts via tinykeys ($mod = Cmd on macOS, Ctrl elsewhere):
   // Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar toggle. Modifier combos never

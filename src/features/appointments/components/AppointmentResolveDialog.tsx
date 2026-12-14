@@ -88,6 +88,7 @@ export function AppointmentResolveDialog({
 }: AppointmentResolveDialogProps) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
 
+  // Reset transient confirm state when the target appointment changes (prop sync).
   React.useEffect(() => {
     if (!appointment) setCancelConfirmOpen(false)
   }, [appointment])

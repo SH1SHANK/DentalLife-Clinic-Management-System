@@ -1,6 +1,9 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router"
+import { currentYear } from "@/shared/lib/date"
 import { Button } from "@/shared/ui/primitives/button"
+
+const CURRENT_YEAR = currentYear()
 
 interface PublicLayoutProps {
   children: ReactNode
@@ -56,7 +59,7 @@ export function PublicLayout({ children }: PublicLayoutProps) {
 
       <footer className="border-t border-border bg-surface-low">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-text-muted sm:flex-row sm:px-6">
-          <p>© {new Date().getFullYear()} DentalLife Clinic Management System. Authorized clinic use.</p>
+          <p>© {CURRENT_YEAR} DentalLife Clinic Management System. Authorized clinic use.</p>
           <div className="flex items-center gap-4">
             <Link to="/home" className="transition-colors hover:text-text">
               Home

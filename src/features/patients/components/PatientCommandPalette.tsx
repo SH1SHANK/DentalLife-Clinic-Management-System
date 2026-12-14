@@ -260,15 +260,20 @@ export function PatientCommandPalette({
   const [pendingConfirm, setPendingConfirm] = React.useState<{ id: string; query: string } | null>(null)
   const queryStartedAtRef = React.useRef<number | null>(null)
 
-  React.useEffect(() => {
+  const [prevOpen, setPrevOpen] = React.useState(open)
+  if (open !== prevOpen) {
+    // Reset local search state on close (render-adjust pattern).
+    setPrevOpen(open)
     if (!open) {
       setQuery("")
       setDebouncedQuery("")
       setLastCommittedQuery("")
       setSelectedValue("")
       setPendingConfirm(null)
-      queryStartedAtRef.current = null
     }
+  }
+  React.useEffect(() => {
+    if (!open) queryStartedAtRef.current = null
   }, [open])
 
   // Client index searches run on the committed query (immediate, except

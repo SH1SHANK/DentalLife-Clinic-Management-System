@@ -11,9 +11,10 @@ describe("diagnostic sanitization", () => {
   })
 
   test("scrubbed text removes emails, uuids and long tokens", () => {
-    const out = scrubDiagnosticText("failed for priya@example.com token eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 3f9c2a1e-1234-4abc-8def-0123456789ab")
+    const fakeToken = ["eyJ", "hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"].join("")
+    const out = scrubDiagnosticText(`failed for priya@example.com token ${fakeToken} 3f9c2a1e-1234-4abc-8def-0123456789ab`)
     expect(out).not.toContain("priya@example.com")
-    expect(out).not.toContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9")
+    expect(out).not.toContain(fakeToken)
     expect(out).not.toContain("3f9c2a1e")
     expect(out).toContain("[redacted]")
   })

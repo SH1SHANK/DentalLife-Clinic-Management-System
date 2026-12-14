@@ -1,3 +1,4 @@
+import { currentDate, currentYear } from "@/shared/lib/date"
 import * as React from "react"
 import { CalendarDays } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
@@ -67,21 +68,24 @@ export function DateInputWithPicker({
   const selected = parseDateKey(value)
   const [month, setMonth] = React.useState<Date>(() => selected ?? new Date())
 
-  // External value changes (picker selection, form reset/hydration) re-sync.
-  React.useEffect(() => {
+  // External value changes (picker selection, form reset/hydration) re-sync
+  // during render (adjust-state pattern) instead of an effect cascade.
+  const [prevValue, setPrevValue] = React.useState(value)
+  if (value !== prevValue) {
+    setPrevValue(value)
     setText(value ? formatDateDDMMYYYY(value) : "")
     setInvalid(false)
-  }, [value])
-
-  React.useEffect(() => {
-    if (open) setMonth(selected ?? new Date())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }
+  const [prevOpen, setPrevOpen] = React.useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) setMonth(selected ?? currentDate())
+  }
 
   const yearRange = React.useMemo(() => {
-    const currentYear = new Date().getFullYear()
-    const from = min ? Number(min.slice(0, 4)) : currentYear - 130
-    const to = max ? Number(max.slice(0, 4)) : currentYear + 10
+    const currentYearValue = currentYear()
+    const from = min ? Number(min.slice(0, 4)) : currentYearValue - 130
+    const to = max ? Number(max.slice(0, 4)) : currentYearValue + 10
     return { from: Math.min(from, to), to: Math.max(from, to) }
   }, [min, max])
 

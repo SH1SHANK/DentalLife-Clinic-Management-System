@@ -282,6 +282,7 @@ export function ProfilePage() {
     },
     [setSearchParams],
   )
+  // URL param is external state; sync the selected section from it.
   React.useEffect(() => {
     if (!paramSection || paramSection === section) return
     if (paramSection === "administration" && !canAdmin) {
@@ -396,6 +397,7 @@ export function ProfilePage() {
     return pool.slice(0, count)
   }, [])
 
+  // Seed the avatar picker once when the profile first loads (external data arrival).
   React.useEffect(() => {
     if (!profile || pickerSeeds.length > 0) return
     const current = dicebearSeedFromRef(profile.avatar_url)
@@ -417,7 +419,8 @@ export function ProfilePage() {
     setPhone(row.phone ?? "")
     setPhoneCountry(getCountryForPhone(row.phone ?? "", "IN"))
     setDesignation(row.designation ?? "")
-  }, [])
+    // Setters are stable; listing them keeps the memo contract exact.
+  }, [setTitleValue, setCustomTitle, setFullName, setPhone, setPhoneCountry, setDesignation])
 
   React.useEffect(() => {
     const row = profileQuery.data?.profile

@@ -42,6 +42,7 @@ export function PasskeysManager({ onCountChange }: { onCountChange?: (count: num
     }
   }, [supported, onCountChange])
 
+  // Mount-only load of the externally-owned passkey list.
   React.useEffect(() => {
     void refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps

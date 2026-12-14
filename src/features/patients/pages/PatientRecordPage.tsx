@@ -1,3 +1,4 @@
+import { currentIsoTimestamp } from "@/shared/lib/date"
 import * as React from "react"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { EmptyState } from "@/shared/ui/composites/empty-state"
@@ -430,7 +431,7 @@ export function PatientRecordPage() {
   }, [amendmentsQuery.data])
   const appointments = appointmentsQuery.data ?? []
   const treatments = treatmentsQuery.data ?? []
-  const savedFiles = filesQuery.data ?? []
+  const savedFiles = React.useMemo(() => filesQuery.data ?? [], [filesQuery.data])
   const previewItems = React.useMemo(() => buildPreviewItems(savedFiles, []), [savedFiles])
   const ageLabel = patient ? patientAgeLabel(patient, getTodayInKolkata()) : null
   const archived = Boolean(patient?.archived_at)
@@ -493,7 +494,7 @@ export function PatientRecordPage() {
     }
   }, [patient?.id, recentUserId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const now = React.useMemo(() => new Date().toISOString(), [])
+  const [now] = React.useState(() => currentIsoTimestamp())
   const upcoming = appointments.filter(
     (a) => a.status === "scheduled" && a.start_at >= now,
   )

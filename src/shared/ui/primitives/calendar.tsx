@@ -1,3 +1,4 @@
+import { currentDate } from "@/shared/lib/date"
 import * as React from "react"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
@@ -88,7 +89,7 @@ function Calendar({
     [onMonthChange],
   )
 
-  const today = new Date()
+  const [today] = React.useState(() => currentDate())
   // Roving tabindex grid navigation (Phase 11.2): one Tab stop for the whole
   // grid; arrows move by day/week, Home/End to week bounds, PageUp/PageDown
   // by month. Focus date defaults to the selection, else today.

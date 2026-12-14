@@ -165,9 +165,9 @@ export function AccessRequests({
 
   const reviewRequest = pendingRequests.find((r) => r.id === reviewId) ?? null
 
-  React.useEffect(() => {
-    if (reviewId && !reviewRequest) setReviewId(null)
-  }, [reviewId, reviewRequest])
+  // Clear a stale review selection during render when its request leaves
+  // the pending list (render-adjust pattern; no effect cascade).
+  if (reviewId && !reviewRequest) setReviewId(null)
 
   const visibleHistory = reviewedRequests.filter(
     (r) => historyFilter === "all" || r.status === historyFilter,

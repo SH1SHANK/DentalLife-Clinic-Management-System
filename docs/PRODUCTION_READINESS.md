@@ -87,7 +87,7 @@ Impact: production does not contain the mobile shell, clinic settings, or
 token fixes. Remediation: release candidate from a clean tree at deploy time
 (Phase 11); keep `2a615fcb` as rollback until verified.
 
-### PR-04 — Browser security headers incomplete for enforcement · P2 · In progress (Phase 2)
+### PR-04 — Browser security headers incomplete for enforcement · P2 · Resolved (Phase 2)
 Evidence: `public/_headers` ships CSP as **Report-Only**; the policy also
 lacks `connect-src` for R2 presigned uploads/downloads
 (`https://*.r2.cloudflarestorage.com`), `frame-src` for the blob-URL PDF
@@ -97,6 +97,13 @@ Permissions-Policy. No `public/_redirects` SPA fallback.
 Remediation: extract theme-init to a same-origin external script, correct the
 directives, enforce CSP, add HSTS + Permissions-Policy + `_redirects`;
 verify with a header-serving preview in Ardia (Phase 2).
+**Resolution:** done — `public/theme-init.js` (precached), enforced CSP with
+R2 `connect-src` and blob `frame-src`, HSTS, Permissions-Policy, SPA
+`_redirects`. Verified on the production build served with `_headers`
+applied: `/privacy` and `/login` load with zero CSP violations in the Ardia
+console, and the external theme script applies dark+accent before paint.
+Authenticated upload/preview paths rely on the added directives (cannot be
+exercised unauthenticated); re-verify once on the deployed release candidate.
 
 ### PR-05 — Service-worker navigation fallback misses app routes · P2 · Open (Phase 6)
 Evidence: `src/sw.ts` allowlist omits `/today`, `/overview`, `/home`,

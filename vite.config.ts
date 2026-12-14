@@ -43,6 +43,7 @@ function pwaPlugin(): Plugin[] {
         'assets/manrope-latin*.woff2',
         'assets/outfit-*.woff2',
         'index.html',
+        'theme-init.js',
         'favicon.svg',
         'favicons/*',
         'brand-assets/*',

@@ -11,6 +11,35 @@
 - Never expose `internal` through PostgREST. Keep audit records and encrypted OAuth material off ordinary Data API routes. The authorized amendment view exposes only clinical revisions.
 - Do not log request bodies, patient identifiers, access tokens, credentials or signed links. Platform errors are not clinical audit records.
 
+## Privileged actions & session assurance
+
+Sensitive operations — `change_staff` (role/status), invitation
+create/regenerate/revoke, `update_clinic_settings`, access-request
+resolution, patient-file signing/deletion — require a live Supabase
+session, a confirmed email, and the actor's active staff role re-checked
+in SQL/Edge on every call; all are audit-logged. They do **not** require
+step-up re-authentication (password/passkey re-prompt): a valid session
+is full authority for its role.
+
+Threat model and residual risk (assessed Pass II, owner acceptance
+pending): the realistic paths to session abuse are device theft with an
+unlocked browser, a compromised device, or XSS. XSS surface is minimal
+(enforced CSP, no `dangerouslySetInnerHTML` sinks in `src`), sessions use
+short-lived access tokens with rotation, and deactivation is immediately
+effective server-side (Auth ban + `staff_role()` denial, browser-verified).
+Accepted residual risk: whoever holds a logged-in admin session on an
+unlocked device holds admin authority until deactivation. Mitigations are
+operational: device lock, passkey sign-in, prompt revocation per
+`RECOVERY_RUNBOOK.md` (Super Admin identity recovery).
+
+Stronger assurance was evaluated and deferred, not built custom:
+Supabase Auth MFA/AAL2 exists natively (`auth.mfa_factors`,
+`auth.sessions.aal`), and requiring AAL2 in SQL for super-admin actions is
+feasible — but it adds enrollment/lockout complexity to a single-owner
+clinic and interacts with break-glass recovery. Revisit if a second
+admin is appointed or audit ever shows session misuse. No custom MFA
+system will be introduced.
+
 ## Test environment isolation
 
 Automated tests fail closed against production Supabase endpoints.

@@ -8,6 +8,8 @@
 -- It was service_role-only; no client grants are affected.
 --
 -- Prepared and verified against the isolated local stack. NOT applied to
--- the primary database in this pass; ships in the release window after
--- the manage-staff retirement (same window, frontend already migrated).
+-- the primary database in this pass. Release order (RELEASE_PROCEDURE
+-- step 4e): apply LAST in the window, after the retired manage-staff Edge
+-- deployment and the new frontend are live, so no caller can reach this
+-- RPC and the old frontend degrades to the Edge 410 rather than a 500.
 drop function if exists public.authorize_staff(uuid, text, text, text, uuid, uuid);

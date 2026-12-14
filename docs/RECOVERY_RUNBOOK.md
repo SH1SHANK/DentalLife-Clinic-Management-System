@@ -129,12 +129,50 @@ enabled by default.
 
 ## Account recovery
 
-- **Super-admin (single owner):** password reset via Supabase Auth email
-  flow; if email access is also lost, recovery is through the Supabase
-  dashboard organization owner — keep dashboard login (email + authenticator)
-  in the password manager with paper backup codes stored offline. No
-  emergency accounts or hardcoded credentials exist, by design.
-- **Supabase dashboard:** organization owner email recovery.
+### Super Admin identity recovery (break-glass)
+
+The clinic has exactly one `super_admin` (enforced by the
+`staff_single_owner` unique index), and `change_staff` refuses to target
+a `super_admin` row — there is deliberately **no in-app recovery path, no
+emergency account, no master credential and no unrestricted
+role-assignment function**. If the owner is locked out, recovery is a
+manual, audited operation by the **Supabase project/organization owner**
+(the person controlling the Supabase dashboard), never by application
+code. The SQL below was rehearsed against the isolated local stack with
+synthetic users (transfer transaction, credential/session revocation,
+audit insert) — it has **not** been run against production.
+
+Before any step: verify the requester's identity out-of-band by the
+pre-agreed method (owner decision below), then record an audit row in
+`internal.audit_logs` (`actor_id` = the affected staff id,
+`actor_role` = 'super_admin', `action` = 'owner_recovery', metadata
+describing the scenario). Never print secrets or tokens while doing this.
+
+| Scenario | Procedure |
+| --- | --- |
+| Lost password, email intact | Normal Supabase password-reset email flow (hosted Auth), or sign in with the registered passkey |
+| Lost passkey device, password intact | Sign in with password; remove the lost credential: `delete from auth.webauthn_credentials where user_id = '<uuid>';` then register a replacement passkey. All other sessions stay valid (removing a credential does not revoke sessions) |
+| Compromised account (any role) | Contain first: `update auth.users set banned_until = now() + interval '100 years' where id = '<uuid>';` (or dashboard ban), revoke every session: `delete from auth.sessions where user_id = '<uuid>';` + `delete from auth.refresh_tokens where user_id = '<uuid>';`. If the account is staff/admin (not super), the super admin then deactivates via `change_staff`. Re-enable only after credentials are rotated (and passkeys re-registered) |
+| Lost email mailbox (owner) | Project owner, via dashboard SQL editor: `update auth.users set email = '<new-verified-email>', email_confirmed_at = now() where id = '<uuid>';` — only after out-of-band verification of the owner at the new address. Then password reset to the new email |
+| Owner lockout needing transfer | Single-transaction ownership transfer (heir must already have a confirmed Auth account and an active staff row): `begin; update public.staff set role = 'admin' where role = 'super_admin'; update public.staff set role = 'super_admin' where id = '<heir-uuid>'; commit;` — order matters (unique index). The new super admin must rotate credentials/passkeys immediately |
+| Owner account compromised | Ban + session revocation (above), transfer ownership in one transaction (above) to a verified successor, then treat the old owner account as a normal admin to be deactivated via `change_staff` by the new super admin |
+
+Owner decisions still required (document offline, store with the
+organization-owner credentials in the password manager):
+
+1. Who holds Supabase organization-owner access (named custodian + named
+   deputy), protected by its own authenticator hardware key.
+2. The out-of-band identity verification method for break-glass requests
+   (e.g. in-person ID check + a pre-registered recovery phone call).
+3. A quarterly 10-minute drill: confirm password reset arrives, confirm
+   the passkey list in the profile is current, confirm dashboard access.
+4. Whether to appoint a deputy `admin` for continuity (the ceiling stays
+   one `super_admin`; a deputy admin cannot transfer ownership, only act
+   as a known-good second operator).
+
+- **Supabase dashboard:** organization owner email recovery (the
+  break-glass custodian's own account — keep it on a hardware authenticator
+  with offline backup codes).
 - **Cloudflare dashboard:** account email + authenticator recovery; keep
   backup codes offline. Pages/R2 access follows account recovery.
 - **Google Calendar:** the integration uses a fixed OAuth refresh token in
@@ -159,4 +197,4 @@ the previous frontend remains compatible with the current schema.
 | R2 file recovery copy | Designed; **not yet enabled** |
 | DB restore (isolated) | **Not yet performed — requires explicit authorization** |
 | Frontend rollback (Pages) | Platform capability; previous deployment retained |
-| Account recovery paths | Documented; untested |
+| Account recovery paths | Documented; break-glass SQL rehearsed locally with synthetic users; production drill not yet performed |

@@ -536,6 +536,66 @@ on the isolated stack via Ardia (invalid → paste → valid preview).
 No production changes: migration `20261214164409` was edited in place
 while still prepared/unapplied, so release ordering is unchanged.
 
+### PR-23 — PWA precache headroom, test-determinism, retirement sequencing · P2 · Verified locally
+- **Precache 3006 → 2357 KiB (headroom 2.1% → 23.3%)**, budget unchanged
+  at 3072 KiB. Measured by chunk (sourcemap attribution + precache
+  manifest): favicon PNGs were 517 KiB of raw PNG (→ 62 KiB after
+  256-color quantization; the flat logo is visually unchanged); the
+  JSZip chunk (94 KiB) is excluded from precache via `globIgnores`
+  because ZIP export fetches presigned files over the network and can
+  never work offline (chunk still lazy-loads on demand online); the 24
+  DiceBear avatar SVGs moved from inlined data URIs in the shell chunk
+  (344 → 242 KiB chunk) to `public/avatars/` URL files fetched only
+  when rendered (initials fallback preserved). A full shell-only
+  precache + runtime-cache restructure was considered and rejected for
+  now: the headroom aim (15–20%) is exceeded with zero behavior
+  change, offline lazy-route guarantees are preserved, and SW update
+  lifecycle risk is avoided. Largest remaining chunks: patients
+  (libphonenumber metadata, lazy), motion/Radix shared UI — revisit
+  only if precache growth pressure returns.
+- **Test determinism:** the reported parallel-load flake was traced to
+  fixed wall-clock sleeps (50/80 ms) after asynchronous auth events in
+  `tests/integration/auth-lifecycle.test.tsx` — under a starved event
+  loop the assertion could run before deferred provider work settled.
+  Replaced with event-loop-turn flushing (provider defers via
+  `setTimeout(0)`; FIFO turn ordering + `act` microtask flush is
+  load-independent) and, for the transient-failure recheck, waiting on
+  the observed 503 request count. Verified: file passes 12/12 runs
+  under 3-lane contention; full suite 8/8 sequential runs (the flake
+  did not reproduce unloaded; extreme 6-suite oversubscription still
+  starves `findBy` bounds globally, which is a machine-capacity limit,
+  not a test defect). No retries, suppressions or timeout increases.
+  (`asyncUtilTimeout` was already 5s in `tests/setup.ts`.)
+- **Legacy retirement sequencing (C):** `20261214180250` verified
+  — `authorize_staff` was service_role-only since `20261213181245`,
+  its only caller was the retired manage-staff Edge path, pgTAP asserts
+  absence. Release procedure now applies the drop **last** (step 4e,
+  after frontend live): old frontend degrades to the Edge 410 during
+  the window instead of an unmapped 500, and no permission window
+  exists at any point. Forward-recovery (recreate RPC from
+  `20261213181245_staff.sql` before any pre-retirement rollback) is
+  documented in `RELEASE_PROCEDURE.md`. Stale `/create-account`
+  redirect guidance removed; pgTAP counts refreshed (73/73).
+
+### PR-24 — Super Admin recovery & privileged-action assurance · P1/P2 (documentation) · Owner decisions open
+- **Break-glass recovery documented** (`RECOVERY_RUNBOOK.md`): lost
+  password/passkey/email, compromised account, ownership transfer.
+  No backdoor, emergency account or role RPC added — recovery is a
+  manual, audited operation by the Supabase organization owner after
+  out-of-band identity verification. SQL steps (single-transaction
+  transfer respecting `staff_single_owner`, `auth.webauthn_credentials`
+  / `auth.sessions` revocation, manual `audit_logs` entry) rehearsed
+  against the isolated stack with synthetic users. Owner decisions
+  required: named org-owner custodian + deputy (hardware authenticator),
+  verification method, quarterly drill, optional deputy admin.
+- **Privileged-action assurance assessed** (`SECURITY.md`): sensitive
+  RPCs rely on session + confirmed email + per-call SQL role checks +
+  audit. Residual risk of session-theft abuse is documented and
+  **requires explicit owner acceptance**; Supabase native AAL2/MFA is
+  the evaluated upgrade path (deferred — enrollment/lockout complexity
+  for a single-owner clinic; no custom MFA). Revisit when a second
+  admin is appointed.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):
@@ -543,7 +603,7 @@ Fresh-install build after vendor splitting (gzip):
 | Budget | Limit | Measured | Headroom |
 | --- | --- | --- | --- |
 | Initial JS (entry + vendor-react + vendor-supabase) | 200 kB gzip | 18.1 + 68.2 + 56.8 = **143.0 kB** | 28% |
-| Precache total | 3072 KiB raw | **3006 KiB** (66 entries) | 2.1% |
+| Precache total | 3072 KiB raw | **2357 KiB** (65 entries) | 23.3% |
 | Largest lazy route chunk (phone-validation chunk) | 120 kB gzip | 79.8 kB | 33% |
 | Dashboard / form / profile lazy chunks | 60 kB gzip each | 23–25 kB | >55% |
 

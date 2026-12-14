@@ -10,6 +10,8 @@ import { supabase } from "../../../infrastructure/supabase/client.ts"
 
 export interface InvitationPreview {
   reason: "ok" | "invalid" | "expired" | "revoked" | "accepted"
+  /** Bound invitee email (ok-state only); prefills the locked email field. */
+  email: string
   recipientName: string
   role: string
   expiresAt: string
@@ -29,6 +31,7 @@ export async function validateInvitation(token: string): Promise<InvitationPrevi
   }
   return {
     reason,
+    email: typeof payload.email === "string" ? payload.email : "",
     recipientName: typeof payload.recipient_name === "string" ? payload.recipient_name : "",
     role: typeof payload.role === "string" ? payload.role : "staff",
     expiresAt: typeof payload.expires_at === "string" ? payload.expires_at : "",

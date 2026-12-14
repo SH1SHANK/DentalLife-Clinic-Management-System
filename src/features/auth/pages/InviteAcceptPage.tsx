@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock3,
   KeyRound,
+  Lock,
   Mail,
   ShieldCheck,
   UserRound,
@@ -34,6 +35,7 @@ type Preview =
   | { status: "invalid" | "expired" | "revoked" | "accepted" }
   | {
       status: "ready"
+      email: string
       recipientName: string
       role: string
       expiresAt: string
@@ -47,6 +49,7 @@ async function fetchPreview(token: string): Promise<Preview> {
   if (result.reason === "ok") {
     return {
       status: "ready",
+      email: result.email,
       recipientName: result.recipientName,
       role: result.role,
       expiresAt: result.expiresAt,
@@ -296,6 +299,12 @@ export function InviteAcceptPage() {
     }
   }
 
+  // The invitation is bound to one email: once the preview loads, that
+  // address is shown locked in the form (membership can only activate for
+  // it), so invitees never retype or mistype it.
+  const invitedEmail = preview.status === "ready" ? preview.email : null
+  const effectiveEmail = invitedEmail ?? email
+
   async function handleCreateAccount(event: React.FormEvent) {
     event.preventDefault()
     setFormError(null)
@@ -303,7 +312,7 @@ export function InviteAcceptPage() {
       setFormError("Authentication is not configured.")
       return
     }
-    const trimmedEmail = email.trim().toLowerCase()
+    const trimmedEmail = effectiveEmail.trim().toLowerCase()
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmedEmail)) {
       setFormError("Enter a valid email address — use the email this invitation was sent to.")
       return
@@ -335,7 +344,7 @@ export function InviteAcceptPage() {
       return
     }
     setBusy(true)
-    const result = await signInWithEmail(email.trim().toLowerCase(), password)
+    const result = await signInWithEmail(effectiveEmail.trim().toLowerCase(), password)
     setBusy(false)
     if (!result.ok) {
       setFormError(result.message)
@@ -542,7 +551,7 @@ export function InviteAcceptPage() {
               Confirm your email
             </p>
             <p className="mt-2 text-sm leading-relaxed text-text-muted">
-              We sent a confirmation link to <span className="font-medium text-text">{email.trim().toLowerCase()}</span>.
+              We sent a confirmation link to <span className="font-medium text-text">{effectiveEmail.trim().toLowerCase()}</span>.
               Open it, then return here to finish accepting your invitation. Keep this tab
               open — if confirmation opens a new tab, reopen your invitation link there to continue.
             </p>
@@ -581,19 +590,26 @@ export function InviteAcceptPage() {
             <form onSubmit={mode === "create" ? handleCreateAccount : handleSignIn} noValidate>
               <FieldGroup className="gap-4">
                 <Field>
-                  <FieldLabel htmlFor="invite-email">Email</FieldLabel>
+                  <FieldLabel htmlFor="invite-email">
+                    Email
+                    {invitedEmail ? <Lock data-icon="inline-start" aria-hidden="true" /> : null}
+                  </FieldLabel>
                   <Input
                     id="invite-email"
                     type="email"
                     inputMode="email"
                     autoComplete="email"
                     placeholder="you@clinic.example"
-                    value={email}
+                    value={effectiveEmail}
                     disabled={busy}
+                    readOnly={invitedEmail !== null}
+                    aria-readonly={invitedEmail !== null || undefined}
                     onChange={(e) => setEmail(e.target.value)}
                   />
                   <p className="text-xs text-text-muted">
-                    Use the email address this invitation was sent to.
+                    {invitedEmail
+                      ? "This invitation was sent to this email — membership activates for this address only, so it can't be changed."
+                      : "Use the email address this invitation was sent to."}
                   </p>
                 </Field>
                 <Field>

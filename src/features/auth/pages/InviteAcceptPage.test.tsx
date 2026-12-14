@@ -15,6 +15,7 @@ const TOKEN = "a".repeat(64)
 const VALID_PREVIEW = {
   valid: true,
   reason: "ok",
+  email: "priya@dentallife.test",
   recipient_name: "Priya Sharma",
   role: "staff",
   expires_at: "2026-12-20T10:00:00+05:30",
@@ -107,4 +108,14 @@ test("email mismatch surfaces the guidance to continue with the invited email", 
   expect(
     await screen.findByText(/sent to a different email address/i),
   ).toBeInTheDocument()
+})
+
+test("invited email is prefilled and locked in the account form", async () => {
+  mockValidate(VALID_PREVIEW)
+  renderPage()
+
+  const emailInput = await screen.findByLabelText(/email/i)
+  expect(emailInput).toHaveValue("priya@dentallife.test")
+  expect(emailInput).toHaveAttribute("readonly")
+  expect(screen.getByText(/sent to this email/i)).toBeInTheDocument()
 })

@@ -496,7 +496,8 @@ export function CalendarPage() {
   const [view, setView] = React.useState<CalendarView>(() => {
     const stored = getWorkspacePreferences().calendarView
     if (stored) return stored
-    return window.matchMedia("(max-width: 639px)").matches ? "day" : "week"
+    // Phones default to Agenda (readable list) when no view was saved.
+    return window.matchMedia("(max-width: 639px)").matches ? "agenda" : "week"
   })
   React.useEffect(() => {
     setWorkspacePreference("calendarView", view)

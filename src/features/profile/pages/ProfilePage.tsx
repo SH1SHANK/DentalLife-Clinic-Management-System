@@ -1,6 +1,7 @@
 import * as React from "react"
 import { motion } from "motion/react"
 import {
+  ArrowLeft,
   Building2,
   Camera,
   Check,
@@ -23,7 +24,7 @@ import {
   UserRound,
   Vibrate,
 } from "lucide-react"
-import { useSearchParams } from "react-router"
+import { useNavigationType, useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -278,7 +279,7 @@ export function ProfilePage() {
     (id: SectionId) => {
       lastProfileSection = id
       setSectionState(id)
-      setSearchParams(id === "account" ? {} : { tab: id }, { replace: true })
+      setSearchParams(id === "account" ? {} : { tab: id })
     },
     [setSearchParams],
   )
@@ -295,6 +296,36 @@ export function ProfilePage() {
 
   const visibleSections = SECTIONS.filter((s) => s.id !== "administration" || canAdmin)
   const navRefs = React.useRef(new Map<SectionId, HTMLButtonElement>())
+  // Mobile nested navigation: "index" is the settings root screen;
+  // any section opens as its own screen with back navigation. The URL
+  // tab param stays the route-backed source for deep links, and POP
+  // (browser back/forward) re-syncs the mobile view to the param.
+  const navigationType = useNavigationType()
+  const [mobileView, setMobileView] = React.useState<SectionId | "index">(
+    () => paramSection ?? "index",
+  )
+  const prevNavigationTypeRef = React.useRef(navigationType)
+  React.useEffect(() => {
+    if (navigationType === prevNavigationTypeRef.current) return
+    prevNavigationTypeRef.current = navigationType
+    if (navigationType === "POP") setMobileView(paramSection ?? "index")
+  }, [navigationType, paramSection])
+  const MOBILE_SECTION_META: Record<SectionId, { label: string; description: string }> = {
+    account: { label: "Personal information", description: "Name, contact details and picture" },
+    security: { label: "Security & sign-in", description: "Password, passkeys & sessions" },
+    preferences: { label: "Appearance & preferences", description: "Theme, accent & workspace" },
+    administration: { label: "Clinic administration", description: "Clinic settings and permissions" },
+  }
+  const openMobileSection = (id: SectionId) => {
+    setMobileView(id)
+    selectSection(id)
+    document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "auto" })
+  }
+  const backToMobileIndex = () => {
+    setMobileView("index")
+    selectSection("account")
+    document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "auto" })
+  }
   const onNavKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return
     const order = visibleSections.map((s) => s.id)
@@ -617,7 +648,12 @@ export function ProfilePage() {
   return (
     <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
                     {/* Identity header (persists across every section, full width) */}
-              <div className="rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-4 py-4 shadow-elev-1 sm:px-5">
+              <div
+        className={cn(
+          "rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-4 py-4 shadow-elev-1 sm:px-5",
+          mobileView !== "index" && "hidden md:block",
+        )}
+      >
         <div className="flex items-center gap-3 sm:gap-4">
                 <div className="relative shrink-0">
                   {renderResolvedAvatar("size-14")}
@@ -709,7 +745,7 @@ export function ProfilePage() {
 
         <div className="min-w-0 flex-1">
           {/* Mobile settings index: tappable rows instead of a dropdown */}
-          <div className="pb-4 md:hidden">
+          <div className={cn("pb-4 md:hidden", mobileView !== "index" && "hidden")}>
             <nav
               aria-label="Profile sections"
               className="overflow-hidden rounded-xl border border-border bg-surface"
@@ -717,19 +753,13 @@ export function ProfilePage() {
               {visibleSections.map((item) => {
                 const Icon = item.icon
                 const active = section === item.id
-                const mobileLabels: Record<SectionId, { label: string; description: string }> = {
-                  account: { label: "Personal information", description: "Name, contact details and picture" },
-                  security: { label: "Security & sign-in", description: "Password, passkeys & sessions" },
-                  preferences: { label: "Appearance & preferences", description: "Theme, accent & workspace" },
-                  administration: { label: "Clinic administration", description: "Clinic settings and permissions" },
-                }
-                const meta = mobileLabels[item.id]
+                const meta = MOBILE_SECTION_META[item.id]
                 return (
                   <button
                     key={item.id}
                     type="button"
                     aria-current={active ? "page" : undefined}
-                    onClick={() => selectSection(item.id)}
+                    onClick={() => openMobileSection(item.id)}
                     className={cn(
                       "flex min-h-12 w-full items-center gap-3 border-b border-border-subtle px-3.5 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       active ? "bg-primary-soft/50" : "hover:bg-hover-subtle",
@@ -763,12 +793,37 @@ export function ProfilePage() {
             </nav>
           </div>
 
+          {mobileView !== "index" && (
+            <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center gap-1.5 border-b border-border bg-surface/95 px-3 py-1.5 backdrop-blur md:hidden">
+              <button
+                type="button"
+                aria-label="Back to settings"
+                onClick={backToMobileIndex}
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-text outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+              >
+                <ArrowLeft aria-hidden="true" className="size-5" />
+              </button>
+              <h2 className="min-w-0 flex-1 truncate font-heading text-base font-semibold">
+                {MOBILE_SECTION_META[mobileView].label}
+              </h2>
+              {mobileView === "account" && dirty && (
+                <>
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
+                  <span className="sr-only">(unsaved changes)</span>
+                </>
+              )}
+            </div>
+          )}
+
           <motion.div
             key={section}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-col gap-5"
+            className={cn(
+              "flex flex-col gap-5",
+              mobileView === "index" && "hidden md:flex",
+            )}
           >
             {section === "account" && (
               <>

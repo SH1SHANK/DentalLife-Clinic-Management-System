@@ -1,6 +1,6 @@
 import { createElement, Fragment, useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { ChevronRight, Menu, Search } from "lucide-react"
+import { ChevronRight, Menu } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
@@ -48,7 +48,6 @@ export function ShellHeader({
   statusTone,
   headerActions,
   headerSearch,
-  onHeaderSearch,
   isDrawerOpen,
   drawerId,
   menuButtonRef,
@@ -141,19 +140,8 @@ export function ShellHeader({
           </div>
         )}
         <div className="flex shrink-0 items-center gap-2">
-          {onHeaderSearch && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              className="size-9 md:hidden"
-              aria-label="Search patients"
-              title="Search patients"
-              onClick={onHeaderSearch}
-            >
-              <Search aria-hidden="true" className="size-4" />
-            </Button>
-          )}
+          {/* Mobile global search lives in the bottom command bar
+              (ShellLayout), so no duplicate header search button. */}
           {headerActions}
         </div>
       </div>

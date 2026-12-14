@@ -173,7 +173,12 @@ export function NextUpTimeline({
       )
     }
     return (
-      <Button size="sm" variant="secondary" onClick={() => onViewDetails(appt)}>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="hidden @sm:inline-flex"
+        onClick={() => onViewDetails(appt)}
+      >
         View appointment
       </Button>
     )
@@ -236,13 +241,6 @@ export function NextUpTimeline({
     derived.emptyKind !== "cancelled"
   const completedOnlyDay =
     derived.completed > 0 && derived.cancelled === 0 && derived.noShow === 0
-
-  // Counts live in Today's Overview; this supporting line stays concise.
-  const allDoneBody = completedOnlyDay
-    ? "Today’s appointments are complete."
-    : derived.total > 0
-      ? "Nothing remains on today’s schedule."
-      : "No appointments remain today."
 
   const attentionBody =
     docOutstanding.length === 1
@@ -357,9 +355,6 @@ export function NextUpTimeline({
                   <p className="font-heading text-base leading-6 font-semibold text-foreground">
                     All done for today.
                   </p>
-                  <p className="mt-0.5 text-sm leading-5 text-text-muted tabular-nums">
-                    {allDoneBody}
-                  </p>
                 </div>
               </div>
               {futurePreview}
@@ -441,8 +436,14 @@ export function NextUpTimeline({
                   style={{ animationDelay: `${index * 30}ms` }}
                 >
                   <div
+                    onClick={(event) => {
+                      // Whole-row tap opens details on touch layouts; the
+                      // explicit buttons/links keep their own actions.
+                      if ((event.target as HTMLElement).closest("a, button")) return
+                      onViewDetails(appt)
+                    }}
                     className={cn(
-                      "flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl px-2.5 py-3 transition-colors duration-150 @sm:flex-nowrap @sm:gap-3.5 @sm:px-3",
+                      "flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl px-2.5 py-3 transition-colors duration-150 @sm:flex-nowrap @sm:gap-3.5 @sm:px-3",
                       item.featured
                         ? item.kind === "overdue"
                           ? "bg-warning-soft/70 ring-1 ring-warning/30"

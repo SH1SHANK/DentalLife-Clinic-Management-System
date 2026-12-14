@@ -184,14 +184,14 @@ export function TeamDirectory({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email or designation…"
+            placeholder="Search name or email…"
             aria-label="Search team members by name, email or designation"
             className="h-9 pl-9"
           />
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 max-sm:w-full sm:ml-auto sm:flex sm:flex-wrap sm:items-center">
           <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as "all" | ClinicRole)}>
-            <SelectTrigger className="h-9 w-36" aria-label="Filter by role">
+            <SelectTrigger className="h-9 w-full min-w-0 sm:w-36" aria-label="Filter by role">
               <SelectValue placeholder="All roles" />
             </SelectTrigger>
             <SelectContent>
@@ -202,7 +202,7 @@ export function TeamDirectory({
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={(v) => onStatusFilterChange(v as "all" | "active" | "deactivated")}>
-            <SelectTrigger className="h-9 w-40" aria-label="Filter by account status">
+            <SelectTrigger className="h-9 w-full min-w-0 sm:w-40" aria-label="Filter by account status">
               <SelectValue placeholder="All statuses" />
             </SelectTrigger>
             <SelectContent>
@@ -212,7 +212,7 @@ export function TeamDirectory({
             </SelectContent>
           </Select>
           <Select value={sort} onValueChange={(v) => setSort(v as MemberSort)}>
-            <SelectTrigger className="h-9 w-44" aria-label="Sort team members">
+            <SelectTrigger className="col-span-2 h-9 w-full min-w-0 sm:col-span-1 sm:w-44" aria-label="Sort team members">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

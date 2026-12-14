@@ -2,6 +2,7 @@ import * as React from "react"
 import {
   CalendarDays,
   ChevronDown,
+  Ellipsis,
   LayoutDashboard,
   Play,
   Search,
@@ -114,7 +115,124 @@ export function LivePreview() {
 
   return (
     <section aria-label="Live appearance preview" className="overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1">
-      <div className="flex">
+      {/* Mobile preview: the actual phone interface (app bar, search,
+          stats, rows, command bar + bottom navigation) — no sidebar. */}
+      <div className="sm:hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+          <p className="truncate text-sm font-semibold capitalize">{navSel}</p>
+          <Button type="button" size="sm" className="h-7 shrink-0 px-2 text-xs" tabIndex={-1} aria-hidden="true">
+            New patient
+          </Button>
+        </div>
+        <div className="p-3">
+          <div className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-input-bg px-3 text-xs text-text-muted">
+            <Search aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">Search patients or actions…</span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="rounded-lg border border-border bg-surface-low/60 px-2.5 py-2">
+              <p className="flex items-center gap-1 text-[11px] font-medium text-text-muted">
+                <Users aria-hidden="true" className="size-3" /> Total patients
+              </p>
+              <p className="font-heading text-base leading-5 font-semibold tabular-nums">128</p>
+            </div>
+            <div className="rounded-lg border border-border bg-surface-low/60 px-2.5 py-2">
+              <p className="flex items-center gap-1 text-[11px] font-medium text-text-muted">
+                <CalendarDays aria-hidden="true" className="size-3" /> Today
+              </p>
+              <p className="font-heading text-base leading-5 font-semibold tabular-nums">6</p>
+            </div>
+          </div>
+          <ul className="mt-2.5 divide-y divide-border-subtle rounded-lg border border-border" aria-label="Sample patient rows">
+            {SAMPLE_ROWS.map((row, index) => (
+              <li key={row.op}>
+                <button
+                  type="button"
+                  aria-pressed={rowSel === index}
+                  onClick={() => setRowSel(index)}
+                  className={cn(
+                    "flex w-full items-center gap-2 px-2.5 text-left transition-colors duration-[var(--motion-press)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    densityPad,
+                    rowSel === index ? "bg-primary-soft/70" : "hover:bg-hover-subtle",
+                  )}
+                >
+                  <DicebearAvatar seed={row.seed} name={row.name} className="size-7 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-medium">{row.name}</span>
+                    <span className="block text-[11px] text-text-muted tabular-nums">{row.op}</span>
+                  </span>
+                  <Badge variant={row.variant} className="shrink-0 text-[10px]">
+                    {row.status}
+                  </Badge>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2.5">
+            <label htmlFor="live-preview-name-mobile" className="text-[11px] font-medium text-text-muted">
+              Patient name
+            </label>
+            <Input id="live-preview-name-mobile" defaultValue="Aarav Sharma" className="mt-1 h-8 text-xs" />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2.5">
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setDialogOpen(true)}>
+              Dialog
+            </Button>
+            <Button type="button" variant="secondary" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={replay}>
+              <Play aria-hidden="true" className="size-3" /> Replay animation
+            </Button>
+            <span className="ml-auto flex items-center gap-2">
+              <span className="text-[11px] text-text-muted">Vibration</span>
+              <SettingsSwitch label="Sample vibration toggle" checked={switchOn} onCheckedChange={setSwitchOn} />
+            </span>
+          </div>
+        </div>
+        <div className="border-t border-border bg-surface-nav px-3 pt-2 pb-2.5">
+          <div className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[11px] text-text-muted">
+            <Search aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">Search patients or actions…</span>
+          </div>
+          <nav aria-label="Preview mobile navigation" className="mt-1.5 grid grid-cols-4">
+            {NAV_ITEMS.slice(0, 3).map((item) => {
+              const Icon = item.icon
+              const active = navSel === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setNavSel(item.id)}
+                  className={cn(
+                    "flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium outline-none transition-colors duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    active ? "text-primary-hover" : "text-text-muted hover:text-text",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex items-center justify-center rounded-full px-3 py-0.5",
+                      active && "bg-primary-soft",
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-4" />
+                  </span>
+                  {item.label}
+                </button>
+              )
+            })}
+            <span
+              aria-hidden="true"
+              className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium text-text-muted"
+            >
+              <span className="flex items-center justify-center rounded-full px-3 py-0.5">
+                <Ellipsis className="size-4" />
+              </span>
+              More
+            </span>
+          </nav>
+        </div>
+      </div>
+
+      <div className="hidden sm:flex">
         {/* Miniature sidebar */}
         <aside className="w-[31%] min-w-[104px] shrink-0 border-r border-border bg-surface-nav p-2">
           <div className="flex items-center gap-1.5 px-1 py-1">

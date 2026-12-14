@@ -16,6 +16,8 @@ export function AppLayout() {
 
   // Same cached profile query as the Profile page: the sidebar avatar and
   // the profile header share one identity source (photo + initials).
+  const designation =
+    authState.status === "ready" ? authState.access.designation : null
   const profileQuery = useQuery({
     queryKey: profileKeys.me(identity),
     queryFn: () => {
@@ -32,6 +34,7 @@ export function AppLayout() {
       userEmail={email ?? undefined}
       userName={fullName ?? undefined}
       userRole={role ?? undefined}
+      userDesignation={designation ?? undefined}
       avatarUrl={profileQuery.data?.avatarSignedUrl ?? undefined}
       avatarSeed={dicebearSeedFromRef(profileQuery.data?.profile.avatar_url) ?? undefined}
       onSignOut={() => void signOut().catch(() => notifyError("Could not sign out. Please try again."))}

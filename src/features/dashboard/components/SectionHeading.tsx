@@ -25,7 +25,7 @@ export function SectionHeading({
           {title}
         </h2>
         {meta && (
-          <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
+          <span className="hidden text-xs text-muted-foreground tabular-nums min-[640px]:inline">{meta}</span>
         )}
       </div>
       {action}

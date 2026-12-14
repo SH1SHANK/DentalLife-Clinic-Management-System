@@ -151,11 +151,11 @@ export function TeamPage() {
       <div className="flex flex-wrap items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex size-10 items-center justify-center rounded-lg bg-primary-soft text-primary-hover"
+          className="hidden size-10 items-center justify-center rounded-lg bg-primary-soft text-primary-hover sm:flex"
         >
           <ShieldCheck className="size-5" />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="hidden min-w-0 flex-1 sm:block">
           <h1 className="font-heading text-[22px] leading-7 font-semibold tracking-[-0.02em]">Team &amp; Access</h1>
           <p className="text-sm text-text-muted">Manage clinic members and control access to DentalLife.</p>
         </div>
@@ -194,11 +194,11 @@ export function TeamPage() {
 
       {/* Compact overview strip (segments double as filters) */}
       <div
-        className="mt-4 flex divide-x divide-border-subtle overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1"
+        className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1 sm:flex sm:divide-x sm:divide-border-subtle"
         role="group"
         aria-label="Team overview"
       >
-        {overviewSegments.map((segment) => {
+        {overviewSegments.map((segment, segmentIndex) => {
           const Icon = segment.icon
           const content = (
             <>
@@ -206,18 +206,21 @@ export function TeamPage() {
                 <Icon className="size-4" />
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-[13px] font-medium text-text-muted">{segment.label}</span>
+                <span className="block text-[13px] font-medium text-text-muted sm:truncate">{segment.label}</span>
                 <span className="flex items-baseline gap-1.5">
                   <span className="font-heading text-lg leading-5 font-semibold tabular-nums">
                     {segment.value ?? "—"}
                   </span>
-                  <span className="truncate text-[11px] text-text-muted">{segment.hint}</span>
+                  <span className="text-[11px] text-text-muted sm:truncate">{segment.hint}</span>
                 </span>
               </span>
             </>
           )
           const cls = cn(
             "flex flex-1 items-center gap-2.5 px-3.5 py-3 text-left transition-colors duration-[var(--motion-press)]",
+            segmentIndex === 2 &&
+              "col-span-2 border-t border-border-subtle sm:col-span-1 sm:border-t-0",
+            segmentIndex < 2 && "border-b border-border-subtle sm:border-b-0",
             segment.selected && "bg-primary-soft/60",
           )
           return segment.onSelect ? (

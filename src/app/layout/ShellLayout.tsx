@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   ChevronDown,
   ChevronRight,
+  Download,
   Ellipsis,
   LayoutDashboard,
   LogOut,
@@ -57,6 +58,11 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { PatientCommandPalette } from "@/features/patients"
 import { prefetchRouteChunk } from "../RoutePages"
+import {
+  canNativePrompt,
+  onInstallAvailabilityChange,
+  promptInstall,
+} from "@/shared/pwa/install"
 import {
   Dialog,
   DialogContent,
@@ -125,6 +131,7 @@ interface ShellLayoutProps {
   userEmail?: string
   userName?: string
   userRole?: "super_admin" | "admin" | "staff"
+  userDesignation?: string
   avatarUrl?: string
   avatarSeed?: string
   onSignOut: () => void
@@ -503,6 +510,7 @@ export function ShellLayout({
   userEmail,
   userName,
   userRole = "staff",
+  userDesignation,
   avatarUrl,
   avatarSeed,
   onSignOut,
@@ -572,6 +580,9 @@ export function ShellLayout({
 
   const [commandOpen, setCommandOpen] = React.useState(false)
   const [moreOpen, setMoreOpen] = React.useState(false)
+  const [, forceInstallCheck] = React.useReducer((n: number) => n + 1, 0)
+  React.useEffect(() => onInstallAvailabilityChange(forceInstallCheck), [])
+  const canInstallApp = canNativePrompt()
 
   const activeItemId =
     location.pathname === "/today" || location.pathname === "/overview"
@@ -768,12 +779,37 @@ export function ShellLayout({
           <ConnectivityBanner />
           <Outlet />
         </AppShell>
-        <MobileBottomNav
-          pathname={location.pathname}
-          canViewTeam={canViewTeam}
-          canManageSettings={canManageSettings}
-          onMore={() => setMoreOpen(true)}
-        />
+        {!/^\/patients\/(?:new|[^/]+)\/?$/.test(location.pathname) && (
+          <div
+            className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) shadow-(--shadow-elev-3-up) @2xl/app-shell:hidden"
+            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+          >
+            {!commandOpen && !moreOpen && (
+              <div className="px-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("selection")
+                    setCommandOpen(true)
+                  }}
+                  aria-label="Search patients or actions"
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-full border border-border bg-surface px-4 text-left text-sm text-text-muted shadow-elev-1 outline-none transition-[transform,background-color] duration-150 ease-[var(--ease-out)] hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+                >
+                  <Search aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">
+                    Search patients or actions…
+                  </span>
+                </button>
+              </div>
+            )}
+            <MobileBottomNav
+              pathname={location.pathname}
+              canViewTeam={canViewTeam}
+              canManageSettings={canManageSettings}
+              onMore={() => setMoreOpen(true)}
+            />
+          </div>
+        )}
       </div>
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
@@ -799,7 +835,9 @@ export function ShellLayout({
             )}
             <div className="min-w-0">
               <p className="truncate text-base font-semibold">{userName ?? "Your account"}</p>
-              <p className="truncate text-sm text-text-muted">{roleLabel}</p>
+              <p className="truncate text-sm text-text-muted">
+                {userDesignation ? `${userDesignation} · ${roleLabel}` : roleLabel}
+              </p>
             </div>
           </div>
           <nav aria-label="More destinations" className="flex flex-col">
@@ -859,6 +897,25 @@ export function ShellLayout({
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
               </Link>
             ))}
+            {canInstallApp && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  void promptInstall()
+                }}
+                className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted"
+                >
+                  <Download className="size-[18px]" />
+                </span>
+                <span className="flex-1">Install DentalLife</span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+              </button>
+            )}
             <div className="mt-2 border-t border-border-subtle pt-2">
               <button
                 type="button"
@@ -920,8 +977,7 @@ function MobileBottomNav({
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-[var(--z-bottomnav)] border-t border-(--shell-border) bg-(--shell-sidebar) shadow-(--shadow-elev-3-up) @2xl/app-shell:hidden"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      className="@2xl/app-shell:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-4">
         {items.map((item) => (

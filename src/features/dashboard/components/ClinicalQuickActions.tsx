@@ -79,7 +79,8 @@ export function ClinicalQuickActions({
           </span>
           <span className="min-w-0">
             <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-indigo-700 @sm:truncate @sm:text-sm @sm:leading-5 dark:group-hover:text-indigo-300">
-              New appointment
+              <span className="@sm:hidden">Appointment</span>
+              <span className="hidden @sm:inline">New appointment</span>
             </span>
             <span className="hidden truncate text-xs leading-4 text-text-muted @sm:block">
               Schedule a consultation.

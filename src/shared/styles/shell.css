@@ -111,7 +111,7 @@
    the mobile navigation surface (no duplicate navigation). */
 @media (max-width: 41.99rem) {
   .app-shell .app-shell-scroll {
-    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(7.25rem + env(safe-area-inset-bottom));
   }
   [aria-label="Open navigation"] {
     display: none;

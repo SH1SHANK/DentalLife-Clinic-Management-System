@@ -21,6 +21,7 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          message: string | null
           rejection_reason: string | null
           requested_at: string
           reviewed_at: string | null
@@ -34,6 +35,7 @@ export type Database = {
           email: string
           full_name: string
           id?: string
+          message?: string | null
           rejection_reason?: string | null
           requested_at?: string
           reviewed_at?: string | null
@@ -46,6 +48,7 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          message?: string | null
           rejection_reason?: string | null
           requested_at?: string
           reviewed_at?: string | null
@@ -113,6 +116,82 @@ export type Database = {
             columns: ["patient_id"]
             isOneToOne: false
             referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clinic_invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_user_id: string | null
+          access_request_id: string | null
+          created_at: string
+          created_by: string
+          delivery_attempts: number
+          designation: string | null
+          email: string
+          expires_at: string
+          id: string
+          last_delivery_at: string | null
+          last_delivery_status: string
+          message: string | null
+          recipient_name: string
+          revoked_at: string | null
+          role: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          access_request_id?: string | null
+          created_at?: string
+          created_by: string
+          delivery_attempts?: number
+          designation?: string | null
+          email: string
+          expires_at: string
+          id?: string
+          last_delivery_at?: string | null
+          last_delivery_status?: string
+          message?: string | null
+          recipient_name: string
+          revoked_at?: string | null
+          role: string
+          token_hash: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          access_request_id?: string | null
+          created_at?: string
+          created_by?: string
+          delivery_attempts?: number
+          designation?: string | null
+          email?: string
+          expires_at?: string
+          id?: string
+          last_delivery_at?: string | null
+          last_delivery_status?: string
+          message?: string | null
+          recipient_name?: string
+          revoked_at?: string | null
+          role?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clinic_invitations_access_request_id_fkey"
+            columns: ["access_request_id"]
+            isOneToOne: false
+            referencedRelation: "access_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clinic_invitations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "staff"
             referencedColumns: ["id"]
           },
         ]
@@ -829,7 +908,59 @@ export type Database = {
         Returns: Json
       }
       submit_access_request: {
-        Args: { p_designation?: string; p_email: string; p_full_name: string }
+        Args: { p_designation?: string; p_email: string; p_full_name: string; p_message?: string }
+        Returns: Json
+      }
+      accept_clinic_invitation: {
+        Args: { p_token: string }
+        Returns: Json
+      }
+      approve_access_request_with_invitation: {
+        Args: {
+          p_expires_hours?: number
+          p_message?: string
+          p_request_id: string
+          p_role?: string
+        }
+        Returns: Json
+      }
+      create_clinic_invitation: {
+        Args: {
+          p_access_request_id?: string
+          p_designation?: string
+          p_email: string
+          p_expires_hours?: number
+          p_message?: string
+          p_recipient_name: string
+          p_role?: string
+        }
+        Returns: Json
+      }
+      list_admin_activity: {
+        Args: { p_limit?: number }
+        Returns: {
+          action: string
+          actor_name: string | null
+          actor_role: string | null
+          entity_id: string | null
+          entity_type: string | null
+          occurred_at: string
+        }[]
+      }
+      record_invitation_delivery: {
+        Args: { p_error?: string; p_invitation_id: string; p_status: string }
+        Returns: undefined
+      }
+      regenerate_clinic_invitation: {
+        Args: { p_invitation_id: string }
+        Returns: Json
+      }
+      revoke_clinic_invitation: {
+        Args: { p_invitation_id: string }
+        Returns: undefined
+      }
+      validate_invitation: {
+        Args: { p_token: string }
         Returns: Json
       }
       update_clinic_settings: {

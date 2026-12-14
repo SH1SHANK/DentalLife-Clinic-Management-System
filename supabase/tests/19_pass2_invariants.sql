@@ -26,9 +26,9 @@ select is(has_table_privilege('authenticated', 'public.patients', 'INSERT'), fal
 select is(has_table_privilege('authenticated', 'public.patients', 'SELECT'), true, 'authenticated has patients SELECT (RLS-gated)');
 select is(has_column_privilege('authenticated', 'public.staff', 'role', 'UPDATE'), false, 'staff.role is not client-updatable');
 select is(has_column_privilege('authenticated', 'public.staff', 'full_name', 'UPDATE'), true, 'staff.full_name is client-updatable (own profile)');
-select is(has_function_privilege('anon', 'public.submit_access_request(text, text, text)', 'EXECUTE'), false, 'PR-14: anon cannot execute submit_access_request');
-select is(has_function_privilege('authenticated', 'public.submit_access_request(text, text, text)', 'EXECUTE'), false, 'PR-14: authenticated cannot execute submit_access_request');
-select is(has_function_privilege('service_role', 'public.submit_access_request(text, text, text)', 'EXECUTE'), true, 'PR-14: service_role can execute submit_access_request');
+select is(has_function_privilege('anon', 'public.submit_access_request(text, text, text, text)', 'EXECUTE'), false, 'PR-14: anon cannot execute submit_access_request');
+select is(has_function_privilege('authenticated', 'public.submit_access_request(text, text, text, text)', 'EXECUTE'), false, 'PR-14: authenticated cannot execute submit_access_request');
+select is(has_function_privilege('service_role', 'public.submit_access_request(text, text, text, text)', 'EXECUTE'), true, 'PR-14: service_role can execute submit_access_request');
 select is(has_function_privilege('anon', 'public.save_patient_tx(uuid, jsonb, uuid, bigint, jsonb)', 'EXECUTE'), false, 'anon cannot execute save_patient_tx');
 select is(has_function_privilege('authenticated', 'public.save_appointment_tx(uuid, timestamptz, timestamptz, text, text, uuid, timestamptz)', 'EXECUTE'), true, 'authenticated staff can execute save_appointment_tx');
 
@@ -87,13 +87,13 @@ select throws_ok(
 -- PR-14 runtime denial + trusted path -------------------------------------------
 set local role anon;
 select throws_ok(
-  $$select public.submit_access_request('Pass2 User', 'pass2-anon@example.com', null)$$,
+  $$select public.submit_access_request('Pass2 User', 'pass2-anon@example.com', null, null)$$,
   '42501', 'permission denied for function submit_access_request');
 reset role;
 
 set local role service_role;
 select ok(
-  (select (public.submit_access_request('Pass2 User', 'pass2-service@example.com', 'Dentist') ->> 'outcome') in ('ok', 'pending')),
+  (select (public.submit_access_request('Pass2 User', 'pass2-service@example.com', 'Dentist', null) ->> 'outcome') in ('ok', 'pending')),
   'PR-14 runtime: service_role RPC succeeds');
 reset role;
 

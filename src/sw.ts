@@ -30,7 +30,11 @@ cleanupOutdatedCaches()
 registerRoute(
   new NavigationRoute(
     // Resolves the revision-keyed precache entry for the shell document.
-    async () => (await matchPrecache("/index.html")) ?? Response.error(),
+    // On a precache miss (e.g. browser storage eviction cleared the cache
+    // under a still-active worker) fall back to the network instead of
+    // Response.error(), which surfaces as a total ERR_FAILED outage for
+    // every navigation until the next worker update (verified live).
+    async () => (await matchPrecache("/index.html")) ?? fetch("/index.html"),
     {
       allowlist: [
         /^\/$/,

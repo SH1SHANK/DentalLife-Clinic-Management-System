@@ -371,15 +371,15 @@ journey at all.
 Resolution (Pass II overhaul, this branch):
 - DB (migration `20261214164409_clinic_invitations`, prepared): new
   `clinic_invitations` (hash-only tokens, derived status, one outstanding
-  per email, delivery tracking), atomic `accept_clinic_invitation`
+  per email), atomic `accept_clinic_invitation`
   (verified-email match + row lock + provision + consume + audit in one
   transaction), `approve_access_request_with_invitation`, regenerate /
-  revoke / record-delivery, sanitized `list_admin_activity`, and a
+  revoke, sanitized `list_admin_activity`, and a
   password-free service-role-only `submit_access_request` v2 with
   optional message (drops the 3-arg overload; PR-14 migration still
   applies cleanly before it).
 - Edge: new `clinic-invitations` function (caller-JWT RPCs, optional
-  Resend delivery with honest manual fallback, delivery recording);
+  manual-only distribution (no provider email delivery — see PR-20));
   `submit-access-request` rewritten password-free; version-controlled
   email templates (`_shared/invitation-email.ts`, escaped, HTML+text).
 - Frontend: dedicated `/invite/accept` onboarding (preview, create /
@@ -396,7 +396,8 @@ Resolution (Pass II overhaul, this branch):
 - Owner release configuration (required, documented in
   RELEASE_PROCEDURE step 4c): enable public signups in the Auth dashboard
   (membership remains invitation-gated), add production `/invite/accept`
-  redirect URL, optionally set `RESEND_API_KEY`/`RESEND_FROM`. Until the
+  redirect URL. (An earlier provider-email design was removed in PR-20;
+  distribution is manual-only.) Until the
   signup toggle is ON in production, invitee account creation will fail
   with "Signups not allowed" — verified locally by encountering exactly
   that failure first.
@@ -421,6 +422,25 @@ Verified: Ardia desktop split in light+dark (incl. fixing a headline
 inheritance defect found by inspection), mobile 320/390 (no overflow),
 invite E2E at 390 with strength meter, reduced-motion pill stability,
 311/311 tests, build within precache budget (3016/3072 KiB).
+
+### PR-20 — Provider email delivery removed; manual-only distribution · P2 · Resolved (Pass II removal)
+Evidence: PR-18 initially shipped optional provider-backed invitation
+email (Edge fetch to an external API, server templates, delivery-status
+columns/RPC, send/record actions). Owner direction: no external
+invitation delivery provider; administrators distribute links manually.
+Resolution: provider integration, templates, env vars, send/record
+actions and delivery columns/RPC removed from Edge code, the prepared
+invitations migration (edited pre-production; production ledger verified
+unaffected — still ends at `20261214154354`), generated types, frontend
+API/hook/panel/dialog/list (now: copy link / copy message / WhatsApp /
+mailto email-client / native share, all device-side), tests, and docs.
+Invitation lifecycle is now strictly pending/accepted/expired/revoked
+with regeneration as the recovery path for previously shared links.
+Supabase Auth's own verification/recovery emails are untouched (they are
+authentication mechanisms, not invitation delivery). Verified: zero
+provider references in code/config/CI (grep), deno 5/5, pgTAP 52/52 on
+fresh replay, full app suite + build green, browser E2E on the isolated
+stack (create -> copy/share panel -> onboard).
 
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 

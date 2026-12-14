@@ -23,8 +23,8 @@ invitation, access request, and membership:
   normalized email (partial unique index); regeneration rotates the hash
   on the same row. Expiry defaults to 72h (1h–7d configurable).
 - Status is derived, never stored: accepted (`accepted_at`) > revoked
-  (`revoked_at`) > expired (`expires_at` past) > pending. Delivery is
-  tracked separately (`delivery_attempts`, `last_delivery_status`).
+  (`revoked_at`) > expired (`expires_at` past) > pending. There is no
+  sent/delivered state: distribution is manual and unverifiable by design.
 - `accept_clinic_invitation` is the only provisioning path: it requires an
   authenticated, email-confirmed user whose verified email matches the
   invitation, locks the invitation row, inserts the `staff` row with the

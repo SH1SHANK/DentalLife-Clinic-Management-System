@@ -3,7 +3,7 @@
 | Endpoint | Responsibility |
 | --- | --- |
 | `manage-staff` | Legacy staff provisioning (superseded by `clinic-invitations`; retained for rollback window) |
-| `clinic-invitations` | Invitation create/regenerate/revoke/send/record-delivery (admin-gated; role authority enforced in RPCs called with the caller's JWT) |
+| `clinic-invitations` | Invitation create/regenerate/revoke (admin-gated; role authority enforced in RPCs called with the caller's JWT). No server-side email delivery exists: administrators share links manually from the app |
 | `google-calendar` | Fixed-connection status and staff appointment invitations |
 | `patient-files-r2` | Private clinical files and profile avatars |
 | `submit-access-request` | Public staff access requests: password-free, quota-checked RPC via service role (the only JWT-exempt endpoint). Approval issues a clinic invitation; credentials are created during onboarding |
@@ -18,4 +18,4 @@ A reservation authorizes a short-lived staging PUT. The server checks the stored
 
 `scripts/deploy-edge-functions.sh` deploys these five endpoints and requires an explicit `SUPABASE_PROJECT_REF`.
 
-Optional invitation email delivery: set `RESEND_API_KEY` and `RESEND_FROM` Edge secrets to send branded invitation emails via Resend (templates in `supabase/functions/_shared/invitation-email.ts`). Without them, creation succeeds with `delivery: "manual"` and administrators share the link via the app (copy / WhatsApp / native share) — never reported as sent. `DENTALLIFE_APP_URL` must be the exact frontend origin or invitation links cannot be built. Locally, these variables belong in `supabase/functions/.env` (gitignored). The Phase 12/12.2 cutovers on the primary project are complete; legacy sync, worker, access-request and OAuth-callback endpoints were retired (see [Phase 12 report](archive/PHASE_12_REPORT.md) and [Phase 12.2 report](archive/PHASE_12_2_REPORT.md)).
+Invitation distribution is entirely manual (copy link / WhatsApp / email client / native share from the app); there is no server-side email provider. `DENTALLIFE_APP_URL` must be the exact frontend origin or invitation links cannot be built. Locally, Edge function variables belong in `supabase/functions/.env` (gitignored). Supabase Auth's own emails (verification, password recovery) are unaffected and remain dashboard-configured. The Phase 12/12.2 cutovers on the primary project are complete; legacy sync, worker, access-request and OAuth-callback endpoints were retired (see [Phase 12 report](archive/PHASE_12_REPORT.md) and [Phase 12.2 report](archive/PHASE_12_2_REPORT.md)).

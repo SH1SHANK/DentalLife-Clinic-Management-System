@@ -40,10 +40,10 @@ deployments are prohibited.
       Authentication → Providers: enable "Allow new users to sign up"
       (membership remains invitation-gated; accounts alone grant nothing).
       Redirect URLs: add the production origin's `/invite/accept` (and
-      keep `/create-account`, `/reset-password`, `/overview`). Optional:
-      set Edge secrets `RESEND_API_KEY` + `RESEND_FROM` for emailed
-      invitations; without them delivery is manual sharing (reported as
-      such, never as sent).
+      keep `/create-account`, `/reset-password`, `/overview`).
+      Invitation distribution is manual only (administrators share links
+      from the app) — there is no email-provider secret to set, and no
+      delivery status is tracked or claimed.
    d. Deploy the frontend (step 5).
 5. **Deploy frontend (explicit authorization required):**
    `npx wrangler pages deploy dist --project-name

@@ -323,7 +323,11 @@ export function AppShell({
           {...props}
           data-resizing={dragWidth !== null ? "" : undefined}
           className={cn(
-            "app-shell @container/app-shell relative flex h-full min-h-0 w-full overflow-hidden bg-(--shell-background) text-(--shell-foreground)",
+            // overflow-clip (not hidden): clip boxes are not scroll
+            // containers, so anchor jumps and scrollIntoView can only
+            // scroll #main-content instead of translating the whole shell
+            // (sidebar included) as browsers do with overflow:hidden.
+            "app-shell @container/app-shell relative flex h-full min-h-0 w-full overflow-clip bg-(--shell-background) text-(--shell-foreground)",
             className,
           )}
           style={

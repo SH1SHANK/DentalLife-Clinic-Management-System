@@ -138,6 +138,17 @@ function FormSectionNav({
               <a
                 href={`#${section.id}`}
                 aria-current={isActive ? "true" : undefined}
+                onClick={(event) => {
+                  // Scroll only the shell's main container (the native
+                  // anchor jump also tries to scroll outer boxes), then
+                  // reflect the section in the URL without jumping.
+                  event.preventDefault()
+                  document
+                    .getElementById(section.id)
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  setActive(section.id)
+                  window.history.replaceState(null, "", `#${section.id}`)
+                }}
                 className={`relative flex h-10 items-center gap-2.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   isActive
                     ? "bg-blue-50 font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"

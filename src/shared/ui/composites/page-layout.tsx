@@ -168,7 +168,7 @@ export function FormSection({
     <section
       id={id}
       aria-labelledby={id ? `${id}-heading` : undefined}
-      className={cn("scroll-mt-28", className)}
+      className={cn("scroll-mt-6", className)}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">

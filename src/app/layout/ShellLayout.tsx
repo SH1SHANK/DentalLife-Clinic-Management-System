@@ -1,13 +1,23 @@
 import * as React from "react"
 import {
+  Building2,
   CalendarDays,
-  ChevronsUpDown,
+  CalendarPlus,
+  ChevronDown,
   Ellipsis,
   LayoutDashboard,
   LogOut,
+  Monitor,
+  Moon,
+  Palette,
+  Plus,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Sun,
   User,
+  UserRound,
+  UserPlus,
   Users,
 } from "lucide-react"
 import {
@@ -25,6 +35,12 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/shared/ui/composites"
+import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar"
+import { Badge } from "@/shared/ui/primitives/badge"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/primitives/tooltip"
+import { loadTeamDirectory, teamKeys, teamPolicy } from "@/features/team"
+import { useQuery } from "@tanstack/react-query"
+import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { Button } from "@/shared/ui/primitives/button"
 import { motion } from "motion/react"
 import { springs } from "@/shared/lib/motion"
@@ -36,6 +52,7 @@ import {
   type ShellNavSection,
 } from "@/shared/ui/shell"
 import { cn } from "@/shared/lib/utils"
+import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { PatientCommandPalette } from "@/features/patients"
 import { prefetchRouteChunk } from "../RoutePages"
@@ -48,7 +65,9 @@ import {
 import { haptic } from "@/shared/lib/haptics"
 import {
   getWorkspacePreferences,
+  setWorkspacePreference,
   useWorkspacePreferences,
+  type ThemeMode,
 } from "@/shared/lib/preferences"
 
 const SIDEBAR_WIDTH_KEY = "dentallife:sidebar-width"
@@ -101,63 +120,333 @@ const ShellRouterLink = React.forwardRef<
 })
 
 interface ShellLayoutProps {
+  userId?: string
   userEmail?: string
   userName?: string
   userRole?: "super_admin" | "admin" | "staff"
+  avatarUrl?: string
   onSignOut: () => void
 }
 
-export function ShellLayout({
-  userEmail,
-  userName,
-  userRole = "staff",
-  onSignOut,
-}: ShellLayoutProps) {
-  const canViewTeam = hasCapability(userRole, "team.view")
-  const canManageSettings = hasCapability(userRole, "settings.manage")
-  const isAdminOrAbove = canViewTeam || canManageSettings
-  const navigation = React.useMemo<ShellNavSection[]>(() => {
-    const sections: ShellNavSection[] = [
-      {
-        id: "clinic",
-        title: "Practice",
-        items: [
-          {
-            id: "today",
-            label: "Today",
-            href: "/today",
-            icon: LayoutDashboard,
-          },
-          { id: "patients", label: "Patients", href: "/patients", icon: Users },
-          {
-            id: "calendar",
-            label: "Calendar",
-            href: "/calendar",
-            icon: CalendarDays,
-          },
-          {
-            id: "profile",
-            label: "Profile",
-            href: "/profile",
-            icon: User,
-          },
-        ],
-      },
-    ]
-    if (isAdminOrAbove) {
-      const items: ShellNavSection["items"] = []
-      if (canViewTeam) {
-        items.push({
+/**
+ * Single navigation registry: one definition feeds the docked sidebar,
+ * the mobile bottom bar / More sheet and (by shape) the command palette's
+ * navigation commands. Practice destinations first; account destinations
+ * live in the account menu, administration is permission-gated here.
+ */
+function buildNavigation(canViewTeam: boolean, teamPendingCount?: number): ShellNavSection[] {
+  const sections: ShellNavSection[] = [
+    {
+      id: "clinic",
+      title: "Practice",
+      items: [
+        { id: "today", label: "Today", href: "/today", icon: LayoutDashboard },
+        { id: "patients", label: "Patients", href: "/patients", icon: Users },
+        { id: "calendar", label: "Calendar", href: "/calendar", icon: CalendarDays },
+      ],
+    },
+  ]
+  if (canViewTeam) {
+    sections.push({
+      id: "admin",
+      title: "Administration",
+      items: [
+        {
           id: "team",
           label: "Team & Access",
           href: "/team",
           icon: ShieldCheck,
-        })
-      }
-      sections.push({ id: "admin", title: "Administration", items })
-    }
-    return sections
-  }, [isAdminOrAbove, canViewTeam, canManageSettings])
+          ...(teamPendingCount !== undefined && teamPendingCount > 0
+            ? { count: teamPendingCount }
+            : {}),
+        },
+      ],
+    })
+  }
+  return sections
+}
+
+function QuickActionsMenu({
+  collapsed,
+  canRegister,
+  canBook,
+  shortcutLabel,
+  onNavigate,
+  onOpenPalette,
+}: {
+  collapsed: boolean
+  canRegister: boolean
+  canBook: boolean
+  shortcutLabel: string
+  onNavigate: (path: string) => void
+  onOpenPalette: () => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <span className="relative block">
+      <Menu open={open} onOpenChange={setOpen}>
+        <MenuTrigger asChild>
+          {collapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="mx-auto flex size-10 shadow-none"
+                  aria-label="Quick actions"
+                >
+                  <Plus aria-hidden="true" className="size-[18px]" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Quick actions</TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button type="button" variant="outline" className="h-10 w-full justify-between shadow-none">
+              <span className="flex items-center gap-2">
+                <Plus aria-hidden="true" className="size-4" />
+                Quick actions
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn("size-4 text-text-muted transition-transform duration-150", open && "rotate-180")}
+              />
+            </Button>
+          )}
+        </MenuTrigger>
+        <MenuContent side={collapsed ? "right" : "bottom"} align="start" className="w-60 p-1.5">
+          {canRegister && (
+            <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/patients/new")}>
+              <UserPlus aria-hidden="true" /> Register patient
+            </MenuItem>
+          )}
+          {canBook && (
+            <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/calendar?newAppointment=1")}>
+              <CalendarPlus aria-hidden="true" /> Book appointment
+            </MenuItem>
+          )}
+          <MenuItem className="min-h-10 text-sm" onSelect={onOpenPalette}>
+            <Search aria-hidden="true" /> Find patient
+            <kbd className="ml-auto rounded border border-border bg-surface-low px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">
+              {shortcutLabel}
+            </kbd>
+          </MenuItem>
+          <MenuItem className="min-h-10 text-sm" onSelect={onOpenPalette}>
+            <Ellipsis aria-hidden="true" /> Open command palette
+            <kbd className="ml-auto rounded border border-border bg-surface-low px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">
+              {shortcutLabel}
+            </kbd>
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </span>
+  )
+}
+
+function SidebarAccountFooter({
+  collapsed,
+  setHoverSuspended,
+  userName,
+  userEmail,
+  roleLabel,
+  avatarUrl,
+  initials,
+  canAdmin,
+  isProfileActive,
+  onSignOut,
+  onNavigate,
+}: {
+  collapsed: boolean
+  setHoverSuspended?: (suspended: boolean) => void
+  userName?: string
+  userEmail?: string
+  roleLabel: string
+  avatarUrl?: string
+  initials: string
+  canAdmin: boolean
+  isProfileActive: boolean
+  onSignOut: () => void
+  onNavigate: (path: string) => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  const prefs = useWorkspacePreferences()
+  const displayName = userName ?? "Doctor"
+
+  const avatar = (
+    <Avatar className="size-9 shrink-0">
+      {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+      <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary-hover">
+        {initials}
+      </AvatarFallback>
+    </Avatar>
+  )
+
+  const themeOptions: { id: ThemeMode; label: string; icon: React.ElementType }[] = [
+    { id: "light", label: "Light", icon: Sun },
+    { id: "system", label: "System", icon: Monitor },
+    { id: "dark", label: "Dark", icon: Moon },
+  ]
+
+  return (
+    <Menu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        setHoverSuspended?.(next)
+      }}
+    >
+      <MenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="md"
+          aria-label="Account menu"
+          className={cn(
+            "h-auto w-full justify-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-(--shell-hover)",
+            isProfileActive && "bg-(--shell-accent-soft)",
+            collapsed && "justify-center px-0 py-1",
+          )}
+        >
+          {collapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {avatar}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right">{displayName}</TooltipContent>
+            </Tooltip>
+          ) : (
+            avatar
+          )}
+          {!collapsed && (
+            <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
+              <span className="max-w-full truncate text-sm font-medium leading-tight text-(--shell-foreground)">
+                {displayName}
+              </span>
+              <span className="max-w-full truncate text-xs text-(--shell-text-muted)">{roleLabel}</span>
+            </span>
+          )}
+          {!collapsed && (
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-4 shrink-0 text-(--shell-text-muted) transition-transform duration-150",
+                open && "rotate-180",
+              )}
+            />
+          )}
+        </Button>
+      </MenuTrigger>
+      <MenuContent side={collapsed ? "right" : "top"} align="start" className="w-72 p-2">
+        <div className="flex items-center gap-3 px-2 py-2">
+          <Avatar className="size-10 shrink-0">
+            {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+            <AvatarFallback className="bg-primary-soft text-sm font-semibold text-primary-hover">
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold leading-tight">{displayName}</p>
+            <p className="truncate text-xs text-(--shell-text-muted)">{userEmail ?? "Signed in"}</p>
+          </div>
+          <Badge variant="secondary" className="shrink-0">
+            {roleLabel}
+          </Badge>
+        </div>
+        <MenuSeparator />
+        <MenuLabel>Account</MenuLabel>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=overview")}>
+          <UserRound aria-hidden="true" /> My profile
+        </MenuItem>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=appearance")}>
+          <Palette aria-hidden="true" /> Appearance
+        </MenuItem>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=workspace")}>
+          <SlidersHorizontal aria-hidden="true" /> Workspace preferences
+        </MenuItem>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=security")}>
+          <ShieldCheck aria-hidden="true" /> Security &amp; sign-in
+        </MenuItem>
+        {canAdmin && (
+          <>
+            <MenuLabel>Administration</MenuLabel>
+            <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=administration")}>
+              <Building2 aria-hidden="true" /> Clinic administration
+            </MenuItem>
+          </>
+        )}
+        <MenuSeparator />
+        <div className="px-2 pt-1 pb-2">
+          <p className="pb-1.5 text-[11px] font-semibold tracking-wide text-(--shell-text-subtle) uppercase">
+            Theme
+          </p>
+          <div className="flex gap-1 rounded-lg border border-border bg-surface-low p-1" role="group" aria-label="Theme">
+            {themeOptions.map((option) => {
+              const Icon = option.icon
+              const active = prefs.theme === option.id
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`${option.label} theme`}
+                  onClick={() => setWorkspacePreference("theme", option.id)}
+                  className={cn(
+                    "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "bg-surface text-foreground shadow-elev-1"
+                      : "text-text-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-3.5" />
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <MenuSeparator />
+        <MenuItem
+          onSelect={onSignOut}
+          className="min-h-10 text-sm text-(--shell-danger) data-[highlighted]:bg-danger-soft data-[highlighted]:text-(--shell-danger)"
+        >
+          <LogOut aria-hidden="true" /> Sign out
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+export function ShellLayout({
+  userId,
+  userEmail,
+  userName,
+  userRole = "staff",
+  avatarUrl,
+  onSignOut,
+}: ShellLayoutProps) {
+  const canViewTeam = hasCapability(userRole, "team.view")
+  const canManageSettings = hasCapability(userRole, "settings.manage")
+  const teamIdentity = React.useMemo(
+    () => (userId ? { userId, role: userRole } : ANONYMOUS_IDENTITY),
+    [userId, userRole],
+  )
+  const teamQuery = useQuery({
+    queryKey: teamKeys.directory(teamIdentity),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Supabase is not configured.")
+      return loadTeamDirectory()
+    },
+    enabled: canViewTeam && Boolean(userId),
+    ...teamPolicy,
+  })
+  const teamPendingCount = teamQuery.data
+    ? teamQuery.data.requests.filter((r) => r.status === "pending").length
+    : undefined
+  const navigation = React.useMemo<ShellNavSection[]>(
+    () => buildNavigation(canViewTeam, teamPendingCount),
+    [canViewTeam, teamPendingCount],
+  )
   const location = useLocation()
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -169,9 +458,12 @@ export function ShellLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
     const mode = getWorkspacePreferences().sidebarMode
     if (mode === "expanded") return false
-    if (mode === "collapsed") return true
+    if (mode === "collapsed" || mode === "hover") return true
     return readStoredSidebarCollapsed()
   })
+  const [hoverExpand, setHoverExpand] = React.useState(
+    () => getWorkspacePreferences().sidebarMode === "hover",
+  )
   const workspacePrefs = useWorkspacePreferences()
   React.useEffect(() => {
     if (workspacePrefs.sidebarMode === "expanded") {
@@ -180,13 +472,19 @@ export function ShellLayout({
     } else if (workspacePrefs.sidebarMode === "collapsed") {
       setSidebarCollapsed(true)
       writeStoredSidebarCollapsed(true)
+    } else if (workspacePrefs.sidebarMode === "hover") {
+      setSidebarCollapsed(true)
+      writeStoredSidebarCollapsed(true)
     }
+    setHoverExpand(workspacePrefs.sidebarMode === "hover")
   }, [workspacePrefs.sidebarMode])
   const accountInitials = React.useMemo(() => {
-    const localPart = (userEmail ?? "").split("@")[0] ?? ""
-    const letters = localPart.replace(/[^a-zA-Z]/g, "")
+    const parts = (userName ?? "").trim().split(/\s+/).filter(Boolean)
+    if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+    const letters = (userEmail ?? "").replace(/[^a-zA-Z]/g, "")
     return (letters.slice(0, 2) || "DL").toUpperCase()
-  }, [userEmail])
+  }, [userName, userEmail])
   const [headerConfig, setHeaderConfig] = React.useState<ShellHeaderConfig>({
     title: "DentalLife",
   })
@@ -199,13 +497,11 @@ export function ShellLayout({
       ? "today"
       : location.pathname.startsWith("/calendar")
         ? "calendar"
-        : location.pathname.startsWith("/profile")
-          ? "profile"
-          : location.pathname.startsWith("/team")
-            ? "team"
-            : location.pathname.startsWith("/settings")
-              ? "settings"
-              : "patients"
+        : location.pathname.startsWith("/team")
+          ? "team"
+          : location.pathname.startsWith("/profile") || location.pathname.startsWith("/settings")
+            ? undefined
+            : "patients"
 
   const isMac = React.useMemo(
     () =>
@@ -315,9 +611,9 @@ export function ShellLayout({
               <img
                 src="/brand-assets/logo-no-bg.webp"
                 alt="DentalLife"
-                width={28}
-                height={28}
-                className="size-7 shrink-0 rounded-md object-contain"
+                width={32}
+                height={32}
+                className="size-8 shrink-0 rounded-md object-contain"
               />
             ),
           }}
@@ -326,6 +622,19 @@ export function ShellLayout({
           linkComponent={ShellRouterLink}
           defaultSidebarWidth={defaultSidebarWidth}
           sidebarCollapsed={sidebarCollapsed}
+          sidebarHoverExpand={hoverExpand}
+          sidebarSearch={({ collapsed: searchCollapsed }) => (
+            <QuickActionsMenu
+              collapsed={searchCollapsed}
+              canRegister={hasCapability(userRole, "patients.manage")}
+              canBook={hasCapability(userRole, "appointments.view")}
+              shortcutLabel={shortcutLabel}
+              onNavigate={(path) => navigate(path)}
+              onOpenPalette={() => {
+                window.dispatchEvent(new CustomEvent("dentallife:open-command-palette"))
+              }}
+            />
+          )}
           onSidebarCollapsedChange={(collapsed) => {
             setSidebarCollapsed(collapsed)
             writeStoredSidebarCollapsed(collapsed)
@@ -354,61 +663,20 @@ export function ShellLayout({
             </button>
           )}
           onHeaderSearch={headerConfig.headerSearch ? undefined : openPatientSearch}
-          sidebarFooter={({ collapsed }) => (
-            <Menu>
-              <MenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  className={cn(
-                    "h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-(--shell-muted)",
-                    collapsed && "justify-center px-0 py-1",
-                  )}
-                  aria-label="Account menu"
-                  title={collapsed ? (userName ?? userEmail ?? "Account") : undefined}
-                >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-(--shell-border-strong) bg-surface text-xs font-medium text-(--shell-foreground)">
-                    {accountInitials}
-                  </span>
-                  {!collapsed && (
-                    <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-                      <span className="max-w-full truncate text-sm font-medium text-(--shell-foreground) leading-tight">
-                        {userName ?? "Doctor"}
-                      </span>
-                      <span className="max-w-full truncate text-xs text-(--shell-text-muted)">
-                        {roleLabel}
-                      </span>
-                    </span>
-                  )}
-                  {!collapsed && (
-                    <ChevronsUpDown
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-(--shell-text-muted)"
-                    />
-                  )}
-                </Button>
-              </MenuTrigger>
-              <MenuContent align="start" side="top" className="w-56">
-                <MenuLabel>
-                  {userEmail ?? "Signed in"}
-                </MenuLabel>
-                <MenuItem
-                  onSelect={() => navigate("/profile")}
-                  className="min-h-10 text-section"
-                >
-                  <User aria-hidden="true" />
-                  <span>Profile</span>
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  onSelect={onSignOut}
-                  className="min-h-10 text-section text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
-                >
-                  <LogOut aria-hidden="true" />
-                  <span>Sign out</span>
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+          sidebarFooter={({ collapsed, setHoverSuspended }) => (
+            <SidebarAccountFooter
+              collapsed={collapsed}
+              setHoverSuspended={setHoverSuspended}
+              userName={userName}
+              userEmail={userEmail}
+              roleLabel={roleLabel}
+              avatarUrl={avatarUrl}
+              initials={accountInitials}
+              canAdmin={canManageSettings}
+              isProfileActive={location.pathname.startsWith("/profile")}
+              onSignOut={onSignOut}
+              onNavigate={(path) => navigate(path)}
+            />
           )}
         >
           <ConnectivityBanner />
@@ -432,6 +700,9 @@ export function ShellLayout({
               { label: "Profile", href: "/profile", icon: User },
               ...(canViewTeam
                 ? [{ label: "Team & Access", href: "/team", icon: ShieldCheck }]
+                : []),
+              ...(canManageSettings
+                ? [{ label: "Clinic administration", href: "/profile?tab=administration", icon: Building2 }]
                 : []),
             ].map((item) => (
               <Link
@@ -484,21 +755,18 @@ function MobileBottomNav({
   onMore: () => void
 }) {
   if (/^\/patients\/(?:new|[^/]+)\/?$/.test(pathname)) return null
-  const items = [
-    { label: "Today", href: "/today", icon: LayoutDashboard, active: pathname === "/today" || pathname === "/overview" },
-    {
-      label: "Patients",
-      href: "/patients",
-      icon: Users,
-      active: pathname === "/patients",
-    },
-    {
-      label: "Calendar",
-      href: "/calendar",
-      icon: CalendarDays,
-      active: pathname.startsWith("/calendar"),
-    },
-  ]
+  // Derived from the same registry as the docked sidebar (no second list).
+  const items = buildNavigation(false)[0].items.map((item) => ({
+    label: item.label,
+    href: item.href ?? "/today",
+    icon: item.icon ?? LayoutDashboard,
+    active:
+      item.id === "today"
+        ? pathname === "/today" || pathname === "/overview"
+        : item.id === "patients"
+          ? pathname === "/patients"
+          : pathname.startsWith("/calendar"),
+  }))
   return (
     <nav
       aria-label="Primary"

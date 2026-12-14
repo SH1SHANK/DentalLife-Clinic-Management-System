@@ -2,7 +2,9 @@ import {
   createElement,
   memo,
   useContext,
+  useEffect,
   useId,
+  useRef,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -17,6 +19,7 @@ import {
   HoverHighlightList,
 } from "@/shared/ui/composites/hover-highlight"
 import { Button } from "@/shared/ui/primitives/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/primitives/tooltip"
 import {
   ShellLinkContext,
   type AppShellProps,
@@ -29,7 +32,12 @@ export type SidebarContentProps = {
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
   search?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
-  footer?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
+  footer?: ReactNode | ((state: {
+    collapsed: boolean
+    setHoverSuspended?: (suspended: boolean) => void
+  }) => ReactNode)
+  /** Suspends hover-collapse while true (e.g. account menu open). */
+  setHoverSuspended?: (suspended: boolean) => void
   activeItemId?: string
   navigationLabel: string
   collapsed?: boolean
@@ -48,6 +56,7 @@ export const SidebarContent = memo(function SidebarContent({
   activeItemId,
   navigationLabel,
   collapsed = false,
+  setHoverSuspended,
   onToggleCollapse,
   onSelect,
   onClose,
@@ -55,6 +64,7 @@ export const SidebarContent = memo(function SidebarContent({
 }: SidebarContentProps) {
   const pillId = useId()
   const navigationId = useId()
+  const linkComponent = useContext(ShellLinkContext)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -64,29 +74,42 @@ export const SidebarContent = memo(function SidebarContent({
           collapsed && "flex-col gap-2 px-2 py-3",
         )}
       >
-        {brand.logo && (
-          <span
-            title={collapsed ? brand.name : undefined}
-            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface p-1.5 shadow-elev-1 ring-1 ring-border-subtle"
-          >
-            {brand.logo}
-          </span>
-        )}
-        <div
-          className={cn(
-            "flex min-w-0 flex-1 flex-col gap-0.5",
-            collapsed && "sr-only",
-          )}
-        >
-          <span className="block truncate text-sm font-semibold leading-tight text-text">
-            {brand.name}
-          </span>
-          {brand.description && (
-            <span className="block truncate text-xs leading-tight text-text-muted">
-              {brand.description}
+        {createElement(
+          linkComponent,
+          {
+            href: "/today",
+            "aria-label": collapsed ? `${brand.name} — go to Today` : undefined,
+            title: collapsed ? brand.name : undefined,
+            className:
+              "flex min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            onClick: () => onSelect("today"),
+          },
+          <>
+            {brand.logo && (
+              <span
+                aria-hidden="true"
+                className="flex size-9 shrink-0 items-center justify-center"
+              >
+                {brand.logo}
+              </span>
+            )}
+            <span
+              className={cn(
+                "flex min-w-0 flex-1 flex-col gap-0.5 transition-opacity duration-200",
+                collapsed && "sr-only",
+              )}
+            >
+              <span className="block truncate font-heading text-[15px] font-semibold leading-tight text-foreground">
+                {brand.name}
+              </span>
+              {brand.description && (
+                <span className="block truncate text-xs leading-tight text-text-muted">
+                  {brand.description}
+                </span>
+              )}
             </span>
-          )}
-        </div>
+          </>,
+        )}
         {onToggleCollapse && (
           <Button
             variant="ghost"
@@ -172,7 +195,7 @@ export const SidebarContent = memo(function SidebarContent({
             collapsed ? "p-2" : "p-3",
           )}
         >
-          {typeof footer === "function" ? footer({ collapsed }) : footer}
+          {typeof footer === "function" ? footer({ collapsed, setHoverSuspended }) : footer}
         </div>
       )}
     </div>
@@ -207,7 +230,7 @@ function NavSection({
       {title && (
         <span
           id={titleId}
-          className="block py-1 text-kicker font-medium leading-none text-(--shell-text-subtle)"
+          className="block px-0.5 py-1.5 text-[11px] font-semibold leading-none text-(--shell-text-muted)"
         >
           <span className={collapsed ? "sr-only" : undefined}>{title}</span>
         </span>
@@ -261,11 +284,10 @@ function NavItem({
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "touch") highlight?.show(event.currentTarget)
     },
-    title: collapsed ? item.label : undefined,
     className: cn(
       "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm font-medium leading-none outline-none",
-      "transition-[color,background-color,box-shadow] duration-150 hover:bg-surface-high/70 hover:text-text active:scale-[0.98] active:duration-75 focus-visible:ring-2 focus-visible:ring-primary/30",
-      isActive && "font-semibold text-primary",
+      "transition-[color,background-color] duration-150 hover:bg-(--shell-hover) hover:text-(--shell-foreground) active:scale-[0.98] active:duration-100 focus-visible:ring-2 focus-visible:ring-ring",
+      isActive && "font-semibold text-(--shell-accent)",
       collapsed && "mx-auto w-10 justify-center px-0",
       "text-(--shell-text-muted)",
     ),
@@ -278,8 +300,13 @@ function NavItem({
           layoutId={`shell-nav-${pillId}`}
           transition={springs.layout}
           aria-hidden="true"
-          className="absolute inset-0 rounded-md bg-surface shadow-elev-1 ring-1 ring-border-subtle"
-        />
+          className="absolute inset-0 rounded-md bg-(--shell-accent-soft)"
+        >
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-(--shell-accent)"
+          />
+        </motion.span>
       )}
       {Icon ? (
         <Icon
@@ -287,7 +314,7 @@ function NavItem({
           className={cn(
             "relative size-[18px] shrink-0 transition-colors",
             isActive
-              ? "text-primary"
+              ? "text-(--shell-accent)"
               : "text-(--shell-text-muted) group-hover:text-(--shell-foreground)",
           )}
         />
@@ -310,23 +337,39 @@ function NavItem({
       >
         {item.label}
       </span>
-      {item.count !== undefined && (
-        <span className="relative inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-[5px] border-[0.5px] border-(--shell-border-strong) bg-(--shell-muted) px-1 text-kicker font-normal leading-none tabular-nums text-(--shell-text-muted)">
+      {item.count !== undefined && item.count > 0 && !collapsed && (
+        <span className="relative inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-none tabular-nums text-on-primary">
           {item.count}
         </span>
+      )}
+      {collapsed && item.count !== undefined && item.count > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-(--shell-sidebar)"
+        />
       )}
     </>
   )
 
+  const element = item.href ? (
+    createElement(linkComponent, { href: item.href, ...shared }, content)
+  ) : (
+    <button type="button" {...shared}>
+      {content}
+    </button>
+  )
+
+  if (!collapsed) return <li>{element}</li>
+
   return (
     <li>
-      {item.href ? (
-        createElement(linkComponent, { href: item.href, ...shared }, content)
-      ) : (
-        <button type="button" {...shared}>
-          {content}
-        </button>
-      )}
+      <Tooltip>
+        <TooltipTrigger asChild>{element}</TooltipTrigger>
+        <TooltipContent side="right">
+          {item.label}
+          {item.count !== undefined && item.count > 0 ? ` · ${item.count} pending` : ""}
+        </TooltipContent>
+      </Tooltip>
     </li>
   )
 }
@@ -336,6 +379,9 @@ export type DesktopSidebarProps = {
   isSidebarCollapsed: boolean
   isHoverExpanded: boolean
   setIsHoverExpanded: (expanded: boolean) => void
+  hoverEnabled?: boolean
+  hoverSuspended?: boolean
+  expandedWidth: number
   width: number
   minSidebarWidth: number
   maxSidebarWidth: number
@@ -354,6 +400,9 @@ export function DesktopSidebar({
   isSidebarCollapsed,
   isHoverExpanded,
   setIsHoverExpanded,
+  hoverEnabled = false,
+  hoverSuspended = false,
+  expandedWidth,
   width,
   minSidebarWidth,
   maxSidebarWidth,
@@ -365,36 +414,92 @@ export function DesktopSidebar({
   onResizeKey,
   onResetWidth,
 }: DesktopSidebarProps) {
+  const expandTimer = useRef<number | null>(null)
+  const collapseTimer = useRef<number | null>(null)
+  const suspendedRef = useRef(hoverSuspended)
+  suspendedRef.current = hoverSuspended
+
+  const clearTimers = () => {
+    if (expandTimer.current !== null) window.clearTimeout(expandTimer.current)
+    if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current)
+    expandTimer.current = null
+    collapseTimer.current = null
+  }
+
+  useEffect(() => clearTimers, [])
+
+  useEffect(() => {
+    if (hoverSuspended) {
+      clearTimers()
+      if (isSidebarCollapsed) setIsHoverExpanded(true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hoverSuspended])
+
+  const hoverOverlay = hoverEnabled && isSidebarCollapsed && isHoverExpanded
+
   return (
     <aside
       id={sidebarId}
       onPointerEnter={(event) => {
-        if (event.pointerType !== "touch" && isSidebarCollapsed) {
-          setIsHoverExpanded(true)
+        if (event.pointerType === "touch" || !hoverEnabled || !isSidebarCollapsed) return
+        if (typeof window.matchMedia === "function" && !window.matchMedia("(hover: hover)").matches) return
+        if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current)
+        collapseTimer.current = null
+        if (!isHoverExpanded && expandTimer.current === null) {
+          expandTimer.current = window.setTimeout(() => {
+            expandTimer.current = null
+            setIsHoverExpanded(true)
+          }, 200)
         }
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType !== "touch") setIsHoverExpanded(false)
+        if (event.pointerType === "touch") return
+        if (expandTimer.current !== null) {
+          window.clearTimeout(expandTimer.current)
+          expandTimer.current = null
+        }
+        if (!hoverEnabled || !isSidebarCollapsed || suspendedRef.current) return
+        if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current)
+        collapseTimer.current = window.setTimeout(() => {
+          collapseTimer.current = null
+          setIsHoverExpanded(false)
+        }, 300)
       }}
       onFocusCapture={() => {
-        if (isSidebarCollapsed) setIsHoverExpanded(true)
+        if (!hoverEnabled || !isSidebarCollapsed) return
+        clearTimers()
+        setIsHoverExpanded(true)
       }}
       onBlurCapture={(event) => {
         if (
-          isSidebarCollapsed &&
-          !event.currentTarget.contains(event.relatedTarget as Node | null)
+          !hoverEnabled ||
+          !isSidebarCollapsed ||
+          suspendedRef.current ||
+          event.currentTarget.contains(event.relatedTarget as Node | null)
         ) {
-          setIsHoverExpanded(false)
+          return
         }
+        if (collapseTimer.current !== null) window.clearTimeout(collapseTimer.current)
+        collapseTimer.current = window.setTimeout(() => {
+          collapseTimer.current = null
+          setIsHoverExpanded(false)
+        }, 300)
       }}
       className={cn(
         "shell-sidebar-elev relative hidden w-(--shell-sidebar-width) shrink-0 flex-col border-r border-(--shell-border) bg-(--shell-sidebar) transition-[width] duration-[var(--motion-dialog)] ease-[var(--ease-out)] motion-reduce:transition-none @2xl/app-shell:flex",
-        isSidebarCollapsed &&
-          isHoverExpanded &&
-          "z-20 shadow-(--shell-menu-shadow)",
       )}
     >
-      <SidebarContent {...sidebarProps} onSelect={onSelect} />
+      <div
+        className={cn(
+          "h-full",
+          hoverOverlay &&
+            "absolute inset-y-0 left-0 z-30 rounded-r-xl border-r border-(--shell-border) bg-(--shell-sidebar) shadow-(--shell-menu-shadow) transition-[width] duration-[240ms] ease-[var(--ease-out)] motion-reduce:transition-none",
+        )}
+        style={hoverOverlay ? { width: expandedWidth } : undefined}
+      >
+        <SidebarContent {...sidebarProps} onSelect={onSelect} />
+      </div>
       {!isSidebarCollapsed && (
         <div
           role="separator"

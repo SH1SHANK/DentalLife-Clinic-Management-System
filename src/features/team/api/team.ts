@@ -30,7 +30,7 @@ export type StaffMemberAction =
   | "promote_to_admin"
   | "demote_to_staff"
 
-type TeamDirectory = { requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }
+export type TeamDirectory = { requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }
 type InvitationResult = { outcome: "authorized" | "existing" | "invited" }
 
 export async function loadTeamDirectory(): Promise<TeamDirectory> {

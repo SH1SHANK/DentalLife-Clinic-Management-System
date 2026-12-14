@@ -34,7 +34,13 @@ export type AppShellProps = Omit<
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
   sidebarSearch?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
-  sidebarFooter?: ReactNode | ((state: { collapsed: boolean }) => ReactNode)
+  sidebarFooter?: ReactNode | ((state: {
+    collapsed: boolean
+    /** Suspend hover-collapse (e.g. while the account menu is open). */
+    setHoverSuspended?: (suspended: boolean) => void
+  }) => ReactNode)
+  /** Enable temporary hover expansion when the sidebar is collapsed. */
+  sidebarHoverExpand?: boolean
   activeItemId?: string
   defaultActiveItemId?: string
   onActiveItemChange?: (id: string) => void

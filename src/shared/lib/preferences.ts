@@ -19,7 +19,7 @@ export type Density = "compact" | "balanced" | "comfortable" | "spacious"
 export type TextSize = "small" | "standard" | "large" | "xlarge"
 export type MotionPref = "system" | "full" | "reduced"
 export type LandingPage = "today" | "patients" | "calendar"
-export type SidebarMode = "remember" | "expanded" | "collapsed"
+export type SidebarMode = "remember" | "expanded" | "collapsed" | "hover"
 export type CalendarDefaultView = "day" | "week" | "month" | "agenda"
 
 export interface WorkspacePreferences {
@@ -103,7 +103,12 @@ function sanitize(raw: unknown, base: WorkspacePreferences): WorkspacePreference
   if (record.landingPage === "today" || record.landingPage === "patients" || record.landingPage === "calendar") {
     next.landingPage = record.landingPage
   }
-  if (record.sidebarMode === "remember" || record.sidebarMode === "expanded" || record.sidebarMode === "collapsed") {
+  if (
+    record.sidebarMode === "remember" ||
+    record.sidebarMode === "expanded" ||
+    record.sidebarMode === "collapsed" ||
+    record.sidebarMode === "hover"
+  ) {
     next.sidebarMode = record.sidebarMode
   }
   if (record.calendarView === null) next.calendarView = null

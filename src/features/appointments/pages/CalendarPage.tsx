@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
+import { useSearchParams } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { Dialog, DialogContent } from "@/shared/ui/primitives/dialog"
 import { haptic } from "@/shared/lib/haptics"
@@ -704,6 +705,8 @@ export function CalendarPage() {
     return byDate
   }, [filteredAppointments])
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const handledNewAppointmentRef = React.useRef(false)
   const openCreate = (dateStr = dateKey(cursorDate), time?: string) => {
     setEditingAppointment(null)
     setPrefillPatient(null)
@@ -711,6 +714,17 @@ export function CalendarPage() {
     setDialogTime(time)
     setDialogOpen(true)
   }
+
+  // Sidebar Quick Actions deep-link: /calendar?newAppointment=1 opens booking.
+  React.useEffect(() => {
+    if (handledNewAppointmentRef.current) return
+    if (searchParams.get("newAppointment") === "1") {
+      handledNewAppointmentRef.current = true
+      openCreate()
+      setSearchParams({}, { replace: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const openEdit = (appointment: CalendarAppointment) => {
     setSelectedAppointmentId(null)

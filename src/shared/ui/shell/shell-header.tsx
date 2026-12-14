@@ -1,6 +1,6 @@
 import { createElement, Fragment, useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { ChevronRight, Menu, PanelLeft, Search } from "lucide-react"
+import { ChevronRight, Menu, Search } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
@@ -36,9 +36,6 @@ export type ShellHeaderProps = {
   drawerId: string
   menuButtonRef: Ref<HTMLButtonElement>
   onOpenDrawer: () => void
-  sidebarCollapsed?: boolean
-  onToggleSidebar?: () => void
-  sidebarId?: string
   tabList?: ReactNode
 }
 
@@ -56,9 +53,6 @@ export function ShellHeader({
   drawerId,
   menuButtonRef,
   onOpenDrawer,
-  sidebarCollapsed,
-  onToggleSidebar,
-  sidebarId,
   tabList,
 }: ShellHeaderProps) {
   const Heading = `h${headingLevel}` as "h1" | "h2" | "h3"
@@ -80,24 +74,6 @@ export function ShellHeader({
           >
             <Menu aria-hidden />
           </Button>
-          {onToggleSidebar && (
-            <>
-              <button
-                type="button"
-                onClick={onToggleSidebar}
-                aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                aria-expanded={!sidebarCollapsed}
-                aria-controls={sidebarId}
-                className="hidden size-8 shrink-0 items-center justify-center rounded-md text-(--shell-text-muted) transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 @2xl/app-shell:inline-flex"
-              >
-                <PanelLeft className="size-[18px] shrink-0" aria-hidden="true" />
-              </button>
-              <div
-                aria-hidden="true"
-                className="mr-1 hidden h-4 w-px shrink-0 bg-(--shell-border) @2xl/app-shell:block"
-              />
-            </>
-          )}
           {breadcrumbs && breadcrumbs.length > 0 ? (
             <nav aria-label="Breadcrumb" className="min-w-0">
               <ol className="flex min-w-0 items-center gap-1.5 text-sm">

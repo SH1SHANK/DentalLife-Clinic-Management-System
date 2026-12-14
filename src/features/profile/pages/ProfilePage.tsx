@@ -1110,8 +1110,9 @@ export function ProfilePage() {
                     {(
                       [
                         ["remember", "Remember last state", "Opens however you left it last time."],
-                        ["expanded", "Always expanded", "Starts open on desktop."],
-                        ["collapsed", "Always collapsed", "Starts as icons only on desktop."],
+                        ["expanded", "Expanded", "Starts open on desktop."],
+                        ["collapsed", "Compact", "Starts as icons only on desktop."],
+                        ["hover", "Expand on hover", "Icon rail that temporarily expands over the workspace when hovered."],
                       ] as [SidebarMode, string, string][]
                     ).map(([mode, label, hint]) => {
                       const selected = prefs.sidebarMode === mode

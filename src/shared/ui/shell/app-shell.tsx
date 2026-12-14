@@ -62,6 +62,7 @@ import {
 import { MobileDrawer } from "@/shared/ui/shell/shell-drawer"
 import { ShellHeader, ShellTabs } from "@/shared/ui/shell/shell-header"
 import { DesktopSidebar } from "@/shared/ui/shell/shell-sidebar"
+import { TooltipProvider } from "@/shared/ui/primitives/tooltip"
 
 const RESIZE_STEP = 10
 /** Container width (in rem) at which the sidebar docks beside content (`@2xl/app-shell`). */
@@ -95,6 +96,7 @@ export function AppShell({
   sidebarWidth,
   defaultSidebarWidth = 200,
   sidebarCollapsed,
+  sidebarHoverExpand = false,
   onSidebarCollapsedChange,
   onSidebarWidthChange,
   minSidebarWidth = 180,
@@ -144,6 +146,12 @@ export function AppShell({
   const [dragWidth, setDragWidth] = useState<number | null>(null)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [isHoverExpanded, setIsHoverExpanded] = useState(false)
+  const [hoverSuspended, setHoverSuspended] = useState(false)
+  // Leaving hover mode (preference change) must not strand expanded
+  // content inside the collapsed rail.
+  useEffect(() => {
+    if (!sidebarHoverExpand && isHoverExpanded) setIsHoverExpanded(false)
+  }, [sidebarHoverExpand, isHoverExpanded])
   const shownTab = useRef(activeTab)
   const isDark = useScopedDark(rootRef, className)
 
@@ -155,11 +163,10 @@ export function AppShell({
   const clampWidth = (nextWidth: number) =>
     Math.round(Math.min(maxSidebarWidth, Math.max(minSidebarWidth, nextWidth)))
   const effectiveCollapsed = isSidebarCollapsed && !isHoverExpanded
-  const width = isSidebarCollapsed
-    ? isHoverExpanded
-      ? clampWidth(dragWidth ?? committedWidth)
-      : 60
-    : clampWidth(dragWidth ?? committedWidth)
+  // Collapsed rail always occupies 60px; hover expansion overlays the
+  // workspace (see DesktopSidebar) instead of resizing it.
+  const width = isSidebarCollapsed ? 60 : clampWidth(dragWidth ?? committedWidth)
+  const expandedWidth = clampWidth(dragWidth ?? committedWidth)
 
   const commitWidth = (next: number) => {
     const clamped = clampWidth(next)
@@ -250,6 +257,11 @@ export function AppShell({
     activeItemId: activeItem,
     navigationLabel,
     collapsed: effectiveCollapsed,
+    setHoverSuspended,
+    onToggleCollapse: () => {
+      setIsHoverExpanded(false)
+      setIsSidebarCollapsed(!isSidebarCollapsed)
+    },
   }
 
   const headerProps = {
@@ -266,12 +278,6 @@ export function AppShell({
     drawerId,
     menuButtonRef,
     onOpenDrawer: () => setIsDrawerOpen(true),
-    sidebarCollapsed: isSidebarCollapsed,
-    sidebarId,
-    onToggleSidebar: () => {
-      setIsHoverExpanded(false)
-      setIsSidebarCollapsed(!isSidebarCollapsed)
-    },
   }
 
   const body = (
@@ -303,6 +309,7 @@ export function AppShell({
   )
 
   return (
+    <TooltipProvider>
     <ScopedDarkContext.Provider value={isDark}>
       <ShellLinkContext.Provider value={linkComponent}>
         <a
@@ -331,6 +338,9 @@ export function AppShell({
             isSidebarCollapsed={isSidebarCollapsed}
             isHoverExpanded={isHoverExpanded}
             setIsHoverExpanded={setIsHoverExpanded}
+            hoverEnabled={sidebarHoverExpand}
+            hoverSuspended={hoverSuspended}
+            expandedWidth={expandedWidth}
             width={width}
             minSidebarWidth={minSidebarWidth}
             maxSidebarWidth={maxSidebarWidth}
@@ -393,5 +403,6 @@ export function AppShell({
         </div>
       </ShellLinkContext.Provider>
     </ScopedDarkContext.Provider>
+    </TooltipProvider>
   )
 }

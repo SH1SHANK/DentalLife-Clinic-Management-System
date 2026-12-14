@@ -57,6 +57,8 @@ Deno.serve((request) =>
 
     const rpcError = (error: { code?: string; message?: string }) => {
       if (error.code === "42501") return json(request, { error: "Access denied." }, 403, requestId)
+      // One-outstanding unique index backstop for create/regenerate races.
+      if (error.code === "23505") return json(request, { error: "Another invitation was just issued for this email — refresh and retry." }, 409, requestId)
       if (error.code === "PT409" || error.code === "PT400" || error.code === "PT404") {
         return json(request, { error: error.message ?? "Request could not be completed." }, error.code === "PT404" ? 404 : 409, requestId)
       }

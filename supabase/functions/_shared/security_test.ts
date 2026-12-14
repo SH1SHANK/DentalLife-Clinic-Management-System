@@ -24,13 +24,14 @@ Deno.test("cors echoes configured, loopback, and extra origins only", () => {
   assertEquals(allowed["Access-Control-Allow-Origin"], PROD_ORIGIN)
   assertEquals(allowed.Vary, "Origin")
 
+  // Loopback origins are NOT trusted when the app origin is production.
   assertEquals(
     corsFor("http://localhost:5173")["Access-Control-Allow-Origin"],
-    "http://localhost:5173",
+    PROD_ORIGIN,
   )
   assertEquals(
     corsFor("http://127.0.0.1:3000")["Access-Control-Allow-Origin"],
-    "http://127.0.0.1:3000",
+    PROD_ORIGIN,
   )
   assertEquals(
     corsFor("https://staff.example")["Access-Control-Allow-Origin"],
@@ -187,5 +188,22 @@ Deno.test("requireClinicMember enforces active membership server-side", async ()
     assertEquals(nonMemberStatus, 401)
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+Deno.test("cors echoes loopback origins only for loopback app deployments", () => {
+  Deno.env.set("DENTALLIFE_APP_URL", "http://localhost:5173")
+  Deno.env.delete("DENTALLIFE_ALLOWED_ORIGINS")
+  try {
+    assertEquals(
+      corsFor("http://localhost:5173")["Access-Control-Allow-Origin"],
+      "http://localhost:5173",
+    )
+    assertEquals(
+      corsFor("https://evil.example")["Access-Control-Allow-Origin"],
+      "http://localhost:5173",
+    )
+  } finally {
+    Deno.env.set("DENTALLIFE_APP_URL", PROD_ORIGIN)
   }
 })

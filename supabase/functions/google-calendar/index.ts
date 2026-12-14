@@ -13,15 +13,17 @@ const command = z.discriminatedUnion("action", [
 
 Deno.serve((request) =>
   withEdgeHandler(request, { methods: ["POST"] }, async ({ requestId }) => {
+    // Authorization before body parsing (consistent with every other Edge
+    // Function): malformed requests from non-members get 401/403, never a
+    // validation oracle, and no parsing work is spent on unauthenticated input.
+    const { admin } = await requireClinicMember(request)
     const parsed = command.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return json(request, { error: "Invalid calendar request." }, 400, requestId)
 
     const body = parsed.data
     if (body.action === "status") {
-      await requireClinicMember(request)
       return json(request, googleConnectionStatus(), 200, requestId)
     }
-    const { admin } = await requireClinicMember(request)
     const status = await invite(admin, body.appointmentId, body.updatedAt)
     return json(request, { status }, 200, requestId)
   })

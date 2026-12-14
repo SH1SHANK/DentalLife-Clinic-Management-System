@@ -67,10 +67,23 @@ function configuredOrigins(): string[] {
   return [...origins]
 }
 
+function isLoopbackAppOrigin(): boolean {
+  try {
+    const host = new URL(requiredEnv("DENTALLIFE_APP_URL")).hostname
+    return host === "localhost" || host === "127.0.0.1" || host === "::1"
+  } catch {
+    return false
+  }
+}
+
 export function corsHeaders(request: Request): HeadersInit {
   const allowed = configuredOrigins()
   const origin = request.headers.get("origin")
+  // Loopback dev origins are trusted only when the deployment's own app
+  // origin is loopback (local development). In production this is false,
+  // so no localhost-origin caller is ever echoed.
   const isDevOrigin =
+    isLoopbackAppOrigin() &&
     origin !== null &&
     DEV_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin))
   return {

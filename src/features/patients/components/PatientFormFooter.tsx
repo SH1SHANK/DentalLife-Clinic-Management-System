@@ -28,7 +28,7 @@ export function PatientFormFooter({
       style={keyboardOffset > 0 ? { bottom: `${keyboardOffset}px` } : undefined}
       className="sticky bottom-0 z-[var(--z-nav)] shrink-0 border-t border-border bg-surface"
     >
-      <div className="mx-auto flex h-16 w-full max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 pb-[env(safe-area-inset-bottom)] sm:px-6">
+      <div className="flex h-16 w-full flex-wrap items-center justify-between gap-3 px-4 pb-[env(safe-area-inset-bottom)] sm:px-6">
       <div className="min-w-0" role="status">
         {saving ? (
           <p className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">

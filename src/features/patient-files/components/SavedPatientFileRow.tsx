@@ -109,7 +109,7 @@ export function SavedPatientFileRow({
         <Button
           type="button"
           variant="secondary"
-          className="size-11 shrink-0"
+          className="size-10 shrink-0"
           disabled={downloading || busy}
           aria-label={`Download ${file.original_file_name}`}
           title="Download"
@@ -119,17 +119,36 @@ export function SavedPatientFileRow({
         </Button>
       )}
       {canRemove && (
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={busy || downloading}
-          aria-label={`${action} ${file.original_file_name}`}
-          className="ml-auto h-11 shrink-0 gap-1 px-2.5 text-base font-medium text-(--shell-danger)"
-          onClick={() => onRequestDelete(file)}
-        >
-          {saved ? <Archive className="size-4" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
-          {busy ? "Working…" : action}
-        </Button>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {saved && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-10 text-text-muted hover:text-foreground"
+              disabled={busy || downloading}
+              aria-label={`Archive ${file.original_file_name}`}
+              title="Archive file"
+              onClick={() => onRequestDelete(file)}
+            >
+              <Archive className="size-4" aria-hidden="true" />
+            </Button>
+          )}
+          {!saved && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-10 text-destructive hover:bg-red-50 hover:text-destructive dark:hover:bg-red-500/10"
+              disabled={busy || downloading}
+              aria-label={`${action} ${file.original_file_name}`}
+              title={action === "Retry deletion" ? "Retry deletion" : "Delete permanently"}
+              onClick={() => onRequestDelete(file)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </Button>
+          )}
+        </span>
       )}
       {downloading && <span className="text-sm" role="status">Downloading…</span>}
     </div>

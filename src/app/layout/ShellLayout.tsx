@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CalendarPlus,
   ChevronDown,
+  ChevronRight,
   Ellipsis,
   LayoutDashboard,
   LogOut,
@@ -777,43 +778,105 @@ export function ShellLayout({
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
         <DialogContent mobileSheet aria-describedby={undefined}>
-          <DialogHeader>
+          <DialogHeader className="sr-only">
             <DialogTitle>More</DialogTitle>
           </DialogHeader>
+          <div className="flex items-center gap-3 px-1 pt-1 pb-3">
+            {avatarUrl ? (
+              <Avatar className="size-11 shrink-0">
+                <AvatarImage src={avatarUrl} alt="" />
+                <AvatarFallback className="bg-primary-soft text-sm font-semibold text-primary-hover">
+                  {accountInitials}
+                </AvatarFallback>
+              </Avatar>
+            ) : (
+              <DicebearAvatar
+                seed={avatarSeed}
+                id={userId}
+                name={userName ?? undefined}
+                className="size-11 shrink-0"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-base font-semibold">{userName ?? "Your account"}</p>
+              <p className="truncate text-sm text-text-muted">{roleLabel}</p>
+            </div>
+          </div>
           <nav aria-label="More destinations" className="flex flex-col">
             {[
-              { label: "Profile", href: "/profile", icon: User },
+              {
+                label: "My profile",
+                href: "/profile",
+                icon: User,
+                tint: "bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400",
+              },
               ...(canViewTeam
-                ? [{ label: "Team & Access", href: "/team", icon: ShieldCheck }]
+                ? [
+                    {
+                      label: "Team & Access",
+                      href: "/team",
+                      icon: ShieldCheck,
+                      tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400",
+                    },
+                  ]
                 : []),
               ...(canManageSettings
-                ? [{ label: "Clinic administration", href: "/profile?tab=administration", icon: Building2 }]
+                ? [
+                    {
+                      label: "Clinic administration",
+                      href: "/profile?tab=administration",
+                      icon: Building2,
+                      tint: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
+                    },
+                  ]
                 : []),
+              {
+                label: "Appearance & preferences",
+                href: "/profile?tab=preferences",
+                icon: Palette,
+                tint: "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+              },
             ].map((item) => (
               <Link
-                key={item.href}
+                key={item.href + item.label}
                 to={item.href}
                 onClick={() => {
                   haptic("selection")
                   setMoreOpen(false)
                 }}
-                className="flex min-h-12 items-center gap-3 rounded-md px-2 text-base font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
               >
-                <item.icon aria-hidden="true" className="size-5" />
-                <span>{item.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                    item.tint,
+                  )}
+                >
+                  <item.icon className="size-[18px]" />
+                </span>
+                <span className="min-w-0 flex-1">{item.label}</span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
               </Link>
             ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false)
-                onSignOut()
-              }}
-              className="flex min-h-12 items-center gap-3 rounded-md px-2 text-left text-base font-medium text-(--shell-danger) hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <LogOut aria-hidden="true" className="size-5" />
-              <span>Sign out</span>
-            </button>
+            <div className="mt-2 border-t border-border-subtle pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  onSignOut()
+                }}
+                className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium text-(--shell-danger) outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger-text"
+                >
+                  <LogOut className="size-[18px]" />
+                </span>
+                <span className="flex-1">Sign out</span>
+              </button>
+            </div>
           </nav>
         </DialogContent>
       </Dialog>

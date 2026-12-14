@@ -69,7 +69,7 @@ function FutureAppointmentPreview({
       type="button"
       onClick={() => onView(appt)}
       aria-label={`View appointment with ${appt.patient_name} on ${formatUpcomingHeading(appt.date, todayKey)} at ${appt.timeLabel}`}
-      className="group mt-4 flex w-full items-center gap-3.5 rounded-xl border border-border bg-surface px-3.5 py-3 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group mt-4 flex w-full flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl border border-border bg-surface px-3.5 py-3 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @sm:flex-nowrap"
     >
       <span
         aria-hidden="true"
@@ -88,8 +88,8 @@ function FutureAppointmentPreview({
         name={appt.patient_name}
         className="size-10 shrink-0"
       />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium underline-offset-4 group-hover:underline">
+      <span className="min-w-[110px] flex-1">
+        <span className="block break-words text-sm font-medium underline-offset-4 group-hover:underline @sm:truncate">
           {appt.patient_name}
         </span>
         <span className="block truncate text-xs text-text-muted tabular-nums">
@@ -98,9 +98,9 @@ function FutureAppointmentPreview({
         </span>
         <span className="block truncate text-xs text-text-muted">{relativeDay}</span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
+      <span className="flex w-full items-center justify-between gap-2 pl-[68px] @sm:w-auto @sm:flex-col @sm:items-end @sm:justify-start @sm:pl-0">
         <span className="text-sm font-semibold tabular-nums">{appt.timeLabel}</span>
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+        <span className="hidden items-center gap-1 text-xs font-medium text-primary @sm:inline-flex">
           View appointment
           <ArrowRight
             aria-hidden="true"
@@ -442,7 +442,7 @@ export function NextUpTimeline({
                 >
                   <div
                     className={cn(
-                      "flex items-center gap-2.5 rounded-xl px-2.5 py-3 transition-colors duration-150 sm:gap-3.5 sm:px-3",
+                      "flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl px-2.5 py-3 transition-colors duration-150 @sm:flex-nowrap @sm:gap-3.5 @sm:px-3",
                       item.featured
                         ? item.kind === "overdue"
                           ? "bg-warning-soft/70 ring-1 ring-warning/30"
@@ -450,7 +450,7 @@ export function NextUpTimeline({
                         : "hover:bg-hover-subtle",
                     )}
                   >
-                    <div className="flex w-[58px] shrink-0 flex-col items-end sm:w-[68px]">
+                    <div className="flex w-[52px] shrink-0 flex-col items-end @sm:w-[68px]">
                       <span
                         className={cn(
                           "font-heading leading-5 font-semibold tracking-[-0.01em] tabular-nums",
@@ -498,7 +498,7 @@ export function NextUpTimeline({
                           to={`/patients/${appt.patient_id}`}
                           title={appt.patient_name}
                           className={cn(
-                            "min-w-0 truncate underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm",
+                            "min-w-0 break-words underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm @sm:truncate",
                             item.featured
                               ? "font-heading text-base leading-5 font-semibold tracking-[-0.01em]"
                               : "text-sm leading-5 font-medium",
@@ -540,7 +540,7 @@ export function NextUpTimeline({
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex w-full shrink-0 items-center justify-end gap-1 pl-[64px] @sm:w-auto @sm:pl-0">
                       {primaryAction(item)}
                       {overflowMenu(item)}
                     </div>

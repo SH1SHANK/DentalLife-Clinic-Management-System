@@ -554,6 +554,17 @@ export function CalendarPage() {
   const [isDesktop, setIsDesktop] = React.useState(
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches,
   )
+  const [isMobileViewport, setIsMobileViewport] = React.useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 639px)").matches,
+  )
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)")
+    const onChange = () => setIsMobileViewport(mq.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [])
   React.useEffect(() => {
     const mq = window.matchMedia("(min-width: 1280px)")
     const onChange = () => setIsDesktop(mq.matches)
@@ -994,7 +1005,7 @@ export function CalendarPage() {
     <div className="flex h-full min-h-0 flex-col bg-surface">
       {/* Toolbar */}
       <div className="flex min-h-[60px] flex-wrap items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
           <div className="flex h-9 items-center overflow-hidden rounded-md border border-border">
             <Button
               variant="ghost"
@@ -1043,8 +1054,15 @@ export function CalendarPage() {
                 aria-label={`Jump to date, currently ${rangeLabel(view, visibleDays)}`}
                 className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="truncate font-heading text-xl font-semibold tracking-[-0.02em] text-foreground">
-                  {rangeLabel(view, visibleDays)}
+                <span className="truncate font-heading text-lg font-semibold tracking-[-0.02em] text-foreground sm:text-xl">
+                  <span className="sm:hidden">
+                    {view === "month"
+                      ? format(visibleDays[Math.floor(visibleDays.length / 2)] ?? cursorDate, "MMM yyyy")
+                      : view === "week"
+                        ? `${format(visibleDays[0], "MMM d")} – ${format(visibleDays[visibleDays.length - 1], "d")}`
+                        : format(visibleDays[0], "EEE, MMM d")}
+                  </span>
+                  <span className="hidden sm:inline">{rangeLabel(view, visibleDays)}</span>
                 </span>
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
               </button>
@@ -1102,7 +1120,7 @@ export function CalendarPage() {
           </Popover>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="flex basis-full flex-wrap items-center gap-2 sm:ml-auto sm:basis-auto">
           {searchOpen ? (
             <div className="relative w-56">
               <ListFilter
@@ -1157,7 +1175,7 @@ export function CalendarPage() {
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="h-9 gap-1.5" aria-label="Filter appointments by status">
                 <SlidersHorizontal aria-hidden="true" className="size-4" />
-                Filter
+                <span className="hidden sm:inline">Filter</span>
                 {hiddenStatuses.size > 0 && (
                   <span
                     aria-label={`${hiddenStatuses.size} filters active`}
@@ -1181,7 +1199,7 @@ export function CalendarPage() {
             <Button
               variant="outline"
               size="sm"
-              className="h-9 gap-1.5"
+              className="hidden h-9 gap-1.5 sm:inline-flex"
               aria-pressed={agendaOpen}
               aria-label="Toggle daily agenda"
               onClick={() => setAgendaOpen((v) => !v)}
@@ -1201,13 +1219,13 @@ export function CalendarPage() {
             }}
             variant="outline"
             aria-label="Calendar view"
-            className="h-9 rounded-md border border-border bg-background"
+            className="order-first h-9 flex-1 rounded-md border border-border bg-background sm:order-none sm:flex-none"
           >
             {(["day", "week", "month", "agenda"] as const).map((mode) => (
               <ToggleGroupItem
                 key={mode}
                 value={mode}
-                className="h-8 px-2.5 text-xs capitalize sm:px-3"
+                className="h-8 flex-1 px-2.5 text-xs capitalize sm:flex-none sm:px-3"
               >
                 {mode}
               </ToggleGroupItem>
@@ -1216,7 +1234,7 @@ export function CalendarPage() {
           <Button
             variant="ghost"
             size="sm"
-            className="lg:hidden"
+            className="hidden sm:inline-flex lg:hidden"
             aria-expanded={sidebarOpen}
             onClick={() => setSidebarOpen((open) => !open)}
           >
@@ -1387,18 +1405,34 @@ export function CalendarPage() {
                 Loading appointments…
               </div>
             ) : view === "month" ? (
-              <MonthCalendar
-                days={visibleDays}
-                cursorDate={cursorDate}
-                todayStr={todayStr}
-                appointmentsByDate={filteredByDate}
-                onDateClick={(date) => {
-                  setCursorDate(date)
-                  setView("day")
-                }}
-                onCreate={openCreate}
-                onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
-              />
+              <div className="flex min-h-0 flex-1 flex-col">
+                <MonthCalendar
+                  days={visibleDays}
+                  cursorDate={cursorDate}
+                  todayStr={todayStr}
+                  appointmentsByDate={filteredByDate}
+                  onDateClick={(date) => {
+                    setCursorDate(date)
+                    setMiniMonth(date)
+                    // Phones keep the month grid and show the day's agenda
+                    // beneath it instead of jumping to the day timeline.
+                    if (!isMobileViewport) setView("day")
+                  }}
+                  onCreate={openCreate}
+                  onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                />
+                {isMobileViewport && (
+                  <div className="mt-3 max-h-[42%] shrink-0 overflow-y-auto">
+                    <DailyAgendaPanel
+                      date={cursorDate}
+                      appointments={appointments}
+                      selectedAppointmentId={selectedAppointmentId}
+                      onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                      className="w-full shrink-0 rounded-lg border border-border bg-surface p-3"
+                    />
+                  </div>
+                )}
+              </div>
             ) : view === "agenda" ? (
               <AgendaList
                 days={visibleDays}
@@ -1412,6 +1446,64 @@ export function CalendarPage() {
                 }}
                 onCreate={() => openCreate(dateKey(cursorDate))}
               />
+            ) : view === "week" && isMobileViewport ? (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div
+                  className="mb-2 grid shrink-0 grid-cols-7 gap-1"
+                  role="group"
+                  aria-label="Weekday selector"
+                >
+                  {visibleDays.map((day) => {
+                    const key = dateKey(day)
+                    const selected = key === dateKey(cursorDate)
+                    const hasAppts = (filteredByDate.get(key)?.length ?? 0) > 0
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={selected}
+                        aria-label={format(day, "EEEE, MMMM d")}
+                        onClick={() => {
+                          setCursorDate(day)
+                          setMiniMonth(day)
+                        }}
+                        className={cn(
+                          "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                          selected
+                            ? "border-transparent bg-primary text-on-primary"
+                            : "border-border bg-surface text-text-muted hover:bg-hover-subtle",
+                        )}
+                      >
+                        <span className="text-[10px] leading-3 font-medium tracking-wide uppercase">
+                          {format(day, "EEE")}
+                        </span>
+                        <span className="font-heading text-base leading-5 font-semibold tabular-nums">
+                          {format(day, "d")}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "size-1 rounded-full",
+                            hasAppts ? (selected ? "bg-on-primary/80" : "bg-primary") : "bg-transparent",
+                          )}
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
+                <TimeGrid
+                  days={[cursorDate]}
+                  view="day"
+                  selectedDateStr={dateKey(cursorDate)}
+                  todayStr={todayStr}
+                  appointmentsByDate={filteredByDate}
+                  onCreate={openCreate}
+                  onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                  selectedAppointmentId={selectedAppointmentId}
+                  openingMinutes={clinicSettings.openingMinutes}
+                  closingMinutes={clinicSettings.closingMinutes}
+                />
+              </div>
             ) : (
               <TimeGrid
                 days={visibleDays}
@@ -1426,11 +1518,7 @@ export function CalendarPage() {
                 closingMinutes={clinicSettings.closingMinutes}
               />
             )}
-            {view === "week" && (
-              <p className="mt-2 text-xs text-muted-foreground sm:hidden">
-                Swipe sideways to see other days.
-              </p>
-            )}
+
           </section>
 
           {view === "day" && agendaOpen && !selectedAppointment && isDesktop && (

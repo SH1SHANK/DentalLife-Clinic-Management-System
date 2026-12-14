@@ -733,7 +733,7 @@ export function PatientsPage() {
             updateDir({ query: "" }, true)
           }
         }}
-        placeholder="Search by name, OP number or phone..."
+        placeholder="Search name, OP or phone…"
         aria-label="Search patients by name, OP number or phone"
         className="h-9 pr-9 pl-9"
       />
@@ -819,8 +819,9 @@ export function PatientsPage() {
         {statusText}
       </p>
 
-      {/* Compact heading (single New Patient action lives in the app header) */}
-      <div className="flex items-center gap-3">
+      {/* Compact heading (single New Patient action lives in the app header);
+          hidden on mobile where the app bar already carries the title */}
+      <div className="hidden items-center gap-3 sm:flex">
         <span
           aria-hidden="true"
           className="flex size-10 items-center justify-center rounded-lg bg-primary-soft text-primary-hover"
@@ -845,7 +846,7 @@ export function PatientsPage() {
               onClick={() => setQuick(metric.filter)}
               aria-pressed={isActive}
               className={cn(
-                "relative flex items-center gap-3 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3.5 text-left shadow-elev-1 transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)] hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-border bg-surface px-3 py-3 text-left shadow-elev-1 transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)] hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3 sm:px-4 sm:py-3.5",
                 isActive && metric.selectedClass,
               )}
             >
@@ -858,7 +859,7 @@ export function PatientsPage() {
               <span className="min-w-0">
                 <span
                   className={cn(
-                    "block truncate text-xs",
+                    "block text-xs leading-tight",
                     isActive ? "font-semibold text-text" : "font-medium text-text-muted",
                   )}
                 >

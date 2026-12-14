@@ -188,28 +188,38 @@ export function DashboardGreeting({
           className="flex flex-wrap items-center gap-x-2.5 gap-y-1 @sm:justify-end"
           title={`Clinic time (${CLINIC_TIMEZONE})`}
         >
-          <span className="inline-flex items-center gap-1.5 text-sm leading-5 font-medium text-foreground tabular-nums">
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] leading-5 font-medium text-foreground tabular-nums min-[420px]:text-sm">
             <CalendarDays
               aria-hidden="true"
               className="size-4 shrink-0 text-text-muted"
             />
-            {greeting?.dateLabel ??
-              new Intl.DateTimeFormat("en-IN", {
+            <span className="hidden min-[420px]:inline">
+              {greeting?.dateLabel ??
+                new Intl.DateTimeFormat("en-IN", {
+                  timeZone: CLINIC_TIMEZONE,
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                }).format(now)}
+            </span>
+            <span className="min-[420px]:hidden">
+              {new Intl.DateTimeFormat("en-IN", {
                 timeZone: CLINIC_TIMEZONE,
-                weekday: "long",
+                weekday: "short",
                 day: "numeric",
-                month: "long",
+                month: "short",
               }).format(now)}
+            </span>
           </span>
           <span aria-hidden="true" className="size-1 rounded-full bg-border-strong" />
-          <span className="text-sm leading-5 font-medium text-foreground tabular-nums">
+          <span className="shrink-0 text-[13px] leading-5 font-medium text-foreground tabular-nums min-[420px]:text-sm">
             {greeting?.timeLabel ??
               formatMinutes12h(parseTimeToMinutes(getCurrentTimeInKolkata(now)))}
           </span>
           <span aria-hidden="true" className="h-3.5 w-px bg-border" />
           <span
             className={cn(
-              "text-xs tabular-nums",
+              "hidden text-xs tabular-nums min-[420px]:inline",
               refreshFailed ? "text-warning-text" : "text-text-muted",
             )}
           >

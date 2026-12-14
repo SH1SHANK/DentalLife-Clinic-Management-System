@@ -261,10 +261,16 @@ export function formatCalendarDate(date: Date, pattern: string): string {
       return `${date.getDate()}, ${date.getFullYear()}`
     case "EEEE":
       return calFmt("EEEE", { weekday: "long" }).format(date)
+    case "EEE":
+      return calFmt("EEE", { weekday: "short" }).format(date)
+    case "EEE, MMM d":
+      return calFmt("EEE, MMM d", { weekday: "short", month: "short", day: "numeric" }).format(date)
     case "MMMM":
       return calFmt("MMMM", { month: "long" }).format(date)
     case "MMMM yyyy":
       return calFmt("MMMM yyyy", { month: "long", year: "numeric" }).format(date)
+    case "MMM yyyy":
+      return calFmt("MMM yyyy", { month: "short", year: "numeric" }).format(date)
     case "MMMM d":
       return calFmt("MMMM d", { month: "long", day: "numeric" }).format(date)
     case "MMM d":

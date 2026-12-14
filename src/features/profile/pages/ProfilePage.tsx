@@ -14,6 +14,7 @@ import {
   Pencil,
   RotateCcw,
   ChevronDown,
+  ChevronRight,
   Dices,
   ScanFace,
   ShieldCheck,
@@ -616,7 +617,8 @@ export function ProfilePage() {
   return (
     <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
                     {/* Identity header (persists across every section, full width) */}
-              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-4 shadow-elev-1">
+              <div className="rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-4 py-4 shadow-elev-1 sm:px-5">
+        <div className="flex items-center gap-3 sm:gap-4">
                 <div className="relative shrink-0">
                   {renderResolvedAvatar("size-14")}
                   <button
@@ -631,7 +633,7 @@ export function ProfilePage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="font-heading text-xl leading-6 font-semibold tracking-[-0.015em]">
+                    <h1 className="font-heading text-lg leading-6 font-semibold tracking-[-0.015em] sm:text-xl">
                       {profile.full_name}
                     </h1>
                     <Badge variant="secondary">{roleLabel(profile.role)}</Badge>
@@ -647,13 +649,21 @@ export function ProfilePage() {
                   {profile.designation && (
                     <p className="mt-0.5 text-sm font-medium">{profile.designation}</p>
                   )}
-                  <p className="mt-0.5 break-all text-sm text-text-muted">{profile.email}</p>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={focusNameField}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Edit profile"
+                  className="shrink-0 px-2.5 sm:px-3"
+                  onClick={focusNameField}
+                >
                   <Pencil aria-hidden="true" />
-                  Edit profile
+                  <span className="hidden sm:inline">Edit profile</span>
                 </Button>
-              </div>
+        </div>
+        <p className="mt-2 break-all text-sm text-text-muted sm:mt-1 sm:pl-[68px]">{profile.email}</p>
+      </div>
 
       <div className="mt-5 flex w-full items-start gap-6 lg:mt-6 lg:gap-8">
         {/* Secondary settings navigation (desktop) */}
@@ -698,26 +708,59 @@ export function ProfilePage() {
         </aside>
 
         <div className="min-w-0 flex-1">
-          {/* Compact section selector (small screens) */}
+          {/* Mobile settings index: tappable rows instead of a dropdown */}
           <div className="pb-4 md:hidden">
-            <label htmlFor="profile-section-select" className="sr-only">
-              Profile section
-            </label>
-            <Select
-              value={section}
-              onValueChange={(value) => selectSection(value as SectionId)}
+            <nav
+              aria-label="Profile sections"
+              className="overflow-hidden rounded-xl border border-border bg-surface"
             >
-              <SelectTrigger id="profile-section-select" className="h-10 w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {visibleSections.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              {visibleSections.map((item) => {
+                const Icon = item.icon
+                const active = section === item.id
+                const mobileLabels: Record<SectionId, { label: string; description: string }> = {
+                  account: { label: "Personal information", description: "Name, contact details and picture" },
+                  security: { label: "Security & sign-in", description: "Password, passkeys & sessions" },
+                  preferences: { label: "Appearance & preferences", description: "Theme, accent & workspace" },
+                  administration: { label: "Clinic administration", description: "Clinic settings and permissions" },
+                }
+                const meta = mobileLabels[item.id]
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => selectSection(item.id)}
+                    className={cn(
+                      "flex min-h-12 w-full items-center gap-3 border-b border-border-subtle px-3.5 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      active ? "bg-primary-soft/50" : "hover:bg-hover-subtle",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                        active
+                          ? "bg-primary-soft text-primary-hover"
+                          : "bg-surface-low text-text-muted",
+                      )}
+                    >
+                      <Icon className="size-[18px]" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{meta.label}</span>
+                      <span className="block truncate text-xs text-text-muted">{meta.description}</span>
+                    </span>
+                    {item.id === "account" && dirty && (
+                      <>
+                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
+                        <span className="sr-only">(unsaved changes)</span>
+                      </>
+                    )}
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+                  </button>
+                )
+              })}
+            </nav>
           </div>
 
           <motion.div

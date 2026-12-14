@@ -136,10 +136,17 @@ function SummaryCard({
       </span>
       <span className="min-w-0">
         <span className="block text-xs font-medium text-text-muted">{label}</span>
-        <span className="mt-0.5 block truncate font-heading text-lg leading-6 font-semibold tracking-[-0.015em] tabular-nums">
+        <span
+          title={value}
+          className="mt-0.5 block break-words font-heading text-lg leading-6 font-semibold tracking-[-0.015em] tabular-nums sm:truncate"
+        >
           {value}
         </span>
-        {sub && <span className="block truncate text-[13px] text-text-muted">{sub}</span>}
+        {sub && (
+          <span title={sub} className="block break-words text-[13px] text-text-muted sm:truncate">
+            {sub}
+          </span>
+        )}
       </span>
     </>
   )

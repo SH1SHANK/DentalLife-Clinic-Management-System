@@ -22,14 +22,16 @@ export function ClinicalQuickActions({
   onNewVisit: () => void
   className?: string
 }) {
+  // Mobile-first: three equal icon-over-label tiles; from @sm the
+  // horizontal desktop tile with description and arrow takes over.
   const tileClass =
-    "group flex min-h-[72px] w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.99] motion-reduce:active:scale-100"
+    "group flex min-h-[80px] w-full flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.97] motion-reduce:active:scale-100 @sm:min-h-[72px] @sm:flex-row @sm:justify-start @sm:gap-3.5 @sm:px-4 @sm:py-3.5 @sm:text-left"
 
   const arrow = (accentClass?: string) => (
     <ArrowRight
       aria-hidden="true"
       className={cn(
-        "ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100",
+        "ml-auto hidden size-4 shrink-0 opacity-40 transition-all duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100 @sm:block",
         accentClass,
       )}
     />
@@ -39,7 +41,7 @@ export function ClinicalQuickActions({
     "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px"
 
   return (
-    <section aria-label="Quick actions" className={cn("grid gap-3 @sm:grid-cols-3", className)}>
+    <section aria-label="Quick actions" className={cn("grid grid-cols-3 gap-2.5 @sm:gap-3", className)}>
       {showNewPatient && (
         <Link
           to="/patients/new"
@@ -52,10 +54,10 @@ export function ClinicalQuickActions({
             <UserPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm leading-5 font-semibold text-primary-hover">
+            <span className="block max-w-full text-[13px] leading-4 font-semibold text-primary-hover @sm:truncate @sm:text-sm @sm:leading-5">
               New patient
             </span>
-            <span className="block truncate text-xs leading-4 text-text-muted">
+            <span className="hidden truncate text-xs leading-4 text-text-muted @sm:block">
               Register a patient.
             </span>
           </span>
@@ -76,10 +78,10 @@ export function ClinicalQuickActions({
             <CalendarPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm leading-5 font-medium transition-colors duration-150 group-hover:text-indigo-700 dark:group-hover:text-indigo-300">
+            <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-indigo-700 @sm:truncate @sm:text-sm @sm:leading-5 dark:group-hover:text-indigo-300">
               New appointment
             </span>
-            <span className="block truncate text-xs leading-4 text-text-muted">
+            <span className="hidden truncate text-xs leading-4 text-text-muted @sm:block">
               Schedule a consultation.
             </span>
           </span>
@@ -100,10 +102,10 @@ export function ClinicalQuickActions({
             <Stethoscope aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm leading-5 font-medium transition-colors duration-150 group-hover:text-teal-700 dark:group-hover:text-teal-300">
+            <span className="block max-w-full text-[13px] leading-4 font-medium transition-colors duration-150 group-hover:text-teal-700 @sm:truncate @sm:text-sm @sm:leading-5 dark:group-hover:text-teal-300">
               New visit
             </span>
-            <span className="block truncate text-xs leading-4 text-text-muted">
+            <span className="hidden truncate text-xs leading-4 text-text-muted @sm:block">
               Record a walk-in or consultation.
             </span>
           </span>

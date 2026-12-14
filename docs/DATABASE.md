@@ -1,6 +1,6 @@
 # DentalLife database
 
-The Data API exposes `public`, never `internal`. Supabase Auth owns credentials. The linked migration history runs 2026-12-06 → 2026-12-15 (46 files in `supabase/migrations/`, latest `20261215120000_clinical_text_search`); all are applied to the primary project. See [cutover requirements](archive/PHASE_12_REPORT.md). New changes ship only as forward migrations — never edit an applied file.
+The Data API exposes `public`, never `internal`. Supabase Auth owns credentials. The linked migration history runs 2026-12-06 → 2026-12-15 (46 files in `supabase/migrations/`, latest `20261215120000_clinical_text_search`); all are applied to the primary project. See the [release procedure](RELEASE_PROCEDURE.md) for cutover order. New changes ship only as forward migrations — never edit an applied file.
 
 - `staff` joins Auth by primary key. RLS checks active staff and limits directory reads and access-request resolutions to administrators. Ordinary self-service edits cannot set a role or status.
 - `patients` has unique OP numbers, contact and medical information, date of birth and a revision. Keep legacy age-only observations without inventing dates of birth. `save_patient_tx` commits patient and treatment edits together. Retry the identical operation ID and input after an uncertain response; resolve stale revisions against the current record before submitting a new edit.

@@ -18,10 +18,14 @@
 - Derive values during render instead of mirroring props/state in effects.
   Effects synchronize with external systems (subscriptions, timers,
   storage events) and always clean up.
-- Memoize only with a measured reason. The codebase's remaining lint
-  warnings are mostly this class plus `set-state-in-effect` patterns in
-  providers that intentionally synchronize external systems — each is
-  pre-existing and tracked, not a license to add more.
+- Memoize only with a measured reason. Lint stands at 0 errors / 21
+  warnings, all classified: 11 `only-export-components` (co-located
+  constants, context providers and hooks next to their components —
+  intentional module surface; the rule only affects dev fast-refresh)
+  and 10 `set-state-in-effect` sites that synchronize genuinely external
+  state (URL params, the preferences store, dialog mount init, object-URL
+  lifecycle), each commented at the site. Neither class licenses new
+  warnings; a new one needs a correctness fix or a site rationale.
 - Components stay presentational unless they own data; pages compose,
   hooks fetch, `api/` talks to Supabase.
 

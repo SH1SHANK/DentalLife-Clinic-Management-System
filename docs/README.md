@@ -49,4 +49,4 @@ index is the full map.
 ## Decisions
 
 - [ADR index](decisions/index.md) — why the system is shaped the way it is
-- [Archive](archive/) — phase reports and superseded audits (history, not guidance)
+- [Archive](archive/) — superseded audits and design history (history, not guidance)

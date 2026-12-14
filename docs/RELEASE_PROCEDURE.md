@@ -5,7 +5,7 @@ deployments are prohibited.
 
 ## Release steps
 
-1. **Confirm source:** intended branch (`feat/post-phase-11-work`), intended
+1. **Confirm source:** intended branch (`main`), intended
    commit, and a clean working tree (`git status` — no uncommitted changes;
    untracked scratch files removed or ignored).
 2. **Confirm DB compatibility:** list migrations applied remotely
@@ -66,7 +66,7 @@ deployments are prohibited.
 5. **Deploy frontend (explicit authorization required):**
    `npx wrangler pages deploy dist --project-name
    dentallife-hospital-management-system --branch
-   "feat/post-phase-11-work" --commit-dirty=false --commit-hash=<sha>`
+   "main" --commit-dirty=false --commit-hash=<sha>`
 6. **Inspect production** via Ardia on
    `https://dentallife-hospital-management-system.pages.dev`: deep links
    (`/today`, `/patients/:id`), palette search, New visit (independent),

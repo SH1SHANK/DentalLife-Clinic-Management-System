@@ -13,6 +13,23 @@ team.
 | Quarterly | Super Admin recovery drill | Follow the break-glass checklist in [SECURITY.md](../SECURITY.md): confirm dashboard access, passkey list, and password-reset delivery on a non-production identity |
 | Per release | Full gates + live verification | [Release procedure](../RELEASE_PROCEDURE.md) end to end |
 
+## Branch and release model
+
+- `main` is the only production source branch (fast-forward
+  consolidated 15 Dec 2026; published history is never rewritten).
+  Cloudflare Pages is a Direct Upload project (no Git provider), so
+  pushing `main` never auto-deploys; releases ship only via the
+  release procedure's explicit wrangler upload from a verified tree.
+- Feature work uses short-lived branches merged to `main`; releases
+  are annotated SemVer tags (`vX.Y.Z`) on the exact deployed commit,
+  with GitHub Release notes summarizing the product (not phase
+  history).
+- Pruning rule: a branch may be deleted only when it is a full
+  ancestor of `main` (zero unique commits), has no open PR, and is
+  not referenced by an active deployment. The completed phase
+  branches were pruned under this rule at consolidation (PR-29 in
+  the readiness register).
+
 ## Standing rules
 
 - Production schemas/data change only via migrations + the release

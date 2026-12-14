@@ -762,6 +762,43 @@ separate async chunk excluded from precache.
   per RELEASE_PROCEDURE; quarterly Super Admin recovery drill.
   No backup-workflow checks remain.
 
+### PR-29 — Repository consolidation & stable release baseline · P3 (maintenance) · Resolved (Final, 15 Dec 2026)
+- **Branch consolidation:** `main` fast-forwarded to the final
+  production source commit (pure FF — `main` was a direct ancestor;
+  no squash, rebase, or force-push; migration provenance intact).
+  `feat/post-phase-11-work` and all `codex/phase-*` branches were
+  verified zero-unique-commit ancestors of HEAD with no open PRs and
+  no deployment references, then pruned locally and remotely.
+  Long-term model: `main` = production source of truth, short-lived
+  feature branches, annotated SemVer release tags (see
+  `docs/operations/maintenance.md`).
+- **Deployment safety:** the Pages project is Direct Upload (Git
+  Provider: No), so the branch consolidation cannot trigger an
+  automated deployment of stale or new code. Releases remain
+  explicit wrangler uploads per `RELEASE_PROCEDURE.md` (now
+  `--branch main`); GitHub Actions runs on every push (no branch
+  filter) and gates the fast-forward.
+- **Release identification:** annotated tag `v1.0.0` on the final
+  production source commit, with a GitHub Release summarizing
+  capabilities, architecture, security model, deployment, docs
+  entry points, and known limitations — not phase history.
+- **Documentation hygiene:** the 13 phase execution reports and the
+  obsolete pre-Phase-12 `MOCK_DATA.md` were removed from
+  `docs/archive/` (preserved in git history; decisions and provenance
+  live in the ADRs and this register). The superseded security
+  audits and `design-history.md` are retained as security context
+  and implementation rationale. Inbound links retargeted
+  (`DATABASE.md` cutover → release procedure; `SECURITY.md` Google
+  token recovery → `GOOGLE_CALENDAR.md`).
+- **Lint closure:** 51 → 21 warnings, all classified — 11
+  `only-export-components` (intentional co-location) and 10
+  `set-state-in-effect` external-synchronization sites, each
+  commented at the site; zero purity/refs/exhaustive-deps warnings
+  remain (see `docs/development/coding-conventions.md`).
+- **Shell tokens:** single owner established — `index.css`
+  `:root .app-shell` semantic aliases; `shell.css` keeps only the
+  menu tokens they do not define (effective values unchanged).
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):

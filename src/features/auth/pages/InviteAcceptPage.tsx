@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react"
+import * as React from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import {
   AlertTriangle,
@@ -20,6 +21,9 @@ import { signInWithEmail, signInWithGoogle } from "../api/auth.ts"
 import { acceptInvitation, signUpForInvitation, validateInvitation } from "../api/invitations.ts"
 import { AuthShell } from "../components/AuthShell"
 import { AuthFeedback } from "../components/AuthFeedback"
+import { PasswordStrengthMeter } from "../components/PasswordStrength"
+import { AuthSuccessMark } from "../components/AuthSuccessMark"
+import { useSpringValue } from "@/shared/lib/spring"
 import { GoogleSignInButton } from "../components/GoogleSignInButton"
 
 const TOKEN_STORAGE_KEY = "dentallife:invite-token"
@@ -61,6 +65,97 @@ function formatExpiry(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   })
+}
+
+/**
+ * Create-account / existing-account switch with a dual-edge spring pill
+ * (D3 lead/trail pattern): the leading edge travels with the fast preset,
+ * the trailing edge lags, so the pill stretches organically mid-flight.
+ */
+function ModeSwitch({ mode, onModeChange }: { mode: "create" | "signin"; onModeChange: (mode: "create" | "signin") => void }) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const createRef = useRef<HTMLButtonElement>(null)
+  const signinRef = useRef<HTMLButtonElement>(null)
+  const [edgeStart, setEdgeStart] = useSpringValue(0, "trail")
+  const [edgeEnd, setEdgeEnd] = useSpringValue(0, "lead")
+  const [buttonWidth, setButtonWidth] = React.useState(0)
+  const lastTarget = useRef<{ start: number; end: number } | null>(null)
+
+  const measure = useCallback(() => {
+    const container = containerRef.current
+    const active = mode === "create" ? createRef.current : signinRef.current
+    if (!container || !active) return
+    const c = container.getBoundingClientRect()
+    const b = active.getBoundingClientRect()
+    if (b.width === 0) return
+    const start = b.left - c.left
+    const end = start + b.width
+    setButtonWidth(b.width)
+    const prev = lastTarget.current
+    const forward = prev ? end >= prev.end : true
+    lastTarget.current = { start, end }
+    setEdgeStart(start, forward ? "trail" : "lead")
+    setEdgeEnd(end, forward ? "lead" : "trail")
+  }, [mode, setEdgeStart, setEdgeEnd])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(measure)
+    ro.observe(container)
+    return () => ro.disconnect()
+  }, [measure])
+
+  const scaleX = buttonWidth > 0 ? (edgeEnd - edgeStart) / buttonWidth : 1
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative flex rounded-full bg-surface-low p-1 ring-1 ring-border"
+      role="tablist"
+      aria-label="Account setup options"
+    >
+      <span
+        aria-hidden="true"
+        className="absolute top-1 bottom-1 left-0 rounded-full bg-surface shadow-elev-1 ring-1 ring-border"
+        style={{
+          width: buttonWidth || undefined,
+          transform: `translateX(${edgeStart}px) scaleX(${scaleX})`,
+          transformOrigin: "left center",
+        }}
+      />
+      <button
+        ref={createRef}
+        type="button"
+        role="tab"
+        aria-selected={mode === "create"}
+        className={`relative z-10 flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-12 ${
+          mode === "create" ? "font-semibold text-text" : "font-medium text-text-muted"
+        }`}
+        onClick={() => onModeChange("create")}
+      >
+        <UserRound data-icon="inline-start" aria-hidden="true" className="size-4" />
+        Create account
+      </button>
+      <button
+        ref={signinRef}
+        type="button"
+        role="tab"
+        aria-selected={mode === "signin"}
+        className={`relative z-10 flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-12 ${
+          mode === "signin" ? "font-semibold text-text" : "font-medium text-text-muted"
+        }`}
+        onClick={() => onModeChange("signin")}
+      >
+        <KeyRound data-icon="inline-start" aria-hidden="true" className="size-4" />
+        Existing account
+      </button>
+    </div>
+  )
 }
 
 /**
@@ -244,10 +339,10 @@ export function InviteAcceptPage() {
       <AuthShell title="Welcome aboard" subtitle={`Your ${roleLabel(acceptedRole).toLowerCase()} membership is active.`}>
         <div className="space-y-4">
           <div className="rounded-lg border border-border bg-surface-low/60 px-4 py-4">
-            <p className="flex items-center gap-2 text-sm font-semibold text-text">
-              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success-text" />
-              Membership activated
-            </p>
+            <div className="flex items-center gap-3">
+              <AuthSuccessMark />
+              <p className="text-sm font-semibold text-text">Membership activated</p>
+            </div>
             <p className="mt-2 text-sm leading-relaxed text-text-muted">
               You can now enter the clinic workspace. You may optionally add a
               passkey later in Profile → Security &amp; Devices.
@@ -343,7 +438,7 @@ export function InviteAcceptPage() {
 
   return (
     <AuthShell
-      title="Accept invitation"
+      title={ready ? "You're invited to DentalLife" : "Accept invitation"}
       subtitle={ready ? `Join ${ready.clinicName} on DentalLife` : "Verifying your invitation…"}
       kicker={ready ? `${roleLabel(ready.role)} invitation` : undefined}
     >
@@ -408,28 +503,7 @@ export function InviteAcceptPage() {
           </div>
         ) : (
           <>
-            <div className="flex flex-col gap-2.5" role="tablist" aria-label="Account setup options">
-              <Button
-                type="button"
-                variant={mode === "create" ? "secondary" : "outline"}
-                className="h-11 w-full pointer-coarse:h-12"
-                aria-pressed={mode === "create"}
-                onClick={() => { setMode("create"); setFormError(null) }}
-              >
-                <UserRound data-icon="inline-start" aria-hidden="true" />
-                Create account
-              </Button>
-              <Button
-                type="button"
-                variant={mode === "signin" ? "secondary" : "outline"}
-                className="h-11 w-full pointer-coarse:h-12"
-                aria-pressed={mode === "signin"}
-                onClick={() => { setMode("signin"); setFormError(null) }}
-              >
-                <KeyRound data-icon="inline-start" aria-hidden="true" />
-                I already have an account
-              </Button>
-            </div>
+            <ModeSwitch mode={mode} onModeChange={(next) => { setMode(next); setFormError(null) }} />
 
             <form onSubmit={mode === "create" ? handleCreateAccount : handleSignIn} noValidate>
               <FieldGroup className="gap-4">
@@ -460,6 +534,7 @@ export function InviteAcceptPage() {
                     onChange={(e) => setPassword(e.target.value)}
                   />
                 </Field>
+                {mode === "create" ? <PasswordStrengthMeter password={password} /> : null}
                 {mode === "create" ? (
                   <Field>
                     <FieldLabel htmlFor="invite-confirm">Confirm password</FieldLabel>

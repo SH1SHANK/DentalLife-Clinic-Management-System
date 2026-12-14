@@ -9,6 +9,7 @@ import { Input } from "@/shared/ui/primitives/input"
 import { updateUserPassword } from "../api/auth.ts"
 import { updatePasswordSchema, type UpdatePasswordValues } from "../model/forms.ts"
 import { AuthFeedback } from "./AuthFeedback"
+import { PasswordStrengthMeter } from "./PasswordStrength"
 
 export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: () => void }) {
   const [showPassword, setShowPassword] = useState(false)
@@ -50,6 +51,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
   }
 
   const isBusy = updateForm.formState.isSubmitting
+  const watchedPassword = updateForm.watch("password")
 
   return (
     <>
@@ -101,6 +103,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 {updateForm.formState.errors.password.message}
               </FieldError>
             ) : null}
+            <PasswordStrengthMeter password={watchedPassword ?? ""} />
           </Field>
 
           <Field>

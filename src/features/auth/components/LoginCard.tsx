@@ -10,8 +10,8 @@ export type AuthMode =
 
 const MODE_COPY: Record<AuthMode, { title: string; subtitle: string }> = {
   sign_in: {
-    title: "Sign in",
-    subtitle: "Enter your credentials to open the clinic workspace.",
+    title: "Welcome back",
+    subtitle: "Sign in to your DentalLife workspace.",
   },
   forgot_password: {
     title: "Reset password",

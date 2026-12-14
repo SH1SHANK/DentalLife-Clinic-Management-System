@@ -17,7 +17,7 @@ describe("Auth UI components", () => {
     const user = userEvent.setup()
     renderUi(<LoginCard initialMode="sign_in" />)
 
-    expect(screen.getByRole("heading", { name: /sign in/i })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: /welcome back/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Sign in" }))
     await waitFor(() => {
@@ -29,7 +29,7 @@ describe("Auth UI components", () => {
     expect(screen.getByRole("heading", { name: /reset password/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /back to sign in/i }))
-    expect(screen.getByRole("heading", { name: /sign in/i })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: /welcome back/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /request access/i }))
     expect(screen.getByRole("heading", { name: /request access/i })).toBeInTheDocument()

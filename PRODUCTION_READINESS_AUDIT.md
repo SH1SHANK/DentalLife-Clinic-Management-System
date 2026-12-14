@@ -1,5 +1,9 @@
 # Production Readiness Audit — Data Integrity & Deployment
 
+> **Superseded (2026-12-14):** maintained findings now live in
+> [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md). Keep this file
+> as historical evidence only.
+
 Date: 14 Dec 2026 · Audited commit: `d21bd66` (branch `feat/post-phase-11-work`)
 Method: live schema/policy/grant introspection (Supabase MCP), Cloudflare
 Pages/R2 configuration review, and source/config inspection. No records were

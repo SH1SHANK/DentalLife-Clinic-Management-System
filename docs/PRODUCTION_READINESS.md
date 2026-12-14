@@ -1,0 +1,215 @@
+# DentalLife — Production Readiness Findings Register
+
+Established: 14 Dec 2026 · Branch `feat/post-phase-11-work` · Baseline commit `92092ed`
+This register is the single source of truth for the production-readiness
+programme. It supersedes the point-in-time statements in
+`PRODUCTION_READINESS_AUDIT.md` (kept for history; several of its advisories —
+no CI, no CSP header, direct-write grants — have since been addressed).
+
+Nothing in this programme deploys. Frontend deployment and Edge Function
+deployment both require the operator's explicit final release approval.
+
+## Baseline evidence (14 Dec 2026)
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | PASS |
+| `npm run arch:check` | PASS (234 files, 948 imports, 0 cycles) |
+| `npm run lint` | PASS with warnings (0 errors, 55 warnings) |
+| `npm run build` | PASS (precache 3038 KiB of 3072 KiB budget = 98.9%) |
+| `npm test` | **FAIL — 35 failed / 289 (254 passed), 9 files** (PR-01) |
+| `npm audit --omit=dev` | PASS (0 vulnerabilities) |
+| Supabase advisors (security) | 1 intentional anon definer RPC; leaked-password protection off (plan-limited); 12 authenticated definer RPCs are the intended API surface |
+| Live DB | RLS on all 9 public tables + `internal.audit_logs`; authenticated table grants are SELECT-only; `staff` column UPDATE limited to profile fields; no anon table grants; `visit_amendments` is `security_invoker`; realtime publication empty |
+| Cloudflare | Pages project `dentallife-hospital-management-system`, production branch `feat/post-phase-11-work`, latest deployment `2a615fcb` (13 Dec, dirty tree); one R2 bucket `dentallife-patient-files-dev`; **no backup bucket** |
+
+Note on project rules: `AGENTS.md` normally prohibits adding/running automated
+tests. The operator's production-readiness directive for this programme
+explicitly requires baseline test evidence and regression protection, so the
+existing suite was run once for the baseline and is maintained in Phase 9.
+No test creates records in the production database (MSW-mocked; e2e targets
+remain loopback-only by design).
+
+## Architecture inventory (source of truth per subsystem)
+
+| Subsystem | Source of truth |
+| --- | --- |
+| Frontend routes/composition | `src/app/router.tsx`, `src/app/RoutePages.tsx` |
+| Feature domains | `src/features/<feature>/` (api = only Supabase importers) |
+| Shared UI / tokens | `src/shared/ui/`, `src/shared/styles/index.css`; feature-import rules enforced by `scripts/check-arch-boundaries.mjs` |
+| Database schema & RPCs | `supabase/migrations/` applied to project `ivuxbezewdyteqzeizvx`; types in `src/infrastructure/supabase/database.types.ts` |
+| Authorization | Supabase Auth identity + `public.staff` role/status via `internal.staff_role()` in RLS/RPCs |
+| Edge Functions | `supabase/functions/` (google-calendar, manage-staff, patient-files-r2, submit-access-request) via shared `_shared/clinic-edge.ts` |
+| File storage | Private R2 bucket `dentallife-patient-files-dev`; presigned URLs via Edge Function; lifecycle in `patient_files` |
+| PWA | `src/sw.ts` (prompt-update, static-only precache), `vite.config.ts` manifest |
+| CI / backup | `.github/workflows/ci.yml`, `.github/workflows/backup.yml` + `scripts/backup.sh` |
+| Deployment | Cloudflare Pages project above; `_headers`/`_redirects` in `public/` |
+
+## Findings
+
+Severity: **P0** release-blocking security/data-loss/clinical defect ·
+**P1** major reliability/functional defect · **P2** significant hardening ·
+**P3** debt. Status: Open / In progress / Resolved / Blocked (operator action).
+
+### PR-01 — Test suite red; CI does not run tests · P1 · Open (Phase 9)
+Evidence: 35/289 tests fail in 9 files (`auth-ui`, `patient-command-palette`,
+`shell-layout`, `app-auth-routing`, `auth-lifecycle`, `dashboard-and-patients`,
+`patient-record`, `team-and-patient-form`, `patient-search`).
+Root cause: expectations frozen against pre-redesign UI/copy/nav (e.g. auth
+components now render router `Link`s; dashboard copy and Today derivation
+changed; bottom-nav IA changed) plus one intentional behaviour change
+(patient search now also matches the spaced OP form, `%OP 001%`) whose test
+expectation was not updated.
+Impact: no automated regression signal for auth/session handling — the most
+safety-critical client logic. CI (`ci.yml`) gates typecheck/arch/build only.
+Remediation: repair harness/expectations to current behaviour (Phase 9);
+add `npm test` + lint to CI once green (Phase 11). Verification: full suite green.
+
+### PR-02 — Backup/recovery not activated · P1 · Blocked (operator)
+Evidence: `backup.yml` guard skips when secrets are unset; account has only
+the patient-files R2 bucket, no `dentallife-backups`. DB backup script and
+runbook exist (`scripts/backup.sh`, `docs/RECOVERY_RUNBOOK.md`) but have never
+run; R2 object backup/restore is unproven.
+Impact: database or bucket loss is unrecoverable — release blocker for real
+clinical data. Proposed objectives for owner approval: **RPO 24 h** (daily
+encrypted logical DB backup, 35-day retention) and **RTO 1 business day**
+(restore DB + re-point app; R2 primary bucket is the file system of record,
+so object recovery additionally needs a copy/sync procedure or bucket
+versioning decision). Remediation: operator creates bucket + secrets
+(checklist in RECOVERY_RUNBOOK), runs one manual backup, performs an isolated
+restore exercise. No code change can substitute.
+
+### PR-03 — Production deployment is stale · P1 · Blocked (approval)
+Evidence: Pages latest deployment `2a615fcb` (2026-12-13, dirty tree at
+`14bb32b`); HEAD is far ahead (`92092ed` + this programme). Migrations through
+`20261214121353` are applied remotely and are additive/back-compatible.
+Impact: production does not contain the mobile shell, clinic settings, or
+token fixes. Remediation: release candidate from a clean tree at deploy time
+(Phase 11); keep `2a615fcb` as rollback until verified.
+
+### PR-04 — Browser security headers incomplete for enforcement · P2 · In progress (Phase 2)
+Evidence: `public/_headers` ships CSP as **Report-Only**; the policy also
+lacks `connect-src` for R2 presigned uploads/downloads
+(`https://*.r2.cloudflarestorage.com`), `frame-src` for the blob-URL PDF
+preview (`FilePreviewDialog`), and the inline theme-init script in
+`index.html` would be blocked by `script-src 'self'`. No HSTS or
+Permissions-Policy. No `public/_redirects` SPA fallback.
+Remediation: extract theme-init to a same-origin external script, correct the
+directives, enforce CSP, add HSTS + Permissions-Policy + `_redirects`;
+verify with a header-serving preview in Ardia (Phase 2).
+
+### PR-05 — Service-worker navigation fallback misses app routes · P2 · Open (Phase 6)
+Evidence: `src/sw.ts` allowlist omits `/today`, `/overview`, `/home`,
+`/privacy`, `/terms`, `/login`. Online the network serves the shell; offline,
+a reload or PWA relaunch landing on `/today` (the post-sign-in landing) is
+not handled by the NavigationRoute and fails.
+Remediation: extend the allowlist to every router-owned path (Phase 6).
+
+### PR-06 — Bundle/precache headroom · P2 · Open (Phase 5)
+Evidence: entry chunk 967 kB (262 kB gzip); precache 3038/3072 KiB (98.9% of
+the validator budget — the next asset growth breaks the build). Route-level
+lazy chunks already exist. The lazy phone chunk carries libphonenumber-js
+`metadata.min` (all-country parsing/validation, by design for the
+international phone input). Three precached brand assets (`logo.webp`,
+`wordmark.webp`, `wordmark-no-bg.webp`, ~76 KiB) have no references in
+`src/` or config.
+Remediation: delete unreferenced brand assets; keep lazy boundaries; do not
+raise the precache budget to mask growth without a recorded decision.
+
+### PR-07 — Lint warnings (55, 0 errors) · P2 · Open (Phase 4)
+Evidence: React Compiler manual-memoization skips and set-state-in-effect in
+`ProfilePage`, impure `Date.now()` during render in `CalendarPage`, ref reads
+during render. These are compiler-confidence warnings, not observed runtime
+defects; `Date.now()` in render is the one to re-check for stale "now"
+indicator behaviour. Remediation: triage during Phase 4; fix only where a
+real stale-render risk is confirmed.
+
+### PR-08 — Dev-dependency advisories (build-time only) · P3 · Accepted/tracked
+Evidence: `npm audit --omit=dev` = 0. Full tree: 4 moderate via
+`vite-plugin-pwa → workbox-build → glob/minimatch` (build-time glob handling,
+not shipped to browsers). The suggested fix is a breaking downgrade of
+vite-plugin-pwa; not applied. Remediation: track upstream; re-audit at release.
+
+### PR-09 — Legal pages incomplete; approval outstanding · P2 · Open (Phase 8)
+Evidence: `/privacy` and `/terms` exist and name a contact email, but omit:
+responsible organisation identity, processor list (Supabase, Cloudflare,
+Google), retention periods, individual rights/grievance route, security
+measures, and governing jurisdiction. No retention policy has been approved,
+so no record-age deletion exists anywhere (correctly — clinical retention is
+an owner/legal decision, not a code default).
+Remediation: expand both pages with factual technical content (Phase 8);
+owner/counsel approval remains a Legal-gate requirement. Nothing invented.
+
+### PR-10 — Single-operator recovery · P2 · Open (Phase 7/10)
+Evidence: exactly 1 `staff` row (the super_admin/owner). Owner account
+recovery depends on Supabase dashboard access and credential custody.
+Remediation: confirm the recovery section of `docs/RECOVERY_RUNBOOK.md`,
+owner credential custody, and consider a second admin. Owner action.
+
+### PR-11 — Palette utility classes bypass semantic tokens in places · P3 · Open (Phase 4/6)
+Evidence: ~150 `bg-/text-/border-{gray,blue,slate,…}` occurrences in feature
+TSX (mostly deliberate icon/status tints with paired `dark:` variants that
+currently render correctly; the patient-form dark failure class came from
+this pattern). The design-token source of truth is
+`src/shared/styles/index.css`; new work must consume tokens. No blind
+replacement: each site needs its semantic intent checked.
+
+### PR-12 — Documentation sprawl / stale audit · P3 · Open (Phase 10)
+Evidence: 12 `PHASE_*_REPORT.md` files at repo root; older audit makes claims
+since superseded (no CI, report-only CSP was "advisory", direct-write grants
+since revoked by `20261213214725_harden_direct_writes`).
+Remediation: this register supersedes it; archive historical reports under
+`docs/archive/` during Phase 10 consolidation (history preserved via git).
+
+### PR-13 — Unindexed audit FKs (advisor info) · P3 · Open (Phase 3)
+Evidence: Supabase performance advisor lists 12 FKs without covering indexes,
+mostly `*_by` actor FKs (patients.archived_by, staff.deactivated_by,
+clinic_settings.updated_by, access_requests.approved_user_id, internal
+audit actor). Negligible at current scale (12 patients); cheap additive
+migration removes the advisor noise and future lock cost.
+Remediation: Phase 3 index migration (additive, no data change).
+
+### PR-14 — `submit_access_request` executable by anon/authenticated · P3 · Open (Phase 2/11)
+Evidence: Supabase security advisor `anon_security_definer_function_executable`
+(1 function). The RPC is quota-checked internally and the only caller is the
+`submit-access-request` Edge Function, which currently calls it with the anon
+key. Direct RPC calls cannot create accounts (password handling stays in the
+Edge Function), so exploitability is limited to quota-bound request rows.
+Remediation prepared for the release window: switch the Edge Function to the
+service-role client, revoke EXECUTE from `anon`/`authenticated`, grant
+`service_role`. Requires a coordinated Edge Function deployment — therefore
+**not** applied in this programme (no-deploy rule); ship with the release
+candidate. Leaked-password protection is likewise unavailable on the current
+plan (advisor warning) — owner/dashboard action, recorded as accepted
+limitation until plan upgrade.
+
+### Verified-good (no finding)
+- RLS enabled on every public table and `internal.audit_logs`; every policy
+  gated by `internal.staff_role()` (active staff only — deactivation cuts DB
+  access immediately regardless of token age). Authenticated clients hold
+  SELECT-only table grants; writes are RPC-only; `staff` UPDATE is
+  column-limited to own-profile fields (role/status/email not client-writable).
+- All SECURITY DEFINER functions pin `search_path=""`; client EXECUTE is
+  limited to authenticated (plus PR-14's intentional anon RPC); internal
+  helpers are service-role/postgres only. Overlap exclusion, composite FKs,
+  one-visit-per-appointment unique, and status/interval checks enforce
+  invariants in the database independent of the client.
+- No `dangerouslySetInnerHTML`/`eval` in `src/`; browser storage holds only
+  UI preferences and a per-user calendar date (sessionStorage); service
+  worker precaches static shell assets only — no clinical payloads or tokens;
+  DiceBear avatars are self-hosted with non-identifying seeds (no patient
+  identifiers leave the device).
+- Edge shared envelope (`_shared/clinic-edge.ts`): allowlist CORS, JSON-only
+  structured logs with sensitive-field redaction, generic client errors,
+  active-staff re-check per request via caller RLS context.
+
+## Release gates (preliminary, updated at Phase 12)
+
+| Gate | Status | Basis |
+| --- | --- | --- |
+| Security | PASS WITH ACCEPTED LIMITATIONS | PR-04/PR-14 in progress; leaked-password plan limit |
+| Data integrity | PASS WITH ACCEPTED LIMITATIONS | DB invariants verified live; PR-13 indexes pending; PR-02 backup recovery unproven |
+| Quality | **FAIL** | PR-01 red suite (typecheck/arch/lint/build pass) |
+| UX / PWA | PASS WITH ACCEPTED LIMITATIONS | PR-05 SW allowlist; PR-11 token debt |
+| Operational | **BLOCKED** | PR-02 backup activation (operator), PR-10 recovery custody |
+| Legal & privacy | **BLOCKED** | PR-09 owner/counsel approval and retention policy |

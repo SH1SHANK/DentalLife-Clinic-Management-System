@@ -243,6 +243,23 @@ export async function requireClinicMember(
   }
 }
 
+/**
+ * Client carrying the caller's JWT so SECURITY DEFINER RPCs that read
+ * auth.uid() / internal.staff_role() evaluate as the calling user (used by
+ * clinic-invitations, where role authority must be checked server-side).
+ * Pair with requireClinicAdmin/Member for the role gate first.
+ */
+export function userClient(request: Request) {
+  return createClient(
+    requiredEnv("SUPABASE_URL"),
+    requiredEnv("SUPABASE_ANON_KEY"),
+    {
+      global: { headers: { Authorization: request.headers.get("authorization") ?? "" } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  )
+}
+
 export function requireClinicAdmin(request: Request) {
   return requireClinicMember(request, ["super_admin", "admin"])
 }

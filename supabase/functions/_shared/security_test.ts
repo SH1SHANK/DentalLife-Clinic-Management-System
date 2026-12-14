@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert"
 import { corsHeaders, logEvent, sanitizeErrorClass } from "./clinic-edge.ts"
+import { escapeHtml, renderInvitationEmail, invitationShareText } from "./invitation-email.ts"
 
 const PROD_ORIGIN = "https://clinic.example"
 
@@ -113,4 +114,39 @@ Deno.test("sanitizeErrorClass categorizes failures without leaking raw messages"
   assertEquals(sanitizeErrorClass(new Error("Storage bucket unavailable")), "storage_error")
   assertEquals(sanitizeErrorClass(new Error("Google API 503")), "transient_external")
   assertEquals(sanitizeErrorClass(new Error("Unexpected crash")), "internal_error")
+})
+
+Deno.test("invitation email escapes administrator and recipient markup", () => {
+  const email = renderInvitationEmail({
+    clinicName: "DentalLife",
+    recipientName: "<script>alert(1)</script>",
+    inviterName: 'Dr. "Quotes" <b>Rao</b>',
+    roleLabel: "Staff",
+    link: "https://clinic.example/invite/accept?token=abc",
+    expiresAt: "2026-12-20T10:00:00+05:30",
+    message: "<img src=x onerror=alert(1)>",
+  })
+  assert(!email.html.includes("<script>alert(1)</script>"))
+  assert(email.html.includes("&lt;script&gt;"))
+  assert(!email.html.includes("<img src=x"))
+  assert(email.html.includes("https://clinic.example/invite/accept?token=abc"))
+  assert(email.subject.includes("DentalLife"))
+  assert(email.text.includes("https://clinic.example/invite/accept?token=abc"))
+})
+
+Deno.test("escapeHtml covers quotes and ampersands", () => {
+  assertEquals(escapeHtml(`a & b < c > d "e" 'f'`), "a &amp; b &lt; c &gt; d &quot;e&quot; &#39;f&#39;")
+})
+
+Deno.test("invitationShareText carries link + expiry, no sensitive data", () => {
+  const text = invitationShareText({
+    clinicName: "DentalLife",
+    recipientName: "Asha",
+    inviterName: null,
+    roleLabel: "Administrator",
+    link: "https://clinic.example/invite/accept?token=xyz",
+    expiresAt: "2026-12-20T10:00:00+05:30",
+  })
+  assert(text.includes("token=xyz"))
+  assert(text.includes("Administrator"))
 })

@@ -12,37 +12,37 @@ export function PrivacyPage() {
   return (
     <PublicLayout>
       <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
-        <p className="text-xs font-medium text-gray-500">Last updated: December 2026</p>
-        <h1 className="mt-1 font-heading text-2xl font-semibold tracking-[-0.02em] text-gray-900 sm:text-3xl">
+        <p className="text-xs font-medium text-text-muted">Last updated: December 2026</p>
+        <h1 className="mt-1 font-heading text-2xl font-semibold tracking-[-0.02em] text-text sm:text-3xl">
           Privacy Policy
         </h1>
-        <p className="mt-3 text-sm leading-relaxed text-gray-600">
+        <p className="mt-3 text-sm leading-relaxed text-text-muted">
           This Privacy Policy explains how DentalLife Clinic Management System
           (&ldquo;DentalLife&rdquo;) collects, uses, stores, and protects
           information when clinic staff and administrators use the application
           and its optional Google integrations.
         </p>
 
-        <div className="mt-8 space-y-8 divide-y divide-gray-200 text-sm leading-relaxed text-gray-600">
+        <div className="mt-8 space-y-8 divide-y divide-border text-sm leading-relaxed text-text-muted">
           <section className="pt-6 first:pt-0">
-            <h2 className="text-base font-semibold text-gray-900">
+            <h2 className="text-base font-semibold text-text">
               1. Information We Collect
             </h2>
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
               <li>
-                <strong className="font-medium text-gray-900">Staff Account Data:</strong>{" "}
+                <strong className="font-medium text-text">Staff Account Data:</strong>{" "}
                 Full name, clinic email address, phone number, role, and
                 designation provided during staff onboarding or profile updates.
               </li>
               <li>
-                <strong className="font-medium text-gray-900">Patient &amp; Clinical Data:</strong>{" "}
+                <strong className="font-medium text-text">Patient &amp; Clinical Data:</strong>{" "}
                 Patient demographics (name, OP number, age, sex, contact details,
                 address), medical alerts, blood group, treatment records,
                 appointment schedules, and uploaded clinical files or radiographs
                 entered by authorized clinic staff.
               </li>
               <li>
-                <strong className="font-medium text-gray-900">Authentication &amp; Audit Metadata:</strong>{" "}
+                <strong className="font-medium text-text">Authentication &amp; Audit Metadata:</strong>{" "}
                 Sign-in timestamps, session state, and administrative access
                 approval records required to enforce clinic security.
               </li>
@@ -50,7 +50,7 @@ export function PrivacyPage() {
           </section>
 
           <section className="pt-6">
-            <h2 className="text-base font-semibold text-gray-900">
+            <h2 className="text-base font-semibold text-text">
               2. Google User Data &amp; OAuth Integrations
             </h2>
             <p className="mt-2">
@@ -59,20 +59,20 @@ export function PrivacyPage() {
             </p>
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
               <li>
-                <strong className="font-medium text-gray-900">Google Calendar invitations:</strong>{" "}
+                <strong className="font-medium text-text">Google Calendar invitations:</strong>{" "}
                 When enabled, DentalLife shares the patient&apos;s email address,
                 clinic details and appointment time with Google to request
                 invitations, updates and cancellations. It does not include
                 clinical notes, diagnoses or patient record numbers.
               </li>
               <li>
-                <strong className="font-medium text-gray-900">Google Sign-In (when enabled):</strong>{" "}
+                <strong className="font-medium text-text">Google Sign-In (when enabled):</strong>{" "}
                 Used solely to verify staff identity (email address and basic
                 profile) against an approved staff account. Google Sign-In
                 does not grant access without administrator approval.
               </li>
               <li>
-                <strong className="font-medium text-gray-900">Limited Use:</strong>{" "}
+                <strong className="font-medium text-text">Limited Use:</strong>{" "}
                 DentalLife&apos;s use of information received from Google APIs
                 adheres to the Google API Services User Data Policy, including
                 Limited Use requirements. We do not sell Google user data or
@@ -82,7 +82,7 @@ export function PrivacyPage() {
           </section>
 
           <section className="pt-6">
-            <h2 className="text-base font-semibold text-gray-900">
+            <h2 className="text-base font-semibold text-text">
               3. How Information Is Used &amp; Stored
             </h2>
             <p className="mt-2">
@@ -94,7 +94,7 @@ export function PrivacyPage() {
           </section>
 
           <section className="pt-6">
-            <h2 className="text-base font-semibold text-gray-900">
+            <h2 className="text-base font-semibold text-text">
               4. Data Sharing &amp; Retention
             </h2>
             <p className="mt-2">
@@ -108,7 +108,7 @@ export function PrivacyPage() {
           </section>
 
           <section className="pt-6">
-            <h2 className="text-base font-semibold text-gray-900">
+            <h2 className="text-base font-semibold text-text">
               5. Contact
             </h2>
             <p className="mt-2">
@@ -116,7 +116,7 @@ export function PrivacyPage() {
               revocation, contact your clinic administrator or email{" "}
               <a
                 href="mailto:cloud.dentallife@gmail.com"
-                className="font-medium text-blue-700 hover:underline"
+                className="font-medium text-primary hover:underline"
               >
                 cloud.dentallife@gmail.com
               </a>

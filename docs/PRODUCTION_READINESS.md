@@ -105,12 +105,21 @@ console, and the external theme script applies dark+accent before paint.
 Authenticated upload/preview paths rely on the added directives (cannot be
 exercised unauthenticated); re-verify once on the deployed release candidate.
 
-### PR-05 — Service-worker navigation fallback misses app routes · P2 · Open (Phase 6)
+### PR-05 — Service-worker navigation fallback misses app routes · P2 · Resolved (Phase 6)
 Evidence: `src/sw.ts` allowlist omits `/today`, `/overview`, `/home`,
 `/privacy`, `/terms`, `/login`. Online the network serves the shell; offline,
 a reload or PWA relaunch landing on `/today` (the post-sign-in landing) is
 not handled by the NavigationRoute and fails.
 Remediation: extend the allowlist to every router-owned path (Phase 6).
+**Resolution:** allowlist now covers `/`, `/home`, `/today`, `/overview`,
+all `/patients…`, `/calendar`, `/profile`, `/team`, `/settings`, `/login`,
+`/create-account`, `/reset-password`, `/privacy`, `/terms`. Verified live:
+after rebuilding with the server running, the prompt-lifecycle update
+banner appeared ("A new version of DentalLife is ready") with no automatic
+reload. Phase 6 also tokenized the auth/public shells (`AuthShell`,
+`PublicLayout`, Home/Privacy/Terms, sign-in dividers): they previously
+hardcoded white cards and gray text, which made login labels near-invisible
+in dark mode; both routes verified readable in dark via Ardia.
 
 ### PR-06 — Bundle/precache headroom · P2 · Open (Phase 5)
 Evidence: entry chunk 967 kB (262 kB gzip); precache 3038/3072 KiB (98.9% of

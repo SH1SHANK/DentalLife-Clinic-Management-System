@@ -206,9 +206,9 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
           </Button>
 
           <div className="relative my-1 flex items-center py-1">
-            <div className="grow border-t border-gray-200" />
-            <span className="mx-3 shrink text-xs text-gray-400">or</span>
-            <div className="grow border-t border-gray-200" />
+            <div className="grow border-t border-border" />
+            <span className="mx-3 shrink text-xs text-text-muted">or</span>
+            <div className="grow border-t border-border" />
           </div>
 
           <div className="flex flex-col gap-2.5">
@@ -233,7 +233,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
             )}
           </div>
 
-          <div className="border-t border-gray-200 pt-4 text-center">
+          <div className="border-t border-border pt-4 text-center">
             <span className="text-meta text-muted-foreground">
               Need staff access?{" "}
             </span>

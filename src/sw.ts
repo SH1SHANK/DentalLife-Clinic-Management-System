@@ -34,13 +34,19 @@ registerRoute(
     {
       allowlist: [
         /^\/$/,
+        /^\/home$/,
+        /^\/today$/,
+        /^\/overview$/,
         /^\/patients(?:\/.*)?$/,
         /^\/calendar$/,
         /^\/profile$/,
         /^\/team$/,
         /^\/settings$/,
+        /^\/login$/,
         /^\/create-account$/,
         /^\/reset-password$/,
+        /^\/privacy$/,
+        /^\/terms$/,
       ],
       denylist: [
         /^\/auth\//,

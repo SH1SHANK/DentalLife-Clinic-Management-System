@@ -27,10 +27,10 @@ export function AuthShell({
   })
 
   return (
-    <div className="flex min-h-dvh flex-col justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+    <div className="flex min-h-dvh flex-col justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex items-center justify-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-md bg-white p-1.5 shadow-xs ring-1 ring-gray-200">
+          <span className="flex size-9 items-center justify-center rounded-md bg-surface p-1.5 shadow-xs ring-1 ring-border">
             <img
               src="/brand-assets/logo-no-bg.webp"
               alt="DentalLife"
@@ -39,23 +39,23 @@ export function AuthShell({
               className="size-6 shrink-0 object-contain"
             />
           </span>
-          <span className="font-heading text-lg font-semibold tracking-[-0.02em] text-gray-900">
+          <span className="font-heading text-lg font-semibold tracking-[-0.02em] text-text">
             DentalLife
           </span>
         </div>
 
-        <div className="mt-6 rounded-lg border border-gray-200 bg-white px-6 py-8 shadow-xs sm:px-8">
+        <div className="mt-6 rounded-lg border border-border bg-surface px-6 py-8 shadow-xs sm:px-8">
           <div className="mb-6">
             {kicker ? (
-              <p className="mb-1.5 text-xs font-medium text-gray-500">
+              <p className="mb-1.5 text-xs font-medium text-text-muted">
                 {kicker}
               </p>
             ) : null}
-            <h1 className="font-heading text-xl font-semibold tracking-[-0.02em] text-gray-900">
+            <h1 className="font-heading text-xl font-semibold tracking-[-0.02em] text-text">
               {title}
             </h1>
             {subtitle ? (
-              <p className="mt-1 text-sm text-gray-500">{subtitle}</p>
+              <p className="mt-1 text-sm text-text-muted">{subtitle}</p>
             ) : null}
           </div>
 
@@ -68,18 +68,18 @@ export function AuthShell({
           {children}
         </div>
 
-        <div className="mt-6 flex flex-col items-center gap-2 text-center text-xs text-gray-500">
+        <div className="mt-6 flex flex-col items-center gap-2 text-center text-xs text-text-muted">
           <p>Authorized clinic staff only</p>
           <div className="flex items-center gap-3">
-            <Link to="/home" className="hover:text-gray-900 hover:underline">
+            <Link to="/home" className="hover:text-text hover:underline">
               Home
             </Link>
             <span aria-hidden="true">·</span>
-            <Link to="/privacy" className="hover:text-gray-900 hover:underline">
+            <Link to="/privacy" className="hover:text-text hover:underline">
               Privacy Policy
             </Link>
             <span aria-hidden="true">·</span>
-            <Link to="/terms" className="hover:text-gray-900 hover:underline">
+            <Link to="/terms" className="hover:text-text hover:underline">
               Terms of Service
             </Link>
           </div>

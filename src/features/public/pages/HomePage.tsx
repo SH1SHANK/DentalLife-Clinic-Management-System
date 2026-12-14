@@ -41,15 +41,15 @@ export function HomePage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-gray-200 bg-white">
+      <section className="border-b border-border bg-surface">
         <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-20">
-          <p className="text-xs font-medium text-blue-700">
+          <p className="text-xs font-medium text-primary">
             DentalLife Clinic Management System
           </p>
-          <h1 className="mt-2 max-w-2xl font-heading text-3xl font-semibold tracking-[-0.025em] text-gray-900 sm:text-4xl">
+          <h1 className="mt-2 max-w-2xl font-heading text-3xl font-semibold tracking-[-0.025em] text-text sm:text-4xl">
             Clinical records and chairside scheduling for dental practices.
           </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-gray-600">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-text-muted">
             DentalLife unifies patient registration, medical alerts, treatment
             logging, clinical file storage, and operatory appointment scheduling
             into a focused workspace for authorized clinic staff.
@@ -65,12 +65,12 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="bg-gray-50/60">
+      <section className="bg-surface-low/60">
         <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
-          <h2 className="font-heading text-lg font-semibold text-gray-900">
+          <h2 className="font-heading text-lg font-semibold text-text">
             Core clinic workflows
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-text-muted">
             Built for day-to-day dental clinic operations with strict access
             controls.
           </p>
@@ -79,16 +79,16 @@ export function HomePage() {
             {CAPABILITIES.map((item) => (
               <div
                 key={item.title}
-                className="rounded-lg border border-gray-200 bg-white p-5"
+                className="rounded-lg border border-border bg-surface p-5"
               >
-                <dt className="flex items-center gap-2.5 text-sm font-semibold text-gray-900">
+                <dt className="flex items-center gap-2.5 text-sm font-semibold text-text">
                   <item.icon
-                    className="size-4 shrink-0 text-blue-600"
+                    className="size-4 shrink-0 text-primary"
                     aria-hidden="true"
                   />
                   {item.title}
                 </dt>
-                <dd className="mt-2 text-sm leading-relaxed text-gray-600">
+                <dd className="mt-2 text-sm leading-relaxed text-text-muted">
                   {item.description}
                 </dd>
               </div>

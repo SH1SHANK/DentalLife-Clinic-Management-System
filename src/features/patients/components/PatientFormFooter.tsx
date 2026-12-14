@@ -7,6 +7,9 @@ interface PatientFormFooterProps {
   lastSavedText: string | null
   isNew: boolean
   keyboardOffset: number
+  /** Live validation error count (quiet summary; fields carry details). */
+  errorCount?: number
+  onReviewErrors?: () => void
   onCancel: () => void
 }
 
@@ -16,6 +19,8 @@ export function PatientFormFooter({
   lastSavedText,
   isNew,
   keyboardOffset,
+  errorCount = 0,
+  onReviewErrors,
   onCancel,
 }: PatientFormFooterProps) {
   return (
@@ -27,6 +32,25 @@ export function PatientFormFooter({
         {saving ? (
           <p className="flex items-center gap-1.5 text-base font-medium text-muted-foreground">
             <span>Saving…</span>
+          </p>
+        ) : errorCount > 0 ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-medium text-[var(--color-warning-text)]">
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-[var(--color-warning)]"
+            />
+            <span>
+              {errorCount} field{errorCount === 1 ? "" : "s"} need attention
+            </span>
+            {onReviewErrors && (
+              <button
+                type="button"
+                onClick={onReviewErrors}
+                className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Review fields
+              </button>
+            )}
           </p>
         ) : dirty ? (
           <p className="flex items-center gap-1.5 text-base font-medium text-[var(--color-warning-text)]">
@@ -61,7 +85,7 @@ export function PatientFormFooter({
           loading={saving}
           className="h-11 min-h-[44px] gap-2 px-6 text-base font-semibold"
         >
-          <span>{saving ? "Saving..." : isNew ? "Save patient" : "Save changes"}</span>
+          <span>{saving ? "Saving..." : isNew ? "Register patient" : "Save changes"}</span>
         </Button>
       </div>
     </div>

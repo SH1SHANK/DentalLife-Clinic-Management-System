@@ -302,14 +302,14 @@ export function ShellLayout({
           contentKey={location.pathname}
           brand={{
             name: "DentalLife",
-            description: "Clinic workspace",
+            description: "Hospital Management",
             logo: (
               <img
                 src="/brand-assets/logo-no-bg.webp"
                 alt="DentalLife"
-                width={24}
-                height={24}
-                className="size-6 shrink-0 rounded-md object-contain"
+                width={28}
+                height={28}
+                className="size-7 shrink-0 rounded-md object-contain"
               />
             ),
           }}
@@ -329,30 +329,23 @@ export function ShellLayout({
           headerActions={headerConfig.headerActions}
           filters={headerConfig.filters}
           toolbarActions={headerConfig.toolbarActions}
-          sidebarSearch={({ collapsed }) => (
+          headerSearch={(
             <button
               type="button"
               onClick={openPatientSearch}
-              aria-label="Search patients and commands"
-              title={collapsed ? `Search (${shortcutLabel})` : undefined}
-              className={cn(
-                "flex h-9 w-full items-center gap-2 rounded-md border border-gray-200 bg-white px-2.5 text-sm text-gray-500 shadow-2xs transition-colors hover:border-gray-300 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30",
-                collapsed && "mx-auto size-9 justify-center px-0",
-              )}
+              aria-label="Search patients by name, OP number or phone"
+              className="flex h-10 w-full max-w-xl items-center gap-2.5 rounded-lg border border-border bg-surface-low/60 px-3.5 text-left text-sm text-text-muted transition-colors hover:border-border-strong hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Search className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
-              {!collapsed && (
-                <>
-                  <span className="min-w-0 flex-1 truncate text-left text-xs">
-                    Search or jump...
-                  </span>
-                  <kbd className="hidden rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-[10px] font-medium text-gray-500 sm:inline-block">
-                    {shortcutLabel}
-                  </kbd>
-                </>
-              )}
+              <Search className="size-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                Search patients by name, OP number or phone...
+              </span>
+              <kbd className="hidden shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted sm:inline-block">
+                {shortcutLabel}
+              </kbd>
             </button>
           )}
+          onHeaderSearch={openPatientSearch}
           sidebarFooter={({ collapsed }) => (
             <Menu>
               <MenuTrigger asChild>

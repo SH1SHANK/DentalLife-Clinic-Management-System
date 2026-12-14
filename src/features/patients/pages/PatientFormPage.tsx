@@ -1,6 +1,15 @@
 import * as React from "react"
-import { AlertCircle } from "lucide-react"
-import { useLocation, useNavigate, useParams } from "react-router"
+import {
+  AlertCircle,
+  ArrowLeft,
+  ClipboardList,
+  FolderOpen,
+  HeartPulse,
+  Phone,
+  UserRound,
+} from "lucide-react"
+import type { FieldErrors } from "react-hook-form"
+import { Link, useLocation, useNavigate, useParams } from "react-router"
 import { useAuth } from "@/features/auth"
 import {
   PhotosDocumentsSection,
@@ -27,7 +36,7 @@ import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
-import { usePatientSearch, useShellHeader } from "@/shared/ui/shell"
+import { useShellHeader } from "@/shared/ui/shell"
 import {
   patientSaveDigest,
   savePatient,
@@ -62,7 +71,101 @@ import { usePatientRecord } from "../hooks/usePatientRecord"
 import { FIELD_DOM_ID, type PatientFormValues } from "../model/patient-form"
 import { patientAgeLabel } from "../model/demographics"
 
+const FORM_SECTIONS = [
+  { id: "pf-details", label: "Patient details", icon: UserRound, dot: "bg-blue-500" },
+  { id: "pf-contact", label: "Contact information", icon: Phone, dot: "bg-teal-500" },
+  { id: "pf-clinical", label: "Medical information", icon: HeartPulse, dot: "bg-rose-500" },
+  { id: "pf-treatments", label: "Treatments", icon: ClipboardList, dot: "bg-violet-500" },
+  { id: "pf-files", label: "Photos & documents", icon: FolderOpen, dot: "bg-slate-400" },
+] as const
+
+const SECTION_BY_FIELD: Record<string, string> = {
+  op_number: "pf-details",
+  full_name: "pf-details",
+  date_of_birth: "pf-details",
+  sex: "pf-details",
+  phone: "pf-contact",
+  phone_secondary: "pf-contact",
+  email: "pf-contact",
+  address: "pf-contact",
+  blood_group: "pf-clinical",
+  medical_alerts: "pf-clinical",
+  general_notes: "pf-clinical",
+}
+
+/**
+ * Sticky vertical section navigator (horizontal on small screens) with
+ * scroll-aware active highlighting and per-section validation counts.
+ */
+function FormSectionNav({
+  errorCounts,
+}: {
+  errorCounts: Record<string, number>
+}) {
+  const [active, setActive] = React.useState<string>("pf-details")
+
+  React.useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActive(entry.target.id)
+        }
+      },
+      { rootMargin: "-25% 0px -65% 0px", threshold: 0 },
+    )
+    for (const section of FORM_SECTIONS) {
+      const el = document.getElementById(section.id)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <nav
+      aria-label="Patient form sections"
+      className="sticky top-[72px] z-10 lg:top-24"
+    >
+      <ol className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1.5 shadow-elev-1 lg:flex-col lg:overflow-visible">
+        {FORM_SECTIONS.map((section) => {
+          const Icon = section.icon
+          const count = errorCounts[section.id] ?? 0
+          const isActive = active === section.id
+          return (
+            <li key={section.id} className="shrink-0 lg:shrink">
+              <a
+                href={`#${section.id}`}
+                aria-current={isActive ? "true" : undefined}
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  isActive
+                    ? "bg-surface-low text-foreground shadow-elev-1"
+                    : "text-text-muted hover:bg-hover-subtle hover:text-foreground"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-1.5 shrink-0 rounded-full ${section.dot}`}
+                />
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                {section.label}
+                {count > 0 && (
+                  <span
+                    className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white tabular-nums"
+                    aria-label={`${count} validation error${count === 1 ? "" : "s"}`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </a>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+
 export function PatientFormPage() {
+
   const { id } = useParams<{ id: string }>()
   const isNew = !id
   const { can, canDeletePatientFile, state: authState } = useAuth()
@@ -129,7 +232,6 @@ export function PatientFormPage() {
   const [archiveOpen, setArchiveOpen] = React.useState(false)
   const [restoreOpen, setRestoreOpen] = React.useState(false)
   const [cancelOpen, setCancelOpen] = React.useState(false)
-  const errorSummaryRef = React.useRef<HTMLDivElement>(null)
   const submittingRef = React.useRef(false)
   const conflictRevisionRef = React.useRef<number | null>(null)
   const operationIdRef = React.useRef<string>(crypto.randomUUID())
@@ -161,7 +263,6 @@ export function PatientFormPage() {
   const archived =
     record.state.status === "ready" &&
     Boolean(record.state.record.patient.archived_at)
-  const openPatientSearch = usePatientSearch()
 
   const headerConfig = React.useMemo(
     () => ({
@@ -171,14 +272,13 @@ export function PatientFormPage() {
         <PatientHeaderActions
           isNew={isNew}
           isArchived={archived}
-          onFindPatient={() => openPatientSearch?.()}
           onBookAppointment={() => setBookOpen(true)}
           onArchive={() => setArchiveOpen(true)}
           onRestore={() => setRestoreOpen(true)}
         />
       ),
     }),
-    [isNew, watchedFullName, archived, openPatientSearch],
+    [isNew, watchedFullName, archived],
   )
   useShellHeader(headerConfig)
 
@@ -241,7 +341,7 @@ export function PatientFormPage() {
       }
       if (outcome.outcome === "op_conflict") {
         setOpConflict(outcome.opConflict)
-        window.requestAnimationFrame(() => errorSummaryRef.current?.focus())
+        window.requestAnimationFrame(() => document.getElementById(FIELD_DOM_ID.op_number)?.focus())
         return
       }
       if (outcome.outcome === "validation") {
@@ -345,10 +445,20 @@ export function PatientFormPage() {
     }
   }
 
-  const onInvalidSubmit = () => {
-    window.requestAnimationFrame(() => {
-      errorSummaryRef.current?.focus()
-    })
+  const focusFirstInvalid = React.useCallback(() => {
+    const firstKey = (
+      Object.keys(form.formState.errors) as (keyof PatientFormValues)[]
+    )[0]
+    const domId = firstKey ? FIELD_DOM_ID[firstKey] : undefined
+    const target = domId ? document.getElementById(domId) : null
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" })
+      ;(target as HTMLElement).focus?.()
+    }
+  }, [form.formState.errors])
+
+  const onInvalidSubmit = (_errors: FieldErrors<PatientFormValues>) => {
+    focusFirstInvalid()
   }
 
   const handleConflictResolutionConfirm = async () => {
@@ -562,6 +672,19 @@ export function PatientFormPage() {
       })
     }
   }
+
+  const persistedPatient =
+    record.state.status === "ready" ? record.state.record.patient : null
+  const guardianNote =
+    persistedPatient?.medical_alerts?.match(/Guardian:[^;\n]+/i)?.[0]?.trim() ?? null
+  const sectionErrorCounts = formErrors.reduce<Record<string, number>>(
+    (acc, entry) => {
+      const section = SECTION_BY_FIELD[entry.key]
+      if (section) acc[section] = (acc[section] ?? 0) + 1
+      return acc
+    },
+    {},
+  )
   if (opConflict) {
     formErrors.push({
       key: "op_conflict",
@@ -572,12 +695,7 @@ export function PatientFormPage() {
 
   return (
     <div className="patient-form-scope flex flex-col">
-      <PatientFormAlerts
-        isOnline={isOnline}
-        errors={formErrors}
-        saveError={saveError}
-        summaryRef={errorSummaryRef}
-      />
+      <PatientFormAlerts isOnline={isOnline} saveError={saveError} />
 
       <form
         id="patient-record-form"
@@ -597,72 +715,78 @@ export function PatientFormPage() {
         noValidate
         className="flex flex-col"
       >
-        {!isNew && record.state.status === "ready" && (
-          <div className="border-b border-gray-200 bg-gray-50/70 px-4 py-4 sm:px-6">
-            <div className="flex w-full flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-heading text-base font-semibold text-gray-900">
-                    {record.state.record.patient.full_name}
-                  </h2>
-                  <Badge variant="neutral" className="tabular-nums">
-                    OP {record.state.record.patient.op_number}
-                  </Badge>
-                  {archived && <Badge variant="warning">Archived</Badge>}
-                </div>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
-                  {ageLabel && <span>{ageLabel}</span>}
-                  {record.state.record.patient.sex && (
-                    <span>{record.state.record.patient.sex}</span>
-                  )}
-                  {record.state.record.patient.blood_group && (
-                    <span>Blood {record.state.record.patient.blood_group}</span>
-                  )}
-                  {record.state.record.patient.phone && (
-                    <span className="tabular-nums">
-                      {record.state.record.patient.phone}
-                    </span>
-                  )}
-                </p>
-              </div>
-              {record.state.record.patient.medical_alerts && (
-                <div className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">
-                  <AlertCircle className="size-3.5 shrink-0 text-amber-600" aria-hidden="true" />
-                  <span className="max-w-[44ch] truncate">
-                    {record.state.record.patient.medical_alerts}
+        <div className="px-4 pt-4 sm:px-6">
+          <div className="mx-auto w-full max-w-[1440px] rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <div className="flex min-w-0 items-center gap-4">
+                {!isNew && persistedPatient && (
+                  <span
+                    aria-hidden="true"
+                    className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary-soft font-heading text-base font-semibold text-primary-hover"
+                  >
+                    {persistedPatient.full_name
+                      .split(" ")
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((part) => part[0]?.toUpperCase())
+                      .join("")}
                   </span>
+                )}
+                <div className="min-w-0">
+                  <Link
+                    to={isNew ? "/patients" : `/patients/${id}`}
+                    className="inline-flex items-center gap-1 text-sm font-medium text-text-muted transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ArrowLeft aria-hidden="true" className="size-4" />
+                    {isNew ? "Back to patients" : "Back to patient"}
+                  </Link>
+                  <h1 className="mt-0.5 font-heading text-2xl font-semibold tracking-[-0.02em]">
+                    {isNew ? "Register patient" : "Edit patient"}
+                  </h1>
+                  {!isNew && persistedPatient ? (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
+                      <span className="font-medium text-text">
+                        {persistedPatient.full_name}
+                      </span>
+                      <Badge variant="neutral" className="tabular-nums">
+                        OP {persistedPatient.op_number}
+                      </Badge>
+                      {ageLabel && <span>{ageLabel}</span>}
+                      {persistedPatient.sex && <span>{persistedPatient.sex}</span>}
+                      {persistedPatient.blood_group && (
+                        <span>Blood {persistedPatient.blood_group}</span>
+                      )}
+                      {persistedPatient.phone && (
+                        <span className="tabular-nums">{persistedPatient.phone}</span>
+                      )}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-sm text-text-muted">
+                      Essential details first — anything else can be added later.
+                    </p>
+                  )}
                 </div>
+              </div>
+              {guardianNote && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-warning/50 bg-warning-soft px-2.5 py-1.5 text-xs font-semibold text-warning-text">
+                  <UserRound aria-hidden="true" className="size-3.5" />
+                  {guardianNote}
+                </span>
+              )}
+              {persistedPatient?.medical_alerts && !guardianNote && (
+                <span className="flex max-w-[36ch] shrink-0 items-center gap-1.5 rounded-lg border border-warning/50 bg-warning-soft px-2.5 py-1.5 text-xs font-medium text-warning-text">
+                  <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+                  <span className="truncate">{persistedPatient.medical_alerts}</span>
+                </span>
               )}
             </div>
           </div>
-        )}
+        </div>
 
-        <nav
-          aria-label="Patient record sections"
-          className="sticky top-0 z-20 border-b border-gray-200 bg-white px-4 sm:px-6"
-        >
-          <div className="flex w-full gap-5 overflow-x-auto">
-            {(
-              [
-                ["pf-details", "Details"],
-                ["pf-contact", "Contact"],
-                ["pf-clinical", "Medical"],
-                ["pf-treatments", "Treatments"],
-                ["pf-files", "Files"],
-              ] as const
-            ).map(([sectionId, label]) => (
-              <a
-                key={sectionId}
-                href={`#${sectionId}`}
-                className="shrink-0 border-b-2 border-transparent py-3 text-sm font-medium text-gray-500 transition-colors hover:border-gray-300 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {label}
-              </a>
-            ))}
-          </div>
-        </nav>
-
-        <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+        <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6">
+          <div className="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+            <FormSectionNav errorCounts={sectionErrorCounts} />
+            <div className="min-w-0 space-y-4">
           <div className="rounded-xl border border-border bg-white p-4 shadow-(--shadow-elev-1) sm:p-6">
             <PatientIdentitySection
               form={form}
@@ -715,6 +839,8 @@ export function PatientFormPage() {
               />
             </FormSection>
           </div>
+            </div>
+          </div>
         </div>
 
         <PatientFormFooter
@@ -722,6 +848,8 @@ export function PatientFormPage() {
           dirty={hasUnsavedChanges}
           lastSavedText={lastSavedText}
           isNew={isNew}
+          errorCount={formErrors.length}
+          onReviewErrors={focusFirstInvalid}
           keyboardOffset={keyboardOffset}
           onCancel={() => {
             if (hasUnsavedChanges) {

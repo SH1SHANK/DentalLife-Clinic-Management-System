@@ -44,6 +44,8 @@ export type AppShellProps = Omit<
   status?: string
   statusTone?: ShellStatusTone
   headerActions?: ReactNode
+  headerSearch?: ReactNode
+  onHeaderSearch?: () => void
   tabs?: ShellTab[]
   tab?: string
   defaultTab?: string

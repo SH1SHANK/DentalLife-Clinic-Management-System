@@ -40,9 +40,7 @@ export function PatientContactSection({
         >
           <FieldLabel htmlFor="phone" className="pf-label">
             Phone{" "}
-            <span aria-hidden="true" className="pf-required">
-              Required
-            </span>
+            <span aria-hidden="true" className="pf-required">*<span className="sr-only">(required)</span></span>
           </FieldLabel>
           <Controller
             control={form.control}
@@ -162,7 +160,7 @@ export function PatientContactSection({
           rows={3}
           autoComplete="off"
           placeholder="12 MG Road, Hyderabad"
-          className="h-16 min-h-16 resize-none overflow-y-auto"
+          className="field-sizing-content min-h-16 resize-none"
           {...form.register("address")}
         />
       </Field>

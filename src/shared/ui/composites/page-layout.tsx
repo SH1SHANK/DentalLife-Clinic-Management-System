@@ -163,26 +163,25 @@ export function FormSection({
     <section
       id={id}
       aria-labelledby={id ? `${id}-heading` : undefined}
-      className={cn(
-        "grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-[300px_minmax(0,1fr)]",
-        className,
-      )}
+      className={cn("scroll-mt-28", className)}
     >
-      <div className="min-w-0">
-        <h2
-          id={id ? `${id}-heading` : undefined}
-          className="text-sm font-semibold text-text"
-        >
-          {title}
-        </h2>
-        {description && (
-          <p className="mt-1 text-sm leading-relaxed text-text-muted">
-            {description}
-          </p>
-        )}
-        {aside && <div className="mt-3">{aside}</div>}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h2
+            id={id ? `${id}-heading` : undefined}
+            className="text-base font-semibold text-text"
+          >
+            {title}
+          </h2>
+          {description && (
+            <p className="mt-0.5 text-sm leading-relaxed text-text-muted">
+              {description}
+            </p>
+          )}
+        </div>
+        {aside && <div className="shrink-0">{aside}</div>}
       </div>
-      <div className="min-w-0">{children}</div>
+      <div className="mt-4 min-w-0">{children}</div>
     </section>
   )
 }

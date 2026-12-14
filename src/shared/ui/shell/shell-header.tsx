@@ -1,6 +1,6 @@
 import { createElement, Fragment, useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { ChevronRight, Menu, PanelLeft } from "lucide-react"
+import { ChevronRight, Menu, PanelLeft, Search } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
@@ -28,6 +28,10 @@ export type ShellHeaderProps = {
   status?: string
   statusTone: ShellStatusTone
   headerActions?: ReactNode
+  /** Center flexible search slot (global patient search trigger). */
+  headerSearch?: ReactNode
+  /** Opens global search (mobile icon button). */
+  onHeaderSearch?: () => void
   isDrawerOpen: boolean
   drawerId: string
   menuButtonRef: Ref<HTMLButtonElement>
@@ -46,6 +50,8 @@ export function ShellHeader({
   status,
   statusTone,
   headerActions,
+  headerSearch,
+  onHeaderSearch,
   isDrawerOpen,
   drawerId,
   menuButtonRef,
@@ -153,11 +159,27 @@ export function ShellHeader({
             </span>
           )}
         </div>
-        {headerActions && (
-          <div className="flex shrink-0 items-center gap-2">
-            {headerActions}
+        {headerSearch && (
+          <div className="hidden min-w-0 flex-1 justify-center px-3 md:flex">
+            {headerSearch}
           </div>
         )}
+        <div className="flex shrink-0 items-center gap-2">
+          {onHeaderSearch && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              className="size-9 md:hidden"
+              aria-label="Search patients"
+              title="Search patients"
+              onClick={onHeaderSearch}
+            >
+              <Search aria-hidden="true" className="size-4" />
+            </Button>
+          )}
+          {headerActions}
+        </div>
       </div>
       {tabList}
     </header>

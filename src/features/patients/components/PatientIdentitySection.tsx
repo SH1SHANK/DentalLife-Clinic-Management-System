@@ -66,9 +66,7 @@ export function PatientIdentitySection({
         <Field className="gap-1.5" data-invalid={opInvalid || undefined}>
           <FieldLabel htmlFor="op-number" className="pf-label">
             OP No{" "}
-            <span aria-hidden="true" className="pf-required">
-              Required
-            </span>
+            <span aria-hidden="true" className="pf-required">*<span className="sr-only">(required)</span></span>
           </FieldLabel>
           <Input
             id="op-number"
@@ -145,9 +143,7 @@ export function PatientIdentitySection({
       >
         <FieldLabel htmlFor="full-name" className="pf-label">
           Patient name{" "}
-          <span aria-hidden="true" className="pf-required">
-            Required
-          </span>
+          <span aria-hidden="true" className="pf-required">*<span className="sr-only">(required)</span></span>
         </FieldLabel>
         <Input
           id="full-name"
@@ -212,7 +208,7 @@ export function PatientIdentitySection({
             onValueChange={(value) =>
               form.setValue("sex", value ?? "", { shouldDirty: true })
             }
-            className="flex flex-wrap gap-1"
+            className="inline-flex w-auto flex-wrap gap-1 self-start rounded-lg border border-border bg-surface-low p-1"
           >
             {SEX_OPTIONS.map((opt) => {
               const selected = watchedSex === opt
@@ -220,10 +216,10 @@ export function PatientIdentitySection({
                 <label
                   key={opt}
                   className={cn(
-                    "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-1.5 text-sm font-medium",
+                    "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
                     selected
-                      ? "border-primary bg-primary-soft text-primary-hover"
-                      : "border-[var(--pf-border)] bg-surface text-foreground hover:bg-muted",
+                      ? "bg-surface text-primary-hover shadow-elev-1"
+                      : "text-text-muted hover:text-foreground",
                   )}
                 >
                   <RadioGroupItem id={`sex-${opt}`} value={opt} />

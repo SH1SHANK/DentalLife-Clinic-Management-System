@@ -1,4 +1,4 @@
-import { MoreVertical, Search } from "lucide-react"
+import { Archive, ArchiveRestore, Ellipsis } from "lucide-react"
 import {
   Menu,
   MenuContent,
@@ -10,57 +10,34 @@ import { Button } from "@/shared/ui/primitives/button"
 interface PatientHeaderActionsProps {
   isNew: boolean
   isArchived: boolean
-  onFindPatient: () => void
   onBookAppointment?: () => void
   onArchive: () => void
   onRestore: () => void
 }
 
+/**
+ * Global-header actions for the patient form (Phase 13.6.2): the primary
+ * Book appointment action plus a compact overflow for archive/restore.
+ * Hospital branding lives only in the sidebar; patient search is the
+ * global header search — neither belongs here.
+ */
 export function PatientHeaderActions({
   isNew,
   isArchived,
-  onFindPatient,
   onBookAppointment,
   onArchive,
   onRestore,
 }: PatientHeaderActionsProps) {
   return (
-    <div className="flex items-center gap-3">
-      {/* Letterhead in headerActions (hidden below lg, adds 0 extra vertical space) */}
-      <div className="hidden lg:flex items-center gap-2 text-right">
-        <img
-          src="/brand-assets/logo-no-bg.webp"
-          alt="DentalLife Hospital"
-          width={24}
-          height={24}
-          className="size-6 shrink-0 rounded object-contain"
-        />
-        <span className="text-base font-semibold text-foreground whitespace-nowrap">
-          DentalLife Hospital
-        </span>
-        <span className="text-base text-muted-foreground whitespace-nowrap">
-          · Dr. Premalatha M., MDS
-        </span>
-      </div>
-
-      <Button
-        type="button"
-        variant="secondary"
-        className="h-11 min-h-[44px] gap-2 px-3 text-base font-semibold"
-        onClick={onFindPatient}
-      >
-        <Search className="size-4" aria-hidden="true" />
-        <span>Find patient</span>
-      </Button>
-
+    <div className="flex items-center gap-2">
       {!isNew && !isArchived && onBookAppointment && (
         <Button
           type="button"
           variant="primary"
-          className="h-11 min-h-[44px] gap-2 px-3 text-base font-semibold"
+          className="h-10 gap-2 px-4 text-sm font-semibold"
           onClick={onBookAppointment}
         >
-          <span>Book appointment</span>
+          Book appointment
         </Button>
       )}
 
@@ -68,28 +45,27 @@ export function PatientHeaderActions({
         <Menu>
           <MenuTrigger asChild>
             <Button
-              variant="secondary"
-              className="h-11 min-h-[44px] gap-1 px-3 text-base"
-              aria-label="More actions"
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-10 text-text-muted"
+              aria-label="More patient actions"
+              title="More patient actions"
             >
-              <MoreVertical className="size-4" aria-hidden="true" />
-              <span>More</span>
+              <Ellipsis aria-hidden="true" />
             </Button>
           </MenuTrigger>
-          <MenuContent align="end">
+          <MenuContent align="end" className="w-52">
             {isArchived ? (
-              <MenuItem
-                onSelect={onRestore}
-                className="min-h-[44px] text-base"
-              >
-                Restore patient
+              <MenuItem onSelect={onRestore} className="min-h-10">
+                <ArchiveRestore aria-hidden="true" /> Restore patient
               </MenuItem>
             ) : (
               <MenuItem
                 onSelect={onArchive}
-                className="min-h-[44px] text-base text-(--shell-danger) data-[highlighted]:text-(--shell-danger)"
+                className="min-h-10 text-destructive data-[highlighted]:text-destructive"
               >
-                Archive patient
+                <Archive aria-hidden="true" /> Archive patient
               </MenuItem>
             )}
           </MenuContent>

@@ -427,7 +427,7 @@
   --pf-text-label: 1rem;         /* 16px semibold */
   --pf-text-control: 1.0625rem;  /* 17px input & chip text */
   --pf-text-helper: 1rem;        /* 16px */
-  --pf-control-h: 2.75rem;       /* 44px */
+  --pf-control-h: 2.5rem;       /* 44px */
   --pf-tap-min: 2.75rem;         /* 44px */
   --pf-fg: var(--color-pf-fg);              /* >= 17:1 on white */
   --pf-fg-muted: var(--color-pf-fg-muted);  /* >= 7.8:1 on white */
@@ -533,14 +533,18 @@
 
 .patient-form-scope .pf-helper,
 .patient-form-scope .pf-error {
-  font-size: var(--pf-text-helper);
+  font-size: 0.8125rem; /* 13px field-level validation */
   line-height: 1.35;
+}
+
+.patient-form-scope [data-invalid="true"] :is(input, textarea, select) {
+  border-color: var(--color-danger);
 }
 
 /* Form-scope controls: keep native selects and composite inputs on the same border/height as plain fields. */
 .patient-form-scope [data-slot="select-trigger"] {
-  height: 2.75rem;
-  min-height: 2.75rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
   font-size: 1.0625rem;
   color: var(--pf-fg);
   background-color: var(--color-surface);

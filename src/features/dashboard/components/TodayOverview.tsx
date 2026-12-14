@@ -265,13 +265,13 @@ export function TodayOverview({
             className="mt-1 divide-y divide-border motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-[250ms]"
           >
             {activityItems.map((appt) => (
-              <li key={appt.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 py-2.5 @sm:flex-nowrap">
+              <li key={appt.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 py-2.5">
                 <DicebearAvatar
                   id={appt.patient_id}
                   name={appt.patient_name}
                   className="size-8 shrink-0"
                 />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 grow basis-[140px]">
                   <Link
                     to={`/patients/${appt.patient_id}`}
                     title={appt.patient_name}
@@ -291,7 +291,7 @@ export function TodayOverview({
                     {appt.reason ? ` · ${appt.reason}` : ""}
                   </span>
                 </span>
-                <span className="flex w-full shrink-0 items-center justify-end gap-2 pl-[44px] @sm:w-auto @sm:pl-0">
+                <span className="ml-auto flex shrink-0 items-center gap-2">
                   <StatusChip status={appt.status} />
                   {activityAction(appt)}
                 </span>

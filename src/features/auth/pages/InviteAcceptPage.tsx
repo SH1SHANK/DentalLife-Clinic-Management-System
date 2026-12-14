@@ -302,7 +302,9 @@ export function InviteAcceptPage() {
   // The invitation is bound to one email: once the preview loads, that
   // address is shown locked in the form (membership can only activate for
   // it), so invitees never retype or mistype it.
-  const invitedEmail = preview.status === "ready" ? preview.email : null
+  // Empty string (older RPC during a rolling deploy) must not lock the
+  // field empty — only a real bound address locks it.
+  const invitedEmail = preview.status === "ready" && preview.email ? preview.email : null
   const effectiveEmail = invitedEmail ?? email
 
   async function handleCreateAccount(event: React.FormEvent) {
@@ -327,10 +329,27 @@ export function InviteAcceptPage() {
     }
     setBusy(true)
     try {
-      const { hasSession } = await signUpForInvitation(trimmedEmail, password)
-      if (!hasSession) setConfirmEmailSent(true)
+      const { hasSession, alreadyRegistered } = await signUpForInvitation(trimmedEmail, password)
+      if (alreadyRegistered && !hasSession) {
+        // Duplicate signup is obfuscated by Supabase (no confirmation mail
+        // is sent); route the invitee to sign-in instead of a dead end.
+        setMode("signin")
+        setPassword("")
+        setConfirmPassword("")
+        setFormError("An account with this email already exists. Sign in with it below to accept your invitation.")
+      } else if (!hasSession) {
+        setConfirmEmailSent(true)
+      }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not create your account. Try again.")
+      const message = err instanceof Error ? err.message : ""
+      if (/already registered|already exists/i.test(message)) {
+        setMode("signin")
+        setPassword("")
+        setConfirmPassword("")
+        setFormError("An account with this email already exists. Sign in with it below to accept your invitation.")
+      } else {
+        setFormError(message || "Could not create your account. Try again.")
+      }
     } finally {
       setBusy(false)
     }
@@ -371,6 +390,8 @@ export function InviteAcceptPage() {
     }
     await auth.signOut().catch(() => undefined)
     setMode("signin")
+    setPassword("")
+    setConfirmPassword("")
   }
 
   // ---- terminal states -------------------------------------------------
@@ -585,7 +606,7 @@ export function InviteAcceptPage() {
           </div>
         ) : (
           <>
-            <ModeSwitch mode={mode} onModeChange={(next) => { setMode(next); setFormError(null) }} />
+            <ModeSwitch mode={mode} onModeChange={(next) => { setMode(next); setFormError(null); setPassword(""); setConfirmPassword("") }} />
 
             <form onSubmit={mode === "create" ? handleCreateAccount : handleSignIn} noValidate>
               <FieldGroup className="gap-4">
@@ -604,9 +625,11 @@ export function InviteAcceptPage() {
                     disabled={busy}
                     readOnly={invitedEmail !== null}
                     aria-readonly={invitedEmail !== null || undefined}
+                    aria-describedby="invite-email-hint"
+                    className={invitedEmail ? "read-only:bg-surface-low read-only:text-text-muted" : undefined}
                     onChange={(e) => setEmail(e.target.value)}
                   />
-                  <p className="text-xs text-text-muted">
+                  <p id="invite-email-hint" className="text-xs text-text-muted">
                     {invitedEmail
                       ? "This invitation was sent to this email — membership activates for this address only, so it can't be changed."
                       : "Use the email address this invitation was sent to."}

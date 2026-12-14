@@ -1,7 +1,7 @@
 -- Pass II invitation lifecycle (WS1/WS2/WS15 scenarios), current schema.
 -- Runs against the isolated local stack: supabase test db
 begin;
-select plan(30);
+select plan(32);
 
 create temp table t_token (k text primary key, v text) on commit drop;
 grant all on t_token to public;
@@ -56,7 +56,9 @@ select set_config('request.jwt.claims', '', true);
 set local role anon;
 select is((public.validate_invitation((select v from t_token where k = 'staff')) ->> 'reason'), 'ok', 'validate: fresh token is ok');
 select is((public.validate_invitation((select v from t_token where k = 'staff')) ->> 'role'), 'staff', 'validate: role reported');
+select is((public.validate_invitation((select v from t_token where k = 'staff')) ->> 'email'), 'pass2-invitee@example.com', 'validate: ok preview includes bound email for prefill');
 select is((public.validate_invitation('deadbeef') ->> 'reason'), 'invalid', 'validate: garbage token invalid');
+select is((public.validate_invitation('deadbeef') ->> 'email'), null, 'validate: invalid token discloses no email');
 reset role;
 
 -- 7. Email mismatch acceptance is rejected.

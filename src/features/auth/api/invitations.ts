@@ -52,7 +52,7 @@ export async function acceptInvitation(token: string): Promise<{ role: string }>
 export async function signUpForInvitation(
   email: string,
   password: string,
-): Promise<{ hasSession: boolean }> {
+): Promise<{ hasSession: boolean; alreadyRegistered: boolean }> {
   if (!supabase) throw new Error("Authentication is not configured.")
   const { data, error } = await supabase.auth.signUp({
     email,
@@ -60,5 +60,10 @@ export async function signUpForInvitation(
     options: { emailRedirectTo: `${window.location.origin}/invite/accept` },
   })
   if (error) throw error
-  return { hasSession: Boolean(data.session) }
+  // Supabase obfuscates duplicate signups (no error, no email sent): an
+  // empty identities array means the account already exists.
+  const alreadyRegistered = Boolean(
+    data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0,
+  )
+  return { hasSession: Boolean(data.session), alreadyRegistered }
 }

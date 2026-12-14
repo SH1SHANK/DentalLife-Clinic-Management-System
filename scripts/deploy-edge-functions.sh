@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROJECT_REF="${SUPABASE_PROJECT_REF:?Set the approved Supabase project reference}"
-CLI_VERSION="${SUPABASE_CLI_VERSION:-3.5.0}"
+CLI_VERSION="${SUPABASE_CLI_VERSION:-3.6.0}"
 
 deploy() {
   local slug="$1"; shift

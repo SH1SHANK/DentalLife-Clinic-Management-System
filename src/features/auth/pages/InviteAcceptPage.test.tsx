@@ -119,3 +119,30 @@ test("invited email is prefilled and locked in the account form", async () => {
   expect(emailInput).toHaveAttribute("readonly")
   expect(screen.getByText(/sent to this email/i)).toBeInTheDocument()
 })
+
+test("empty email in preview (older RPC) leaves the field editable", async () => {
+  mockValidate({ ...VALID_PREVIEW, email: "" })
+  renderPage()
+
+  const emailInput = await screen.findByLabelText(/email/i)
+  expect(emailInput).not.toHaveAttribute("readonly")
+})
+
+test("already-registered signup routes to sign-in instead of confirmation state", async () => {
+  mockValidate(VALID_PREVIEW)
+  server.use(
+    http.post(`${TEST_SUPABASE_URL}/auth/v1/signup`, () =>
+      HttpResponse.json({ user: { id: "u1", identities: [] }, session: null }),
+    ),
+  )
+  const user = userEvent.setup()
+  renderPage()
+
+  await screen.findByLabelText(/email/i)
+  await user.type(screen.getByLabelText("Password"), "password123")
+  await user.type(screen.getByLabelText(/confirm password/i), "password123")
+  await user.click(screen.getByRole("button", { name: /create account and continue/i }))
+
+  expect(await screen.findByText(/account with this email already exists/i)).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: /sign in and continue/i })).toBeInTheDocument()
+})

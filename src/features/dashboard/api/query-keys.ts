@@ -3,8 +3,8 @@ import { queryIdentityKey, type QueryIdentity } from "../../../shared/lib/query-
 /** Dashboard snapshot: operational data, short stale window (11.7 §6). */
 export const dashboardKeys = {
   all: (identity: QueryIdentity) => ["dashboard", ...queryIdentityKey(identity)] as const,
-  snapshot: (identity: QueryIdentity, includeAccessRequests: boolean) =>
-    [...dashboardKeys.all(identity), "snapshot", includeAccessRequests] as const,
+  snapshot: (identity: QueryIdentity) =>
+    [...dashboardKeys.all(identity), "snapshot"] as const,
 }
 
 export const dashboardPolicy = {

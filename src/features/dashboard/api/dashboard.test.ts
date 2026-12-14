@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { getTodayInKolkata, kolkataDateTimeToIso } from "@/shared/lib/date"
-import { assembleDashboardSnapshot, UPCOMING_DISPLAY_LIMIT } from "./dashboard"
+import { assembleDashboardSnapshot } from "./dashboard"
 type DashboardAppointmentRow = Parameters<typeof assembleDashboardSnapshot>[0]["todayRows"][number]
 
 function makeRow(overrides: Partial<DashboardAppointmentRow> = {}): DashboardAppointmentRow {
@@ -32,12 +32,8 @@ describe("assembleDashboardSnapshot", () => {
 
     const snapshot = assembleDashboardSnapshot({
       todayRows,
-      upcomingRows: [],
-      activePatients: 0,
-      registeredThisWeek: 0,
+      upcomingWeekRows: [],
       recentRegistrations: [],
-      pendingAccess: null,
-      pendingAccessCount: 0,
     })
 
     expect(snapshot.today).toHaveLength(4)
@@ -49,8 +45,8 @@ describe("assembleDashboardSnapshot", () => {
     ])
   })
 
-  test("upcoming filters to scheduled status only", () => {
-    const upcomingRows = [
+  test("upcoming week filters to scheduled status only", () => {
+    const upcomingWeekRows = [
       makeRow({ id: "u1", status: "scheduled" }),
       makeRow({ id: "u2", status: "completed" }),
       makeRow({ id: "u3", status: "scheduled" }),
@@ -59,70 +55,26 @@ describe("assembleDashboardSnapshot", () => {
 
     const snapshot = assembleDashboardSnapshot({
       todayRows: [],
-      upcomingRows,
-      activePatients: 0,
-      registeredThisWeek: 0,
+      upcomingWeekRows,
       recentRegistrations: [],
-      pendingAccess: null,
-      pendingAccessCount: 0,
     })
 
-    expect(snapshot.upcomingCount).toBe(2)
-    expect(snapshot.upcoming).toHaveLength(2)
-    expect(snapshot.upcoming.every((a) => a.status === "scheduled")).toBe(true)
+    expect(snapshot.upcomingWeek).toHaveLength(2)
+    expect(snapshot.upcomingWeek.every((a) => a.status === "scheduled")).toBe(true)
   })
 
-  test("upcoming display is limited but count reflects total", () => {
-    const upcomingRows = Array.from({ length: 8 }, (_, i) =>
-      makeRow({ id: `u${i}`, status: "scheduled" })
-    )
-
+  test("visit ids and recent registrations pass through", () => {
     const snapshot = assembleDashboardSnapshot({
-      todayRows: [],
-      upcomingRows,
-      activePatients: 0,
-      registeredThisWeek: 0,
-      recentRegistrations: [],
-      pendingAccess: null,
-      pendingAccessCount: 0,
-    })
-
-    expect(snapshot.upcomingCount).toBe(8)
-    expect(snapshot.upcoming).toHaveLength(UPCOMING_DISPLAY_LIMIT)
-  })
-
-  test("pending access is null when not included", () => {
-    const snapshot = assembleDashboardSnapshot({
-      todayRows: [],
-      upcomingRows: [],
-      activePatients: 10,
-      registeredThisWeek: 3,
-      recentRegistrations: [],
-      pendingAccess: null,
-      pendingAccessCount: 0,
-    })
-
-    expect(snapshot.pendingAccess).toBeNull()
-    expect(snapshot.pendingAccessCount).toBe(0)
-  })
-
-  test("metrics pass through correctly", () => {
-    const snapshot = assembleDashboardSnapshot({
+      visitAppointmentIds: ["a1"],
       todayRows: [makeRow()],
-      upcomingRows: [],
-      activePatients: 42,
-      registeredThisWeek: 7,
+      upcomingWeekRows: [],
       recentRegistrations: [
         { id: "p1", full_name: "A", op_number: "OP-1", created_at: "2026-12-10" },
       ],
-      pendingAccess: [],
-      pendingAccessCount: 2,
     })
 
-    expect(snapshot.activePatients).toBe(42)
-    expect(snapshot.registeredThisWeek).toBe(7)
+    expect(snapshot.visitAppointmentIds).toEqual(["a1"])
     expect(snapshot.recentRegistrations).toHaveLength(1)
-    expect(snapshot.pendingAccessCount).toBe(2)
   })
 })
 
@@ -149,14 +101,6 @@ describe("dashboard date boundary calculations", () => {
     const weekEnd = kolkataDateTimeToIso(addDaysToKey(todayKey, 8), "00:00")
 
     expect(tomorrowStart < weekEnd).toBe(true)
-  })
-
-  test("registered-this-week range spans 7 days back from today", () => {
-    const todayKey = getTodayInKolkata()
-    const weekStart = kolkataDateTimeToIso(addDaysToKey(todayKey, -7), "00:00")
-    const todayStart = kolkataDateTimeToIso(todayKey, "00:00")
-
-    expect(weekStart < todayStart).toBe(true)
   })
 
   test("addDaysToKey handles month boundaries correctly", () => {

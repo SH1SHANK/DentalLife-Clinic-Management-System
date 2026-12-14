@@ -96,9 +96,3 @@ export async function submitAccessRequest(
   )
 }
 
-export interface PendingAccessRequest {
-  id: string
-  full_name: string
-  designation: string | null
-  requested_at: string
-}

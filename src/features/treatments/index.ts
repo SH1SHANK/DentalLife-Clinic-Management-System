@@ -1,12 +1,10 @@
 export {
   listPatientTreatments,
   listTreatmentSessions,
-  supabaseTreatmentsAdapter,
   toTreatmentSaveRows,
 } from "./api/treatments"
 export type {
   TreatmentRow,
-  TreatmentsAdapter,
   TreatmentSessionRow,
 } from "./api/treatments"
 export { TreatmentDoneSection } from "./components/TreatmentDoneSection"

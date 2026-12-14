@@ -419,7 +419,6 @@
   "functions": {
     "submit-access-request": { "verify_jwt": false },
     "clinic-invitations": { "verify_jwt": true },
-    "manage-staff": { "verify_jwt": true },
     "google-calendar": { "verify_jwt": true },
     "patient-files-r2": { "verify_jwt": true }
   },

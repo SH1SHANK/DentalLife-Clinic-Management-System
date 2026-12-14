@@ -14,7 +14,6 @@ deploy() {
 
 # JWT verification stays on except the public access-request endpoint,
 # which validates input and rate-limits through the submit RPC instead.
-deploy manage-staff
 deploy clinic-invitations
 deploy google-calendar
 deploy patient-files-r2

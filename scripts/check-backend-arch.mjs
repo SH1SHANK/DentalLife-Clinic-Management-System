@@ -42,7 +42,6 @@ for (const entry of fs.readdirSync(functionsDir, { withFileTypes: true })) {
 // 2. Single CORS implementation & no wildcard Access-Control-Allow-Origin.
 const allowedCorsFiles = new Set([
   path.join(sharedDir, "clinic-edge.ts"),
-  path.join(sharedDir, "core", "http.ts"),
 ])
 for (const file of walkTs(functionsDir)) {
   if (file.endsWith("_test.ts")) continue
@@ -52,7 +51,7 @@ for (const file of walkTs(functionsDir)) {
     violations.push(`${rel}: wildcard Access-Control-Allow-Origin is forbidden`)
   }
   if (/export\s+function\s+corsHeaders\b/.test(source) && !allowedCorsFiles.has(file)) {
-    violations.push(`${rel}: duplicate corsHeaders implementation outside _shared/clinic-edge.ts or _shared/core/http.ts`)
+    violations.push(`${rel}: duplicate corsHeaders implementation outside _shared/clinic-edge.ts`)
   }
 }
 

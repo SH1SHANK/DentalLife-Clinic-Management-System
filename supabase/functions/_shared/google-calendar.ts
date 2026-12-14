@@ -49,7 +49,7 @@ type Invitation = {
   sent_at: string | null
 }
 
-export function buildGoogleEvent({ start_at, end_at, email }: Pick<Invitation, "start_at" | "end_at" | "email">) {
+function buildGoogleEvent({ start_at, end_at, email }: Pick<Invitation, "start_at" | "end_at" | "email">) {
   return {
     summary: "Dental appointment",
     description: "Appointment at DentalLife Clinic.",

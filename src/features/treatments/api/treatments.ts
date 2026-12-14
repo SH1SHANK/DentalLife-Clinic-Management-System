@@ -32,47 +32,36 @@ export interface TreatmentSessionRow {
   created_at: string
 }
 
-/**
- * Read seam for treatment plans and sessions (Phase 13.6.2). Direct client
- * writes were removed with the hardening migration: treatments are created
- * only inside the save_patient_tx RPC, and recording sessions/status
- * transitions requires an RPC if a UI for it is ever built.
- */
-export interface TreatmentsAdapter {
-  listTreatmentsForPatient: (patientId: string) => Promise<TreatmentRow[]>
-  listSessionsForTreatment: (
-    treatmentId: string,
-  ) => Promise<TreatmentSessionRow[]>
-}
-
 const TREATMENT_COLUMNS =
   "id, patient_id, visit_id, treatment_type, description, status, treatment_date, estimated_date, completed_at, tooth_numbers, notes, created_at, updated_at"
 
-export const supabaseTreatmentsAdapter: TreatmentsAdapter = {
-  async listTreatmentsForPatient(patientId) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase
-      .from("treatments")
-      .select(TREATMENT_COLUMNS)
-      .eq("patient_id", patientId)
-      .order("treatment_date", { ascending: false })
-    if (error) throw new Error(error.message)
-    return (data ?? []) as TreatmentRow[]
-  },
+/**
+ * Treatment plans and sessions (read-only here): plans are created only
+ * inside the save_patient_tx RPC, and session/status writes await a
+ * dedicated RPC if a UI for them is ever built.
+ */
+export async function listPatientTreatments(patientId: string): Promise<TreatmentRow[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase
+    .from("treatments")
+    .select(TREATMENT_COLUMNS)
+    .eq("patient_id", patientId)
+    .order("treatment_date", { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as TreatmentRow[]
+}
 
-  async listSessionsForTreatment(treatmentId) {
-    if (!supabase) throw new Error("Database client is not configured.")
-    const { data, error } = await supabase
-      .from("treatment_sessions")
-      .select(
-        "id, treatment_id, visit_id, patient_id, session_notes, performed_at, created_by, created_at",
-      )
-      .eq("treatment_id", treatmentId)
-      .order("performed_at", { ascending: true })
-    if (error) throw new Error(error.message)
-    return (data ?? []) as TreatmentSessionRow[]
-  },
-
+export async function listTreatmentSessions(treatmentId: string): Promise<TreatmentSessionRow[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { data, error } = await supabase
+    .from("treatment_sessions")
+    .select(
+      "id, treatment_id, visit_id, patient_id, session_notes, performed_at, created_by, created_at",
+    )
+    .eq("treatment_id", treatmentId)
+    .order("performed_at", { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as TreatmentSessionRow[]
 }
 
 /**
@@ -92,17 +81,4 @@ export function toTreatmentSaveRows(
   }))
 }
 
-export async function listPatientTreatments(
-  patientId: string,
-  adapter: TreatmentsAdapter = supabaseTreatmentsAdapter,
-): Promise<TreatmentRow[]> {
-  return adapter.listTreatmentsForPatient(patientId)
-}
-
-export async function listTreatmentSessions(
-  treatmentId: string,
-  adapter: TreatmentsAdapter = supabaseTreatmentsAdapter,
-): Promise<TreatmentSessionRow[]> {
-  return adapter.listSessionsForTreatment(treatmentId)
-}
 

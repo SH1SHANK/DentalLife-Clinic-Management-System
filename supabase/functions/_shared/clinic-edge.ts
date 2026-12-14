@@ -4,7 +4,7 @@ export function configuredClinicGoogleEmail(): string {
   return requiredEnv("GOOGLE_CALENDAR_ACCOUNT_EMAIL").trim().toLowerCase()
 }
 
-export type ClinicRole = "super_admin" | "admin" | "staff"
+type ClinicRole = "super_admin" | "admin" | "staff"
 
 export function requiredEnv(name: string): string {
   const value = Deno.env.get(name)
@@ -121,10 +121,6 @@ export function json(
   })
 }
 
-export function redirect(path: string): Response {
-  return Response.redirect(appUrl(path), 302)
-}
-
 export function preflight(request: Request): Response | null {
   return request.method === "OPTIONS"
     ? new Response("ok", { headers: corsHeaders(request) })
@@ -141,10 +137,6 @@ export class ClinicAuthError extends Error {
 
 const SENSITIVE_FIELD =
   /(authorization|apikey|api_key|token|secret|password|email|phone|cookie|credential|diagnosis|complaint|clinical)/i
-
-export function elapsedMs(startedAt: number): number {
-  return Math.max(0, Math.round(performance.now() - startedAt))
-}
 
 export function sanitizeErrorClass(error: unknown): string {
   if (error instanceof ClinicAuthError) {
@@ -277,11 +269,7 @@ export function requireClinicAdmin(request: Request) {
   return requireClinicMember(request, ["super_admin", "admin"])
 }
 
-export function requireSuperAdmin(request: Request) {
-  return requireClinicMember(request, ["super_admin"])
-}
-
-export interface EdgeRequestContext {
+interface EdgeRequestContext {
   request: Request
   requestId: string
   startedAt: number

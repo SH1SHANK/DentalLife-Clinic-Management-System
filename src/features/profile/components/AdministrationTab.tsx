@@ -1,5 +1,6 @@
 import * as React from "react"
 import {
+  Check,
   CheckCircle2,
   Copy,
   Globe,
@@ -7,25 +8,45 @@ import {
   Users,
 } from "lucide-react"
 import { Link } from "react-router"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { isValidPhoneNumber, type CountryCode } from "libphonenumber-js/min"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { useAuth } from "@/features/auth"
-import { getGoogleCalendarStatus, settingsKeys, settingsPolicy } from "@/features/settings"
-import { notifySuccess } from "@/shared/lib/toast"
+import {
+  getGoogleCalendarStatus,
+  loadClinicSettings,
+  settingsKeys,
+  settingsPolicy,
+  updateClinicSettings,
+  type ClinicSettings,
+} from "@/features/settings"
+import { InternationalPhoneInput } from "@/features/patients"
+import { getCountryForPhone } from "@/shared/lib/phone"
+import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import { Spinner } from "@/shared/ui/primitives/spinner"
+import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
+import { Input } from "@/shared/ui/primitives/input"
 import {
-  CLINIC_TIMEZONE,
-  OPD_END_HOUR,
-  OPD_START_HOUR,
-  SLOT_GRANULARITY_MINUTES,
-  formatMinutes12h,
-} from "@/shared/lib/date"
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/primitives/select"
+import { Spinner } from "@/shared/ui/primitives/spinner"
+import { CLINIC_TIMEZONE } from "@/shared/lib/date"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
 import { isSupabaseConfigured } from "@/shared/config/env"
-import { SettingsCard, SettingsDisclosure, SettingsGroup, SettingsRow } from "./SettingsRow"
+import { cn } from "@/shared/lib/utils"
+import {
+  SettingsCard,
+  SettingsDisclosure,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitch,
+} from "./SettingsRow"
 
 function ValueRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -35,13 +56,30 @@ function ValueRow({ label, children }: { label: string; children: React.ReactNod
   )
 }
 
+const WEEKDAYS: { day: number; short: string; long: string }[] = [
+  { day: 1, short: "Mon", long: "Monday" },
+  { day: 2, short: "Tue", long: "Tuesday" },
+  { day: 3, short: "Wed", long: "Wednesday" },
+  { day: 4, short: "Thu", long: "Thursday" },
+  { day: 5, short: "Fri", long: "Friday" },
+  { day: 6, short: "Sat", long: "Saturday" },
+  { day: 7, short: "Sun", long: "Sunday" },
+]
+
+const INTERVALS = [5, 10, 15, 20, 30, 60]
+
 /**
- * Clinic administration (Profile V4): concise operational groups. Values
- * shown are the deployment's actual fixed configuration — nothing here is
- * editable in the browser, and nothing is simulated.
+ * Clinic administration: database-backed clinic settings editable by
+ * administrators (admin / super_admin; enforced again server-side by the
+ * update RPC, which also audit-logs every change). Allowed settings are
+ * clinic identity/contact, opening & closing hours, working days,
+ * scheduling interval and the out-of-hours booking rule. Timezone, OP
+ * numbering and integration credentials stay deployment-level by design.
  */
 export function AdministrationTab() {
-  const { state: authState, userId } = useAuth()
+  const { state: authState, userId, can } = useAuth()
+  const canEdit = can("settings.manage")
+  const queryClient = useQueryClient()
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
@@ -60,6 +98,121 @@ export function AdministrationTab() {
     enabled: authState.status === "ready",
     ...settingsPolicy,
   })
+  const clinicQuery = useQuery({
+    queryKey: settingsKeys.clinic(identity),
+    queryFn: () => {
+      if (!isSupabaseConfigured) throw new Error("Supabase is not configured.")
+      return loadClinicSettings()
+    },
+    enabled: authState.status === "ready",
+    ...settingsPolicy,
+  })
+  const saved: ClinicSettings | null = clinicQuery.data ?? null
+
+  const [clinicName, setClinicName] = React.useState("")
+  const [email, setEmail] = React.useState("")
+  const [phone, setPhone] = React.useState("")
+  const [phoneCountry, setPhoneCountry] = React.useState<CountryCode>("IN")
+  const [openingTime, setOpeningTime] = React.useState("09:00")
+  const [closingTime, setClosingTime] = React.useState("20:00")
+  const [workingDays, setWorkingDays] = React.useState<number[]>([1, 2, 3, 4, 5, 6])
+  const [interval, setInterval] = React.useState("15")
+  const [allowOutOfHours, setAllowOutOfHours] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+  const [saveError, setSaveError] = React.useState<string | null>(null)
+  const [justSaved, setJustSaved] = React.useState(false)
+  const seededKeyRef = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    if (!saved) return
+    const seedKey = JSON.stringify(saved)
+    if (seededKeyRef.current === seedKey) return
+    seededKeyRef.current = seedKey
+    setClinicName(saved.clinicName)
+    setEmail(saved.email ?? "")
+    setPhone(saved.phone ?? "")
+    setPhoneCountry(getCountryForPhone(saved.phone ?? "", "IN"))
+    setOpeningTime(saved.openingTime)
+    setClosingTime(saved.closingTime)
+    setWorkingDays(saved.workingDays)
+    setInterval(String(saved.slotIntervalMinutes))
+    setAllowOutOfHours(saved.allowOutOfHours)
+  }, [saved])
+
+  const phoneError =
+    phone !== "" && !isValidPhoneNumber(phone)
+      ? "Enter a valid phone number."
+      : null
+  const nameError =
+    clinicName.trim().length === 0
+      ? "Enter the clinic name."
+      : clinicName.trim().length > 80
+        ? "Keep the clinic name within 80 characters."
+        : null
+  const emailError =
+    email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      ? "Enter a valid email or leave it blank."
+      : null
+  const hoursError =
+    openingTime && closingTime && closingTime <= openingTime
+      ? "Closing time must be after opening time."
+      : null
+  const daysError = workingDays.length === 0 ? "Select at least one working day." : null
+  const formError = nameError ?? emailError ?? phoneError ?? hoursError ?? daysError
+
+  const dirty =
+    saved !== null &&
+    (clinicName.trim() !== saved.clinicName ||
+      (email.trim() || null) !== saved.email ||
+      (phone || null) !== saved.phone ||
+      openingTime !== saved.openingTime ||
+      closingTime !== saved.closingTime ||
+      JSON.stringify([...workingDays].sort((a, b) => a - b)) !==
+        JSON.stringify(saved.workingDays) ||
+      Number(interval) !== saved.slotIntervalMinutes ||
+      allowOutOfHours !== saved.allowOutOfHours)
+
+  const toggleDay = (day: number) => {
+    setWorkingDays((prev) =>
+      prev.includes(day)
+        ? prev.filter((d) => d !== day)
+        : [...prev, day].sort((a, b) => a - b),
+    )
+  }
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!canEdit || saving || formError || !dirty) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const result = await updateClinicSettings({
+        clinicName: clinicName.trim(),
+        email: email.trim() || null,
+        phone: phone || null,
+        openingTime,
+        closingTime,
+        workingDays: [...workingDays].sort((a, b) => a - b),
+        slotIntervalMinutes: Number(interval),
+        allowOutOfHours,
+      })
+      queryClient.setQueryData(settingsKeys.clinic(identity), result)
+      seededKeyRef.current = JSON.stringify(result)
+      setJustSaved(true)
+      window.setTimeout(() => setJustSaved(false), 2200)
+      notifySuccess("Clinic settings saved. They now apply across DentalLife.")
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not save clinic settings. Please try again."
+      setSaveError(message)
+      notifyError(message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const connection = statusQuery.data ?? null
   const platform =
     typeof navigator !== "undefined"
@@ -86,32 +239,240 @@ export function AdministrationTab() {
       <p className="flex items-start gap-2 text-[13px] leading-relaxed text-text-muted">
         <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-hover" />
         <span>
-          Clinic-wide configuration — changes here apply to everyone at DentalLife. You are signed
-          in as <strong className="text-text">{formatRoleLabel(role)}</strong>; sensitive operations
+          Clinic-wide configuration — changes here apply to everyone at DentalLife and are recorded
+          in the audit log. You are signed in as{" "}
+          <strong className="text-text">{formatRoleLabel(role)}</strong>; sensitive operations
           remain enforced by the backend.
         </span>
       </p>
 
-      <SettingsGroup title="Clinic information">
-        <ValueRow label="Clinic display name">DentalLife</ValueRow>
-        <ValueRow label="Deployment">Single clinic</ValueRow>
-        <ValueRow label="Scheduling timezone">{CLINIC_TIMEZONE}</ValueRow>
-        <p className="py-2 text-[13px] leading-relaxed text-text-muted">
-          Clinic identity and timezone are deployment configuration. Appointments are stored in UTC
-          and always displayed in clinic time.
-        </p>
-      </SettingsGroup>
+      <form onSubmit={handleSave} noValidate>
+        <SettingsGroup
+          title="Clinic settings"
+          description="Identity, contact details and scheduling rules used by Calendar, booking and Today. Existing appointments are never rewritten when these change."
+          footer={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {dirty && !saving && (
+                <span className="mr-auto flex items-center gap-1.5 text-xs text-text-muted">
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+                  Unsaved changes
+                </span>
+              )}
+              {saveError && (
+                <p role="alert" className="mr-auto max-w-md text-xs font-medium text-danger-text">
+                  {saveError}
+                </p>
+              )}
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!canEdit || !dirty || saving || Boolean(formError) || clinicQuery.isPending}
+              >
+                {saving ? (
+                  <>
+                    <Spinner aria-hidden="true" /> Saving…
+                  </>
+                ) : justSaved ? (
+                  <>
+                    <Check aria-hidden="true" /> Saved
+                  </>
+                ) : (
+                  "Save clinic settings"
+                )}
+              </Button>
+            </div>
+          }
+        >
+          {clinicQuery.isPending ? (
+            <div className="flex items-center gap-2 py-4 text-sm text-text-muted">
+              <Spinner aria-hidden="true" /> Loading clinic settings…
+            </div>
+          ) : clinicQuery.isError && !saved ? (
+            <div className="py-3">
+              <Alert variant="destructive">
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                  <span>Could not load clinic settings.</span>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void clinicQuery.refetch()}>
+                    Try again
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-4 py-3 sm:grid-cols-2">
+                <Field data-invalid={nameError ? true : undefined}>
+                  <FieldLabel htmlFor="clinic-name">Clinic display name</FieldLabel>
+                  <Input
+                    id="clinic-name"
+                    value={clinicName}
+                    disabled={!canEdit || saving}
+                    onChange={(e) => setClinicName(e.target.value)}
+                    aria-invalid={nameError ? true : undefined}
+                    aria-describedby={nameError ? "clinic-name-error" : undefined}
+                    maxLength={80}
+                  />
+                  {nameError && (
+                    <p id="clinic-name-error" role="alert" className="text-xs text-danger">
+                      {nameError}
+                    </p>
+                  )}
+                </Field>
+                <Field data-invalid={emailError ? true : undefined}>
+                  <FieldLabel htmlFor="clinic-email">Clinic email (optional)</FieldLabel>
+                  <Input
+                    id="clinic-email"
+                    type="email"
+                    value={email}
+                    disabled={!canEdit || saving}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="clinic@example.com"
+                    aria-invalid={emailError ? true : undefined}
+                    aria-describedby={emailError ? "clinic-email-error" : undefined}
+                    autoComplete="email"
+                  />
+                  {emailError && (
+                    <p id="clinic-email-error" role="alert" className="text-xs text-danger">
+                      {emailError}
+                    </p>
+                  )}
+                </Field>
+                <Field data-invalid={phoneError ? true : undefined}>
+                  <FieldLabel htmlFor="clinic-phone">Clinic phone (optional)</FieldLabel>
+                  <InternationalPhoneInput
+                    id="clinic-phone"
+                    name="clinic-phone"
+                    value={phone}
+                    country={phoneCountry}
+                    onChange={setPhone}
+                    onCountryChange={setPhoneCountry}
+                    invalid={Boolean(phoneError)}
+                    describedBy={phoneError ? "clinic-phone-error" : undefined}
+                  />
+                  {phoneError && <FieldError id="clinic-phone-error">{phoneError}</FieldError>}
+                </Field>
+                <div className="flex items-end pb-0.5">
+                  <p className="text-[13px] leading-relaxed text-text-muted">
+                    Scheduling timezone is fixed to{" "}
+                    <span className="font-medium text-text">{CLINIC_TIMEZONE}</span>. Appointments
+                    are stored in UTC and always displayed in clinic time.
+                  </p>
+                </div>
+              </div>
 
-      <SettingsGroup title="Scheduling configuration">
-        <ValueRow label="Opening time">{formatMinutes12h(OPD_START_HOUR * 60)}</ValueRow>
-        <ValueRow label="Closing time">{formatMinutes12h(OPD_END_HOUR * 60)}</ValueRow>
-        <ValueRow label="Scheduling interval">{SLOT_GRANULARITY_MINUTES} minutes</ValueRow>
-        <ValueRow label="Out-of-hours appointments">Allowed (not restricted)</ValueRow>
-        <p className="py-2 text-[13px] leading-relaxed text-text-muted">
-          Current defaults used by Calendar and booking. Existing appointments are never rewritten
-          when defaults change.
-        </p>
-      </SettingsGroup>
+              <div className="py-3">
+                <p className="text-sm font-medium text-text">Scheduling</p>
+                <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                  <Field data-invalid={hoursError ? true : undefined}>
+                    <FieldLabel htmlFor="clinic-opening">Opening time</FieldLabel>
+                    <Input
+                      id="clinic-opening"
+                      type="time"
+                      value={openingTime}
+                      disabled={!canEdit || saving}
+                      onChange={(e) => setOpeningTime(e.target.value)}
+                      aria-invalid={hoursError ? true : undefined}
+                      className="tabular-nums"
+                    />
+                  </Field>
+                  <Field data-invalid={hoursError ? true : undefined}>
+                    <FieldLabel htmlFor="clinic-closing">Closing time</FieldLabel>
+                    <Input
+                      id="clinic-closing"
+                      type="time"
+                      value={closingTime}
+                      disabled={!canEdit || saving}
+                      onChange={(e) => setClosingTime(e.target.value)}
+                      aria-invalid={hoursError ? true : undefined}
+                      aria-describedby={hoursError ? "clinic-hours-error" : undefined}
+                      className="tabular-nums"
+                    />
+                    {hoursError && (
+                      <p id="clinic-hours-error" role="alert" className="text-xs text-danger">
+                        {hoursError}
+                      </p>
+                    )}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="clinic-interval">Scheduling interval</FieldLabel>
+                    <Select
+                      value={interval}
+                      disabled={!canEdit || saving}
+                      onValueChange={setInterval}
+                    >
+                      <SelectTrigger id="clinic-interval" aria-label="Scheduling interval" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {INTERVALS.map((minutes) => (
+                          <SelectItem key={minutes} value={String(minutes)}>
+                            {minutes} minutes
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+
+                <div className="mt-4">
+                  <p id="clinic-working-days-label" className="text-sm font-medium text-text">
+                    Working days
+                  </p>
+                  <div
+                    className="mt-2 flex flex-wrap gap-1.5"
+                    role="group"
+                    aria-labelledby="clinic-working-days-label"
+                  >
+                    {WEEKDAYS.map(({ day, short, long }) => {
+                      const active = workingDays.includes(day)
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          aria-pressed={active}
+                          aria-label={long}
+                          disabled={!canEdit || saving}
+                          onClick={() => toggleDay(day)}
+                          className={cn(
+                            "min-h-9 min-w-11 rounded-lg border px-2.5 text-[13px] font-medium transition-colors duration-150 ease-[var(--ease-out)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-45",
+                            active
+                              ? "border-transparent bg-primary text-on-primary"
+                              : "border-border-standard bg-surface text-text-muted hover:border-border-strong hover:text-text",
+                          )}
+                        >
+                          {short}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {daysError && (
+                    <p role="alert" className="mt-1.5 text-xs text-danger">
+                      {daysError}
+                    </p>
+                  )}
+                </div>
+
+                <SettingsRow
+                  title="Allow out-of-hours booking"
+                  description="When off, new appointments must start and end within opening hours. When on, any time of day can be booked."
+                  className="mt-2"
+                >
+                  <SettingsSwitch
+                    checked={allowOutOfHours}
+                    onCheckedChange={setAllowOutOfHours}
+                    label="Allow out-of-hours booking"
+                    disabled={!canEdit || saving}
+                  />
+                </SettingsRow>
+                <p className="text-[13px] leading-relaxed text-text-muted">
+                  Changing hours, working days or intervals affects new and edited bookings only —
+                  existing appointments and clinical records are never rewritten.
+                </p>
+              </div>
+            </>
+          )}
+        </SettingsGroup>
+      </form>
 
       <SettingsGroup title="Patient registration">
         <ValueRow label="OP number">Entered at registration</ValueRow>
@@ -181,8 +542,9 @@ export function AdministrationTab() {
       <SettingsGroup title="Clinical data & audit">
         <p className="py-2 text-sm leading-relaxed text-text-muted">
           Clinical records carry a full amendment history inside each patient record, and
-          administrative events are recorded by the backend. Audit records are read-only and are
-          never edited or deleted from this interface.
+          administrative events — including every clinic settings change, with previous and new
+          values — are recorded by the backend. Audit records are read-only and are never edited
+          or deleted from this interface.
         </p>
         <SettingsDisclosure title="Backup & retention" description="How recovery is operated.">
           <p className="text-sm leading-relaxed text-text-muted">

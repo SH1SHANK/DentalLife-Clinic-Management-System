@@ -13,7 +13,6 @@ import {
   Palette,
   Pencil,
   RotateCcw,
-  Shuffle,
   Sparkles,
   ScanFace,
   ShieldCheck,
@@ -30,7 +29,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avat
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { ConfirmDialog } from "@/shared/ui/composites"
-import { Field, FieldLabel } from "@/shared/ui/primitives/field"
+import { Field, FieldError, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import {
   Select,
@@ -65,6 +64,9 @@ import {
   promptInstall,
 } from "@/shared/pwa/install"
 import { isPasskeySupported, listPasskeys, signOutEverywhere, signOutOtherDevices } from "@/features/auth"
+import { isValidPhoneNumber, type CountryCode } from "libphonenumber-js/min"
+import { InternationalPhoneInput } from "@/features/patients"
+import { getCountryForPhone } from "@/shared/lib/phone"
 import { ProfilePhotoDialog } from "../components/ProfilePhotoDialog"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import {
@@ -142,6 +144,46 @@ const PATIENT_SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "created_at:desc", label: "Recently registered" },
 ]
 
+const TITLE_OPTIONS: { value: string; label: string }[] = [
+  { value: "Dr.", label: "Dr." },
+  { value: "Mr.", label: "Mr." },
+  { value: "Ms.", label: "Ms." },
+  { value: "Mrs.", label: "Mrs." },
+  { value: "Miss", label: "Miss" },
+  { value: "Prof.", label: "Prof." },
+  { value: "Mx.", label: "Mx." },
+]
+const CUSTOM_TITLE_VALUE = "__custom__"
+const KNOWN_TITLE_CANONICAL: Record<string, string> = {
+  dr: "Dr.",
+  doctor: "Dr.",
+  mr: "Mr.",
+  mrs: "Mrs.",
+  ms: "Ms.",
+  miss: "Miss",
+  prof: "Prof.",
+  professor: "Prof.",
+  mx: "Mx.",
+}
+
+/** Split a stored full name into a recognised title prefix and the name. */
+function splitTitlePrefix(fullName: string): { title: string; name: string } {
+  const trimmed = fullName.trim()
+  const match = trimmed.match(/^([A-Za-z]+\.?)[\s]+(.+)$/)
+  if (match) {
+    const canonical = KNOWN_TITLE_CANONICAL[match[1].replace(/\.$/, "").toLowerCase()]
+    if (canonical) return { title: canonical, name: match[2].trim() }
+  }
+  return { title: "", name: trimmed }
+}
+
+/** Compose the stored full name, stripping any duplicated leading title. */
+function composeDisplayName(titleValue: string, customTitle: string, namePart: string): string {
+  const title = titleValue === CUSTOM_TITLE_VALUE ? customTitle.trim() : titleValue
+  const rest = splitTitlePrefix(namePart.trim()).name
+  return title ? `${title} ${rest}`.trim() : rest
+}
+
 function initials(name: string): string {
   return name
     .split(/\s+/)
@@ -190,7 +232,7 @@ function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
 }
 
 export function ProfilePage() {
-  const { state: authState, can } = useAuth()
+  const { state: authState, can, refreshAccess } = useAuth()
   const prefs = useWorkspacePreferences()
   const identity = React.useMemo(
     () =>
@@ -267,7 +309,10 @@ export function ProfilePage() {
   }
 
   const [fullName, setFullName] = React.useState("")
+  const [titleValue, setTitleValue] = React.useState("")
+  const [customTitle, setCustomTitle] = React.useState("")
   const [phone, setPhone] = React.useState("")
+  const [phoneCountry, setPhoneCountry] = React.useState<CountryCode>("IN")
   const [designation, setDesignation] = React.useState("")
   const [savingProfile, setSavingProfile] = React.useState(false)
   const [justSaved, setJustSaved] = React.useState(false)
@@ -307,14 +352,22 @@ export function ProfilePage() {
   const headerConfig = React.useMemo(() => ({ title: "My Profile" }), [])
   useShellHeader(headerConfig)
 
+  const applyProfileToForm = React.useCallback((row: UserProfileRecord) => {
+    const split = splitTitlePrefix(row.full_name)
+    setTitleValue(split.title)
+    setCustomTitle("")
+    setFullName(split.name)
+    setPhone(row.phone ?? "")
+    setPhoneCountry(getCountryForPhone(row.phone ?? "", "IN"))
+    setDesignation(row.designation ?? "")
+  }, [])
+
   React.useEffect(() => {
     const row = profileQuery.data?.profile
     if (!row || seededProfileId.current === row.id) return
     seededProfileId.current = row.id
-    setFullName(row.full_name)
-    setPhone(row.phone ?? "")
-    setDesignation(row.designation ?? "")
-  }, [profileQuery.data])
+    applyProfileToForm(row)
+  }, [profileQuery.data, applyProfileToForm])
 
   React.useEffect(() => {
     if (!isPasskeySupported() || !isSupabaseConfigured) return
@@ -334,22 +387,41 @@ export function ProfilePage() {
     const row = result.data?.profile
     if (!row) return
     seededProfileId.current = row.id
-    setFullName(row.full_name)
-    setPhone(row.phone ?? "")
-    setDesignation(row.designation ?? "")
+    applyProfileToForm(row)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [applyProfileToForm])
 
+  // One shared sync after every successful profile mutation: refetch the
+  // cached profile (sidebar avatar) and refresh auth access (sidebar name,
+  // designation and the Today greeting) so changes appear everywhere now.
+  const syncProfileEverywhere = React.useCallback(async () => {
+    await loadProfile().catch(() => undefined)
+    await refreshAccess().catch(() => undefined)
+  }, [loadProfile, refreshAccess])
+
+  const composedName = composeDisplayName(titleValue, customTitle, fullName)
+  const phoneError =
+    phone !== "" && !isValidPhoneNumber(phone) ? "Enter a valid phone number." : null
   const dirty =
     profile !== null &&
-    (fullName !== profile.full_name || phone !== (profile.phone ?? "") || designation !== (profile.designation ?? ""))
-  const nameError = dirty && fullName.trim().length < 2 ? "Enter at least 2 characters." : null
+    (composedName !== profile.full_name || phone !== (profile.phone ?? "") || designation !== (profile.designation ?? ""))
+  const nameError = !dirty
+    ? null
+    : titleValue === CUSTOM_TITLE_VALUE && customTitle.trim().length === 0
+      ? "Enter your title."
+      : customTitle.trim().length > 20
+        ? "Keep the title within 20 characters."
+        : fullName.trim().length < 2
+          ? "Enter at least 2 characters."
+          : composedName.length > 120
+            ? "Keep the full name within 120 characters."
+            : null
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!isSupabaseConfigured || !profile || savingProfile || nameError) return
     if (!dirty) return
-    const trimmedName = fullName.trim()
+    const trimmedName = composedName
     setSavingProfile(true)
     type ProfileCache = { profile: UserProfileRecord; avatarSignedUrl: string | null; identityProviders: string[] }
     const previous = queryClient.getQueryData<ProfileCache>(profileKeys.me(identity))
@@ -372,7 +444,7 @@ export function ProfilePage() {
       )
       setJustSaved(true)
       window.setTimeout(() => setJustSaved(false), 2200)
-      await loadProfile()
+      await syncProfileEverywhere()
     } catch {
       if (previous) queryClient.setQueryData(profileKeys.me(identity), previous)
       notifyError("Could not update profile. Please try again.")
@@ -390,7 +462,7 @@ export function ProfilePage() {
       )
       if (!res.ok) throw new Error(res.message)
       notifySuccess("Profile photo updated.")
-      await loadProfile()
+      await syncProfileEverywhere()
     } finally {
       setUploadingAvatar(false)
     }
@@ -405,7 +477,7 @@ export function ProfilePage() {
         removeUserAvatar(profile.id, avatarPath),
       )
       notifySuccess("Profile photo removed.")
-      await loadProfile()
+      await syncProfileEverywhere()
     } finally {
       setUploadingAvatar(false)
     }
@@ -417,7 +489,7 @@ export function ProfilePage() {
     try {
       await trackCriticalOperation("profile-save", () => setDicebearAvatar(profile.id, pickerSelected))
       notifySuccess("Avatar updated.")
-      await loadProfile()
+      await syncProfileEverywhere()
     } catch {
       notifyError("Could not save this avatar. Please try again.")
     } finally {
@@ -631,15 +703,13 @@ export function ProfilePage() {
                             disabled={savingProfile}
                             onClick={() => {
                               if (!profile) return
-                              setFullName(profile.full_name)
-                              setPhone(profile.phone ?? "")
-                              setDesignation(profile.designation ?? "")
+                              applyProfileToForm(profile)
                             }}
                           >
                             Cancel
                           </Button>
                         )}
-                        <Button type="submit" size="sm" disabled={!dirty || savingProfile || Boolean(nameError)}>
+                        <Button type="submit" size="sm" disabled={!dirty || savingProfile || Boolean(nameError) || Boolean(phoneError)}>
                           {savingProfile ? (
                             <>
                               <Spinner aria-hidden="true" /> Saving…
@@ -658,16 +728,53 @@ export function ProfilePage() {
                     <div className="grid gap-4 py-3 sm:grid-cols-2">
                       <Field data-invalid={nameError ? true : undefined}>
                         <FieldLabel htmlFor="prof-name">Full name</FieldLabel>
-                        <Input
-                          ref={nameInputRef}
-                          id="prof-name"
-                          value={fullName}
-                          disabled={savingProfile}
-                          onChange={(e) => setFullName(e.target.value)}
-                          aria-invalid={nameError ? true : undefined}
-                          aria-describedby={nameError ? "prof-name-error" : undefined}
-                          autoComplete="name"
-                        />
+                        <div className="flex gap-2">
+                          <Select
+                            value={titleValue === "" ? "__none__" : titleValue}
+                            disabled={savingProfile}
+                            onValueChange={(value) =>
+                              setTitleValue(value === "__none__" ? "" : value)
+                            }
+                          >
+                            <SelectTrigger
+                              aria-label="Title"
+                              className="h-10 w-[118px] shrink-0 px-2.5 text-[13px]"
+                            >
+                              <SelectValue placeholder="Title" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">No title</SelectItem>
+                              {TITLE_OPTIONS.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                              <SelectItem value={CUSTOM_TITLE_VALUE}>Custom…</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Input
+                            ref={nameInputRef}
+                            id="prof-name"
+                            value={fullName}
+                            disabled={savingProfile}
+                            onChange={(e) => setFullName(e.target.value)}
+                            aria-invalid={nameError ? true : undefined}
+                            aria-describedby={nameError ? "prof-name-error" : undefined}
+                            autoComplete="name"
+                            className="min-w-0 flex-1"
+                          />
+                        </div>
+                        {titleValue === CUSTOM_TITLE_VALUE && (
+                          <Input
+                            value={customTitle}
+                            disabled={savingProfile}
+                            onChange={(e) => setCustomTitle(e.target.value)}
+                            placeholder="e.g. Col., Rev., Capt."
+                            aria-label="Custom title"
+                            maxLength={24}
+                            className="mt-2"
+                          />
+                        )}
                         {nameError && (
                           <p id="prof-name-error" role="alert" className="text-xs text-danger">
                             {nameError}
@@ -685,17 +792,22 @@ export function ProfilePage() {
                           maxLength={80}
                         />
                       </Field>
-                      <Field>
+                      <Field data-invalid={phoneError ? true : undefined}>
                         <FieldLabel htmlFor="prof-phone">Phone</FieldLabel>
-                        <Input
+                        <InternationalPhoneInput
                           id="prof-phone"
+                          name="prof-phone"
                           value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="+91 98765 43210"
+                          country={phoneCountry}
                           disabled={savingProfile}
-                          autoComplete="tel"
-                          inputMode="tel"
+                          onChange={setPhone}
+                          onCountryChange={setPhoneCountry}
+                          invalid={Boolean(phoneError)}
+                          describedBy={phoneError ? "prof-phone-error" : undefined}
                         />
+                        {phoneError && (
+                          <FieldError id="prof-phone-error">{phoneError}</FieldError>
+                        )}
                       </Field>
                       <div className="flex items-end gap-3 pb-0.5">
                         {renderResolvedAvatar("size-10 shrink-0")}
@@ -712,20 +824,20 @@ export function ProfilePage() {
                     <div className="border-t border-border-subtle pt-4 pb-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="text-sm font-medium">DiceBear avatar</p>
+                          <p className="text-sm font-medium">Generated avatar</p>
                           <p className="mt-0.5 max-w-md text-[13px] leading-relaxed text-text-muted">
-                            Pick a generated clinician avatar, or keep your uploaded photo — a photo
-                            always takes precedence while one is set.
+                            Choose a generated clinician illustration, or keep your uploaded photo —
+                            a photo always takes precedence while one is set.
                           </p>
                         </div>
                         <DicebearAvatar
                           seed={pickerSelected ?? resolvedAvatarSeed}
                           name={profile.full_name}
-                          className="size-14 shrink-0 ring-1 ring-border"
+                          className="size-16 shrink-0 ring-1 ring-border"
                         />
                       </div>
-                      <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="DiceBear avatar options">
-                        {pickerSeeds.map((seed) => {
+                      <div className="mt-3 grid max-w-[430px] grid-cols-6 gap-2" role="radiogroup" aria-label="Generated avatar options">
+                        {pickerSeeds.map((seed, index) => {
                           const selected = pickerSelected === seed
                           return (
                             <button
@@ -733,20 +845,19 @@ export function ProfilePage() {
                               type="button"
                               role="radio"
                               aria-checked={selected}
-                              aria-label={`DiceBear avatar ${seed}`}
-                              title={seed}
+                              aria-label={`Generated avatar option ${index + 1}`}
                               disabled={savingDicebear}
                               onClick={() => setPickerSelected(seed)}
                               className={cn(
-                                "relative flex size-12 shrink-0 items-center justify-center rounded-full outline-none transition-transform duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:hover:scale-105",
+                                "relative flex aspect-square w-full items-center justify-center rounded-full outline-none transition-transform duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:hover:scale-105 motion-reduce:hover:scale-100",
                                 selected && "ring-2 ring-primary ring-offset-2 ring-offset-surface",
                               )}
                             >
-                              <DicebearAvatar seed={seed} name={profile.full_name} className="size-12" />
+                              <DicebearAvatar seed={seed} name={profile.full_name} className="size-12 max-w-full" />
                               {selected && (
                                 <span
                                   aria-hidden="true"
-                                  className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1"
+                                  className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-150"
                                 >
                                   <Check className="size-2.5" />
                                 </span>
@@ -761,19 +872,14 @@ export function ProfilePage() {
                           variant="outline"
                           size="sm"
                           disabled={savingDicebear}
-                          onClick={() => setPickerSeeds(sampleAvatarSeeds(12))}
-                        >
-                          <Shuffle aria-hidden="true" /> Shuffle collection
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={savingDicebear}
                           onClick={() => {
-                            const seed = DICEBEAR_SEEDS[Math.floor(Math.random() * DICEBEAR_SEEDS.length)]
+                            let seed = pickerSelected ?? ""
+                            while (seed === (pickerSelected ?? "") || seed === "") {
+                              seed = DICEBEAR_SEEDS[Math.floor(Math.random() * DICEBEAR_SEEDS.length)]
+                              if (DICEBEAR_SEEDS.length <= 1) break
+                            }
                             setPickerSelected(seed)
-                            setPickerSeeds((prev) => (prev.includes(seed) ? prev : [seed, ...prev].slice(0, 12)))
+                            setPickerSeeds(sampleAvatarSeeds(12, seed))
                           }}
                         >
                           <Sparkles aria-hidden="true" /> Randomise
@@ -789,7 +895,7 @@ export function ProfilePage() {
                         </Button>
                       </div>
                       <p className="pt-2 text-xs text-text-muted">
-                        Generated locally on this device — only your chosen style seed is saved to your profile.
+                        Generated on this device — only your chosen style is saved to your profile.
                       </p>
                     </div>
                     <p className="pb-3 text-[13px] leading-relaxed text-text-muted">
@@ -893,7 +999,7 @@ export function ProfilePage() {
                       title={`Accent colour — ${ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"}`}
                       description="Personalises controls, navigation and focus. Status colours stay the same."
                     >
-                      <div className="flex flex-wrap gap-2 py-3" role="radiogroup" aria-label="Accent colour">
+                      <div className="grid max-w-[340px] grid-cols-4 gap-3 py-3" role="radiogroup" aria-label="Accent colour">
                         {ACCENTS.map((accent) => {
                           const selected = prefs.accent === accent.id
                           return (
@@ -906,12 +1012,12 @@ export function ProfilePage() {
                               title={accent.label}
                               onClick={() => setWorkspacePreference("accent", accent.id)}
                               className={cn(
-                                "flex size-9 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                                selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border hover:scale-105 motion-reduce:hover:scale-100",
+                                "flex size-12 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border motion-safe:hover:scale-105 motion-reduce:hover:scale-100",
                               )}
                               style={{ backgroundColor: accent.swatch }}
                             >
-                              {selected && <Check className="size-4" />}
+                              {selected && <Check className="size-5" />}
                             </button>
                           )
                         })}

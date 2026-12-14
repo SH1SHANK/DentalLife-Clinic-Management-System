@@ -130,12 +130,12 @@ function SummaryCard({
     <>
       <span
         aria-hidden="true"
-        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconClassName}`}
+        className={`flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-9 ${iconClassName}`}
       >
         <Icon className="size-[18px]" aria-hidden="true" />
       </span>
-      <span className="min-w-0">
-        <span className="block text-xs font-medium text-text-muted">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs leading-tight font-medium text-text-muted">{label}</span>
         <span
           title={value}
           className="mt-0.5 block break-words font-heading text-lg leading-6 font-semibold tracking-[-0.015em] tabular-nums sm:truncate"
@@ -648,16 +648,16 @@ export function PatientRecordPage() {
 
   return (
     <div id="patient-overview" className="animate-in fade-in-0 mx-auto w-full max-w-[1400px] scroll-mt-24 px-4 py-5 duration-300 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5">
-        <div className="flex min-w-0 items-center gap-4">
+      <header className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-4 sm:p-5">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <DicebearAvatar
             id={patient.id}
             name={patient.full_name}
-            className="size-14 shrink-0 rounded-2xl"
+            className="size-11 shrink-0 rounded-2xl sm:size-14"
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] sm:text-[1.75rem] sm:leading-8">
+              <h1 className="font-heading text-[22px] leading-7 font-semibold tracking-[-0.02em] break-words sm:text-[1.75rem] sm:leading-8">
                 {patient.full_name}
               </h1>
               <Badge variant="neutral" className="tabular-nums">
@@ -695,20 +695,20 @@ export function PatientRecordPage() {
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
           {canManage && !archived && (
-            <Button variant="primary" className="h-10 px-4" onClick={() => openVisit(null)}>
+            <Button variant="primary" className="h-11 flex-1 px-4 sm:h-10 sm:flex-none" onClick={() => openVisit(null)}>
               <Stethoscope data-icon="inline-start" aria-hidden="true" />
               New visit
             </Button>
           )}
-          <Button variant="outline" className="h-10 px-4" onClick={() => setBookOpen(true)}>
+          <Button variant="outline" className="h-11 flex-1 px-4 sm:h-10 sm:flex-none" onClick={() => setBookOpen(true)}>
             <CalendarPlus data-icon="inline-start" aria-hidden="true" />
             Book appointment
           </Button>
           {canManage && (
             <>
-              <Button asChild variant="secondary" className="h-10 px-4">
+              <Button asChild variant="secondary" className="hidden h-10 px-4 sm:inline-flex">
                 <Link to={`/patients/${patient.id}/edit`}>
                   <Pencil data-icon="inline-start" aria-hidden="true" />
                   Edit patient
@@ -728,6 +728,11 @@ export function PatientRecordPage() {
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end" className="w-48">
+                  <MenuItem className="min-h-10 sm:hidden" asChild>
+                    <Link to={`/patients/${patient.id}/edit`}>
+                      <Pencil aria-hidden="true" /> Edit patient
+                    </Link>
+                  </MenuItem>
                   <MenuItem
                     onSelect={() => setArchiveOpen(true)}
                     className={

@@ -1,21 +1,114 @@
 # Edge Functions
 
-| Endpoint | Responsibility |
-| --- | --- |
-| `manage-staff` | Legacy staff provisioning (superseded by `clinic-invitations`; retained for rollback window) |
-| `clinic-invitations` | Invitation create/regenerate/revoke (admin-gated; role authority enforced in RPCs called with the caller's JWT). No server-side email delivery exists: administrators share links manually from the app |
-| `google-calendar` | Fixed-connection status and staff appointment invitations |
-| `patient-files-r2` | Private clinical files and profile avatars |
-| `submit-access-request` | Public staff access requests: password-free, quota-checked RPC via service role (the only JWT-exempt endpoint). Approval issues a clinic invitation; credentials are created during onboarding |
+Four live functions share one envelope (`_shared/clinic-edge.ts`): allowlist
+CORS, request IDs, auth-before-parse, redacted structured logs, and generic
+500s. Authenticated handlers verify the caller JWT, confirmed email, and
+active `staff` row under caller RLS **before** parsing bodies or using the
+service role. `clinic-invitations` instead forwards the caller's JWT to RPCs
+so SQL role checks apply.
 
-Authenticated handlers verify the user and current staff access before privileged operations. Set `DENTALLIFE_APP_URL` to the exact frontend origin and `DENTALLIFE_ALLOWED_ORIGINS` only for additional approved origins. Keep service credentials in Edge secrets, never in Vite, logs or source control. See [Google configuration](GOOGLE_CALENDAR.md).
+| Endpoint | JWT | Purpose |
+| --- | --- | --- |
+| `clinic-invitations` | required (admin) | Invitation create / regenerate / revoke |
+| `google-calendar` | required (member) | Connection status; appointment invitation dispatch |
+| `patient-files-r2` | required (member) | Presigned upload/preview/download, promote, archive/delete; avatar actions |
+| `submit-access-request` | **none** (`verify_jwt: false`) | Public password-free access requests via service-role RPC |
 
-## R2
+`manage-staff` is **retired and undeployed**: the legacy provisioning
+actions returned `410` during the transition window and the function was
+deleted entirely once invitation-first onboarding was verified in
+production. Rollback to pre-retirement behaviour redeploys from the
+historical commit per [RELEASE_PROCEDURE.md](RELEASE_PROCEDURE.md) — no
+live stub is kept.
 
-Use one private Standard bucket per environment with public development URLs and custom domains disabled. Supply `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` on the backend. Limit credentials to object read/write on this bucket. Allow only the exact frontend origins, GET and PUT, and headers `Content-Type`, `Content-Length`, `If-None-Match`. Expire only `staging/` objects after one day.
+## clinic-invitations
 
-A reservation authorizes a short-lived staging PUT. The server checks the stored object before promotion to a separate opaque key. A staging URL cannot write the permanent file. Retrieve previews through newly authorized, short-lived GETs; never persist them in a service worker or local storage. Archive retained records. When permanent deletion is authorized, keep the pending marker until R2 deletion is confirmed and retry failures explicitly.
+Admin-gated (`requireClinicAdmin`); every operation calls RPCs with the
+caller's JWT, so role authority is enforced in SQL:
 
-`scripts/deploy-edge-functions.sh` deploys these five endpoints and requires an explicit `SUPABASE_PROJECT_REF`.
+- `create` — email (bound), recipient name, optional designation/message,
+  role (`staff` needs admin+; `admin` needs super-admin), optional
+  `access_request_id`, expiry 1–168h. Returns the one-time plaintext link.
+- `regenerate` — rotates the token on the same invitation row, preserves
+  the original validity window, revokes any other outstanding invitation
+  for the email, and refuses emails that already belong to a member.
+- `revoke` — revokes an outstanding invitation.
 
-Invitation distribution is entirely manual (copy link / WhatsApp / email client / native share from the app); there is no server-side email provider. `DENTALLIFE_APP_URL` must be the exact frontend origin or invitation links cannot be built. Locally, Edge function variables belong in `supabase/functions/.env` (gitignored). Supabase Auth's own emails (verification, password recovery) are unaffected and remain dashboard-configured. The Phase 12/12.2 cutovers on the primary project are complete; legacy sync, worker, access-request and OAuth-callback endpoints were retired (see [Phase 12 report](archive/PHASE_12_REPORT.md) and [Phase 12.2 report](archive/PHASE_12_2_REPORT.md)).
+There is **no server-side email delivery**. Administrators share links
+manually from the app (copy, WhatsApp, their own email client, native
+share). `DENTALLIFE_APP_URL` must be the exact frontend origin or links
+cannot be built.
+
+Errors: `42501` → 403; `PT400/PT409` → 409 with the RPC message; `PT404` →
+404; unique-violation `23505` (create/regenerate race backstop) → 409.
+
+## google-calendar
+
+Any active member may call it. Authorization runs **before** body parsing.
+
+- `{action:"status"}` → fixed-connection status (no credentials exposed).
+- `{action:"invite", appointmentId, updatedAt}` → dispatches a one-way
+  invitation through the clinic's fixed Google credential
+  (`GOOGLE_REFRESH_TOKEN` + `GOOGLE_CALENDAR_ACCOUNT_EMAIL` secrets).
+  The `begin_google_invitation` RPC guards conditional state updates;
+  payloads carry timing + attendee email only — never clinical notes.
+  An API success is not proof of email delivery.
+
+See [GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md) for token rotation.
+
+## patient-files-r2
+
+Member-gated; every action checks file ownership/patient access under
+caller RLS before the service role is used:
+
+- Reserve a staging upload → server returns a presigned PUT (300s) to
+  `staging/…`; the browser uploads bytes directly to R2.
+- Complete/promote: the server HEADs the object, verifies size and
+  magic bytes, then promotes it to an opaque permanent key.
+- Preview/download: newly authorized presigned GETs (60s). Never persist
+  these URLs (not in service-worker or local storage).
+- Archive/delete with lifecycle markers; permanent deletion is
+  admin-only and keeps the pending marker until R2 deletion confirms.
+- Avatar actions (profile photos) ride the same envelope.
+
+A deactivated member cannot mint new URLs; already-issued URLs remain
+valid until expiry (≤60s for reads) — the documented residual window.
+
+## submit-access-request
+
+The only JWT-exempt endpoint. Validates a strict password-free payload
+(full name, email, optional phone/designation/message), then calls the
+service-role-only `submit_access_request` RPC, which enforces a global
+quota under an advisory lock and answers non-enumeratingly (existing
+members and duplicate pending emails receive the same confirmation).
+Approval issues an invitation; credentials are created only during
+onboarding. See [the retention decision](decisions/access-request-retention.md).
+
+## Shared helpers (`_shared/`)
+
+- `clinic-edge.ts` — CORS (configured origins + loopback only when the
+  deployment origin itself is loopback), `requireClinicMember/Admin`,
+  `userClient`/`serviceClient`, `json` envelope (private, no-store),
+  redacted logging, error sanitization. Covered by `security_test.ts`.
+- `r2.ts` — presigned PUT/GET creation, promotion (HEAD + ETag + magic
+  bytes), deletion.
+- `google-calendar.ts` — fixed-connection status and invitation dispatch.
+
+## Configuration and deployment
+
+Edge secrets (Supabase project secrets, never frontend env):
+`DENTALLIFE_APP_URL`, `DENTALLIFE_ALLOWED_ORIGINS` (optional),
+`R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ACCOUNT_EMAIL (+
+GOOGLE_TOKEN_ENCRYPTION_KEY legacy)`, plus platform-managed
+`SUPABASE_*`. Locally, variables belong in `supabase/functions/.env`
+(gitignored; see `supabase/functions/.env.example`).
+
+`scripts/deploy-edge-functions.sh` deploys the four live endpoints and
+requires an explicit `SUPABASE_PROJECT_REF` — it never defaults to the
+linked project. Redeploy only functions whose source or shared helpers
+changed; verify versions with `supabase functions list`.
+
+Supabase Auth's own emails (verification, recovery) are dashboard
+configured and unaffected by anything above.

@@ -1,6 +1,6 @@
 # DentalLife database
 
-The Data API exposes `public`, never `internal`. Supabase Auth owns credentials. The linked migration history goes from `20261210180000` to `20261214154354` (see `supabase/migrations/`; latest: production FK indexes); do not replay the separate Phase 10 branch over either schema. See [cutover requirements](archive/PHASE_12_REPORT.md).
+The Data API exposes `public`, never `internal`. Supabase Auth owns credentials. The linked migration history runs 2026-12-06 → 2026-12-15 (46 files in `supabase/migrations/`, latest `20261215120000_clinical_text_search`); all are applied to the primary project. See [cutover requirements](archive/PHASE_12_REPORT.md). New changes ship only as forward migrations — never edit an applied file.
 
 - `staff` joins Auth by primary key. RLS checks active staff and limits directory reads and access-request resolutions to administrators. Ordinary self-service edits cannot set a role or status.
 - `patients` has unique OP numbers, contact and medical information, date of birth and a revision. Keep legacy age-only observations without inventing dates of birth. `save_patient_tx` commits patient and treatment edits together. Retry the identical operation ID and input after an uncertain response; resolve stale revisions against the current record before submitting a new edit.
@@ -8,7 +8,7 @@ The Data API exposes `public`, never `internal`. Supabase Auth owns credentials.
 - `visits` records encounters. Completion and finalization are transactional. Amendments retain the previous content, actor, time and reason in `internal.audit_logs`; staff read clinical history through `visit_amendments`.
 - `treatments` stores plans. `treatment_sessions` preserves the many-to-many relationship between treatments and visits, including session observations. Patient-aware foreign keys prevent cross-patient associations.
 - `patient_files` stores metadata and lifecycle state, never file contents or public URLs. R2 operations use server-only credentials.
-- `access_requests` stores applications and decisions. The anonymous submission function enforces a quota and avoids disclosing staff status.
+- `access_requests` stores applications and decisions. Submission is password-free and Edge-mediated: the public `submit-access-request` function calls the service-role-only `submit_access_request` RPC, which enforces a global quota under an advisory lock and never discloses staff status.
 - The clinic Google credential is fixed backend configuration (`GOOGLE_REFRESH_TOKEN` Edge secret for `GOOGLE_CALENDAR_ACCOUNT_EMAIL`) — there is no connection table. See [Google configuration](GOOGLE_CALENDAR.md).
 
 Use `SUPABASE_STACK=<development-stack> npm run db:types` after applying forward migrations locally. Do not reset a shared database or seed a clinical environment.
@@ -47,14 +47,37 @@ invitation, access request, and membership:
 - `submit_access_request` v2 is password-free (optional `message`),
   service-role only; approval via
   `approve_access_request_with_invitation` issues an invitation instead of
-  provisioning membership. The prepared `20261214180250` migration drops
-  the legacy `authorize_staff` RPC entirely (no callers remain).
+  provisioning membership. Migration `20261214180250` (applied in the
+  release window, last) dropped the legacy `authorize_staff` RPC
+  entirely; no callers remain and invitation acceptance is the sole
+  provisioning path.
 
 Clinical text search (search refactor): `pg_trgm` + `unaccent`
 expression indexes on visit diagnosis/chief complaint and treatment
 type/description back the `search_clinical_text` SECURITY INVOKER RPC
 (authenticated only), which the command palette debounces against.
 Identifier (OP/phone) matching stays out of fuzzy paths by design.
+
+## Schema relationships
+
+```mermaid
+erDiagram
+  patients ||--o{ appointments : "booked for"
+  patients ||--o{ visits : "has"
+  patients ||--o{ treatments : "plans"
+  patients ||--o{ patient_files : "attached"
+  appointments ||--o| visits : "completed by (unique)"
+  visits ||--o{ treatment_sessions : "performed in"
+  treatments ||--o{ treatment_sessions : "tracked by"
+  staff ||--o{ clinic_invitations : "created"
+  access_requests ||--o{ clinic_invitations : "linked on approval"
+  clinic_settings ||--|| clinic_settings : "singleton row"
+```
+
+`auth.users` (Supabase-owned) joins `staff` by primary key; `internal.audit_logs`
+is append-only and reached by staff only through the `visit_amendments` view.
+Composite foreign keys `(appointment_id, patient_id)` and
+`(visit_id, patient_id)` make cross-patient associations unrepresentable.
 
 ## Clinical invariants and appointment state machine (Pass II WS3)
 
@@ -71,7 +94,7 @@ Enforcement points verified against the isolated local stack
 | Stale edits cannot overwrite newer data | Revision/`updated_at` equality checks + row locks in `save_patient_tx`, `save_appointment_tx`, `transition_appointment_status` | Loser receives PT409 and must reload |
 | Completed appointments are terminal | Trigger `enforce_appointment_invariants` + RPC status guards | — |
 | Archived patients cannot be booked/visited | RPC active-patient checks + trigger archived checks | — |
-| Clinic hours / working days / slot alignment | **Frontend today**; DB trigger enforcement prepared in migration `20261214163023_clinic_hours_enforcement` (locally verified, ships at release) | Until that ships, a direct RPC caller could book out-of-hours |
+| Clinic hours / working days / slot alignment | DB trigger `enforce_appointment_invariants` (migration `20261214163023`, applied) reads `clinic_settings`; frontend mirrors the same rules for UX | Enforced for direct RPC callers too |
 
 Appointment transitions (permitted):
 
@@ -91,5 +114,5 @@ in Pass II): `create_visit` does not reject linking a visit to a
 `transition_appointment_status` can mark `completed` without a visit
 (the complete-with-visit path is the documented clinical flow).
 Changing clinic settings never rewrites historical appointments: hours
-validation (once shipped) applies to inserts and time-changing updates
-of scheduled appointments only.
+validation applies to inserts and time-changing updates of scheduled
+appointments only.

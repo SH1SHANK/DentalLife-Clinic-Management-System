@@ -3,11 +3,12 @@
 Established: 14 Dec 2026 · Branch `feat/post-phase-11-work` · Baseline commit `92092ed`
 This register is the single source of truth for the production-readiness
 programme. It supersedes the point-in-time statements in
-`PRODUCTION_READINESS_AUDIT.md` (kept for history; several of its advisories —
+`docs/archive/audits/2026-12-14-production-readiness-audit.md` (kept for history; several of its advisories —
 no CI, no CSP header, direct-write grants — have since been addressed).
 
-Nothing in this programme deploys. Frontend deployment and Edge Function
-deployment both require the operator's explicit final release approval.
+This register is the historical record of the readiness programme.
+Production state (deployments, migrations, current blockers) lives in
+[RELEASE_PROCEDURE.md](RELEASE_PROCEDURE.md).
 
 ## Baseline evidence (14 Dec 2026)
 

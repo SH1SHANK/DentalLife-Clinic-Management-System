@@ -2,7 +2,17 @@
 
 Status: **decision required.** No automatic purge of staff applications.
 
-## Current state (`submit_access_request`, migration 20261213172846)
+## Current state (updated 2026-12-15 — supersedes the Phase 11.8 snapshot below)
+
+- `submit_access_request` is **service-role only** (migration
+  `20261214161912`); the public path is the `submit-access-request`
+  Edge Function (`verify_jwt: false`) with quota/locking in the RPC.
+- Requests are password-free; approval issues an onboarding invitation
+  and membership activates only when the invitee accepts it.
+- Retention/decision status below is unchanged: **still open** —
+  terminal and stale rows are retained; no purge is implemented.
+
+## Original Phase 11.8 snapshot (historical)
 
 - Anonymous RPC (`anon` execute granted), atomic under
   `pg_advisory_xact_lock`; per-call payloads are size-capped before

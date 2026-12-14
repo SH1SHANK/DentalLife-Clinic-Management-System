@@ -1,3 +1,5 @@
+> **Archived:** seeding is disabled (`seed.enabled: false`); the SQL below targets pre-Phase-12 tables and must not be run. Kept for history only.
+
 # Mock data: markers, removal, and re-seeding
 
 > Historical, pre-Phase 12 instructions. Seeding is disabled. Do not run the old seed or removal SQL on the consolidated schema.

@@ -4,12 +4,35 @@
 
 - Supabase Auth verifies identity. `staff.id` is the Auth UUID. No email address or editable token claim confers a role. Public signups are **enabled** so invited users can create their Auth identity during onboarding — but an Auth account alone grants nothing: membership is provisioned only by `accept_clinic_invitation` after verified-email matching (Pass II overhaul). Allow only the application's `/invite/accept`, `/reset-password` and `/overview` redirect URLs.
 - RLS calls `internal.staff_role()` and column grants restrict self-service writes. Deactivate accounts instead of deleting identities referenced by clinical history. Staff cannot grant themselves access or edit their role or status.
-- The team directory and requests are administrator-only. Invitations run through authenticated Auth administration; role and status changes recheck caller and target in PostgreSQL. Only super-admin can manage admins. The public request form has a [global quota and non-enumerating response](ACCESS_REQUEST_DECISION.md).
-- The invitation token is a bearer secret: it is scrubbed from the address bar on landing, held only in tab-scoped `sessionStorage`, never placed in OAuth redirect URLs (provider authorize URLs and browser history must not carry it), cleared on account switch and terminal invite states, and recoverable cross-tab only by pasting the original link. Opening a link never consumes it.
+- The team directory and requests are administrator-only. Invitations run through authenticated Auth administration; role and status changes recheck caller and target in PostgreSQL. Only super-admin can manage admins. The public request form has a [global quota and non-enumerating response](decisions/access-request-retention.md).
+- The invitation token is a bearer secret: it is scrubbed from the address bar on landing, kept in tab-scoped `sessionStorage` mirrored to `localStorage` (the mirror survives OAuth redirects and new-tab email confirmation, both of which tab storage does not reliably survive), never placed in OAuth redirect URLs, and cleared from both stores on acceptance, terminal invite states, and account switch. Opening a link never consumes it.
 - Cross-tab identity switches resolve the incoming session from the storage event directly (the SDK's own storage sync is not relied on), so a tab can never strand in `initializing` under the previous account's authorization.
 - Edge CORS echoes only the configured app/extra origins, plus loopback dev origins solely when the deployment's own app origin is loopback — a production deployment never trusts localhost callers. Every Edge Function authorizes before parsing request bodies.
-- Never expose `internal` through PostgREST. Keep audit records and encrypted OAuth material off ordinary Data API routes. The authorized amendment view exposes only clinical revisions.
+- Never expose `internal` through PostgREST. Keep audit records off ordinary Data API routes (the Google credential is a fixed Edge secret, not stored OAuth material). The authorized amendment view exposes only clinical revisions.
 - Do not log request bodies, patient identifiers, access tokens, credentials or signed links. Platform errors are not clinical audit records.
+
+### Invitation lifecycle
+
+```mermaid
+sequenceDiagram
+  participant Admin
+  participant Edge as clinic-invitations Edge
+  participant DB as PostgreSQL
+  participant Invite as Invitee browser
+  participant Auth as Supabase Auth
+  Admin->>Edge: create invitation (admin JWT)
+  Edge->>DB: create_clinic_invitation (hash-only token stored)
+  DB-->>Admin: plaintext link shown once
+  Admin->>Invite: share manually (copy/WhatsApp/email client)
+  Invite->>DB: validate_invitation (preview, nothing consumed)
+  Invite->>Auth: sign up / Google / passkey (email must match)
+  Invite->>DB: accept_clinic_invitation (verified email, one transaction)
+  DB-->>Invite: membership activated, token consumed
+```
+
+Requesters without invitations use the password-free access-request
+path instead; approval there issues an invitation and never provisions
+membership directly.
 
 ## Privileged actions & session assurance
 
@@ -119,7 +142,7 @@ Automated tests fail closed against production Supabase endpoints.
 
 [File operations](EDGE_FUNCTIONS.md) authorize each access before signing. Links are temporary bearer capabilities: deactivation prevents fresh links but does not invalidate an already issued URL before expiry. Do not share links or persist previews. Staging expiry must never target permanent files.
 
-[Calendar invitations](GOOGLE_CALENDAR.md) omit clinical details. The unauthenticated OAuth redirect requires a single-use, expiring state linked to an administrator. A successful API call is not proof of email delivery.
+[Calendar invitations](GOOGLE_CALENDAR.md) omit clinical details and use a fixed clinic credential (no OAuth callback endpoints or connection state). A successful API call is not proof of email delivery.
 
 ## Permission matrix (Pass II WS2.1)
 
@@ -168,7 +191,7 @@ expiry (60s download / 300s upload) — no new ones can be minted.
 | Patient demographics (name, OP no., age/DOB, sex, contacts, address, blood group) | Registration by staff | Clinical record identity | `public.patients` (Supabase) | Active staff | Supabase | Clinic retention policy (owner decision, PR-09); archive, never hard-delete |
 | Medical alerts, visits, treatments, notes | Clinical workflow | Care record | `public.patients`, `visits`, `treatments`, `treatment_sessions` | Active staff | Supabase | As above; amendments append-only via audit |
 | Appointments (+ patient email for invitations) | Booking | Scheduling | `public.appointments` | Active staff | Supabase; Google only when invitations enabled (name/email/time, no clinical notes) | As above |
-| Patient files (photos/x-rays/documents) | Upload by staff | Clinical attachments | Cloudflare R2 private bucket; metadata in `public.patient_files` | Active staff via 60s signed URLs | Cloudflare | Lifecycle states in DB; permanent delete is admin-only; backups expire per lifecycle once enabled |
+| Patient files (photos/x-rays/documents) | Upload by staff | Clinical attachments | Cloudflare R2 private bucket; metadata in `public.patient_files` | Active staff via 60s signed URLs | Cloudflare | Lifecycle states in DB; permanent delete is admin-only; no application-managed backup exists (see PR-28) |
 | Audit records (actor, action, entity, timestamps) | Automatic on mutations | Accountability | `internal.audit_logs` (never Data-API exposed) | No direct client access; amendments view for staff | Supabase | Retained with clinical record |
 | Device preferences (theme, layout, calendar date) | User settings | UX only | Browser local/session storage | This device only | none | Cleared on sign-out locally; no clinical content ever stored here |
 

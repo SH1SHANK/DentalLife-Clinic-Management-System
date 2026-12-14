@@ -1,82 +1,135 @@
-# DentalLife Clinic Management System
+# DentalLife
 
-Internal single-clinic practice management application for DentalLife (React 19, Vite, TypeScript, Tailwind/shadcn + custom shell UI, Supabase Auth, PostgreSQL RLS, and Supabase Edge Functions).
+DentalLife is the internal clinical workspace for a single dental practice in
+Chennai, Tamil Nadu, India. It runs patient records, visits and treatments,
+the appointment calendar, clinical files, and team access in one
+authenticated application — designed so the administrative side of care
+stays quiet and the clinical side stays organised.
 
-## Architecture & Security
+This README is the front door. For depth, follow the documentation index
+below; every claim here is backed by the linked guide.
 
-- **Staff access**: Supabase Auth identifies the user. `public.staff` owns the profile, role and account status. See [security](docs/SECURITY.md).
-- **Database & Migrations**: PostgreSQL schema, `internal` non-exposed schema, RLS policies, column-level grants, audit logging, and pgTAP tests live in `supabase/`. Generated types live in `src/infrastructure/supabase/database.types.ts`. See [docs/DATABASE.md](docs/DATABASE.md).
-- **Appointments**: PostgreSQL owns the schedule. [Google Calendar](docs/GOOGLE_CALENDAR.md) only handles optional invitations.
-- **Files**: Private Cloudflare R2 objects, with authorization and lifecycle state in PostgreSQL. See [Edge configuration](docs/EDGE_FUNCTIONS.md).
-- **Edge Functions**: CORS, structured redacted logging, and deployment are documented in [docs/EDGE_FUNCTIONS.md](docs/EDGE_FUNCTIONS.md).
-- **Design System & Shell**: Application-owned primitives (`src/shared/ui/primitives/`), composites (`src/shared/ui/composites/`), modular shell (`src/shared/ui/shell/`), and semantic shell tokens (`src/shared/styles/shell.css`) are documented in [DESIGN.md](DESIGN.md).
-- **Production readiness**: the maintained findings register, release gates, and programme status live in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md); historical phase reports are archived under `docs/archive/`.
+## What it does
 
-## Toolchain
+- **Patients** — directory, registration, and a longitudinal record (visits,
+  treatments, files) per patient. See [feature guide](docs/features/patients.md).
+- **Clinical records** — transactional visit charting with append-only
+  amendments; treatments and their sessions stay attached to the visits
+  that produced them. See [visits & treatments](docs/features/visits-treatments.md).
+- **Appointments** — PostgreSQL-owned scheduling with overlap protection
+  and clinic-hours enforcement; optional one-way Google Calendar
+  invitations (never the source of truth). See [appointments](docs/features/appointments.md).
+- **Clinical files** — photos, scans, and PDFs in private Cloudflare R2
+  storage, authorized per-request with short-lived presigned links.
+  See [clinical files](docs/features/clinical-files.md).
+- **Team & access** — invitation-only onboarding (manual link sharing, no
+  email provider), password-free access requests, role administration.
+  See [team & access](docs/features/team-and-access.md).
+- **Search** — an intent-routed, typo-tolerant palette and directory
+  search that never fuzzy-matches identifiers. See [search](docs/features/search.md).
+- **PWA** — installable, offline-capable static shell (no clinical data
+  cached), prompt-based updates. See [settings & PWA](docs/features/settings-pwa.md).
 
-Pinned runtime and CLI versions (enforced in CI and `.node-version` / `.nvmrc` / `.tool-versions` / `package.json` `engines`):
+## Technology stack
 
-| Tool | Version | Source |
-| --- | --- | --- |
-| Node.js | `26.14.0` | `.node-version`, `.nvmrc`, `.tool-versions`, `package.json` |
-| Deno | `2.9.8` | `.tool-versions`, `.github/workflows/ci.yml` |
-| Supabase CLI | `3.5.0` | `.github/workflows/ci.yml`, `scripts/deploy-edge-functions.sh` |
+| Technology | Role in DentalLife |
+| --- | --- |
+| React 19 + TypeScript (strict) | The entire clinical UI; strict types are the first contract check |
+| Vite + Tailwind CSS 4 | Build, bundling, and CSS-first design tokens |
+| Radix primitives + custom shell | Accessible dialogs/menus/controls without a component-library lock-in |
+| TanStack Query | Server state (queries, mutations, cache isolation per identity) |
+| Supabase (PostgreSQL, Auth, Edge) | Database, RLS-enforced authorization, transactional RPCs, Deno Edge Functions |
+| Cloudflare Pages + R2 | Static hosting with enforced CSP; private clinical-file storage |
+| MiniSearch / pg_trgm | Client-side patient index + server-side clinical-text similarity |
+| zxcvbn-ts (lazy chunk) | Local password-strength estimation on set-password screens only |
+| Motion (Motion One lineage) + custom springs | Purposeful microinteraction; reduced-motion respected everywhere |
 
-## Frontend architecture
+Pinned tool versions live in `.node-version`, `.nvmrc`, `.tool-versions`,
+and `package.json` `engines` (Node 26.14, Deno 2.9.8, Supabase CLI 3.6.x).
 
-Feature-first modular monolith. Dependencies point inward only:
+## Architecture at a glance
 
+```mermaid
+flowchart LR
+  Browser["Staff browser (PWA)"] -->|static shell| Pages["Cloudflare Pages"]
+  Browser -->|identity| Auth["Supabase Auth"]
+  Browser -->|reads: Data API + RLS| PG[("PostgreSQL<br/>public + internal")]
+  Browser -->|writes: transactional RPCs| PG
+  Browser -->|invitest files, calendar| Edge["Supabase Edge Functions"]
+  Edge -->|service role, after re-authz| PG
+  Edge -->|presign / promote| R2[("Cloudflare R2<br/>private bucket")]
+  Browser -->|direct, short-lived| R2
+  Edge -->|invitation payloads only| GCal["Google Calendar API"]
 ```
-src/app/                 application composition, routing, layout, error boundary
-src/features/<feature>/  auth, patients, appointments, clinical-records, treatments,
-                         patient-files, dashboard, team, profile, settings
-                         (api/, components/, pages/, model/ only where needed)
-src/shared/              ui/ (primitives, composites, shell), lib/, styles/, config/
-src/infrastructure/      supabase/ (typed client + generated database types)
-src/main.tsx             minimal entry point
-```
 
-Feature ownership, public APIs, and the enforced dependency rules are documented in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Run `npm run arch:check` to validate boundaries.
+The load-bearing idea: **authentication proves who you are; the database
+decides what you may do.** Supabase Auth identities grant nothing by
+themselves — an active `staff` row (provisioned only by invitation
+acceptance) plus PostgreSQL RLS and RPC checks authorize every action.
+Details: [architecture overview](docs/ARCHITECTURE.md), [security model](docs/SECURITY.md).
 
-## Local Development
+## Quick start
 
 ```bash
 npm ci
-supabase start          # requires Docker; local Auth site_url is http://localhost:5173
-npm run dev             # starts Vite at http://localhost:5173
+cp .env.example .env.local   # then set the two VITE_SUPABASE_* values
+supabase start               # local stack (Docker) — migrations + Auth + mailer
+npm run dev                  # http://localhost:5173
 ```
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see `.env.example`). Never expose `SUPABASE_SERVICE_ROLE_KEY` or Google OAuth secrets in frontend environment variables.
+Then create the first local administrator — the local stack seeds no
+users. The step-by-step recipe (sign up, confirm via local mailer pit,
+insert the local `super_admin` staff row) is in
+[local development](docs/getting-started/local-development.md). Never
+develop against production clinical data.
 
-## Authentication and team access
-
-The workspace requires an active staff account. Admins manage staff and the Google connection; only the super-admin manages admin roles. Local migrations do not seed users. Use an authorized development stack with an existing verified administrator for staff workflows. See [Phase 12](docs/archive/PHASE_12_REPORT.md) before changing environments.
-
-## Verification & Database Types
+Verify your setup any time with:
 
 ```bash
-npm run lint              # oxlint
-npm run typecheck         # tsc -b (strict mode across src, vite.config.ts, tests)
-npm run build             # tsc -b && vite build
-npm test                  # Vitest unit, component & integration tests
-npm run test:coverage     # Vitest with v8 coverage report
-npm run test:e2e          # Playwright E2E against isolated local Supabase
-npm run db:types          # regenerate src/infrastructure/supabase/database.types.ts from local Supabase
-npm run db:types:check    # verify zero schema type drift against local Supabase
-cd supabase/functions && deno check _shared/*.ts && deno task test
-supabase test db          # pgTAP schema & RLS suite (requires Docker)
+npm run verify               # lint + arch + typecheck + tests + build + audit (the CI gate)
+supabase test db             # pgTAP database suite (local stack, Docker)
 ```
 
+## Documentation map
 
-Run role and visual tests against a dedicated local stack from the project folder. The suite reads its endpoint and credentials from the selected Supabase CLI stack, builds the production bundle against that local endpoint, and uses synthetic accounts and patients.
+| Need | Read |
+| --- | --- |
+| Set up and run the project | [Getting started](docs/getting-started/index.md) · [Local development](docs/getting-started/local-development.md) · [Environment variables](docs/getting-started/environment.md) · [Troubleshooting](docs/getting-started/troubleshooting.md) |
+| Understand the system | [Architecture](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Security model](docs/SECURITY.md) |
+| Work on a feature | [Feature guides](docs/features/) — patients, visits & treatments, appointments, clinical files, team & access, search, settings & PWA |
+| Look up contracts | [RPC reference](docs/reference/rpc-functions.md) · [Edge Functions](docs/EDGE_FUNCTIONS.md) · [Permissions](docs/reference/permissions.md) |
+| Extend the codebase | [Coding conventions](docs/development/coding-conventions.md) · [Testing](docs/development/testing.md) · [Adding a feature](docs/development/adding-a-feature.md) · [Migrations](docs/development/migrations.md) · [UI development](docs/development/ui-development.md) · [Design system](DESIGN.md) |
+| Release and operate | [Release procedure](docs/RELEASE_PROCEDURE.md) · [Maintenance](docs/operations/maintenance.md) · [Incident response](docs/operations/incident-response.md) · [Readiness register](docs/PRODUCTION_READINESS.md) |
+| Why things are this way | [Architecture decision records](docs/decisions/index.md) |
 
-```bash
-npx playwright install chromium
-supabase start --stack hms-auth-test --eager
-SUPABASE_STACK=hms-auth-test supabase test db
-SUPABASE_STACK=hms-auth-test npm run db:types:check
-SUPABASE_STACK=hms-auth-test npm run test:e2e
-```
+## Development and deployment workflow
 
-Automated tests fail closed against production: every Supabase endpoint a test resolves must be loopback, and the browser suite builds into `.playwright-build` through `vite.test.config.ts` instead of `dist`. See [test environment isolation](docs/SECURITY.md#test-environment-isolation).
+Day to day: branch from `feat/post-phase-11-work`, run `npm run verify`
+plus `supabase test db` on the local stack, and keep routes in
+`src/app`, domain logic in `src/features`, reusable UI in `src/shared`.
+Only `src/infrastructure` and feature `api/` layers may import Supabase
+(enforced by `npm run arch:check`).
+
+Releases are coordinated and explicit: migrations (except the final
+retirement drop) → Edge Functions → Auth configuration → Pages deploy →
+retirement migration last. The full, ordered procedure with rollback
+and forward-recovery notes is [docs/RELEASE_PROCEDURE.md](docs/RELEASE_PROCEDURE.md).
+
+## Security and privacy in brief
+
+Clinical data never leaves the clinic's own Supabase/Cloudflare
+infrastructure. The browser holds no clinical cache (in-memory only,
+identity-fenced); the service worker precaches only the static shell.
+Files sit in a private bucket behind per-request authorization and
+60-second preview links. See the [security model](docs/SECURITY.md)
+and [privacy policy](https://dentallife-hospital-management-system.pages.dev/privacy).
+
+## Project status
+
+DentalLife is in production at
+`dentallife-hospital-management-system.pages.dev`, deployed from this
+branch. Authentication is owner-verified and accepted. The findings
+register in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md)
+is the single tracking record for limitations and remaining owner
+decisions (legal review, privileged-action risk acceptance, Super
+Admin recovery custody).

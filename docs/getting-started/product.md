@@ -18,20 +18,20 @@ An internal practice-management tool for one dental clinic: patients' medical re
 
 ## Positioning
 
-A single-practice, owner-operated clinic tool, not a generic multi-tenant SaaS. Its value is fit to this one practice's workflow — patient record depth, calendar with optional Google Calendar sync, and a locked-down account approval model — which a neighboring generic product could not truthfully claim.
+A single-practice, owner-operated clinic tool, not a generic multi-tenant SaaS. Its value is fit to this one practice's workflow — patient record depth, calendar with optional Google Calendar invitations, and a locked-down account approval model — which a neighboring generic product could not truthfully claim.
 
 ## Operating Context
 
-Used inside a dental clinic during daily patient care and record management: at the front desk and chairside, in a desktop browser. When connected, appointments synchronize with the clinic's Google Calendar.
+Used inside a dental clinic during daily patient care and record management: at the front desk and chairside, in a desktop browser. When connection is configured, appointment invitations are sent through the clinic's Google Calendar account (one-way, best-effort).
 
 ## Capabilities and Constraints
 
 - Patient records: demographics, contact details, medical/history notes, and photo/document attachments.
 - Appointments and calendar views.
-- Two-way Google Calendar sync via OAuth, with queued sync jobs and revision tracking.
+- One-way Google Calendar invitations from a fixed clinic connection (no sync polling, no connection table).
 - Team management: staff request access, the doctor approves or rejects requests, and accounts can be activated or deactivated.
 - User profiles with avatars.
-- Stack: React 19 + TypeScript + Vite, Tailwind/shadcn and `@ui-sdk/react`, Supabase (Postgres, RLS, storage, Deno edge functions).
+- Stack: React 19 + TypeScript + Vite, Tailwind CSS with Radix-based primitives, Supabase (Postgres, RLS, Deno Edge Functions), and Cloudflare R2 for private clinical files.
 - Single clinic: one practice, no tenant switching or per-location settings.
 - Authorization is enforced server-side through RLS and triggers, not only in the UI.
 - Privacy stance (confirmed): no formal regulatory standard (HIPAA, DPDP, or similar) is claimed. Handle patient data conservatively, but do not claim compliance in UI copy or marketing.

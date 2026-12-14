@@ -47,6 +47,11 @@ function installSearch(rows: typeof RECENT | (() => typeof RECENT)) {
     http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
       HttpResponse.json(typeof rows === "function" ? rows() : rows),
     ),
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/visits`, () => HttpResponse.json([])),
+    http.get(`${TEST_SUPABASE_URL}/rest/v1/appointments`, () => HttpResponse.json([])),
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/search_clinical_text`, () =>
+      HttpResponse.json([]),
+    ),
   )
 }
 
@@ -70,7 +75,10 @@ describe("PatientCommandPalette", () => {
 
   test("hides the previous result set as soon as the query changes", async () => {
     const user = userEvent.setup()
-    installSearch(RECENT)
+    installSearch([
+      ...RECENT,
+      { id: "p-2", op_number: "OP-2", full_name: "Zoya Rao", phone: "+919800000002" },
+    ])
     renderPalette()
 
     await user.type(
@@ -81,20 +89,12 @@ describe("PatientCommandPalette", () => {
       await screen.findByRole("option", { name: /Aarav Sharma/ }),
     ).toBeInTheDocument()
 
-    server.use(
-      http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
-        HttpResponse.json([{ ...RECENT[0], full_name: "Zoya Rao" }]),
-      ),
-    )
     await user.clear(screen.getByPlaceholderText(/search patients, appointments/i))
     await user.type(
       screen.getByPlaceholderText(/search patients, appointments/i),
-      "z",
+      "Zoya",
     )
 
-    // Results are keyed to the debounced query: once the new query resolves,
-    // the previous result set is fully replaced. (During the debounce window
-    // the palette may show recents for the still-empty debounced query.)
     expect(
       await screen.findByRole("option", { name: /Zoya Rao/ }),
     ).toBeInTheDocument()

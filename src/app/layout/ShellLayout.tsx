@@ -1,4 +1,5 @@
 import * as React from "react"
+import { tinykeys } from "tinykeys"
 import {
   Building2,
   CalendarDays,
@@ -606,32 +607,33 @@ export function ShellLayout({
   const sidebarCollapsedRef = React.useRef(sidebarCollapsed)
   sidebarCollapsedRef.current = sidebarCollapsed
 
-  // Global shortcuts: Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar toggle.
-  // Modifier combos never interfere with text entry or composition.
+  // Global shortcuts via tinykeys ($mod = Cmd on macOS, Ctrl elsewhere):
+  // Cmd/Ctrl+K palette, Cmd/Ctrl+\ sidebar toggle. Modifier combos never
+  // interfere with text entry or composition.
   React.useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || !(e.metaKey || e.ctrlKey)) return
-      if (e.key.toLowerCase() === "k") {
-        e.preventDefault()
-        setCommandOpen((prev) => !prev)
-      } else if (e.key === "\\") {
-        e.preventDefault()
-        const next = !sidebarCollapsedRef.current
-        setSidebarCollapsed(next)
-        writeStoredSidebarCollapsed(next)
-      }
-    }
-    const onToggleEvent = () => {
+    const toggleSidebar = () => {
       const next = !sidebarCollapsedRef.current
       setSidebarCollapsed(next)
       writeStoredSidebarCollapsed(next)
     }
+    const unsubscribeKeys = tinykeys(window, {
+      "$mod+k": (e) => {
+        if (e.repeat) return
+        e.preventDefault()
+        setCommandOpen((prev) => !prev)
+      },
+      "$mod+\\": (e) => {
+        if (e.repeat) return
+        e.preventDefault()
+        toggleSidebar()
+      },
+    })
+    const onToggleEvent = () => toggleSidebar()
     const onOpenPaletteEvent = () => setCommandOpen(true)
-    window.addEventListener("keydown", onKeyDown)
     window.addEventListener("dentallife:toggle-sidebar", onToggleEvent)
     window.addEventListener("dentallife:open-command-palette", onOpenPaletteEvent)
     return () => {
-      window.removeEventListener("keydown", onKeyDown)
+      unsubscribeKeys()
       window.removeEventListener("dentallife:toggle-sidebar", onToggleEvent)
       window.removeEventListener("dentallife:open-command-palette", onOpenPaletteEvent)
     }
@@ -745,12 +747,12 @@ export function ShellLayout({
             <button
               type="button"
               onClick={openPatientSearch}
-              aria-label="Search patients by name, OP number or phone"
+              aria-label="Search patients, appointments, or commands"
               className="flex h-9 w-full max-w-[620px] items-center gap-2.5 rounded-lg border border-border bg-surface-low/60 px-3.5 text-left text-sm text-text-muted transition-colors hover:border-border-strong hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Search className="size-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">
-                Search patients by name, OP number or phone...
+                Search patients, appointments, or commands…
               </span>
               <kbd className="hidden shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted sm:inline-block">
                 {shortcutLabel}
@@ -998,7 +1000,7 @@ function MobileBottomNav({
                   haptic("selection")
                   onSearch()
                 }}
-                aria-label="Search patients or actions"
+                aria-label="Search patients, appointments, or commands"
                 aria-haspopup="dialog"
                 className={itemClass(false)}
               >

@@ -30,10 +30,21 @@ import { Spinner } from "@/shared/ui/primitives/spinner"
 import { loadPatient } from "../api/patients"
 import {
   getRecentPatients,
+  loadPalettePatientIndex,
+  loadTodayPaletteAppointments,
+  recordPaletteSelection,
   recordRecentPatient,
   searchAppointmentsForPalette,
-  searchPatients,
+  searchClinicalText,
 } from "../api/patient-search"
+import {
+  buildPatientIndex,
+  getHighlightRanges,
+  isAmbiguousTopPair,
+  searchPatientIndex,
+  type ScoredPatientHit,
+} from "../api/patient-search-engine"
+import { Badge } from "@/shared/ui/primitives/badge"
 import { patientsKeys, patientsListPolicy, patientRecordPolicy } from "../api/query-keys"
 import { useAuth, type Capability } from "@/features/auth"
 import { useQuery } from "@tanstack/react-query"
@@ -159,12 +170,29 @@ function filterCommands(commands: PaletteCommand[], rawQuery: string): PaletteCo
   const tokens = queryTokens(rawQuery)
   if (tokens.length === 0) return commands
   const lowered = rawQuery.trim().toLowerCase()
+  const isSubsequence = (needle: string, haystack: string) => {
+    let i = 0
+    for (const ch of haystack) {
+      if (ch === needle[i]) i++
+      if (i === needle.length) return true
+    }
+    return needle.length === 0
+  }
   return commands
     .map((cmd, index) => {
       const label = cmd.label.toLowerCase()
       const haystack = `${cmd.label} ${cmd.keywords}`.toLowerCase()
-      if (!tokens.every((t) => haystack.includes(t))) return null
-      const tier = label.startsWith(tokens[0]) ? 0 : label.includes(lowered) ? 1 : 2
+      const compactLabel = label.replace(/[^a-z0-9]/g, "")
+      const substring = tokens.every((t) => haystack.includes(t))
+      const subsequence = tokens.every((t) => isSubsequence(t, compactLabel))
+      if (!substring && !subsequence) return null
+      const tier = label.startsWith(tokens[0])
+        ? 0
+        : label.includes(lowered)
+          ? 1
+          : substring
+            ? 2
+            : 3
       return { cmd, index, tier }
     })
     .filter((entry): entry is { cmd: PaletteCommand; index: number; tier: number } => entry !== null)
@@ -172,51 +200,23 @@ function filterCommands(commands: PaletteCommand[], rawQuery: string): PaletteCo
     .map((entry) => entry.cmd)
 }
 
-/** Exact-identifier-first ranking over the bounded remote result set. */
-function rankPatients(rows: QuickPatientResult[], rawQuery: string): QuickPatientResult[] {
-  const q = rawQuery.trim().toLowerCase()
-  if (!q) return rows
-  const qCode = q.replace(/[\s-]/g, "")
-  const qDigits = q.replace(/\D/g, "")
-  const tokens = queryTokens(rawQuery)
-  const tier = (p: QuickPatientResult): number => {
-    if (p.op_number.toLowerCase() === qCode) return 0
-    const phoneDigits = p.phone?.replace(/\D/g, "") ?? ""
-    if (qDigits.length >= 4 && phoneDigits.endsWith(qDigits)) return 1
-    const name = p.full_name.toLowerCase()
-    if (name.startsWith(q)) return 2
-    if (tokens.every((t) => name.includes(t))) return 3
-    if (name.includes(q)) return 4
-    return 5
-  }
-  return rows
-    .map((p, index) => ({ p, index, tier: tier(p) }))
-    .sort((a, b) => a.tier - b.tier || a.index - b.index)
-    .map((entry) => entry.p)
-}
-
-/** Safe React-composed match highlighting (exact substring only). */
+/** Safe React-composed multi-token highlighting (literal + folded matches). */
 function Highlighted({ text, query }: { text: string; query: string }) {
-  const tokens = queryTokens(query)
-  if (tokens.length === 0) return <>{text}</>
-  const lower = text.toLowerCase()
-  let best: { start: number; end: number } | null = null
-  for (const token of tokens) {
-    const start = lower.indexOf(token)
-    if (start >= 0 && (!best || start < best.start || (start === best.start && token.length > best.end - best.start))) {
-      best = { start, end: start + token.length }
-    }
-  }
-  if (!best) return <>{text}</>
-  return (
-    <>
-      {text.slice(0, best.start)}
-      <mark className="rounded-[3px] bg-primary-soft px-0.5 text-primary-hover">
-        {text.slice(best.start, best.end)}
-      </mark>
-      {text.slice(best.end)}
-    </>
-  )
+  const ranges = getHighlightRanges(text, query)
+  if (ranges.length === 0) return <>{text}</>
+  const parts: React.ReactNode[] = []
+  let cursor = 0
+  ranges.forEach((range, i) => {
+    if (range.start > cursor) parts.push(text.slice(cursor, range.start))
+    parts.push(
+      <mark key={`${range.start}-${i}`} className="rounded-[3px] bg-primary-soft px-0.5 text-primary-hover">
+        {text.slice(range.start, range.end)}
+      </mark>,
+    )
+    cursor = range.end
+  })
+  if (cursor < text.length) parts.push(text.slice(cursor))
+  return <>{parts}</>
 }
 
 // Recent patients live in patient-search.ts (session-scoped, in memory
@@ -254,32 +254,80 @@ export function PatientCommandPalette({
   const userId = authState.status === "ready" ? authState.userId : "anonymous"
   const [query, setQuery] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
+  const [composing, setComposing] = React.useState(false)
+  const [lastCommittedQuery, setLastCommittedQuery] = React.useState("")
+  const [selectedValue, setSelectedValue] = React.useState("")
+  const [pendingConfirm, setPendingConfirm] = React.useState<{ id: string; query: string } | null>(null)
+  const queryStartedAtRef = React.useRef<number | null>(null)
 
   React.useEffect(() => {
     if (!open) {
       setQuery("")
       setDebouncedQuery("")
+      setLastCommittedQuery("")
+      setSelectedValue("")
+      setPendingConfirm(null)
+      queryStartedAtRef.current = null
     }
   }, [open])
 
+  // Client index searches run on the committed query (immediate, except
+  // during IME composition — never fire searches mid-composition).
+  const committedQuery = composing ? lastCommittedQuery : query.trim()
+  const pendingConfirmId =
+    pendingConfirm && pendingConfirm.query === committedQuery ? pendingConfirm.id : null
+
+  // Server paths (appointments + clinical text) debounce 150 ms and are
+  // latest-request-wins via React Query keys + AbortSignal.
   React.useEffect(() => {
-    const trimmed = query.trim()
-    const timer = window.setTimeout(
-      () => setDebouncedQuery(trimmed),
-      trimmed ? 180 : 0,
-    )
+    const timer = window.setTimeout(() => setDebouncedQuery(committedQuery), committedQuery ? 150 : 0)
     return () => window.clearTimeout(timer)
+  }, [committedQuery])
+
+  React.useEffect(() => {
+    if (query && queryStartedAtRef.current === null) queryStartedAtRef.current = Date.now()
+    if (!query) queryStartedAtRef.current = null
   }, [query])
 
-  const searchQuery = useQuery({
-    queryKey: patientsKeys.search(identity, debouncedQuery, 10),
-    queryFn: () =>
-      searchPatients<QuickPatientResult>({
-        query: debouncedQuery,
-        limit: 10,
-        select: "id, op_number, full_name, phone",
-      }),
-    enabled: open && canViewPatients && isSupabaseConfigured && debouncedQuery.length > 0,
+  const indexQuery = useQuery({
+    queryKey: ["command-palette", "patient-index", identity],
+    queryFn: ({ signal }) => loadPalettePatientIndex(signal),
+    enabled: open && canViewPatients && isSupabaseConfigured,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
+  })
+
+  const patientIndex = React.useMemo(
+    () =>
+      indexQuery.data
+        ? buildPatientIndex(indexQuery.data.rows, indexQuery.data.lastVisitById)
+        : null,
+    [indexQuery.data],
+  )
+
+  const hits: ScoredPatientHit[] = React.useMemo(() => {
+    if (!patientIndex || !committedQuery) return []
+    return searchPatientIndex(patientIndex, committedQuery, {
+      todayIds: indexQuery.data?.todayPatientIds,
+    })
+  }, [patientIndex, committedQuery, indexQuery.data])
+
+  const todayQuery = useQuery({
+    queryKey: ["command-palette", "today-appointments", identity],
+    queryFn: ({ signal }) => loadTodayPaletteAppointments(signal),
+    enabled: open && canViewAppointments && isSupabaseConfigured && !committedQuery,
+    staleTime: 60_000,
+  })
+
+  const clinicalQuery = useQuery({
+    queryKey: ["command-palette", "clinical", identity, debouncedQuery],
+    queryFn: ({ signal }) => searchClinicalText(debouncedQuery, signal),
+    enabled:
+      open &&
+      canViewPatients &&
+      isSupabaseConfigured &&
+      debouncedQuery.trim().length >= 3,
     ...patientsListPolicy,
   })
 
@@ -301,22 +349,19 @@ export function PatientCommandPalette({
   })
   const currentPatient = currentPatientQuery.data?.patient
 
-  // Results belong to the debounced query; while the user is still typing
-  // (debounce pending) the previous query's rows are already obsolete.
-  const querySettled = debouncedQuery === query.trim()
-  const rows = React.useMemo(
-    () => (querySettled ? rankPatients(searchQuery.data?.rows ?? [], debouncedQuery) : []),
-    [searchQuery.data, debouncedQuery, querySettled],
-  )
-  const appointmentRows = querySettled ? (appointmentsQuery.data ?? []) : []
+  // Server-backed groups belong to the debounced query; while typing, the
+  // previous query's clinical/appointment rows are already obsolete.
+  const serverSettled = debouncedQuery === committedQuery
+  const clinicalRows = serverSettled ? (clinicalQuery.data ?? []) : []
+  const appointmentRows = serverSettled ? (appointmentsQuery.data ?? []) : []
+  const todayRows = !committedQuery ? (todayQuery.data ?? []) : []
   const recentPatients =
-    authState.status === "ready" && !debouncedQuery
-      ? getRecentPatients(authState.userId)
-      : []
+    authState.status === "ready" && !committedQuery ? getRecentPatients(authState.userId) : []
 
-  const error = searchQuery.isError || appointmentsQuery.isError
+  const error = indexQuery.isError
     ? "Could not search. Check your connection — commands below still work."
     : null
+
 
   const coarsePointer = React.useMemo(
     () =>
@@ -365,12 +410,38 @@ export function PatientCommandPalette({
     navigate(href)
   }
 
-  const selectPatient = (patient: QuickPatientResult) => {
+  const selectPatient = (patient: QuickPatientResult, rank = -1) => {
     if (authState.status === "ready") {
       recordRecentPatient(authState.userId, patient)
+      recordPaletteSelection(userId, {
+        len: committedQuery.length,
+        rank,
+        ms: queryStartedAtRef.current ? Date.now() - queryStartedAtRef.current : 0,
+      })
     }
     onOpenChange(false)
     navigate(`/patients/${patient.id}`)
+  }
+
+  const selectHit = (hit: ScoredPatientHit, rank: number) => {
+    // Homonym guard: when the top two results are near-equal matches with
+    // the same folded name, the first activation only focuses the row
+    // (highlighting the ambiguity); a second activation opens it. A
+    // wrong-patient open is the expensive failure mode here.
+    if (isAmbiguousTopPair(hits) && rank <= 1 && pendingConfirmId !== hit.doc.id) {
+      setPendingConfirm({ id: hit.doc.id, query: committedQuery })
+      setSelectedValue(`patient-${hit.doc.id}`)
+      return
+    }
+    selectPatient(
+      {
+        id: hit.doc.id,
+        op_number: hit.doc.op,
+        full_name: hit.doc.name,
+        phone: hit.doc.phone10 || null,
+      },
+      rank,
+    )
   }
 
   const selectAppointment = (appointmentId: string, date: string) => {
@@ -403,34 +474,76 @@ export function PatientCommandPalette({
   const showContextual = Boolean(currentPatientId && currentPatient)
   const firstName = currentPatient?.full_name.split(" ")[0]
   const hasAnyResults =
-    rows.length > 0 ||
+    hits.length > 0 ||
+    clinicalRows.length > 0 ||
+    todayRows.length > 0 ||
     appointmentRows.length > 0 ||
     authorizedActions.length > 0 ||
     authorizedNav.length > 0 ||
     recentPatients.length > 0 ||
     showContextual
-  const remoteSearching = !querySettled || searchQuery.isFetching || appointmentsQuery.isFetching
+  const remoteSearching =
+    !serverSettled ||
+    clinicalQuery.isFetching ||
+    appointmentsQuery.isFetching ||
+    (!patientIndex && indexQuery.isFetching && committedQuery.length > 0)
+
+  const availableValues = [
+    ...(showContextual && currentPatient
+      ? [
+          `current-view-${currentPatient.id}`,
+          ...(can("patients.manage")
+            ? [`current-start-visit-${currentPatient.id}`, `current-edit-${currentPatient.id}`]
+            : []),
+          ...(currentPatient.phone ? [`current-call-${currentPatient.id}`] : []),
+          ...(currentPatient.email ? [`current-email-${currentPatient.id}`] : []),
+        ]
+      : []),
+    ...todayRows.map((a) => `appointment-${a.id}`),
+    ...recentPatients.map((p) => `recent-${p.id}`),
+    ...hits.map((h) => `patient-${h.doc.id}`),
+    ...clinicalRows.map((c, i) => `clinical-${c.patient_id}-${i}`),
+    ...appointmentRows.map((a) => `appointment-${a.id}`),
+    ...(location.pathname === "/patients" && canViewPatients ? ["focus-directory-search"] : []),
+    ...authorizedActions.map((c) => `command-${c.id}`),
+    ...authorizedNav.map((c) => `nav-${c.id}`),
+  ]
+  // Selection stability: keep the user's row while it still exists.
+  const stableValue =
+    selectedValue && availableValues.includes(selectedValue) ? selectedValue : undefined
 
   return (
     <CommandDialog
       mobileSheet
       shouldFilter={false}
+      value={stableValue}
+      onValueChange={setSelectedValue}
       open={open}
       onOpenChange={onOpenChange}
       title="Command palette"
-      description="Jump to pages, run quick actions, or search patients by name, phone, or OP number"
+      description="Search patients, appointments, commands, or clinical notes"
       className="sm:max-w-xl"
     >
       <CommandInput
         placeholder="Search patients, appointments, or commands…"
         value={query}
         onValueChange={setQuery}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={(e) => {
+          setComposing(false)
+          setLastCommittedQuery(e.currentTarget.value.trim())
+        }}
         aria-label="Search patients, appointments, or commands"
       />
       <CommandList>
         {error && (
           <p role="alert" className="px-3 py-2 text-sm text-destructive">
             {error}
+          </p>
+        )}
+        {pendingConfirmId && (
+          <p role="status" className="px-3 py-1.5 text-xs text-warning-text">
+            Two patients match this name — select the right record to open it.
           </p>
         )}
 
@@ -499,6 +612,27 @@ export function PatientCommandPalette({
           </CommandGroup>
         )}
 
+        {!committedQuery && todayRows.length > 0 && (
+          <CommandGroup heading="Today's appointments">
+            {todayRows.map((appt) => (
+              <CommandItem
+                key={`today-appt-${appt.id}`}
+                value={`appointment-${appt.id}`}
+                onSelect={() => selectAppointment(appt.id, appt.date)}
+              >
+                <CalendarDays className="mr-2 size-4 text-text-muted" aria-hidden={true} />
+                <span className="truncate font-medium">{appt.patient_name}</span>
+                {appt.reason && (
+                  <span className="ml-2 hidden text-xs text-text-muted sm:inline">{appt.reason}</span>
+                )}
+                <span className="ml-auto text-xs whitespace-nowrap tabular-nums text-text-muted">
+                  {formatKolkataDateTime(appt.start_at)}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
         {recentPatients.length > 0 && (
           <CommandGroup heading="Recent patients">
             {recentPatients.map((p) => (
@@ -517,26 +651,61 @@ export function PatientCommandPalette({
           </CommandGroup>
         )}
 
-        {rows.length > 0 && (
-          <CommandGroup heading={debouncedQuery ? "Matching patients" : "Patients"}>
-            {rows.map((p) => (
+        {hits.length > 0 && (
+          <CommandGroup heading="Matching patients">
+            {hits.map((hit, rank) => (
               <CommandItem
-                key={p.id}
-                value={`patient-${p.id}`}
-                onSelect={() => selectPatient(p)}
+                key={hit.doc.id}
+                value={`patient-${hit.doc.id}`}
+                className="min-h-11"
+                onSelect={() => selectHit(hit, rank)}
               >
-                <DicebearAvatar id={p.id} name={p.full_name} className="mr-2 size-6 shrink-0" />
-                <span className="truncate font-medium">
-                  <Highlighted text={p.full_name} query={debouncedQuery} />
-                </span>
-                {p.phone && (
-                  <span className="ml-2 hidden text-xs tabular-nums text-text-muted sm:inline">
-                    <Highlighted text={p.phone} query={debouncedQuery} />
+                <DicebearAvatar id={hit.doc.id} name={hit.doc.name} className="mr-2 size-7 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate font-medium">
+                      <Highlighted text={hit.doc.name} query={committedQuery} />
+                    </span>
+                    {hit.doc.archived && <Badge variant="secondary">Archived</Badge>}
                   </span>
-                )}
-                <span className="ml-auto text-xs tabular-nums text-text-muted">
-                  <Highlighted text={p.op_number} query={debouncedQuery} />
+                  <span className="block truncate text-xs tabular-nums text-text-muted">
+                    <Highlighted text={hit.doc.secondaryLine} query={committedQuery} />
+                  </span>
                 </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
+        {clinicalRows.length > 0 && (
+          <CommandGroup heading="Visits & treatments">
+            {clinicalRows.map((hitRow, i) => (
+              <CommandItem
+                key={`clinical-${hitRow.patient_id}-${i}`}
+                value={`clinical-${hitRow.patient_id}-${i}`}
+                className="min-h-11"
+                onSelect={() =>
+                  selectPatient(
+                    {
+                      id: hitRow.patient_id,
+                      op_number: hitRow.op_number,
+                      full_name: hitRow.patient_name,
+                      phone: null,
+                    },
+                    -1,
+                  )
+                }
+              >
+                <Stethoscope className="mr-2 size-4 shrink-0 text-text-muted" aria-hidden={true} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">
+                    <Highlighted text={hitRow.patient_name} query={committedQuery} />
+                  </span>
+                  <span className="block truncate text-xs text-text-muted">
+                    {hitRow.source}: {hitRow.snippet}
+                  </span>
+                </span>
+                <span className="ml-auto text-xs tabular-nums text-text-muted">{hitRow.op_number}</span>
               </CommandItem>
             ))}
           </CommandGroup>

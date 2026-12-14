@@ -37,6 +37,8 @@ function CommandDialog({
   showCloseButton = false,
   mobileSheet = false,
   shouldFilter,
+  value,
+  onValueChange,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   shouldFilter?: boolean
@@ -45,6 +47,9 @@ function CommandDialog({
   className?: string
   showCloseButton?: boolean
   mobileSheet?: boolean
+  /** Controlled active-item value (selection stability across list updates). */
+  value?: string
+  onValueChange?: (value: string) => void
 }) {
   return (
     <Dialog {...props}>
@@ -59,6 +64,8 @@ function CommandDialog({
       >
         <Command
           shouldFilter={shouldFilter}
+          value={value}
+          onValueChange={onValueChange}
           className="[&_[cmdk-group-heading]]:text-muted-foreground **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
         >
           {children}

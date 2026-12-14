@@ -1,7 +1,6 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js"
 import { mapAuthError } from "../model/errors.ts"
 import { authCallbackError, supabase } from "../../../infrastructure/supabase/client.ts"
-import { updateUserProfile } from "../../profile/index.ts"
 import type { AuthActionError, ClinicAccessState } from "./types.ts"
 import { getWorkspacePreferences } from "../../../shared/lib/preferences.ts"
 
@@ -15,8 +14,6 @@ export interface AuthAdapter {
     email?: string
     password?: string
   }) => Promise<AuthActionError | null>
-  verifyOtp: (tokenHash: string) => Promise<{ email: string | null } | null>
-  getSessionEmail: () => Promise<{ userId: string; email: string } | null>
   onAuthChange: (
     callback: (event: AuthChangeEvent, session: Session | null) => void
   ) => () => void
@@ -62,22 +59,7 @@ export const supabaseAuthAdapter: AuthAdapter = {
     return error ? { message: error.message, status: error.status } : null
   },
 
-  async verifyOtp(tokenHash) {
-    if (!supabase) throw new Error("Authentication is not configured.")
-    const { data, error } = await supabase.auth.verifyOtp({
-      token_hash: tokenHash,
-      type: "invite",
-    })
-    if (error || !data.session) return null
-    return { email: data.session.user.email ?? null }
-  },
 
-  async getSessionEmail() {
-    if (!supabase) throw new Error("Authentication is not configured.")
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user?.invited_at || !user.email_confirmed_at || !user.email) return null
-    return { userId: user.id, email: user.email }
-  },
 
   onAuthChange(callback) {
     if (!supabase) return () => {}
@@ -130,65 +112,6 @@ export async function updateUserPassword(
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const err = await adapter.updateAuthUser({ password })
   if (err) return { ok: false, message: mapAuthError(err.message, err.status) }
-  return { ok: true }
-}
-
-export async function verifyInviteLink(
-  searchStr: string,
-  hashStr: string,
-  adapter: AuthAdapter = supabaseAuthAdapter
-): Promise<{ ok: true; email: string | null } | { ok: false; message: string }> {
-  const search = new URLSearchParams(searchStr)
-  const hash = new URLSearchParams(hashStr.replace(/^#/, ""))
-  const invalid = {
-    ok: false,
-    message: "This invitation is invalid or has expired. Ask the administrator to invite the same email again.",
-  } as const
-  if (authCallbackError || hash.has("error_description") || search.has("error_description") ||
-      hash.has("error") || search.has("error")) return invalid
-
-  const tokenHash = search.get("token_hash")
-  if (tokenHash) {
-    if (search.get("type") !== "invite") return invalid
-    const verified = await adapter.verifyOtp(tokenHash)
-    return verified ? { ok: true, email: verified.email } : invalid
-  }
-
-  // With Supabase's standard email template the SDK has already exchanged
-  // the link and removed the fragment by the time this page mounts.
-  const session = await adapter.getSessionEmail()
-  return session ? { ok: true, email: session.email } : invalid
-}
-
-export async function completeInvitedAccountSetup(
-  params: {
-    fullName: string
-    phone?: string
-    designation?: string
-    password: string
-    invitedEmail: string | null
-  },
-  adapter: AuthAdapter = supabaseAuthAdapter
-): Promise<{ ok: true } | { ok: false; message: string }> {
-  const session = await adapter.getSessionEmail()
-  if (!session || session.email !== params.invitedEmail) {
-    return { ok: false, message: "Your invitation session has changed. Reopen your invitation link." }
-  }
-
-  try {
-    await updateUserProfile(session.userId, params)
-  } catch {
-    return {
-      ok: false,
-      message: "Could not save your staff profile. Retry, or ask the administrator to finish approving your account.",
-    }
-  }
-  // A different account may have signed in on another tab during the save.
-  if ((await adapter.getSessionEmail())?.userId !== session.userId) {
-    return { ok: false, message: "Your invitation session has changed. Reopen your invitation link." }
-  }
-  const error = await adapter.updateAuthUser({ password: params.password })
-  if (error) return { ok: false, message: "Could not set your password. Try a different password or use Forgot password at sign in." }
   return { ok: true }
 }
 

@@ -130,10 +130,8 @@
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
     "additional_redirect_urls": [
-      "http://localhost:5173/create-account",
       "http://localhost:5173/reset-password",
       "http://localhost:5173/overview",
-      "http://127.0.0.1:5173/create-account",
       "http://127.0.0.1:5173/reset-password",
       "http://127.0.0.1:5173/overview",
       "http://localhost:5173/invite/accept",

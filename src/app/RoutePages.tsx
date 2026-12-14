@@ -1,9 +1,5 @@
-import { lazy, Suspense } from "react"
-import { useNavigate } from "react-router"
-import { useAuth } from "@/features/auth"
-import { notifyError } from "@/shared/lib/toast"
+import { lazy } from "react"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-import { FullPageLoading } from "./guards"
 import { useDelayedFlag } from "@/shared/lib/useDelayedFlag"
 
 export function PageLoading() {
@@ -23,11 +19,6 @@ export function PageLoading() {
 export const InviteAcceptPage = lazy(() =>
   import("@/features/auth/pages/InviteAcceptPage").then(({ InviteAcceptPage }) => ({
     default: InviteAcceptPage,
-  })),
-)
-const CreateAccountPage = lazy(() =>
-  import("@/features/auth/pages/CreateAccountPage").then(({ CreateAccountPage }) => ({
-    default: CreateAccountPage,
   })),
 )
 export const DashboardPage = lazy(() =>
@@ -81,29 +72,3 @@ export function prefetchRouteChunk(id: string): void {
   void ROUTE_CHUNKS[id]?.().catch(() => undefined)
 }
 
-export function AccountSetupRoute() {
-  const { state, email, refreshAccess, signOut } = useAuth()
-  const access = state.status === "ready" ? state.access : null
-  const navigate = useNavigate()
-
-  return (
-    <Suspense fallback={<FullPageLoading />}>
-      <CreateAccountPage
-        userEmail={email}
-        initialFullName={access?.fullName}
-        initialDesignation={access?.designation}
-        assignedRole={access?.role}
-        onCompleted={() => {
-          // Commit the auth handoff before the lazy workspace loads.
-          void navigate("/patients", { replace: true, flushSync: true })
-          void refreshAccess()
-        }}
-        onBackToLogin={() => {
-          void signOut().then(() => navigate("/login", { replace: true, flushSync: true })).catch(() =>
-            notifyError("Could not sign out. Please try again."),
-          )
-        }}
-      />
-    </Suspense>
-  )
-}

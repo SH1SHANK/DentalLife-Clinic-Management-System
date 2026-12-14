@@ -43,7 +43,6 @@ registerRoute(
         /^\/team$/,
         /^\/settings$/,
         /^\/login$/,
-        /^\/create-account$/,
         /^\/invite\/accept$/,
         /^\/reset-password$/,
         /^\/privacy$/,

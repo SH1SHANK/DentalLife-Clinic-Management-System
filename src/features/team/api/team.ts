@@ -32,8 +32,6 @@ export type StaffMemberAction =
   | "demote_to_staff"
 
 export type TeamDirectory = { requests: AccessRequestRecord[]; members: UserDirectoryRecord[] }
-type InvitationResult = { outcome: "authorized" | "existing" | "invited" }
-
 export async function loadTeamDirectory(): Promise<TeamDirectory> {
   if (!supabase) throw new Error("Database client is not configured.")
   const [members, requests] = await Promise.all([
@@ -54,12 +52,6 @@ export async function loadTeamDirectory(): Promise<TeamDirectory> {
   }
 }
 
-export function approveAccessRequest(requestId: string): Promise<InvitationResult> {
-  return invokeFunction<InvitationResult>("manage-staff", {
-    body: { action: "approve", request_id: requestId },
-  })
-}
-
 export async function rejectAccessRequest(requestId: string): Promise<void> {
   if (!supabase) throw new Error("Database client is not configured.")
   const { error } = await supabase.rpc("reject_access_request", { p_request_id: requestId })
@@ -76,19 +68,6 @@ export async function manageStaffMember(
     p_action: action,
   })
   if (error) throw error
-}
-
-export function createStaffMember(
-  params: { fullName: string; email: string; designation?: string },
-): Promise<InvitationResult> {
-  return invokeFunction<InvitationResult>("manage-staff", {
-    body: {
-      action: "create_staff",
-      full_name: params.fullName.trim(),
-      email: params.email.trim().toLowerCase(),
-      designation: params.designation?.trim() || undefined,
-    },
-  })
 }
 
 export async function submitAccessRequest(

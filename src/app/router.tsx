@@ -6,7 +6,6 @@ import { RouteErrorFallback } from "./ErrorBoundary"
 import { FullPageLoading, NotFoundPage, RequireAuthentication, RequireCapability } from "./guards"
 import { showcaseRoute } from "./showcase/showcase-route"
 import {
-  AccountSetupRoute,
   CalendarPage,
   DashboardPage,
   HomePage,
@@ -60,7 +59,6 @@ const routes: RouteObject[] = [
       { path: "/home", element: <Navigate to="/" replace /> },
       { path: "/privacy", element: <PrivacyPage /> },
       { path: "/terms", element: <TermsPage /> },
-      { path: "/create-account", element: <AccountSetupRoute /> },
       { path: "/invite/accept", element: page(<InviteAcceptPage />) },
       {
         element: <RequireAuthentication />,

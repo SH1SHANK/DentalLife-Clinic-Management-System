@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff } from "lucide-react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
@@ -51,7 +51,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
   }
 
   const isBusy = updateForm.formState.isSubmitting
-  const watchedPassword = updateForm.watch("password")
+  const watchedPassword = useWatch({ control: updateForm.control, name: "password" })
 
   return (
     <>

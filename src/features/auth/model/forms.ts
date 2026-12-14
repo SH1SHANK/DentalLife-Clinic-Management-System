@@ -50,25 +50,3 @@ export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
 export type UpdatePasswordValues = z.infer<typeof updatePasswordSchema>
 export type RequestAccessValues = z.infer<typeof requestAccessSchema>
 
-export const setupSchema = z
-  .object({
-    fullName: z
-      .string()
-      .trim()
-      .min(2, "Enter your full name.")
-      .max(120, "Full name must be 120 characters or fewer."),
-    phone: z.string().trim().max(30, "Phone number is too long.").optional(),
-    designation: z
-      .string()
-      .trim()
-      .max(100, "Designation must be 100 characters or fewer.")
-      .optional(),
-    password: z.string().min(8, "Password must be at least 8 characters."),
-    confirmPassword: z.string().min(1, "Confirm your password."),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match.",
-    path: ["confirmPassword"],
-  })
-
-export type SetupValues = z.infer<typeof setupSchema>

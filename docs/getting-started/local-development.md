@@ -7,7 +7,7 @@
 | Node.js | 26.14.x (engines `>=26.14.0 <27`) | `.nvmrc` / `.node-version` / `package.json` |
 | npm | 11.x (`>=11.21.3 <12`) | `package.json` engines |
 | Docker | current | required by the local Supabase stack |
-| Supabase CLI | 3.6.x (CI pins 3.5.0/3.6.0 — see `scripts/deploy-edge-functions.sh`) | `npx supabase@3.6.0 …` or a local install |
+| Supabase CLI | 3.6.x (deploy script default) | `scripts/deploy-edge-functions.sh` | `npx supabase@3.6.0 …` or a local install |
 | Deno | 2.9.8 | `.tool-versions`, CI setup |
 
 ## First run

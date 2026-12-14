@@ -40,7 +40,7 @@ remain loopback-only by design).
 | Shared UI / tokens | `src/shared/ui/`, `src/shared/styles/index.css`; feature-import rules enforced by `scripts/check-arch-boundaries.mjs` |
 | Database schema & RPCs | `supabase/migrations/` applied to project `ivuxbezewdyteqzeizvx`; types in `src/infrastructure/supabase/database.types.ts` |
 | Authorization | Supabase Auth identity + `public.staff` role/status via `internal.staff_role()` in RLS/RPCs |
-| Edge Functions | `supabase/functions/` (google-calendar, manage-staff, patient-files-r2, submit-access-request) via shared `_shared/clinic-edge.ts` |
+| Edge Functions | `supabase/functions/` (google-calendar, patient-files-r2, submit-access-request, clinic-invitations) via shared `_shared/clinic-edge.ts` |
 | File storage | Private R2 bucket `dentallife-patient-files-dev`; presigned URLs via Edge Function; lifecycle in `patient_files` |
 | PWA | `src/sw.ts` (prompt-update, static-only precache), `vite.config.ts` manifest |
 | CI | `.github/workflows/ci.yml` |

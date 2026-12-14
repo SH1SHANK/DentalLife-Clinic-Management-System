@@ -21,8 +21,8 @@ replacement backup system is introduced.
 
 ## Consequences and residual risk
 - Database recovery depends solely on Supabase-managed capabilities
-  under the current plan; retention and guarantees are the provider's,
-  not ours pushed.
+  under the current plan; retention and guarantees are entirely the
+  provider's — DentalLife neither holds nor promises recovery.
 - Clinical files in Cloudflare R2 are **not** covered by database
   backups. Independent restoration of either store has not been
   demonstrated and must not be assumed.

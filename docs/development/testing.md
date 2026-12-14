@@ -8,7 +8,7 @@ endpoints (`tests/guard/test-environment.ts`):
 | Unit (pure logic) | `npm run test:unit` | lib modules, API adapters, search engine golden set |
 | Component | `npm run test:component` | UI primitives/composites, forms, shell interactions (MSW) |
 | Integration | `npm run test:integration` | Full app flows: auth lifecycle, routing, dashboard/patients, record |
-| Browser E2E | `npm run test:e2e` | Playwright against an isolated local stack (builds via `vite.test.config.ts`) |
+| Browser E2E | *(retired)* | The Playwright suite was pre-Phase-12 (seeded dropped tables/`manage-staff`) and has been removed; its behaviors are covered by pgTAP + integration suites. `playwright.config.ts` + `vite.test.config.ts` remain as dormant isolation wiring guarded by tests. |
 | Database | `supabase test db` | pgTAP suites `19_`–`22_` (invariants, invitations, authz, clinical search) |
 | Edge | `cd supabase/functions && deno task test` | Shared helper security tests (CORS, auth gates) |
 | Everything | `npm run verify` | lint + arch + typecheck + `npm test` + build + audit — the CI gate |
@@ -26,6 +26,11 @@ endpoints (`tests/guard/test-environment.ts`):
   swarm-safe values; production is never a test target.
 - **Determinism:** injectable randomness (message selection, search
   ranking) is seeded in tests rather than mocked globally.
+- **Concurrency invariants** (quota atomicity, overlap exclusion, ban
+  compatibility) rest on database constraints/RPCs plus the pgTAP and
+  MSW suites. The pre-Phase-12 shell harnesses that drove them against
+  dropped tables were retired with that schema; symptoms that look like
+  races should be reproduced in pgTAP first.
 
 ## Agent-session note
 

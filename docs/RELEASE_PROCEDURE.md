@@ -33,8 +33,9 @@ deployments are prohibited.
       returned version.
    b. Deploy Edge Functions from this commit
       (`scripts/deploy-edge-functions.sh`, requires explicit
-      `SUPABASE_PROJECT_REF`), including the retired `manage-staff`
-      (410). The PR-14 migration and the updated `submit-access-request`
+      `SUPABASE_PROJECT_REF`). (Historical: this step originally also
+      deployed the retired `manage-staff` 410 stub; the function has
+      since been undeployed — see Current state.) The PR-14 migration and the updated `submit-access-request`
       function must land together: the migration alone breaks public
       access requests (deployed function still uses the anon key); the
       function alone is safe. From this moment the still-live `2a615fcb`
@@ -58,8 +59,8 @@ deployments are prohibited.
       the old frontend's approve action fail with an unmapped 500 (the
       still-deployed old Edge calling a missing RPC) instead of the
       step-b 410; dropping last means nothing can call the RPC any more:
-      the new frontend never calls it, the deployed Edge returns 410
-      before any RPC, and its execute grant was service_role-only.
+      the new frontend never calls it, the then-deployed Edge returned
+      410 before any RPC, and its execute grant was service_role-only.
       If step e must be deferred, the release is still safe — the RPC is
       unreachable; apply it in the next window.
 5. **Deploy frontend (explicit authorization required):**
@@ -110,10 +111,11 @@ deployments are prohibited.
   — i.e. PR-14 (`161912`), clinic hours (`163023`), invitations
   (`164409`), retirement drop (`180250`, applied last per step 4e;
   `authorize_staff` verified absent), and the validate-email
-  refinement. Data preserved (verified by counts); pgTAP 75/75.
+  refinement. Data preserved (verified by counts); pgTAP 79/79.
 - Edge Functions deployed: clinic-invitations v1, submit-access-request
   v2 (no-verify-jwt), google-calendar v7, patient-files-r2 v6,
-  manage-staff v12 (410 retirement, verified live).
+  manage-staff undeployed 2026-12-15 (410 stub live-verified, then
+  deleted from the project; `functions list` shows four remaining).
 - Auth configuration applied over the Management API: signup enabled,
   email confirmation ON (`mailer_autoconfirm=false`, was true),
   redirect allowlist += `/invite/accept`, `/reset-password`,

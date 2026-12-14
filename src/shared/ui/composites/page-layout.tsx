@@ -62,6 +62,3 @@ export function FormSection({
   )
 }
 
-/**
- * Settings section with consistent spacing, heading, description, and optional footer action.
- */

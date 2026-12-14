@@ -14,7 +14,6 @@
     "test:component": "vitest run src/features/*/components/*.test.tsx tests/component",
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test",
     "db:types": "supabase gen types --lang=typescript > src/infrastructure/supabase/database.types.ts.tmp && mv src/infrastructure/supabase/database.types.ts.tmp src/infrastructure/supabase/database.types.ts",
     "db:types:check": "supabase gen types --lang=typescript | diff -u src/infrastructure/supabase/database.types.ts -",
     "preview": "vite preview",

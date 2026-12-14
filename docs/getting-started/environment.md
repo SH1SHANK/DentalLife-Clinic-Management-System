@@ -48,4 +48,4 @@ still environment-specific.
 Production values live only in Supabase project secrets and the Pages
 build environment used at deploy time. Rotate by replacing the secret
 and redeploying the affected function — see
-[incident response](troubleshooting.md) for the Google-token rotation path.
+[incident response](../operations/incident-response.md) for the Google-token rotation path.

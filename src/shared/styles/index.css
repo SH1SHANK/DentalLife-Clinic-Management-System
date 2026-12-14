@@ -29,9 +29,6 @@
   --color-on-primary: #ffffff;
 
   /* ---------- Brand: secondary (pink, demoted; rare highlights only) ---------- */
-  --color-brand-secondary: #db2777; /* pink-600 */
-  --color-brand-secondary-hover: #be185d; /* pink-700 */
-  --color-brand-secondary-soft: #fdf2f8; /* pink-50 */
   /* ---------- Brand: tertiary (violet, brand panel only) ---------- */
   --color-brand-tertiary: #7c3aed; /* violet-600 */
   --color-brand-tertiary-soft: #f5f3ff; /* violet-50 */
@@ -61,9 +58,6 @@
   --color-danger-soft: #fef2f2; /* red-50 */
   --color-danger-text: #b91c1c; /* red-700 */
 
-  --color-info: #2563eb; /* blue-600 */
-  --color-info-soft: #eff6ff; /* blue-50 */
-  --color-info-text: #1d4ed8; /* blue-700 */
 
   /* ---------- Semantic appointment & treatment status pairs (Tremor ramps) ---------- */
   --status-scheduled-bg: #eff6ff;
@@ -89,7 +83,6 @@
   --color-surface-divider: #e5e7eb; /* gray-200 */
   --color-border-strong: #9ca3af; /* gray-400 */
   /* Semantic surface roles (canonical names; values alias the ladder above) */
-  --color-surface-canvas: #f3f4f6; /* gray-100 */
   --color-surface-nav: #f9fafb; /* gray-50: navigation sits between canvas and content */
   --color-surface-recessed: #f3f4f6; /* gray-100 */
   --color-surface-selected: #eff6ff; /* blue-50 */
@@ -373,7 +366,6 @@
   --shell-success: var(--color-success);
   --shell-warning: var(--color-warning);
   --shell-danger: var(--color-danger);
-  --shell-danger-solid-hover: #b91c1c; /* red-700 */
 }
 
 /* ==========================================================
@@ -626,9 +618,7 @@ html[data-motion="reduced"] *::after {
   --pf-text-base: 1rem;          /* 16px minimum everywhere */
   --pf-text-label: 0.8125rem;         /* 16px semibold */
   --pf-text-control: 0.875rem;  /* 17px input & chip text */
-  --pf-text-helper: 1rem;        /* 16px */
   --pf-control-h: 2.5rem;       /* 44px */
-  --pf-tap-min: 2.75rem;         /* 44px */
   --pf-fg: var(--color-pf-fg);              /* >= 17:1 on white */
   --pf-fg-muted: var(--color-pf-fg-muted);  /* >= 7.8:1 on white */
   --pf-border: var(--color-pf-border);      /* >= 4.6:1 on white */

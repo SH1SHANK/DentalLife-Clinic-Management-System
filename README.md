@@ -55,7 +55,7 @@ flowchart LR
   Browser -->|identity| Auth["Supabase Auth"]
   Browser -->|reads: Data API + RLS| PG[("PostgreSQL<br/>public + internal")]
   Browser -->|writes: transactional RPCs| PG
-  Browser -->|invitest files, calendar| Edge["Supabase Edge Functions"]
+  Browser -->|invites, files, calendar| Edge["Supabase Edge Functions"]
   Edge -->|service role, after re-authz| PG
   Edge -->|presign / promote| R2[("Cloudflare R2<br/>private bucket")]
   Browser -->|direct, short-lived| R2

@@ -27,8 +27,7 @@ then come back here.
 
 - Tests fail **closed** by design: any resolved Supabase endpoint that is not
   loopback aborts the suite (`tests/guard/test-environment.ts`). Fix the
-  endpoint (local stack), never the guard. Browser tests build into
-  `.playwright-build` — if imports go stale, delete that directory and rerun.
+  endpoint (local stack), never the guard.
 
 ## `supabase test db` fails after schema changes
 

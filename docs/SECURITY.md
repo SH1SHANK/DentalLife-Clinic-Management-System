@@ -133,9 +133,9 @@ Actions. No additional monitoring providers are used.
 Automated tests fail closed against production Supabase endpoints.
 
 - `tests/guard/test-environment.ts` is the single policy. A Supabase URL must be an `http`/`https` loopback endpoint; any environment value naming a hosted `*.supabase.co` or `*.supabase.com` project is refused, and any Supabase-named variable must point at loopback.
-- `vitest.config.ts`, `playwright.config.ts` and `tests/e2e/local-supabase.ts` apply it before a test is collected or a browser server starts. `tests/setup.ts` additionally wraps `fetch` and `XMLHttpRequest` so any non-loopback request throws, and re-wraps a stubbed transport.
-- The browser suite builds through `vite.test.config.ts` into `.playwright-build` and reads environment files only from `tests/e2e/env`, so a concurrent regular build can neither overwrite its assets nor leak a production endpoint into its bundle. The regular build refuses to write into the test directory, and the test build refuses to write anywhere else.
-- `scripts/lib/local-supabase.sh` refuses a hosted project and any non-loopback API or database host. Playwright fixture cleanup runs through the container the suite resolved rather than through a CLI call that `SUPABASE_DB_URL` can redirect.
+- `vitest.config.ts` and the (dormant) `playwright.config.ts` / `tests/e2e/local-supabase.ts` apply it before a test is collected or a browser server starts. `tests/setup.ts` additionally wraps `fetch` and `XMLHttpRequest` so any non-loopback request throws, and re-wraps a stubbed transport.
+- The test build (`vite.test.config.ts`) writes only into `.playwright-build` and reads environment files only from `tests/e2e/env`, so a concurrent regular build can neither overwrite its assets nor leak a production endpoint into its bundle. The regular build refuses to write into the test directory, and the test build refuses to write anywhere else. (The Playwright spec suite itself was retired as pre-Phase-12 legacy; see `docs/development/testing.md`.)
+- `scripts/lib/local-supabase.sh` refuses a hosted project and any non-loopback API or database host, resolving containers itself rather than through a CLI call that `SUPABASE_DB_URL` can redirect.
 - Regression coverage lives in `tests/integration/test-environment-guard.test.ts`.
 
 ## Private files and external access
@@ -164,13 +164,12 @@ with pinned `search_path`; frontend capability checks are usability only.
 | File reserve/finalize/archive | ✗ | ✗ | ✗ | ✗ | ✓ Edge+RPC | ✓ | ✓ | ✓ |
 | File permanent delete | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ Edge+RPC | ✓ | ✓ |
 | Staff own-profile read/edit | ✗ | ✗ | ✗ | ✗ | ✓ (column-limited) | ✓ | ✓ | ✓ |
-| Staff directory / role / status changes | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ (`change_staff`, Edge approve) | ✓ (+ admin-role mgmt) | ✓ |
+| Staff directory / role / status changes | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ (`change_staff`) | ✓ (+ admin-role mgmt) | ✓ |
 | Access requests read/decide | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ |
 | Access-request submission RPC | ✗ after PR-14 | ✗ after PR-14 | via Edge only | via Edge only | via Edge only | via Edge only | via Edge only | ✓ (only path after PR-14) |
 | Clinic settings read | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ |
 | Clinic settings update | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ RPC (+audit) | ✓ RPC | ✓ |
 | Audit log (`internal.audit_logs`) | ✗ | ✗ | ✗ | ✗ | ✗ direct; ✓ via `visit_amendments` view | same | same | ✓ |
-| Edge: manage-staff | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | n/a |
 | Edge: patient-files-r2 | ✗ | ✗ | ✗ | ✗ | ✓ active | ✓ | ✓ | n/a |
 | Edge: google-calendar | ✗ | ✗ | ✗ | ✗ | ✓ status/actions | ✓ | ✓ | n/a |
 | Edge: submit-access-request | ✓ public, validated + quota RPC | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | executes RPC server-side |

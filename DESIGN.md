@@ -6,10 +6,10 @@ colors:
   primary-hover: "#1d4ed8"
   primary-active: "#1e40af"
   primary-soft: "#eff6ff"
-  secondary-pink: "#c94b86"
-  tertiary-plum: "#58356d"
-  success: "#2f855a"
-  warning: "#c97a16"
+  secondary-pink: "#db2777"
+  tertiary-plum: "#7c3aed"
+  success: "#059669"
+  warning: "#d97706"
   danger: "#c53030"
   background: "#f9fafb"
   surface: "#ffffff"
@@ -107,8 +107,7 @@ components:
 Name: DentalLife
 Colors: primary: blue-600 #2563eb (hover #1d4ed8); semantic status inks (success emerald, warning amber, danger red, category hues) — canonical values in `src/shared/styles/index.css`
 Fonts: Outfit Variable (display, headline); Manrope Variable (body, label)
-Spacing: xs 4px, sm 12px, md 24px, lg 40px, xl 64px
-Radius: sm 3px, md 6px, lg 10px, xl 14px, pill 9999px
+Spacing/radius: use the `--space-*`/`--radius-*` scales in `src/shared/styles/index.css` (single source; this spec defers to the stylesheet)
 North Star: "The Evidence Journal"
 Rules:
 - The One Accent Rule. Blue marks action and currency, and may tint one functional band per screen (masthead or day track); data graphics may use the status inks.
@@ -119,7 +118,7 @@ Rules:
 - The No-Halo Rule. No zero-offset colored glow, no inset bevel, no gradient fill on controls.
 Elevation:
 - Overlay: 0 0 0 1px rgb(39 45 53 / 0.1), 0 10px 28px -14px rgb(39 45 53 / 0.28) (`--shadow-overlay` token)
-- Focus: 2px primary ring at 20% opacity via `focus-visible:ring-2 ring-primary/20` utilities (see Input/Button primitives)
+- Focus: 2px primary ring via `focus-visible:ring-2` — `ring-primary/20` (Input), `/30` (Button)
 Don't:
 - Don't put shadows on cards, sections, or tables; shadows belong to floating layers only.
 - Don't build equal stat-card rows for metrics.

@@ -546,13 +546,6 @@ export function AdministrationTab() {
           values — are recorded by the backend. Audit records are read-only and are never edited
           or deleted from this interface.
         </p>
-        <SettingsDisclosure title="Backup & retention" description="How recovery is operated.">
-          <p className="text-sm leading-relaxed text-text-muted">
-            Backup and retention are operated at deployment level. DentalLife does not display
-            backup timestamps or claim restore guarantees it cannot verify here — ask your clinic
-            administrator or hosting provider for the current backup status.
-          </p>
-        </SettingsDisclosure>
       </SettingsGroup>
 
       <section aria-label="System details" className="rounded-xl border border-border bg-surface">

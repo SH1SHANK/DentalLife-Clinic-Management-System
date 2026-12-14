@@ -84,7 +84,8 @@ deployments are prohibited.
   Rollback (or the rollback API). The previous deployment remains
   compatible because migrations are additive-only by policy.
 - Database rollback is a separate, deliberate operation (see
-  `docs/RECOVERY_RUNBOOK.md`); never assume a frontend rollback reverts
+  `docs/SECURITY.md` Super Admin recovery for account-level recovery);
+  never assume a frontend rollback reverts
   schema or external side effects (Google Calendar invitations, files).
   Specific forward-recovery for the retirement drop: if a post-release
   rollback to `2a615fcb` is ever required, first recreate
@@ -118,14 +119,17 @@ deployments are prohibited.
   redirect allowlist += `/invite/accept`, `/reset-password`,
   password minimum 8. Google + passkey (RP = production domain)
   were already enabled and verified live with the owner.
-- **Backup waiver (owner, 15 Dec 2026):** the release proceeded under
-  an explicit owner risk waiver. Since then the `dentallife-backups`
-  bucket was created with a 35-day expiry lifecycle, and
-  `scripts/setup-backup-secrets.sh` + the `backup-restore-test`
-  workflow were added. Still pending owner action: run the wizard
-  (scoped R2 tokens + DB URL + passphrase into GitHub secrets), then
-  dispatch Daily backup and Backup restore test. The waiver does not
-  extend to further schema releases until a restore passes.
+- **Custom backup infrastructure: REMOVED FROM PROJECT SCOPE —
+  OWNER DIRECTIVE (15 Dec 2026).** The application-managed backup
+  system (dedicated R2 bucket, workflows, wizard, restore tooling)
+  was removed entirely; the bucket was verified empty and deleted,
+  and no backup secrets ever existed in GitHub. DentalLife therefore
+  maintains no separate application-managed backup system. What
+  remains is whatever Supabase-managed protection the current plan
+  provides for the database, unchanged by this cleanup; clinical
+  files in Cloudflare R2 are **not** covered by database backups, and
+  independent restoration has not been demonstrated. It is not a
+  release gate for this cleanup.
 - Pre-release DB gate for future releases: `supabase test db` (all
   pgTAP suites) must pass on the isolated stack after a fresh
   `supabase db reset`.

@@ -42,7 +42,7 @@ remain loopback-only by design).
 | Edge Functions | `supabase/functions/` (google-calendar, manage-staff, patient-files-r2, submit-access-request) via shared `_shared/clinic-edge.ts` |
 | File storage | Private R2 bucket `dentallife-patient-files-dev`; presigned URLs via Edge Function; lifecycle in `patient_files` |
 | PWA | `src/sw.ts` (prompt-update, static-only precache), `vite.config.ts` manifest |
-| CI / backup | `.github/workflows/ci.yml`, `.github/workflows/backup.yml` + `scripts/backup.sh` |
+| CI | `.github/workflows/ci.yml` |
 | Deployment | Cloudflare Pages project above; `_headers`/`_redirects` in `public/` |
 
 ## Findings
@@ -733,6 +733,34 @@ separate async chunk excluded from precache.
   (wizard), Super Admin recovery custodians + drill cadence,
   privileged-action (session-theft) risk acceptance, legal readiness.
 
+### PR-28 — Scope simplification: custom backup removed, legal simplified · OWNER DIRECTIVE · Closed
+- **Custom backup infrastructure removed entirely:** `scripts/backup.sh`,
+  `scripts/setup-backup-secrets.sh`, `backup.yml`,
+  `backup-restore-test.yml`, and `docs/RECOVERY_RUNBOOK.md` deleted
+  (Super Admin recovery + observability essentials moved into
+  `SECURITY.md`). The `dentallife-backups` R2 bucket was verified
+  empty, its lifecycle rule removed, and the bucket deleted; no
+  backup tokens were ever created and no GitHub backup secrets ever
+  existed, so no credential cleanup was required. Clinical-file
+  bucket and all production storage credentials untouched.
+  Supabase-managed protections are retained exactly as the current
+  plan provides — not modified, not claimed beyond that.
+- **Operational distinction (stated once, plainly):** DentalLife has
+  no application-managed backup system, custom RPO/RTO, or scheduled
+  restoration. Independent recovery of database or R2 clinical files
+  has **not** been demonstrated and must not be assumed.
+- **Legal documentation simplified** (`/privacy`, `/terms`): Chennai,
+  Tamil Nadu, India context; governing-law/jurisdiction clause
+  removed; no invented entity, registration, contacts, retention
+  periods, or compliance claims (draft status retained). Third-party
+  notices updated (MiniSearch, tinykeys, zxcvbn-ts). Terms now direct
+  users to their own continuity arrangements without implying an
+  app-managed backup.
+- **Maintenance programme (lightweight):** weekly availability +
+  Edge error-log review; monthly dependency audit; per-release gates
+  per RELEASE_PROCEDURE; quarterly Super Admin recovery drill.
+  No backup-workflow checks remain.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):
@@ -782,7 +810,7 @@ dark (patient form labels/values/tokens correct) via Ardia.
 | Data integrity | PASS WITH ACCEPTED LIMITATIONS | Invariants/state machine documented and DB-tested (overlap, transitions, terminals, revision locks, cross-patient FKs); **recovery still unproven** — no backup has run (PR-02), so this passes for current demo-scale data only |
 | Quality | PASS | Full gate set green from fresh install; CI enforces the same; pgTAP current-schema suite restored |
 | UX / PWA | PASS | PR-11 palette debt eliminated with regression guard; SW routes/update/cache verified (offline reload limitation noted above); mobile spot-checks clean; auth experience redesigned per PR-19 and browser-verified light/dark/mobile |
-| Operational | **BLOCKED** | PR-02 backup activation + isolated restore exercise (exact owner checklist in RECOVERY_RUNBOOK); PR-10 recovery custody confirmation |
+| Operational | **BLOCKED (legal/custody)** | Custom backup removed from scope (PR-28); Super Admin recovery custody + legal decisions open |
 | Legal & privacy | **BLOCKED** | PR-09 owner/counsel approval, retention periods, jurisdiction/entity details; authoritative-source research still unreachable from this environment (exact failures recorded) |
 
 **Release recommendation (Pass II):** the release candidate is deeply

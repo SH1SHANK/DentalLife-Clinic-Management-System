@@ -21,8 +21,9 @@ export function PrivacyPage() {
           This Privacy Policy explains how DentalLife Clinic Management System
           (&ldquo;DentalLife&rdquo;) collects, uses, stores, and protects
           information when clinic staff and administrators use the application
-          and its optional Google integrations. DentalLife is operated by the
-          clinic for its own staff; the clinic is responsible for the patient
+          and its optional Google integrations. DentalLife is operated for a
+          dental clinic in Chennai, Tamil Nadu, India, for its own staff;
+          the clinic is responsible for the patient
           and staff information processed in the system. Infrastructure
           providers acting as processors are listed in section 4.
         </p>
@@ -128,8 +129,8 @@ export function PrivacyPage() {
               and clinical records are retained for the period the clinic
               determines under applicable professional and legal record-keeping
               obligations; records are not automatically deleted by the system.
-              Backup copies, when enabled by the clinic operator, are retained
-              on a rolling daily basis and expire after a defined period.
+              The clinic remains responsible for its own record-keeping and
+              continuity arrangements.
             </p>
           </section>
 

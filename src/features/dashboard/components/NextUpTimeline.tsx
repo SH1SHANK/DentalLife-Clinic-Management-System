@@ -510,7 +510,7 @@ export function NextUpTimeline({
                         {item.featuredLabel && (
                           <span
                             className={cn(
-                              "text-[10px] leading-4 font-semibold tracking-[0.08em] uppercase",
+                              "hidden text-[10px] leading-4 font-semibold tracking-[0.08em] uppercase sm:inline",
                               item.kind === "overdue"
                                 ? "text-warning-text"
                                 : "text-primary-hover",

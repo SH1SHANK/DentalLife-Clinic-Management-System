@@ -26,8 +26,9 @@ invitation, access request, and membership:
   window. Expiry defaults to 72h (1h–7d configurable). Concurrent creates
   for one email serialize on a per-email advisory lock.
 - `validate_invitation` is minimal-disclosure: only a valid (`ok`) token
-  returns recipient/role/message/inviter details; expired, revoked,
-  consumed and unknown tokens return just `valid`/`reason`/`expires_at`.
+  returns recipient/role/message/inviter details plus the bound `email`
+  (used to prefill the locked invite form); expired, revoked, consumed
+  and unknown tokens return just `valid`/`reason`/`expires_at`.
 - A linked access request is locked and validated at invitation creation
   (exists, email match, not rejected) and locked again at acceptance, so
   a concurrent rejection cannot race membership provisioning.

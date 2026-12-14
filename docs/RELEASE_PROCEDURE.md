@@ -96,23 +96,33 @@ deployments are prohibited.
 - Edge Functions are versioned independently; redeploy from the matching
   commit's `supabase/functions/` if a function rollback is required.
 
-## Current state (14 Dec 2026, production-readiness programme)
+## Current state (15 Dec 2026, production release executed)
 
-- Production: `2a615fcb` (13.4.1/13.5-era ad-hoc dirty upload).
-- HEAD: production-readiness programme commits on top of 13.6.2, **not yet
-  deployed** — awaiting explicit final release authorization.
-- Applied remotely (additive; safe for the current production frontend):
-  through `20261214154354_production_fk_indexes`.
-- Prepared, not applied: `20261214161912_submit_access_request_service_role_only`
-  (PR-14, with its coordinated Edge Function change — ship together per
-  step 4), `20261214163023_clinic_hours_enforcement` (PR-15), and
-  `20261214164409_clinic_invitations` (invitation-first onboarding, with
-  the `clinic-invitations` + updated `submit-access-request` Edge
-  Functions), and `20261214180250_retire_authorize_staff` (drops the
-  legacy direct-provisioning RPC; the retired manage-staff actions
-  return 410). All were verified on an isolated local stack (all four
-  replayed cleanly; pgTAP 73/73 across suites 19–21 at HEAD); none is
-  applied to the primary database.
-- Pre-release DB gate: `supabase test db` (all pgTAP suites in
-  `supabase/tests/`) must pass on the isolated stack after a fresh
-  `supabase db reset`, before authorization.
+- Production frontend: deployed in the coordinated release window
+  (first `96fb1c5e` from `24a8e3f`, followed by fix deployments for
+  the invite-email prefill, SW navigation fallback, OAuth token
+  recovery, experience polish, and zxcvbn password estimation; the
+  Pages deployment list is authoritative for the active id).
+  Previous deployment `2a615fcb` retained as rollback target, subject
+  to the forward-recovery note in Rollback for the RPC drop.
+- Applied remotely: through `20261215090000_validate_invitation_returns_email`
+  — i.e. PR-14 (`161912`), clinic hours (`163023`), invitations
+  (`164409`), retirement drop (`180250`, applied last per step 4e;
+  `authorize_staff` verified absent), and the validate-email
+  refinement. Data preserved (verified by counts); pgTAP 75/75.
+- Edge Functions deployed: clinic-invitations v1, submit-access-request
+  v2 (no-verify-jwt), google-calendar v7, patient-files-r2 v6,
+  manage-staff v12 (410 retirement, verified live).
+- Auth configuration applied over the Management API: signup enabled,
+  email confirmation ON (`mailer_autoconfirm=false`, was true),
+  redirect allowlist += `/invite/accept`, `/reset-password`,
+  password minimum 8. Google + passkey (RP = production domain)
+  were already enabled and verified live with the owner.
+- **Backup waiver (owner, 15 Dec 2026):** the release proceeded under
+  an explicit owner risk waiver — no `dentallife-backups` bucket,
+  scoped credentials, GitHub secrets, or demonstrated restore exist
+  yet. This waives only this release's gate; completing backup +
+  isolated restore remains mandatory before further schema releases.
+- Pre-release DB gate for future releases: `supabase test db` (all
+  pgTAP suites) must pass on the isolated stack after a fresh
+  `supabase db reset`.

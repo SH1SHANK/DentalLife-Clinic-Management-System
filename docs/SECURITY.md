@@ -27,7 +27,7 @@ unlocked browser, a compromised device, or XSS. XSS surface is minimal
 (enforced CSP, no `dangerouslySetInnerHTML` sinks in `src`), sessions use
 short-lived access tokens with rotation, and deactivation is immediately
 effective server-side (Auth ban + `staff_role()` denial, browser-verified).
-Accepted residual risk: whoever holds a logged-in admin session on an
+Deployment authorization (15 Dec 2026) did **not** constitute acceptance of this risk; it remains an open owner decision. Accepted residual risk: whoever holds a logged-in admin session on an
 unlocked device holds admin authority until deactivation. Mitigations are
 operational: device lock, passkey sign-in, prompt revocation per
 `RECOVERY_RUNBOOK.md` (Super Admin identity recovery).

@@ -596,6 +596,54 @@ while still prepared/unapplied, so release ordering is unchanged.
   for a single-owner clinic; no custom MFA). Revisit when a second
   admin is appointed.
 
+### PR-25 — Experience polish: password strength, messages, states, errors · P2 · Deployed + live-verified
+- **Password strength (zxcvbn-ts):** hand-rolled entropy estimator
+  replaced with @zxcvbn-ts minimum-cost decomposition (leet +
+  Levenshtein dictionary, keyboard graphs, dates, repeats, sequences),
+  lazy-loaded via dynamic import into one named async chunk
+  (1,679 kB raw / 853 kB gzip), verified absent from the entry static
+  graph and excluded from precache (password creation is online-bound).
+  The old model mis-scored `Password1!` Strong, `p@ssw0rd2026!`
+  Excellent, `abcabcabcabc` Fair; zxcvbn rates all <= Fair (live-
+  verified: leet sample shows Fair + "similar to a commonly used
+  password"). User context (email/name parts) penalized; 150 ms
+  debounced hook with stale-result guard; meter renders nothing on
+  chunk failure and never on sign-in. Enforced policy (8+ chars +
+  match) unchanged, shown as its own checklist.
+- **Contextual catalogue:** 40 typed local messages (12 discovery /
+  8 productivity / 6 security / 6 workflow / 8 personality), every
+  feature claim validated against the implementation. Permission-
+  aware selection (public auth surfaces can never receive admin or
+  clinical guidance), no-immediate-repeat, injectable randomness.
+  AuthDiscoveryMessage rotates under sign-in / set-password / invite
+  creation with crossfade, hidden/hover/focus pause, reduced-motion
+  handling, reserved height, and timer cleanup.
+- **Loading/empty states:** shared LoadingState with contextual
+  per-route labels ("Checking your clinic access...", "Opening the
+  patient directory...", "Retrieving clinical documents...") and
+  delayed tips; shared EmptyState primitive adopted by patient
+  record, directory, calendar, and team surfaces with the specified
+  contextual copy and preserved permission gating. Stale "delivery
+  state" invitation copy fixed.
+- **Error family:** kinds (400/401/403/404/409/429/5xx/network/
+  offline/session-expired/failed-import/render) with calm copy and
+  per-kind icons; App + route + shell boundaries; sanitized
+  allowlist diagnostics with copy feedback (route ids/OP numbers/
+  emails scrubbed); CopyFeedbackButton adopted by the share panel.
+- **Live-found SW defect (fixed dfdd821/f451a4c):** precache miss
+  returned Response.error() (total ERR_FAILED outage), and the
+  network fallback via /index.html hit Pages' 308 to / which Chrome
+  rejects for navigations; fallback now fetches /. Reproduced and
+  regression-verified in production Ardia by deleting the precache
+  under the active worker.
+- **Invite token recovery (e02e07a):** sessionStorage does not
+  reliably survive OAuth redirects or new-tab confirmations, which
+  stranded invitees at a paste-the-link prompt after Continue with
+  Google. Token now mirrors to localStorage, cleared on
+  accept/terminal/switch.
+Totals: app tests 345/345, precache 2383 KiB (22.4% headroom, budget
+unchanged), initial JS ~143 kB gzip + ~1 kB.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):
@@ -603,7 +651,7 @@ Fresh-install build after vendor splitting (gzip):
 | Budget | Limit | Measured | Headroom |
 | --- | --- | --- | --- |
 | Initial JS (entry + vendor-react + vendor-supabase) | 200 kB gzip | 18.1 + 68.2 + 56.8 = **143.0 kB** | 28% |
-| Precache total | 3072 KiB raw | **2357 KiB** (65 entries) | 23.3% |
+| Precache total | 3072 KiB raw | **2383 KiB** (64 entries) | 22.4% |
 | Largest lazy route chunk (phone-validation chunk) | 120 kB gzip | 79.8 kB | 33% |
 | Dashboard / form / profile lazy chunks | 60 kB gzip each | 23–25 kB | >55% |
 

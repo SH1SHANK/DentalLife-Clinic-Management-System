@@ -23,17 +23,17 @@ export function ClinicalQuickActions({
   className?: string
 }) {
   const tileClass =
-    "group flex min-h-[72px] w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left transition-[background-color,border-color] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.99] motion-reduce:active:scale-100"
+    "group flex min-h-[72px] w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.99] motion-reduce:active:scale-100"
 
   const arrow = (
     <ArrowRight
       aria-hidden="true"
-      className="ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-out motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100"
+      className="ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100"
     />
   )
 
   const iconBox =
-    "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-out motion-safe:group-hover:-translate-y-px"
+    "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px"
 
   return (
     <section aria-label="Quick actions" className={cn("grid gap-3 @sm:grid-cols-3", className)}>

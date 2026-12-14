@@ -26,6 +26,30 @@ function formatUpdatedAt(dataUpdatedAt: number): string {
   return formatMinutes12h(minutes)
 }
 
+/** Meaningful relative freshness, e.g. "Just updated" / "Updated 3 min ago". */
+function formatFreshness(dataUpdatedAt: number, now: Date): string {
+  if (dataUpdatedAt <= 0) return "Not updated yet"
+  const diffMinutes = Math.max(
+    0,
+    Math.floor((now.getTime() - dataUpdatedAt) / 60_000),
+  )
+  if (diffMinutes < 1) return "Just updated"
+  if (diffMinutes === 1) return "Updated 1 min ago"
+  if (diffMinutes < 60) return `Updated ${diffMinutes} min ago`
+  return `Updated ${formatUpdatedAt(dataUpdatedAt)}`
+}
+
+function formatUpdatedTooltip(dataUpdatedAt: number): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: CLINIC_TIMEZONE,
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(new Date(dataUpdatedAt))
+}
+
 export function DashboardGreeting({
   derived,
   now,
@@ -130,9 +154,7 @@ export function DashboardGreeting({
               refreshFailed ? "text-warning-text" : "text-text-muted",
             )}
           >
-            {dataUpdatedAt > 0
-              ? `Updated ${formatUpdatedAt(dataUpdatedAt)}`
-              : "Not updated yet"}
+            {formatFreshness(dataUpdatedAt, now)}
           </span>
           <Button
             type="button"
@@ -144,7 +166,7 @@ export function DashboardGreeting({
             aria-busy={isFetching || undefined}
             title={
               dataUpdatedAt > 0
-                ? `Refresh · last updated ${formatUpdatedAt(dataUpdatedAt)}`
+                ? `Refresh · last updated ${formatUpdatedTooltip(dataUpdatedAt)}`
                 : "Refresh today's appointments"
             }
             className="size-7 text-text-muted transition-colors duration-150 hover:text-foreground"
@@ -156,8 +178,16 @@ export function DashboardGreeting({
           </Button>
         </div>
         {refreshFailed && (
-          <p className="mt-0.5 text-xs text-text-muted">
-            Couldn’t refresh — showing older data.
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted @sm:justify-end">
+            <span>Couldn’t refresh — showing older data.</span>
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isFetching}
+              className="rounded-sm font-semibold text-primary underline-offset-4 transition-colors duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              Retry
+            </button>
           </p>
         )}
         <span className="sr-only" role="status">

@@ -415,15 +415,23 @@ export function DashboardPage() {
                   onNewAppointment={openNewAppointment}
                   className={cn(ENTRANCE, "[animation-delay:80ms] order-1")}
                 />
-                <UpcomingAppointments
-                  groups={derived.upcomingGroups}
-                  hasFeaturedFuture={derived.featuredFutureId !== null}
-                  hasMoreUpcoming={derived.hasMoreUpcoming}
-                  canBookAppointments={canBookAppointments}
-                  onSelect={setDetailsAppt}
-                  onNewAppointment={openNewAppointment}
-                  className={cn(ENTRANCE, "[animation-delay:120ms] order-3")}
-                />
+                {/* When Next Up already features the only future
+                    appointment, its compact agenda footer replaces this
+                    card entirely; the card returns when more exist. */}
+                {!(
+                  derived.featuredFutureId &&
+                  derived.upcomingGroups.length === 0
+                ) && (
+                  <UpcomingAppointments
+                    groups={derived.upcomingGroups}
+                    hasFeaturedFuture={derived.featuredFutureId !== null}
+                    hasMoreUpcoming={derived.hasMoreUpcoming}
+                    canBookAppointments={canBookAppointments}
+                    onSelect={setDetailsAppt}
+                    onNewAppointment={openNewAppointment}
+                    className={cn(ENTRANCE, "[animation-delay:120ms] order-3")}
+                  />
+                )}
               </div>
               <div className="contents @lg:flex @lg:min-w-0 @lg:flex-col @lg:gap-5">
                 <TodayOverview

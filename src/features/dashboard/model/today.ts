@@ -395,11 +395,13 @@ export function buildGreeting(params: {
     pickVariant(variants, `${seedBase}|${category}`)
 
   const nextFuture = derived.nextFuture
-  const nextFuturePhrase = nextFuture
-    ? nextFuture.date === addDaysToKey(derived.todayKey, 1)
-      ? ` Your next appointment is tomorrow at ${apptTimeLabel(nextFuture)}.`
-      : ` Your next appointment is on ${formatUpcomingHeading(nextFuture.date, derived.todayKey)} at ${apptTimeLabel(nextFuture)}.`
-    : ""
+  // Next Up already features the next future appointment prominently, so
+  // the greeting only acknowledges it in passing when it is tomorrow —
+  // never repeating the full appointment details shown below.
+  const nextFuturePhrase =
+    nextFuture && nextFuture.date === addDaysToKey(derived.todayKey, 1)
+      ? " You're ready for tomorrow."
+      : ""
 
   let category = "remaining"
   let briefing = ""
@@ -429,11 +431,11 @@ export function buildGreeting(params: {
         category,
         n === 1
           ? [
-              "Today's appointments are complete. One visit record still needs your attention.",
+              "Today's appointments are complete, with one visit record still pending.",
               "Today's work is done, but one visit record is still outstanding.",
             ]
           : [
-              `Today's appointments are complete. ${n} visit records still need your attention.`,
+              `Today's appointments are complete, with ${n} visit records still pending.`,
               `Today's work is done, but ${n} visit records are still outstanding.`,
             ],
       )
@@ -467,7 +469,7 @@ export function buildGreeting(params: {
     category = "clear-schedule"
     const opening = pick(category, [
       "A quieter day ahead. Your schedule is clear for now.",
-      "Your schedule is clear today. You're ready for any walk-ins.",
+      "Nothing is booked today. You're ready for any walk-ins.",
     ])
     briefing = opening + nextFuturePhrase
   } else if (derived.remaining === 0) {

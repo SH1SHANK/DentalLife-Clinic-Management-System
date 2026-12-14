@@ -133,7 +133,7 @@ export function TodayOverview({
                 <span
                   key={segment.key}
                   title={`${segment.label}: ${segment.count}`}
-                  className="h-full transition-[width] duration-300 ease-out"
+                  className="h-full transition-[width] duration-[400ms] ease-[var(--ease-out)]"
                   style={{ width: `${pct(segment.count)}%`, ...segment.style }}
                 />
               ))}
@@ -166,11 +166,11 @@ export function TodayOverview({
         </>
       )}
 
-      <div className="mt-4 border-t border-border pt-3.5">
-        <h3 className="text-[11px] leading-4 font-semibold tracking-[0.08em] text-text-muted uppercase">
-          Needs attention
-        </h3>
-        {hasAttention ? (
+      {hasAttention ? (
+        <div className="mt-4 border-t border-border pt-3.5">
+          <h3 className="text-[11px] leading-4 font-semibold tracking-[0.08em] text-text-muted uppercase">
+            Needs attention
+          </h3>
           <ul className="mt-2.5 space-y-2">
             {derived.overdue.length > 0 && (
               <li>
@@ -223,13 +223,13 @@ export function TodayOverview({
               </li>
             )}
           </ul>
-        ) : (
-          <p className="mt-2 flex items-center gap-1.5 text-[13px] leading-5 text-text-muted">
-            <Check aria-hidden="true" className="size-4 shrink-0 text-success-text" />
-            Nothing needs your attention.
-          </p>
-        )}
-      </div>
+        </div>
+      ) : (
+        <p className="mt-3 flex items-center gap-1.5 text-[13px] leading-5 text-text-muted">
+          <Check aria-hidden="true" className="size-4 shrink-0 text-success-text" />
+          Nothing needs your attention.
+        </p>
+      )}
 
       <div id="today-activity" className="mt-4 scroll-mt-24 border-t border-border pt-3.5">
         <div className="flex items-center justify-between gap-2">
@@ -260,7 +260,10 @@ export function TodayOverview({
             No completed or cancelled appointments yet today.
           </p>
         ) : (
-          <ul className="mt-1 divide-y divide-border">
+          <ul
+            key={activityExpanded ? "expanded" : "preview"}
+            className="mt-1 divide-y divide-border motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-[250ms]"
+          >
             {activityItems.map((appt) => (
               <li key={appt.id} className="flex items-center gap-2.5 py-2.5">
                 <DicebearAvatar
@@ -271,11 +274,19 @@ export function TodayOverview({
                 <span className="min-w-0 flex-1">
                   <Link
                     to={`/patients/${appt.patient_id}`}
+                    title={appt.patient_name}
                     className="block truncate text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                   >
                     {appt.patient_name}
                   </Link>
-                  <span className="block truncate text-xs text-text-muted tabular-nums">
+                  <span
+                    title={
+                      appt.reason
+                        ? `${appt.timeLabel}–${appt.endLabel} · ${appt.reason}`
+                        : undefined
+                    }
+                    className="block text-xs leading-4 text-text-muted tabular-nums [overflow-wrap:anywhere]"
+                  >
                     {appt.timeLabel}–{appt.endLabel}
                     {appt.reason ? ` · ${appt.reason}` : ""}
                   </span>

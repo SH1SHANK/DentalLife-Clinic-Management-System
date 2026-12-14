@@ -18,6 +18,7 @@ import { cn } from "@/shared/lib/utils"
 import type { NormalizedAppointment } from "@/features/appointments"
 import { SectionHeading } from "./SectionHeading"
 import {
+  addDaysToKey,
   clinicDateBlockParts,
   formatUpcomingHeading,
   type NextUpItem,
@@ -59,6 +60,10 @@ function FutureAppointmentPreview({
   onView: (appt: NormalizedAppointment) => void
 }) {
   const block = clinicDateBlockParts(appt.date)
+  const relativeDay =
+    appt.date === addDaysToKey(todayKey, 1)
+      ? "Tomorrow"
+      : formatUpcomingHeading(appt.date, todayKey)
   return (
     <button
       type="button"
@@ -91,6 +96,7 @@ function FutureAppointmentPreview({
           OP {appt.patient_op}
           {appt.reason ? ` · ${appt.reason}` : ""}
         </span>
+        <span className="block truncate text-xs text-text-muted">{relativeDay}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         <span className="text-sm font-semibold tabular-nums">{appt.timeLabel}</span>
@@ -231,17 +237,11 @@ export function NextUpTimeline({
   const completedOnlyDay =
     derived.completed > 0 && derived.cancelled === 0 && derived.noShow === 0
 
-  const settledParts = [
-    derived.completed > 0 ? `${derived.completed} completed` : null,
-    derived.cancelled > 0 ? `${derived.cancelled} cancelled` : null,
-    derived.noShow > 0 ? `${derived.noShow} no-show` : null,
-  ].filter(Boolean)
+  // Counts live in Today's Overview; this supporting line stays concise.
   const allDoneBody = completedOnlyDay
-    ? derived.completed === 1
-      ? "Today’s one appointment is complete."
-      : `All ${derived.completed} appointments for today are complete.`
-    : settledParts.length > 0
-      ? `Today is settled — ${settledParts.join(", ")}.`
+    ? "Today’s appointments are complete."
+    : derived.total > 0
+      ? "Nothing remains on today’s schedule."
       : "No appointments remain today."
 
   const attentionBody =
@@ -258,6 +258,24 @@ export function NextUpTimeline({
     : showAllDone
       ? "all-done"
       : (derived.emptyKind ?? "none")
+
+  // The featured future appointment plus, when nothing else is scheduled
+  // this week, a compact agenda footer replaces the standalone empty
+  // Upcoming Appointments card.
+  const futurePreview = derived.nextFuture ? (
+    <>
+      <FutureAppointmentPreview
+        appt={derived.nextFuture}
+        todayKey={derived.todayKey}
+        onView={onViewDetails}
+      />
+      {derived.featuredFutureId && derived.upcomingGroups.length === 0 && (
+        <p className="mt-4 border-t border-border-subtle pt-3 text-xs text-text-muted">
+          No additional appointments in the next 7 days.
+        </p>
+      )}
+    </>
+  ) : null
 
   return (
     <section
@@ -325,13 +343,7 @@ export function NextUpTimeline({
                   </div>
                 </div>
               </div>
-              {derived.nextFuture && (
-                <FutureAppointmentPreview
-                  appt={derived.nextFuture}
-                  todayKey={derived.todayKey}
-                  onView={onViewDetails}
-                />
-              )}
+              {futurePreview}
             </>
           )}
 
@@ -350,13 +362,7 @@ export function NextUpTimeline({
                   </p>
                 </div>
               </div>
-              {derived.nextFuture && (
-                <FutureAppointmentPreview
-                  appt={derived.nextFuture}
-                  todayKey={derived.todayKey}
-                  onView={onViewDetails}
-                />
-              )}
+              {futurePreview}
             </>
           )}
 
@@ -386,13 +392,7 @@ export function NextUpTimeline({
                   )}
                 </div>
               </div>
-              {derived.nextFuture && (
-                <FutureAppointmentPreview
-                  appt={derived.nextFuture}
-                  todayKey={derived.todayKey}
-                  onView={onViewDetails}
-                />
-              )}
+              {futurePreview}
             </>
           )}
 
@@ -422,13 +422,7 @@ export function NextUpTimeline({
                   )}
                 </div>
               </div>
-              {derived.nextFuture && (
-                <FutureAppointmentPreview
-                  appt={derived.nextFuture}
-                  todayKey={derived.todayKey}
-                  onView={onViewDetails}
-                />
-              )}
+              {futurePreview}
             </>
           )}
         </div>
@@ -502,6 +496,7 @@ export function NextUpTimeline({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <Link
                           to={`/patients/${appt.patient_id}`}
+                          title={appt.patient_name}
                           className={cn(
                             "min-w-0 truncate underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm",
                             item.featured
@@ -524,7 +519,16 @@ export function NextUpTimeline({
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-[13px] leading-5 text-text-muted">
+                      <p
+                        title={[
+                          `OP ${appt.patient_op}`,
+                          appt.reason,
+                          item.relativeLabel,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        className="line-clamp-2 text-[13px] leading-5 text-text-muted"
+                      >
                         <span className="tabular-nums">OP {appt.patient_op}</span>
                         {appt.reason ? ` · ${appt.reason}` : ""}
                         {` · ${item.relativeLabel}`}

@@ -66,6 +66,14 @@ export interface TodayDerivation {
   emptyKind: TodayEmptyKind | null
   /** First scheduled appointment after today (bounded week window). */
   nextFuture: NormalizedAppointment | null
+  /**
+   * Appointment featured inside Next Up's completed-day preview. It is
+   * excluded from the Upcoming Appointments preview so the same future
+   * appointment never renders twice on the dashboard.
+   */
+  featuredFutureId: string | null
+  /** True when more future appointments exist beyond the preview cap. */
+  hasMoreUpcoming: boolean
   upcomingGroups: UpcomingGroup[]
 }
 
@@ -208,8 +216,18 @@ export function deriveToday(params: {
     .sort(compareStartThenId)
   const nextFuture = futureSorted[0] ?? null
 
+  // When today has no actionable appointments, Next Up features the next
+  // future appointment as its preview; exclude that exact appointment
+  // from Upcoming Appointments so it is never shown twice.
+  const featuredFutureId =
+    nextUpItems.length === 0 ? (futureSorted[0]?.id ?? null) : null
+  const upcomingPool = featuredFutureId
+    ? futureSorted.filter((a) => a.id !== featuredFutureId)
+    : futureSorted
+  const hasMoreUpcoming = upcomingPool.length > 5
+
   const groupsMap = new Map<string, NormalizedAppointment[]>()
-  for (const appt of futureSorted.slice(0, 5)) {
+  for (const appt of upcomingPool.slice(0, 5)) {
     const list = groupsMap.get(appt.date) ?? []
     list.push(appt)
     groupsMap.set(appt.date, list)
@@ -233,8 +251,43 @@ export function deriveToday(params: {
     activity,
     emptyKind,
     nextFuture,
+    featuredFutureId,
+    hasMoreUpcoming,
     upcomingGroups,
   }
+}
+
+export interface ClinicDateBlockParts {
+  /** "Tue" */
+  weekdayShort: string
+  /** "15" */
+  dayNumber: string
+  /** "Dec" */
+  monthShort: string
+}
+
+/** Calendar-block parts for a YYYY-MM-DD clinic date key. */
+export function clinicDateBlockParts(dateKey: string): ClinicDateBlockParts {
+  const [y, m, d] = dateKey.split("-").map(Number)
+  const date = new Date(Date.UTC(y, m - 1, d, 12))
+  const fmt = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", ...options }).format(date)
+  return {
+    weekdayShort: fmt({ weekday: "short" }),
+    dayNumber: fmt({ day: "numeric" }),
+    monthShort: fmt({ month: "short" }),
+  }
+}
+
+/** Compact overview header label, e.g. "Mon, 14 Dec". */
+export function formatShortClinicDate(dateKey: string): string {
+  const [y, m, d] = dateKey.split("-").map(Number)
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(new Date(Date.UTC(y, m - 1, d, 12)))
 }
 
 /** "Tomorrow · Tuesday, 15 December" / "Wednesday, 16 December". */
@@ -324,7 +377,7 @@ function greetingWord(nowMinutes: number): string {
   return "Welcome back"
 }
 
-const BUSY_REMAINING_THRESHOLD = 8
+const BUSY_REMAINING_THRESHOLD = 5
 const APPROACHING_WINDOW_MINUTES = 30
 
 export function buildGreeting(params: {
@@ -366,6 +419,39 @@ export function buildGreeting(params: {
             `${n} appointments are past their scheduled end. Resolve them when you're ready.`,
           ],
     )
+  } else if (derived.completedWithoutVisit.length > 0) {
+    // Documentation outstanding outranks cheerful completion messaging:
+    // a completed appointment without a visit record is unfinished work.
+    category = "documentation-outstanding"
+    const n = derived.completedWithoutVisit.length
+    if (derived.remaining === 0) {
+      briefing = pick(
+        category,
+        n === 1
+          ? [
+              "Today's appointments are complete. One visit record still needs your attention.",
+              "Today's work is done, but one visit record is still outstanding.",
+            ]
+          : [
+              `Today's appointments are complete. ${n} visit records still need your attention.`,
+              `Today's work is done, but ${n} visit records are still outstanding.`,
+            ],
+      )
+    } else {
+      const opening = pick(
+        category,
+        n === 1
+          ? [
+              "One completed visit still needs its record.",
+              "A completed appointment is still waiting for its visit record.",
+            ]
+          : [
+              `${n} completed visits still need their records.`,
+              `${n} completed appointments are still waiting for visit records.`,
+            ],
+      )
+      briefing = `${opening} You have ${derived.remaining} ${appointmentsWord(derived.remaining)} remaining today.`
+    }
   } else if (derived.current.length > 0) {
     category = "scheduled-now"
     const first = derived.current[0]
@@ -380,8 +466,8 @@ export function buildGreeting(params: {
   } else if (derived.total === 0) {
     category = "clear-schedule"
     const opening = pick(category, [
+      "A quieter day ahead. Your schedule is clear for now.",
       "Your schedule is clear today. You're ready for any walk-ins.",
-      "Nothing is booked today. You're ready for any walk-ins.",
     ])
     briefing = opening + nextFuturePhrase
   } else if (derived.remaining === 0) {
@@ -402,8 +488,8 @@ export function buildGreeting(params: {
     ) {
       category = "all-completed"
       const opening = pick(category, [
-        "That's a wrap for today's appointments. Well done.",
-        "Every appointment today is complete. Well done.",
+        "That's a wrap for today.",
+        "All done for today.",
       ])
       briefing = opening + nextFuturePhrase
     } else if (
@@ -447,8 +533,8 @@ export function buildGreeting(params: {
     if (derived.remaining >= BUSY_REMAINING_THRESHOLD) {
       category = "busy-day"
       briefing = pick(category, [
-        `A full day ahead, with ${derived.remaining} ${appointmentsWord(derived.remaining)} remaining today.`,
-        `A busy schedule today — ${derived.remaining} ${appointmentsWord(derived.remaining)} still to come.`,
+        `You have a full schedule today, with ${derived.remaining} appointments remaining.`,
+        `A full schedule today — ${derived.remaining} appointments still to come.`,
       ])
     } else if (
       minutesUntil !== null &&
@@ -456,10 +542,14 @@ export function buildGreeting(params: {
       minutesUntil <= APPROACHING_WINDOW_MINUTES
     ) {
       category = "approaching"
-      briefing = pick(category, [
-        `Your next appointment is scheduled in ${minutesUntil} ${minutesUntil === 1 ? "minute" : "minutes"}.`,
+      const opening = pick(category, [
+        `Your next appointment is in ${minutesUntil} ${minutesUntil === 1 ? "minute" : "minutes"}.`,
         `Your next appointment starts in ${minutesUntil} ${minutesUntil === 1 ? "minute" : "minutes"}.`,
       ])
+      briefing =
+        derived.remaining > 1
+          ? `${opening} You have ${derived.remaining} appointments remaining today.`
+          : opening
     } else if (nowMinutes < OPD_START_HOUR * 60 && featuredAppt) {
       category = "first-later"
       briefing = pick(category, [

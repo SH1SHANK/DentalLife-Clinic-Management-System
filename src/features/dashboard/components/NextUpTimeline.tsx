@@ -5,9 +5,10 @@ import {
   Ban,
   CalendarDays,
   CalendarPlus,
-  ChevronRight,
+  CheckCircle2,
   Ellipsis,
   Stethoscope,
+  TriangleAlert,
   User,
 } from "lucide-react"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
@@ -17,6 +18,7 @@ import { cn } from "@/shared/lib/utils"
 import type { NormalizedAppointment } from "@/features/appointments"
 import { SectionHeading } from "./SectionHeading"
 import {
+  clinicDateBlockParts,
   formatUpcomingHeading,
   type NextUpItem,
   type TodayDerivation,
@@ -42,6 +44,68 @@ function useTimelineLimit<T extends HTMLElement>() {
   return { ref, limit }
 }
 
+/**
+ * Proper next-appointment preview used when today's actionable work is
+ * done (or the day is clear): calendar date block, avatar, identity,
+ * prominent time, and a clear View appointment action.
+ */
+function FutureAppointmentPreview({
+  appt,
+  todayKey,
+  onView,
+}: {
+  appt: NormalizedAppointment
+  todayKey: string
+  onView: (appt: NormalizedAppointment) => void
+}) {
+  const block = clinicDateBlockParts(appt.date)
+  return (
+    <button
+      type="button"
+      onClick={() => onView(appt)}
+      aria-label={`View appointment with ${appt.patient_name} on ${formatUpcomingHeading(appt.date, todayKey)} at ${appt.timeLabel}`}
+      className="group mt-4 flex w-full items-center gap-3.5 rounded-xl border border-border bg-surface px-3.5 py-3 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span
+        aria-hidden="true"
+        className="flex size-14 shrink-0 flex-col items-center justify-center rounded-lg bg-primary-soft text-primary-hover"
+      >
+        <span className="text-[10px] leading-3 font-semibold tracking-[0.08em] uppercase">
+          {block.weekdayShort}
+        </span>
+        <span className="font-heading text-xl leading-6 font-semibold tabular-nums">
+          {block.dayNumber}
+        </span>
+        <span className="text-[10px] leading-3">{block.monthShort}</span>
+      </span>
+      <DicebearAvatar
+        id={appt.patient_id}
+        name={appt.patient_name}
+        className="size-10 shrink-0"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium underline-offset-4 group-hover:underline">
+          {appt.patient_name}
+        </span>
+        <span className="block truncate text-xs text-text-muted tabular-nums">
+          OP {appt.patient_op}
+          {appt.reason ? ` · ${appt.reason}` : ""}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        <span className="text-sm font-semibold tabular-nums">{appt.timeLabel}</span>
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+          View appointment
+          <ArrowRight
+            aria-hidden="true"
+            className="size-3.5 transition-transform duration-150 motion-safe:group-hover:translate-x-[3px]"
+          />
+        </span>
+      </span>
+    </button>
+  )
+}
+
 export function NextUpTimeline({
   derived,
   canManagePatients,
@@ -51,6 +115,7 @@ export function NextUpTimeline({
   onResolve,
   onReschedule,
   onCancel,
+  onRecordVisit,
   onNewAppointment,
   className,
 }: {
@@ -62,6 +127,7 @@ export function NextUpTimeline({
   onResolve: (appt: NormalizedAppointment) => void
   onReschedule: (appt: NormalizedAppointment) => void
   onCancel: (appt: NormalizedAppointment) => void
+  onRecordVisit: (appt: NormalizedAppointment) => void
   onNewAppointment: () => void
   className?: string
 }) {
@@ -154,12 +220,51 @@ export function NextUpTimeline({
     )
   }
 
+  const docOutstanding = derived.completedWithoutVisit
+  const daySettled =
+    items.length === 0 && derived.total > 0 && derived.remaining === 0
+  const showAttentionSummary = daySettled && docOutstanding.length > 0
+  const showAllDone =
+    daySettled &&
+    docOutstanding.length === 0 &&
+    derived.emptyKind !== "cancelled"
+  const completedOnlyDay =
+    derived.completed > 0 && derived.cancelled === 0 && derived.noShow === 0
+
+  const settledParts = [
+    derived.completed > 0 ? `${derived.completed} completed` : null,
+    derived.cancelled > 0 ? `${derived.cancelled} cancelled` : null,
+    derived.noShow > 0 ? `${derived.noShow} no-show` : null,
+  ].filter(Boolean)
+  const allDoneBody = completedOnlyDay
+    ? derived.completed === 1
+      ? "Today’s one appointment is complete."
+      : `All ${derived.completed} appointments for today are complete.`
+    : settledParts.length > 0
+      ? `Today is settled — ${settledParts.join(", ")}.`
+      : "No appointments remain today."
+
+  const attentionBody =
+    docOutstanding.length === 1
+      ? completedOnlyDay
+        ? "Today’s appointments are complete, but one visit record is still outstanding."
+        : "Today’s appointments are settled, but one visit record is still outstanding."
+      : completedOnlyDay
+        ? `Today’s appointments are complete, but ${docOutstanding.length} visit records are still outstanding.`
+        : `Today’s appointments are settled, but ${docOutstanding.length} visit records are still outstanding.`
+
+  const emptyStateKey = showAttentionSummary
+    ? `attention-${docOutstanding.length}`
+    : showAllDone
+      ? "all-done"
+      : (derived.emptyKind ?? "none")
+
   return (
     <section
       id="next-up"
       aria-labelledby="next-up-title"
       className={cn(
-        "min-w-0 scroll-mt-24 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5",
+        "min-w-0 scroll-mt-24 rounded-xl border border-border bg-surface p-4 sm:p-5",
         className,
       )}
     >
@@ -179,115 +284,152 @@ export function NextUpTimeline({
       />
 
       {items.length === 0 ? (
-        <div className="mt-4">
-          {derived.emptyKind === "completed" && (
-            <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-4 py-4">
-              <p className="font-heading text-[15px] font-semibold text-foreground">
-                You’re all caught up.
-              </p>
-              <p className="mt-0.5 text-[13px] leading-5 text-text-muted">
-                {derived.completed === 1
-                  ? "Today’s scheduled appointment is complete."
-                  : `All ${derived.completed} scheduled appointments for today are complete.`}
-              </p>
+        <div
+          key={emptyStateKey}
+          className="mt-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
+        >
+          {showAttentionSummary && (
+            <>
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning-text">
+                  <TriangleAlert aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-heading text-base leading-6 font-semibold text-foreground">
+                    {docOutstanding.length === 1
+                      ? "One last thing to take care of"
+                      : "Visit records to complete"}
+                  </p>
+                  <p className="mt-0.5 text-sm leading-5 text-text-muted">
+                    {attentionBody}
+                  </p>
+                  <div className="mt-3">
+                    {docOutstanding.length === 1 && canManagePatients ? (
+                      <Button size="sm" onClick={() => onRecordVisit(docOutstanding[0])}>
+                        Record visit
+                      </Button>
+                    ) : (
+                      <Button asChild variant="secondary" size="sm">
+                        <a
+                          href="#today-activity"
+                          onClick={() =>
+                            window.dispatchEvent(
+                              new CustomEvent("dentallife:today-expand-activity"),
+                            )
+                          }
+                        >
+                          Review visit records
+                        </a>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
               {derived.nextFuture && (
-                <button
-                  type="button"
-                  onClick={() => onViewDetails(derived.nextFuture!)}
-                  className="group mt-3 flex w-full items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-left transition-colors duration-150 hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <DicebearAvatar
-                    id={derived.nextFuture.patient_id}
-                    name={derived.nextFuture.patient_name}
-                    className="size-9 shrink-0"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium group-hover:underline">
-                      {derived.nextFuture.patient_name}
-                    </span>
-                    <span className="block truncate text-xs text-text-muted tabular-nums">
-                      Next · {formatUpcomingHeading(derived.nextFuture.date, derived.todayKey)} ·{" "}
-                      {derived.nextFuture.timeLabel}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-                  />
-                </button>
+                <FutureAppointmentPreview
+                  appt={derived.nextFuture}
+                  todayKey={derived.todayKey}
+                  onView={onViewDetails}
+                />
               )}
-              <a
-                href="#today-activity"
-                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-              >
-                View today’s activity
-                <ArrowRight aria-hidden="true" className="size-3.5" />
-              </a>
-            </div>
+            </>
+          )}
+
+          {showAllDone && (
+            <>
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-text">
+                  <CheckCircle2 aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-heading text-base leading-6 font-semibold text-foreground">
+                    All done for today.
+                  </p>
+                  <p className="mt-0.5 text-sm leading-5 text-text-muted tabular-nums">
+                    {allDoneBody}
+                  </p>
+                </div>
+              </div>
+              {derived.nextFuture && (
+                <FutureAppointmentPreview
+                  appt={derived.nextFuture}
+                  todayKey={derived.todayKey}
+                  onView={onViewDetails}
+                />
+              )}
+            </>
           )}
 
           {derived.emptyKind === "clear" && (
-            <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-4 py-4">
-              <p className="font-heading text-[15px] font-semibold text-foreground">
-                A clear schedule today.
-              </p>
-              <p className="mt-0.5 text-[13px] leading-5 text-text-muted">
-                There are no appointments scheduled for today.
-              </p>
-              {canBookAppointments && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="mt-3"
-                  onClick={onNewAppointment}
-                >
-                  <CalendarPlus aria-hidden="true" /> New appointment
-                </Button>
+            <>
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted">
+                  <CalendarDays aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-heading text-base leading-6 font-semibold text-foreground">
+                    Your schedule is clear.
+                  </p>
+                  <p className="mt-0.5 text-sm leading-5 text-text-muted">
+                    A quieter day ahead — no appointments are scheduled for today.
+                  </p>
+                  {canBookAppointments && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={onNewAppointment}
+                    >
+                      <CalendarPlus aria-hidden="true" /> New appointment
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {derived.nextFuture && (
+                <FutureAppointmentPreview
+                  appt={derived.nextFuture}
+                  todayKey={derived.todayKey}
+                  onView={onViewDetails}
+                />
               )}
-            </div>
+            </>
           )}
 
           {derived.emptyKind === "cancelled" && (
-            <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-4 py-4">
-              <p className="font-heading text-[15px] font-semibold text-foreground">
-                No remaining appointments.
-              </p>
-              <p className="mt-0.5 text-[13px] leading-5 text-text-muted">
-                Today’s scheduled appointments have been cancelled.
-              </p>
-              {canBookAppointments && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="mt-3"
-                  onClick={onNewAppointment}
-                >
-                  <CalendarPlus aria-hidden="true" /> New appointment
-                </Button>
+            <>
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted">
+                  <CalendarDays aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-heading text-base leading-6 font-semibold text-foreground">
+                    No remaining appointments.
+                  </p>
+                  <p className="mt-0.5 text-sm leading-5 text-text-muted">
+                    Today’s scheduled appointments have been cancelled.
+                  </p>
+                  {canBookAppointments && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={onNewAppointment}
+                    >
+                      <CalendarPlus aria-hidden="true" /> New appointment
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {derived.nextFuture && (
+                <FutureAppointmentPreview
+                  appt={derived.nextFuture}
+                  todayKey={derived.todayKey}
+                  onView={onViewDetails}
+                />
               )}
-            </div>
-          )}
-
-          {derived.emptyKind === "settled" && (
-            <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-4 py-4">
-              <p className="font-heading text-[15px] font-semibold text-foreground">
-                You’re all caught up.
-              </p>
-              <p className="mt-0.5 text-[13px] leading-5 text-text-muted tabular-nums">
-                No appointments remain today · {derived.completed} completed
-                {derived.cancelled > 0 ? ` · ${derived.cancelled} cancelled` : ""}
-                {derived.noShow > 0 ? ` · ${derived.noShow} no-show` : ""}.
-              </p>
-              <a
-                href="#today-activity"
-                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-              >
-                View today’s activity
-                <ArrowRight aria-hidden="true" className="size-3.5" />
-              </a>
-            </div>
+            </>
           )}
         </div>
       ) : (
@@ -298,7 +440,10 @@ export function NextUpTimeline({
               return (
                 <li
                   key={appt.id}
-                  className="group [animation-fill-mode:backwards] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
+                  className={cn(
+                    "group [animation-fill-mode:backwards] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200",
+                    index > 0 && "border-t border-border-subtle",
+                  )}
                   style={{ animationDelay: `${index * 30}ms` }}
                 >
                   <div
@@ -314,7 +459,8 @@ export function NextUpTimeline({
                     <div className="flex w-[58px] shrink-0 flex-col items-end sm:w-[68px]">
                       <span
                         className={cn(
-                          "font-heading text-[15px] leading-5 font-semibold tracking-[-0.01em] tabular-nums",
+                          "font-heading leading-5 font-semibold tracking-[-0.01em] tabular-nums",
+                          item.featured ? "text-[17px]" : "text-[15px]",
                           item.kind === "overdue"
                             ? "text-warning-text"
                             : "text-foreground",
@@ -335,7 +481,8 @@ export function NextUpTimeline({
                       <span className="absolute inset-y-[-12px] w-px bg-border" />
                       <span
                         className={cn(
-                          "relative mt-1.5 size-2.5 shrink-0 rounded-full ring-2 ring-surface transition-transform duration-150 motion-safe:group-hover:scale-125",
+                          "relative mt-1.5 shrink-0 rounded-full ring-2 ring-surface transition-transform duration-150 motion-safe:group-hover:scale-125",
+                          item.featured ? "size-3" : "size-2.5",
                           item.kind === "overdue"
                             ? "bg-warning"
                             : item.featured || item.kind === "current"
@@ -348,7 +495,7 @@ export function NextUpTimeline({
                     <DicebearAvatar
                       id={appt.patient_id}
                       name={appt.patient_name}
-                      className="size-10 shrink-0"
+                      className={cn("shrink-0", item.featured ? "size-11" : "size-9")}
                     />
 
                     <div className="min-w-0 flex-1">

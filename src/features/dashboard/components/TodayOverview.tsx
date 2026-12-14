@@ -1,19 +1,13 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { Check, ChevronDown, TriangleAlert } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, TriangleAlert } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { cn } from "@/shared/lib/utils"
 import type { NormalizedAppointment } from "@/features/appointments"
 import { SectionHeading } from "./SectionHeading"
 import { StatusChip } from "./StatusChip"
-import type { TodayDerivation } from "../model/today"
-
-function progressStatement(derived: TodayDerivation): string {
-  if (derived.total === 0) return "No appointments scheduled today."
-  const noun = derived.total === 1 ? "appointment" : "appointments"
-  return `${derived.completed} of ${derived.total} ${noun} completed.`
-}
+import { formatShortClinicDate, type TodayDerivation } from "../model/today"
 
 export function TodayOverview({
   derived,
@@ -38,9 +32,16 @@ export function TodayOverview({
     [visitAppointmentIds],
   )
 
+  // Next Up's attention summary can ask for the full activity list.
+  React.useEffect(() => {
+    const expand = () => setActivityExpanded(true)
+    window.addEventListener("dentallife:today-expand-activity", expand)
+    return () =>
+      window.removeEventListener("dentallife:today-expand-activity", expand)
+  }, [])
+
   const total = derived.total
-  const pct = (count: number) =>
-    total === 0 ? 0 : (count / total) * 100
+  const pct = (count: number) => (total === 0 ? 0 : (count / total) * 100)
 
   const segments = [
     { key: "completed", count: derived.completed, label: "Completed", style: { backgroundColor: "var(--status-completed-fg)" } },
@@ -49,6 +50,13 @@ export function TodayOverview({
     ...(derived.noShow > 0
       ? [{ key: "no-show", count: derived.noShow, label: "No-show", style: { backgroundColor: "var(--status-no-show-fg)" } }]
       : []),
+  ]
+
+  const metrics = [
+    { label: "Completed", value: derived.completed },
+    { label: "Remaining", value: derived.remaining },
+    { label: "Cancelled", value: derived.cancelled },
+    ...(derived.noShow > 0 ? [{ label: "No-show", value: derived.noShow }] : []),
   ]
 
   const activityItems = activityExpanded
@@ -68,7 +76,7 @@ export function TodayOverview({
       }
       if (!canManagePatients) return null
       return (
-        <Button size="sm" onClick={() => onRecordVisit(appt)}>
+        <Button size="sm" variant="secondary" onClick={() => onRecordVisit(appt)}>
           Record visit
         </Button>
       )
@@ -81,119 +89,136 @@ export function TodayOverview({
     )
   }
 
+  const attentionRowClass =
+    "group flex items-center gap-2.5 rounded-lg bg-warning-soft/70 px-3 py-2.5 ring-1 ring-warning/25 transition-colors duration-150 hover:bg-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
   return (
     <section
       aria-labelledby="overview-title"
       className={cn(
-        "min-w-0 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5",
+        "min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5",
         className,
       )}
     >
-      <SectionHeading id="overview-title" title="Today’s overview" />
+      <SectionHeading
+        id="overview-title"
+        title="Today’s overview"
+        meta={formatShortClinicDate(derived.todayKey)}
+      />
 
-      <p className="mt-3 text-sm leading-5 text-text-muted tabular-nums">
-        {progressStatement(derived)}
-      </p>
-
-      <div
-        role="img"
-        aria-label={
-          total === 0
-            ? "No appointments scheduled today."
-            : `${derived.completed} completed, ${derived.remaining} remaining, ${derived.cancelled} cancelled${derived.noShow > 0 ? `, ${derived.noShow} no-show` : ""} of ${total} appointments today.`
-        }
-        className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-surface-high"
-      >
-        {total === 0 ? (
-          <span className="h-full w-full bg-border-subtle" />
-        ) : (
-          segments
-            .filter((segment) => segment.count > 0)
-            .map((segment) => (
-              <span
-                key={segment.key}
-                title={`${segment.label}: ${segment.count}`}
-                className="h-full transition-[width] duration-300 ease-out"
-                style={{ width: `${pct(segment.count)}%`, ...segment.style }}
-              />
-            ))
-        )}
-      </div>
-
-      <dl
-        className={cn(
-          "mt-3.5 grid gap-2",
-          derived.noShow > 0 ? "grid-cols-4" : "grid-cols-3",
-        )}
-      >
-        <div>
-          <dd className="font-heading text-xl leading-6 font-semibold text-foreground tabular-nums">
-            {derived.completed}
-          </dd>
-          <dt className="text-[11px] leading-4 font-medium tracking-[0.06em] text-text-muted uppercase">
-            Completed
-          </dt>
-        </div>
-        <div>
-          <dd className="font-heading text-xl leading-6 font-semibold text-foreground tabular-nums">
-            {derived.remaining}
-          </dd>
-          <dt className="text-[11px] leading-4 font-medium tracking-[0.06em] text-text-muted uppercase">
-            Remaining
-          </dt>
-        </div>
-        <div>
-          <dd className="font-heading text-xl leading-6 font-semibold text-foreground tabular-nums">
-            {derived.cancelled}
-          </dd>
-          <dt className="text-[11px] leading-4 font-medium tracking-[0.06em] text-text-muted uppercase">
-            Cancelled
-          </dt>
-        </div>
-        {derived.noShow > 0 && (
-          <div>
-            <dd className="font-heading text-xl leading-6 font-semibold text-foreground tabular-nums">
-              {derived.noShow}
-            </dd>
-            <dt className="text-[11px] leading-4 font-medium tracking-[0.06em] text-text-muted uppercase">
-              No-show
-            </dt>
+      {total === 0 ? (
+        <p className="mt-3 text-sm leading-5 text-text-muted">
+          No appointments scheduled today.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 flex items-baseline gap-2.5">
+            <span className="font-heading text-[28px] leading-8 font-semibold tracking-[-0.02em] text-foreground tabular-nums">
+              {derived.completed}
+              <span className="text-text-muted"> / {total}</span>
+            </span>
+            <span className="text-[13px] leading-5 text-text-muted">
+              {total === 1 ? "Appointment completed" : "Appointments completed"}
+            </span>
           </div>
-        )}
-      </dl>
+
+          <div
+            role="img"
+            aria-label={`${derived.completed} completed, ${derived.remaining} remaining, ${derived.cancelled} cancelled${derived.noShow > 0 ? `, ${derived.noShow} no-show` : ""} of ${total} appointments today.`}
+            className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-surface-high"
+          >
+            {segments
+              .filter((segment) => segment.count > 0)
+              .map((segment) => (
+                <span
+                  key={segment.key}
+                  title={`${segment.label}: ${segment.count}`}
+                  className="h-full transition-[width] duration-300 ease-out"
+                  style={{ width: `${pct(segment.count)}%`, ...segment.style }}
+                />
+              ))}
+          </div>
+
+          <dl
+            className={cn(
+              "mt-3 grid gap-2",
+              metrics.length === 4 ? "grid-cols-4" : "grid-cols-3",
+            )}
+          >
+            {metrics.map((metric) => (
+              <div key={metric.label}>
+                <dd
+                  className={cn(
+                    "font-heading text-lg leading-6 tabular-nums",
+                    metric.value > 0
+                      ? "font-semibold text-foreground"
+                      : "font-medium text-text-muted",
+                  )}
+                >
+                  {metric.value}
+                </dd>
+                <dt className="text-[11px] leading-4 font-medium tracking-[0.04em] text-text-muted">
+                  {metric.label}
+                </dt>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
 
       <div className="mt-4 border-t border-border pt-3.5">
         <h3 className="text-[11px] leading-4 font-semibold tracking-[0.08em] text-text-muted uppercase">
           Needs attention
         </h3>
         {hasAttention ? (
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-2.5 space-y-2">
             {derived.overdue.length > 0 && (
               <li>
-                <a
-                  href="#next-up"
-                  className="group flex items-center gap-2 rounded-md text-[13px] leading-5 font-medium text-warning-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="min-w-0">
-                    {derived.overdue.length}{" "}
-                    {derived.overdue.length === 1 ? "appointment" : "appointments"}{" "}
-                    past their scheduled end
+                <a href="#next-up" className={attentionRowClass}>
+                  <TriangleAlert
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-warning-text"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] leading-5 font-semibold text-foreground">
+                      Past-due appointments
+                    </span>
+                    <span className="block text-xs leading-4 text-text-muted tabular-nums">
+                      {derived.overdue.length}{" "}
+                      {derived.overdue.length === 1 ? "appointment" : "appointments"}{" "}
+                      past their scheduled end.
+                    </span>
                   </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-warning-text transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
+                  />
                 </a>
               </li>
             )}
             {derived.completedWithoutVisit.length > 0 && (
               <li>
-                <a
-                  href="#today-activity"
-                  className="group flex items-center gap-2 rounded-md text-[13px] leading-5 font-medium text-warning-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
-                  <span className="min-w-0">
-                    {derived.completedWithoutVisit.length} completed without a
-                    visit record
+                <a href="#today-activity" className={attentionRowClass}>
+                  <TriangleAlert
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-warning-text"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] leading-5 font-semibold text-foreground">
+                      Visit records pending
+                    </span>
+                    <span className="block text-xs leading-4 text-text-muted tabular-nums">
+                      {derived.completedWithoutVisit.length} completed{" "}
+                      {derived.completedWithoutVisit.length === 1
+                        ? "appointment requires"
+                        : "appointments require"}{" "}
+                      documentation.
+                    </span>
                   </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-warning-text transition-transform duration-150 motion-safe:group-hover:translate-x-0.5"
+                  />
                 </a>
               </li>
             )}
@@ -255,10 +280,8 @@ export function TodayOverview({
                     {appt.reason ? ` · ${appt.reason}` : ""}
                   </span>
                 </span>
-                <span className="flex shrink-0 flex-col items-end gap-1">
-                  <StatusChip status={appt.status} />
-                  {activityAction(appt)}
-                </span>
+                <StatusChip status={appt.status} />
+                {activityAction(appt)}
               </li>
             ))}
           </ul>

@@ -1,10 +1,30 @@
 import { Link } from "react-router"
 import { ChevronRight } from "lucide-react"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
-import { formatDateIN } from "@/shared/lib/date"
+import {
+  formatDateIN,
+  getTodayInKolkata,
+  isoToKolkataParts,
+} from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
 import type { RecentPatientRegistration } from "@/features/patients"
 import { SectionHeading } from "./SectionHeading"
+import { addDaysToKey } from "../model/today"
+
+/** "Today" / "Yesterday" / "9 Dec" for a registration timestamp. */
+function relativeRegistrationLabel(createdAt: string, todayKey: string): string {
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(createdAt)
+    ? createdAt
+    : isoToKolkataParts(createdAt).date
+  if (dateKey === todayKey) return "Today"
+  if (dateKey === addDaysToKey(todayKey, -1)) return "Yesterday"
+  const [y, m, d] = dateKey.split("-").map(Number)
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+  }).format(new Date(Date.UTC(y, m - 1, d, 12)))
+}
 
 export function RecentPatients({
   patients,
@@ -15,11 +35,13 @@ export function RecentPatients({
   canManagePatients: boolean
   className?: string
 }) {
+  const todayKey = getTodayInKolkata()
+
   return (
     <aside
       aria-labelledby="recent-title"
       className={cn(
-        "min-w-0 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5",
+        "min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5",
         className,
       )}
     >
@@ -57,7 +79,7 @@ export function RecentPatients({
             <li key={patient.id}>
               <Link
                 to={`/patients/${patient.id}`}
-                className="group flex items-center gap-3 rounded-md px-1 py-2.5 transition-colors duration-150 hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex items-center gap-3 rounded-md px-1 py-2 transition-colors duration-150 hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <DicebearAvatar
                   id={patient.id}
@@ -72,9 +94,13 @@ export function RecentPatients({
                     OP {patient.op_number}
                   </span>
                 </span>
-                <span className="shrink-0 text-xs text-text-muted tabular-nums">
-                  {formatDateIN(patient.created_at)}
-                </span>
+                <time
+                  dateTime={patient.created_at}
+                  title={formatDateIN(patient.created_at)}
+                  className="shrink-0 text-xs text-text-muted tabular-nums"
+                >
+                  {relativeRegistrationLabel(patient.created_at, todayKey)}
+                </time>
                 <ChevronRight
                   aria-hidden="true"
                   className="size-4 shrink-0 text-text-muted opacity-0 transition-all duration-150 motion-safe:group-hover:translate-x-0.5 group-hover:opacity-100"

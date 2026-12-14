@@ -393,43 +393,54 @@ export function DashboardPage() {
           <DashboardSkeleton />
         ) : snapshot && derived ? (
           <>
-            <div className="grid grid-cols-1 items-start gap-4 @lg:grid-cols-12 @lg:gap-5">
-              <NextUpTimeline
-                derived={derived}
-                canManagePatients={canManagePatients}
-                canBookAppointments={canBookAppointments}
-                onViewDetails={setDetailsAppt}
-                onStartVisit={openStartVisit}
-                onResolve={setResolveAppt}
-                onReschedule={openReschedule}
-                onCancel={setCancelAppt}
-                onNewAppointment={openNewAppointment}
-                className={cn(ENTRANCE, "[animation-delay:80ms] @lg:col-span-8")}
-              />
-              <TodayOverview
-                derived={derived}
-                visitAppointmentIds={snapshot.visitAppointmentIds}
-                canManagePatients={canManagePatients}
-                canBookAppointments={canBookAppointments}
-                onRecordVisit={setConsultationAppt}
-                onBookAgain={bookAgainFor}
-                className={cn(ENTRANCE, "[animation-delay:80ms] @lg:col-span-4")}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 items-start gap-4 @lg:grid-cols-12 @lg:gap-5">
-              <UpcomingAppointments
-                groups={derived.upcomingGroups}
-                canBookAppointments={canBookAppointments}
-                onSelect={setDetailsAppt}
-                onNewAppointment={openNewAppointment}
-                className={cn(ENTRANCE, "[animation-delay:120ms] @lg:col-span-7")}
-              />
-              <RecentPatients
-                patients={snapshot.recentRegistrations}
-                canManagePatients={canManagePatients}
-                className={cn(ENTRANCE, "[animation-delay:120ms] @lg:col-span-5")}
-              />
+            {/*
+              Two independently flowing columns (primary ~65%, secondary
+              ~35%) so a tall overview never pushes upcoming appointments
+              down. Column heights are never synchronised. Below @lg the
+              wrappers become display:contents and the order utilities
+              produce Next Up → Overview → Upcoming → Recent.
+            */}
+            <div className="flex flex-col gap-4 @lg:grid @lg:grid-cols-[13fr_7fr] @lg:gap-5">
+              <div className="contents @lg:flex @lg:min-w-0 @lg:flex-col @lg:gap-5">
+                <NextUpTimeline
+                  derived={derived}
+                  canManagePatients={canManagePatients}
+                  canBookAppointments={canBookAppointments}
+                  onViewDetails={setDetailsAppt}
+                  onStartVisit={openStartVisit}
+                  onResolve={setResolveAppt}
+                  onReschedule={openReschedule}
+                  onCancel={setCancelAppt}
+                  onRecordVisit={setConsultationAppt}
+                  onNewAppointment={openNewAppointment}
+                  className={cn(ENTRANCE, "[animation-delay:80ms] order-1")}
+                />
+                <UpcomingAppointments
+                  groups={derived.upcomingGroups}
+                  hasFeaturedFuture={derived.featuredFutureId !== null}
+                  hasMoreUpcoming={derived.hasMoreUpcoming}
+                  canBookAppointments={canBookAppointments}
+                  onSelect={setDetailsAppt}
+                  onNewAppointment={openNewAppointment}
+                  className={cn(ENTRANCE, "[animation-delay:120ms] order-3")}
+                />
+              </div>
+              <div className="contents @lg:flex @lg:min-w-0 @lg:flex-col @lg:gap-5">
+                <TodayOverview
+                  derived={derived}
+                  visitAppointmentIds={snapshot.visitAppointmentIds}
+                  canManagePatients={canManagePatients}
+                  canBookAppointments={canBookAppointments}
+                  onRecordVisit={setConsultationAppt}
+                  onBookAgain={bookAgainFor}
+                  className={cn(ENTRANCE, "[animation-delay:80ms] order-2")}
+                />
+                <RecentPatients
+                  patients={snapshot.recentRegistrations}
+                  canManagePatients={canManagePatients}
+                  className={cn(ENTRANCE, "[animation-delay:120ms] order-4")}
+                />
+              </div>
             </div>
           </>
         ) : null}

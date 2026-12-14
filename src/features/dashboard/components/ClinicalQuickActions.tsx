@@ -23,14 +23,17 @@ export function ClinicalQuickActions({
   className?: string
 }) {
   const tileClass =
-    "group flex min-h-[72px] w-full items-center gap-3.5 rounded-xl px-4 text-left transition-[background-color,border-color,box-shadow] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.995] motion-reduce:active:scale-100 sm:min-h-20"
+    "group flex min-h-[72px] w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left transition-[background-color,border-color] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.99] motion-reduce:active:scale-100"
 
   const arrow = (
     <ArrowRight
       aria-hidden="true"
-      className="ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-out motion-safe:group-hover:translate-x-0.5 group-hover:opacity-100"
+      className="ml-auto size-4 shrink-0 opacity-40 transition-all duration-150 ease-out motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100"
     />
   )
+
+  const iconBox =
+    "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-out motion-safe:group-hover:-translate-y-px"
 
   return (
     <section aria-label="Quick actions" className={cn("grid gap-3 @sm:grid-cols-3", className)}>
@@ -39,14 +42,14 @@ export function ClinicalQuickActions({
           to="/patients/new"
           className={cn(
             tileClass,
-            "border border-transparent bg-primary text-on-primary shadow-elev-1 hover:bg-primary-hover",
+            "border border-transparent bg-primary text-on-primary hover:bg-primary-hover",
           )}
         >
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white/15">
+          <span className={cn(iconBox, "bg-white/15")}>
             <UserPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[15px] leading-5 font-semibold">
+            <span className="block truncate text-sm leading-5 font-medium">
               New patient
             </span>
             <span className="block truncate text-xs leading-4 opacity-80">
@@ -63,14 +66,14 @@ export function ClinicalQuickActions({
           onClick={onNewAppointment}
           className={cn(
             tileClass,
-            "border border-border bg-surface text-foreground shadow-elev-1 hover:border-primary/40 hover:bg-hover-subtle",
+            "border border-border bg-surface text-foreground hover:border-primary/40 hover:bg-hover-subtle",
           )}
         >
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover">
+          <span className={cn(iconBox, "bg-primary-soft text-primary-hover")}>
             <CalendarPlus aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[15px] leading-5 font-semibold">
+            <span className="block truncate text-sm leading-5 font-medium transition-colors duration-150 group-hover:text-primary-hover">
               New appointment
             </span>
             <span className="block truncate text-xs leading-4 text-text-muted">
@@ -87,14 +90,14 @@ export function ClinicalQuickActions({
           onClick={onNewVisit}
           className={cn(
             tileClass,
-            "border border-border bg-surface text-foreground shadow-elev-1 hover:border-teal-600/40 hover:bg-hover-subtle",
+            "border border-border bg-surface text-foreground hover:border-teal-600/40 hover:bg-hover-subtle",
           )}
         >
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+          <span className={cn(iconBox, "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300")}>
             <Stethoscope aria-hidden="true" className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-[15px] leading-5 font-semibold">
+            <span className="block truncate text-sm leading-5 font-medium transition-colors duration-150 group-hover:text-teal-700 dark:group-hover:text-teal-300">
               New visit
             </span>
             <span className="block truncate text-xs leading-4 text-text-muted">

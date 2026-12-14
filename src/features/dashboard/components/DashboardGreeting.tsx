@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react"
+import { CalendarDays, RefreshCw } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
@@ -69,7 +69,7 @@ export function DashboardGreeting({
             key={greeting.category}
             className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
           >
-            <h1 className="font-heading text-[26px] leading-8 font-medium tracking-[-0.02em] text-foreground sm:text-[28px] sm:leading-9">
+            <h1 className="font-heading text-[28px] leading-[1.15] font-medium tracking-[-0.025em] text-foreground sm:text-[30px] @lg:text-[32px]">
               {greeting.greeting}
               {greeting.displayName && (
                 <>
@@ -79,7 +79,7 @@ export function DashboardGreeting({
               )}
               .
             </h1>
-            <p className="mt-1 max-w-2xl text-[15px] leading-6 text-text-muted">
+            <p className="mt-1.5 line-clamp-2 max-w-2xl text-[15px] leading-6 text-text-muted">
               {greeting.briefing}
             </p>
           </div>
@@ -90,32 +90,40 @@ export function DashboardGreeting({
           </div>
         ) : (
           <div>
-            <h1 className="font-heading text-[26px] leading-8 font-medium tracking-[-0.02em] text-foreground sm:text-[28px] sm:leading-9">
+            <h1 className="font-heading text-[28px] leading-[1.15] font-medium tracking-[-0.025em] text-foreground sm:text-[30px]">
               Today
             </h1>
-            <p className="mt-1 text-[15px] leading-6 text-text-muted">
+            <p className="mt-1.5 text-[15px] leading-6 text-text-muted">
               Your day at a glance.
             </p>
           </div>
         )}
       </div>
 
-      <div className="shrink-0 @sm:text-right">
-        <p className="text-sm leading-5 font-medium text-foreground tabular-nums">
-          {greeting?.dateLabel ??
-            new Intl.DateTimeFormat("en-IN", {
-              timeZone: CLINIC_TIMEZONE,
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            }).format(now)}
-          <span className="text-text-muted"> · </span>
-          <span className="tabular-nums">
-            {greeting?.timeLabel ??
-              formatMinutes12h(parseTimeToMinutes(getCurrentTimeInKolkata(now)))}
-          </span>
-        </p>
-        <div className="mt-0.5 flex items-center gap-1 @sm:justify-end">
+      <div className="shrink-0">
+        <div className="flex items-start gap-2.5">
+          <CalendarDays
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 text-text-muted"
+          />
+          <div>
+            <p className="text-sm leading-5 font-medium text-foreground tabular-nums">
+              {greeting?.dateLabel ??
+                new Intl.DateTimeFormat("en-IN", {
+                  timeZone: CLINIC_TIMEZONE,
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                }).format(now)}
+            </p>
+            <p className="text-xs leading-4 text-text-muted tabular-nums">
+              {greeting?.timeLabel ??
+                formatMinutes12h(parseTimeToMinutes(getCurrentTimeInKolkata(now)))}
+              {" · Clinic time"}
+            </p>
+          </div>
+        </div>
+        <div className="mt-1 flex items-center gap-1 @sm:justify-end">
           <span
             className={cn(
               "text-xs tabular-nums",
@@ -134,7 +142,12 @@ export function DashboardGreeting({
             disabled={isFetching}
             aria-label="Refresh today's appointments"
             aria-busy={isFetching || undefined}
-            className="size-7 text-text-muted"
+            title={
+              dataUpdatedAt > 0
+                ? `Refresh · last updated ${formatUpdatedAt(dataUpdatedAt)}`
+                : "Refresh today's appointments"
+            }
+            className="size-7 text-text-muted transition-colors duration-150 hover:text-foreground"
           >
             <RefreshCw
               aria-hidden="true"

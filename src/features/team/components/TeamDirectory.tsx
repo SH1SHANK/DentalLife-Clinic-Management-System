@@ -1,369 +1,408 @@
 import * as React from "react"
-import { ArrowDown, ArrowUp, Crown, Eye, RefreshCw, Search, ShieldCheck, UserCheck, UserMinus } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  Ellipsis,
+  RefreshCw,
+  Search,
+  UserCheck,
+  UserMinus,
+  X,
+} from "lucide-react"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
-import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
-import { CollectionToolbar, PageHeader } from "@/shared/ui/composites"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
 import { Input } from "@/shared/ui/primitives/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select"
-import { Spinner } from "@/shared/ui/primitives/spinner"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/primitives/select"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/primitives/table"
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/shared/ui/composites"
+import { useWorkspacePreferences } from "@/shared/lib/preferences"
+import { cn } from "@/shared/lib/utils"
 import type { ClinicRole } from "@/features/auth"
 import type { StaffMemberAction, UserDirectoryRecord as UserDirectoryRow } from "../api/team.ts"
 import type { PendingAction } from "../model/useTeamManagement"
+import { MemberAvatar, MemberStatusBadge, RoleBadge } from "./MemberBadges"
 
-export function TeamDirectory({ users, loading, onRefresh, onAction, canManage }: {
+type MemberSort = "name" | "joined" | "last-login"
+
+export function TeamDirectory({
+  users,
+  loading,
+  currentUserId,
+  onRefresh,
+  onAction,
+  canManage,
+  onOpenMember,
+  statusFilter,
+  onStatusFilterChange,
+}: {
   users: UserDirectoryRow[]
   loading: boolean
+  currentUserId?: string
   onRefresh: () => void
   onAction: (action: PendingAction) => void
   canManage: (target: UserDirectoryRow, action: StaffMemberAction) => boolean
+  onOpenMember: (user: UserDirectoryRow) => void
+  statusFilter: "all" | "active" | "deactivated"
+  onStatusFilterChange: (value: "all" | "active" | "deactivated") => void
 }) {
+  const prefs = useWorkspacePreferences()
   const [search, setSearch] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState<"all" | ClinicRole>("all")
-  const [statusFilter, setStatusFilter] = React.useState<
-    "all" | "active" | "deactivated"
-  >("all")
+  const [sort, setSort] = React.useState<MemberSort>("name")
 
-  const [selectedUserId, setSelectedUserId] = React.useState<string | null>(null)
-  const selectedUser = users.find(({ id }) => id === selectedUserId)
-
-  const filteredUsers = users.filter((u) => {
-    if (roleFilter !== "all" && u.role !== roleFilter) return false
-    if (statusFilter !== "all" && u.status !== statusFilter) return false
+  const filteredUsers = React.useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (
-      q &&
-      !u.full_name.toLowerCase().includes(q) &&
-      !u.email.toLowerCase().includes(q)
-    ) {
-      return false
+    const filtered = users.filter((u) => {
+      if (roleFilter !== "all" && u.role !== roleFilter) return false
+      if (statusFilter !== "all" && u.status !== statusFilter) return false
+      if (
+        q &&
+        !u.full_name.toLowerCase().includes(q) &&
+        !u.email.toLowerCase().includes(q) &&
+        !(u.designation ?? "").toLowerCase().includes(q)
+      ) {
+        return false
+      }
+      return true
+    })
+    const sorted = [...filtered]
+    if (sort === "name") {
+      sorted.sort((a, b) => a.full_name.localeCompare(b.full_name))
+    } else if (sort === "joined") {
+      sorted.sort((a, b) => b.joined_at.localeCompare(a.joined_at))
+    } else {
+      sorted.sort((a, b) => (b.last_login_at ?? "").localeCompare(a.last_login_at ?? ""))
     }
-    return true
-  })
+    return sorted
+  }, [users, search, roleFilter, statusFilter, sort])
+
+  const hasActiveFilters = search.trim() !== "" || roleFilter !== "all" || statusFilter !== "all"
+  const clearFilters = () => {
+    setSearch("")
+    setRoleFilter("all")
+    onStatusFilterChange("all")
+  }
+
+  const cellPad =
+    prefs.density === "compact"
+      ? "py-2"
+      : prefs.density === "balanced"
+        ? "py-2.5"
+        : prefs.density === "spacious"
+          ? "py-4"
+          : "py-3"
+
+  const renderMenuItems = (u: UserDirectoryRow) => {
+    const statusAction = u.status === "active" ? "deactivate" : "reactivate"
+    const canPromote = canManage(u, "promote_to_admin")
+    const canDemote = canManage(u, "demote_to_staff")
+    const canStatus = canManage(u, statusAction)
+    const hasRoutine = canPromote || canDemote
+    return (
+      <>
+        {canPromote && (
+          <MenuItem className="min-h-10 text-sm" onSelect={() => onAction({ type: "promote_to_admin", user: u })}>
+            <ArrowUp aria-hidden="true" /> Promote to Admin
+          </MenuItem>
+        )}
+        {canDemote && (
+          <MenuItem className="min-h-10 text-sm" onSelect={() => onAction({ type: "demote_to_staff", user: u })}>
+            <ArrowDown aria-hidden="true" /> Demote to Staff
+          </MenuItem>
+        )}
+        {canStatus && (
+          <>
+            {hasRoutine && <MenuSeparator />}
+            {u.status === "active" ? (
+              <MenuItem
+                className="min-h-10 text-sm text-danger-text data-[highlighted]:bg-danger-soft"
+                onSelect={() => onAction({ type: "deactivate", user: u })}
+              >
+                <UserMinus aria-hidden="true" /> Deactivate access
+              </MenuItem>
+            ) : (
+              <MenuItem className="min-h-10 text-sm" onSelect={() => onAction({ type: "reactivate", user: u })}>
+                <UserCheck aria-hidden="true" /> Reactivate access
+              </MenuItem>
+            )}
+          </>
+        )}
+      </>
+    )
+  }
+
+  const hasMenuActions = (u: UserDirectoryRow) =>
+    canManage(u, "promote_to_admin") ||
+    canManage(u, "demote_to_staff") ||
+    canManage(u, u.status === "active" ? "deactivate" : "reactivate")
 
   return (
-    <>
-      <section aria-label="User directory" className="py-6">
-        <div className="px-4 sm:px-6">
-          <PageHeader
-            title="User directory"
-            description="View clinic users, roles, and account statuses."
-            actions={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={loading}
-                onClick={onRefresh}
-              >
-                <RefreshCw aria-hidden="true" />
-                Refresh
-              </Button>
-            }
+    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+        <div className="relative w-full max-w-xs flex-1">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
           />
-          <CollectionToolbar
-            className="mt-4"
-            search={
-              <div className="relative w-full sm:w-72">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400"
-                />
-                <Input
-                  placeholder="Search by name or email…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-            }
-            filters={
-              <>
-                <Select
-                  value={roleFilter}
-                  onValueChange={(v) => setRoleFilter(v as "all" | ClinicRole)}
-                >
-                  <SelectTrigger className="w-full sm:w-36">
-                    <SelectValue placeholder="All roles" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All roles</SelectItem>
-                    <SelectItem value="super_admin">Super Admin</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                    <SelectItem value="staff">Staff</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={statusFilter}
-                  onValueChange={(v) =>
-                    setStatusFilter(v as "all" | "active" | "deactivated")
-                  }
-                >
-                  <SelectTrigger className="w-full sm:w-36">
-                    <SelectValue placeholder="All statuses" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All statuses</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="deactivated">Deactivated</SelectItem>
-                  </SelectContent>
-                </Select>
-              </>
-            }
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, email or designation…"
+            aria-label="Search team members by name, email or designation"
+            className="h-9 pl-9"
           />
         </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as "all" | ClinicRole)}>
+            <SelectTrigger className="h-9 w-36" aria-label="Filter by role">
+              <SelectValue placeholder="All roles" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All roles</SelectItem>
+              <SelectItem value="super_admin">Super Admin</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+              <SelectItem value="staff">Staff</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={(v) => onStatusFilterChange(v as "all" | "active" | "deactivated")}>
+            <SelectTrigger className="h-9 w-40" aria-label="Filter by account status">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="deactivated">Deactivated</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={sort} onValueChange={(v) => setSort(v as MemberSort)}>
+            <SelectTrigger className="h-9 w-44" aria-label="Sort team members">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="name">Name (A–Z)</SelectItem>
+              <SelectItem value="joined">Recently joined</SelectItem>
+              <SelectItem value="last-login">Last sign-in</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            disabled={loading}
+            onClick={onRefresh}
+            aria-label="Refresh team directory"
+          >
+            <RefreshCw aria-hidden="true" />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+        </div>
+      </div>
 
-        <div className="mt-4">
-          {loading ? (
-            <div className="flex items-center gap-2 border-t border-gray-200 px-4 py-6 text-sm text-gray-500 sm:px-6">
-              <Spinner aria-hidden="true" />
-              Loading users…
+      {hasActiveFilters && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface-low/60 px-4 py-2">
+          <span className="text-xs text-text-muted tabular-nums">
+            {filteredUsers.length} of {users.length} members
+          </span>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X aria-hidden="true" className="size-3" /> Clear filters
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex flex-col divide-y divide-border-subtle" aria-label="Loading team members">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="flex items-center gap-4 px-4 py-4 sm:px-5">
+              <Skeleton className="size-10 shrink-0 rounded-full" />
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="hidden h-4 w-28 md:block" />
+              <Skeleton className="ml-auto h-4 w-20" />
             </div>
-          ) : filteredUsers.length === 0 ? (
-            <p className="border-t border-gray-200 px-4 py-6 text-sm text-gray-500 sm:px-6">
-              No users match the current filters.
-            </p>
-          ) : (
-            <div className="hidden overflow-x-auto border-t border-gray-200 md:block">
-              <Table>
-                <TableHeader className="bg-gray-50">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="pl-4 sm:pl-6">Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Designation</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Joined</TableHead>
-                    <TableHead className="pr-4 text-right sm:pr-6">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredUsers.map((u) => {
-                    const statusAction = u.status === "active" ? "deactivate" : "reactivate"
-                    const canManageStatus = canManage(u, statusAction)
-                    const canPromote = canManage(u, "promote_to_admin")
-                    const canDemote = canManage(u, "demote_to_staff")
-                    return (
-                      <TableRow key={u.id}>
-                        <TableCell className="font-medium">
-                          {u.full_name}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {u.email}
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              u.role === "super_admin" || u.role === "admin"
-                                ? "default"
-                                : "secondary"
-                            }
-                          >
-                            {u.role === "super_admin" && (
-                              <Crown aria-hidden="true" />
-                            )}
-                            {u.role === "admin" && (
-                              <ShieldCheck aria-hidden="true" />
-                            )}
-                            {roleLabel(u.role)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {u.designation || "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              u.status === "active" ? "success" : "destructive"
-                            }
-                          >
-                            {u.status === "active" ? "Active" : "Deactivated"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {formatKolkataDate(u.joined_at)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setSelectedUserId(u.id)}
-                              title="View profile"
-                            >
-                              <Eye aria-hidden="true" />
-                              View
-                            </Button>
-                            {canPromote && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  onAction({
-                                    type: "promote_to_admin",
-                                    user: u,
-                                  })
-                                }
-                              >
-                                <ArrowUp aria-hidden="true" />
-                                Promote
-                              </Button>
-                            )}
-                            {canDemote && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  onAction({
-                                    type: "demote_to_staff",
-                                    user: u,
-                                  })
-                                }
-                              >
-                                <ArrowDown aria-hidden="true" />
-                                Demote
-                              </Button>
-                            )}
-                            {canManageStatus &&
-                              (u.status === "active" ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    onAction({
-                                      type: "deactivate",
-                                      user: u,
-                                    })
-                                  }
-                                >
-                                  <UserMinus aria-hidden="true" />
-                                  Deactivate
-                                </Button>
-                              ) : (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    onAction({
-                                      type: "reactivate",
-                                      user: u,
-                                    })
-                                  }
-                                >
-                                  <UserCheck aria-hidden="true" />
-                                  Reactivate
-                                </Button>
-                              ))}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+          ))}
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="px-5 py-10 text-center">
+          <p className="text-sm font-medium">
+            {users.length === 0 ? "No team members yet" : "No members match your search and filters"}
+          </p>
+          <p className="mx-auto mt-1 max-w-sm text-[13px] text-text-muted">
+            {users.length === 0
+              ? "Invite your first team member to get started."
+              : "Try a different search, or clear the filters to see everyone."}
+          </p>
+          {hasActiveFilters && (
+            <Button type="button" variant="secondary" size="sm" className="mt-4" onClick={clearFilters}>
+              Clear search and filters
+            </Button>
           )}
-          {!loading && filteredUsers.length > 0 && (
-            <ul className="flex flex-col divide-y divide-gray-200 border-t border-gray-200 md:hidden">
-              {filteredUsers.map((u) => {
-                const statusAction = u.status === "active" ? "deactivate" : "reactivate"
-                return (
-                  <li key={u.id} className="flex flex-col gap-2 px-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{u.full_name}</p>
-                      <p className="break-all text-sm text-muted-foreground">{u.email}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        variant={
-                          u.role === "super_admin" || u.role === "admin"
-                            ? "default"
-                            : "secondary"
-                        }
+        </div>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto md:block">
+            <Table className="min-w-[820px] table-fixed">
+              <caption className="sr-only">Clinic team members</caption>
+              <colgroup>
+                <col style={{ width: "30%" }} />
+                <col style={{ width: "16%" }} />
+                <col style={{ width: "16%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "12%" }} />
+              </colgroup>
+              <TableHeader className="bg-surface-low">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="col" className="px-4 text-[13px] font-medium text-text-muted">Team member</TableHead>
+                  <TableHead scope="col" className="px-4 text-[13px] font-medium text-text-muted">Role</TableHead>
+                  <TableHead scope="col" className="px-4 text-[13px] font-medium text-text-muted">Designation</TableHead>
+                  <TableHead scope="col" className="px-4 text-[13px] font-medium text-text-muted">Status</TableHead>
+                  <TableHead scope="col" className="px-4 text-[13px] font-medium text-text-muted">Last sign-in</TableHead>
+                  <TableHead scope="col" className="px-4 text-right text-[13px] font-medium text-text-muted">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredUsers.map((u) => (
+                  <TableRow key={u.id} className="transition-colors hover:bg-hover-subtle">
+                    <TableCell className={cn("px-4", cellPad)}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenMember(u)}
+                        aria-label={`Manage ${u.full_name}`}
+                        className="flex min-w-0 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        {u.role === "super_admin" && <Crown aria-hidden="true" />}
-                        {u.role === "admin" && <ShieldCheck aria-hidden="true" />}
-                        {roleLabel(u.role)}
-                      </Badge>
-                      <Badge variant={u.status === "active" ? "success" : "destructive"}>
-                        {u.status === "active" ? "Active" : "Deactivated"}
-                      </Badge>
-                      {u.designation && (
-                        <span className="text-xs text-muted-foreground">{u.designation}</span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedUserId(u.id)}>
-                        <Eye aria-hidden="true" />
-                        View
-                      </Button>
-                      {canManage(u, "promote_to_admin") && (
-                        <Button size="sm" variant="outline" onClick={() => onAction({ type: "promote_to_admin", user: u })}>
-                          <ArrowUp aria-hidden="true" />
-                          Promote
+                        <MemberAvatar id={u.id} name={u.full_name} />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-sm font-semibold text-text">{u.full_name}</span>
+                            {u.id === currentUserId && (
+                              <Badge variant="secondary" className="shrink-0">You</Badge>
+                            )}
+                          </span>
+                          <span className="block truncate text-xs text-text-muted">{u.email}</span>
+                        </span>
+                      </button>
+                    </TableCell>
+                    <TableCell className={cn("px-4", cellPad)}>
+                      <RoleBadge role={u.role} />
+                    </TableCell>
+                    <TableCell className={cn("truncate px-4 text-sm text-text-muted", cellPad)}>
+                      {u.designation || "—"}
+                    </TableCell>
+                    <TableCell className={cn("px-4", cellPad)}>
+                      <MemberStatusBadge status={u.status} />
+                    </TableCell>
+                    <TableCell className={cn("px-4 tabular-nums", cellPad)}>
+                      <span className="block text-sm text-text-muted">
+                        {u.last_login_at ? formatKolkataDate(u.last_login_at) : "Not recorded"}
+                      </span>
+                      <span className="block text-xs text-text-muted">
+                        Joined {formatKolkataDate(u.joined_at)}
+                      </span>
+                    </TableCell>
+                    <TableCell className={cn("px-4", cellPad)}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 shadow-none"
+                          aria-label={`Manage ${u.full_name}`}
+                          onClick={() => onOpenMember(u)}
+                        >
+                          Manage
                         </Button>
-                      )}
-                      {canManage(u, "demote_to_staff") && (
-                        <Button size="sm" variant="outline" onClick={() => onAction({ type: "demote_to_staff", user: u })}>
-                          <ArrowDown aria-hidden="true" />
-                          Demote
-                        </Button>
-                      )}
-                      {canManage(u, statusAction) &&
-                        (u.status === "active" ? (
-                          <Button size="sm" variant="outline" onClick={() => onAction({ type: "deactivate", user: u })}>
-                            <UserMinus aria-hidden="true" />
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="outline" onClick={() => onAction({ type: "reactivate", user: u })}>
-                            <UserCheck aria-hidden="true" />
-                            Reactivate
-                          </Button>
-                        ))}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                        {hasMenuActions(u) && (
+                          <Menu>
+                            <MenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="size-9 text-text-muted"
+                                aria-label={`More actions for ${u.full_name}`}
+                                title="More actions"
+                              >
+                                <Ellipsis aria-hidden="true" />
+                              </Button>
+                            </MenuTrigger>
+                            <MenuContent align="end" className="w-56 p-1.5">
+                              {renderMenuItems(u)}
+                            </MenuContent>
+                          </Menu>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          <ul className="flex flex-col divide-y divide-border-subtle md:hidden">
+            {filteredUsers.map((u) => (
+              <li key={u.id} className="flex items-start gap-3 px-4 py-3">
+                <MemberAvatar id={u.id} name={u.full_name} />
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpenMember(u)}
+                    aria-label={`Manage ${u.full_name}`}
+                    className="block max-w-full truncate text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {u.full_name}
+                    {u.id === currentUserId && <span className="ml-2 text-xs font-medium text-text-muted">(You)</span>}
+                  </button>
+                  <p className="truncate text-xs text-text-muted">{u.email}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <RoleBadge role={u.role} />
+                    <MemberStatusBadge status={u.status} />
+                    {u.designation && <span className="text-xs text-text-muted">{u.designation}</span>}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 shrink-0 shadow-none"
+                  aria-label={`Manage ${u.full_name}`}
+                  onClick={() => onOpenMember(u)}
+                >
+                  Manage
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {!loading && filteredUsers.length > 0 && (
+        <div className="border-t border-border px-4 py-2.5">
+          <p className="text-[13px] text-text-muted tabular-nums">
+            Showing {filteredUsers.length} of {users.length} member{users.length === 1 ? "" : "s"}
+            {statusFilter !== "all" ? ` · ${statusFilter}` : ""}
+            {roleFilter !== "all" ? ` · ${roleFilter.replace("_", " ")}` : ""}
+          </p>
         </div>
-      </section>
-
-      {/* User Details Dialog */}
-      <Dialog
-        open={Boolean(selectedUser)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedUserId(null)
-        }}
-      >
-        <DialogContent mobileSheet>
-          <DialogHeader>
-            <DialogTitle>{selectedUser?.full_name}</DialogTitle>
-            <DialogDescription>{selectedUser?.email}</DialogDescription>
-          </DialogHeader>
-          {selectedUser && (
-            <dl className="grid grid-cols-[120px_1fr] gap-y-3 text-sm">
-              <dt className="text-muted-foreground">Role</dt>
-              <dd className="font-medium">{roleLabel(selectedUser.role)}</dd>
-              <dt className="text-muted-foreground">Status</dt>
-              <dd className="font-medium capitalize">{selectedUser.status}</dd>
-              <dt className="text-muted-foreground">Phone</dt>
-              <dd>{selectedUser.phone || "—"}</dd>
-              <dt className="text-muted-foreground">Designation</dt>
-              <dd>{selectedUser.designation || "—"}</dd>
-              <dt className="text-muted-foreground">Joined</dt>
-              <dd>{formatKolkataDate(selectedUser.joined_at)}</dd>
-              <dt className="text-muted-foreground">Last login</dt>
-              <dd>{formatKolkataDate(selectedUser.last_login_at)}</dd>
-            </dl>
-          )}
-        </DialogContent>
-      </Dialog>
-
-    </>
+      )}
+    </div>
   )
 }

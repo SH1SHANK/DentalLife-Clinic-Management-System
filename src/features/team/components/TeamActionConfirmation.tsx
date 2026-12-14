@@ -7,21 +7,21 @@ function confirmationCopy(confirmAction: PendingAction) {
     case "approve":
       return {
         title: "Approve access request?",
-        description: `${confirmAction.request.full_name} (${confirmAction.request.email}) will receive staff access. If they need to set up an account, they will be invited by email.`,
+        description: `${confirmAction.request.full_name} (${confirmAction.request.email}) will join DentalLife as Staff. A Super Admin can promote them to Admin later if appropriate.`,
         confirmLabel: "Approve access",
         destructive: false,
       }
     case "reject":
       return {
-        title: "Reject access request?",
-        description: `This will decline the request from ${confirmAction.request.full_name} (${confirmAction.request.email}).`,
-        confirmLabel: "Reject Request",
+        title: "Decline access request?",
+        description: `This declines the current request from ${confirmAction.request.full_name} (${confirmAction.request.email}). It does not block future requests or affect any existing account.`,
+        confirmLabel: "Decline request",
         destructive: true,
       }
     case "deactivate":
       return {
         title: "Deactivate user account?",
-        description: `${confirmAction.user.full_name} will no longer be able to sign in or access DentalLife records and appointments.`,
+        description: `${confirmAction.user.full_name} will no longer be able to sign in or access DentalLife. Their patient records, visits and history remain intact and attributable, and access can be reactivated later.`,
         confirmLabel: "Deactivate",
         destructive: true,
       }
@@ -42,7 +42,7 @@ function confirmationCopy(confirmAction: PendingAction) {
     case "demote_to_staff":
       return {
         title: "Demote Admin to Staff?",
-        description: `${confirmAction.user.full_name} will lose administrative permissions and retain standard receptionist access.`,
+        description: `${confirmAction.user.full_name} will lose administrative permissions and retain standard Staff access.`,
         confirmLabel: "Demote to Staff",
         destructive: true,
       }

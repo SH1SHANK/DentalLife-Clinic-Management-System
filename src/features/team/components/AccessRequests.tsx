@@ -109,10 +109,9 @@ function RequestReviewDrawer({
           <section aria-label="Access assignment" className="mt-5 rounded-xl border border-border bg-surface-low/60 px-4 py-3.5">
             <h3 className="text-sm font-semibold">If approved</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-text-muted">
-              {request.full_name} will join DentalLife as <strong className="text-text">Staff</strong> and
-              can sign in with the credentials from their request. A Super Admin can promote them to
-              Admin afterwards from their member profile. Approving does not email a password —
-              the account setup from their request is used.
+              {request.full_name} will receive an onboarding invitation link to join DentalLife
+              with the role you assign on approval. Membership activates only after they verify
+              their email and accept — approving alone grants no access.
             </p>
           </section>
           <p className="mt-3 text-[13px] leading-relaxed text-text-muted">

@@ -86,7 +86,7 @@ export function InviteMemberDialog({ inviteOpen, inviting, canInviteAdmin, clini
           <DialogDescription>
             {result
               ? "Share this link with the new member so they can set up their account."
-              : "They'll receive a secure onboarding link to create their account — no separate access request or second approval needed."}
+              : "You'll get a secure onboarding link to share with them so they can create their account — sent manually by you, no separate access request or second approval needed."}
           </DialogDescription>
         </DialogHeader>
 

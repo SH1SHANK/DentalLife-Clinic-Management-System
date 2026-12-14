@@ -187,10 +187,11 @@ export function InviteAcceptPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const auth = useAuth()
-  const [token] = useState<string | null>(() => {
+  const [token, setToken] = useState<string | null>(() => {
     const value = readInitialToken(location.search)
     return value && /^[0-9a-f]{64}$/.test(value) ? value : null
   })
+  const [pastedLink, setPastedLink] = useState("")
   const [preview, setPreview] = useState<Preview>(() =>
     token ? { status: "loading" } : { status: "invalid" },
   )
@@ -235,6 +236,17 @@ export function InviteAcceptPage() {
       cancelled = true
     }
   }, [token])
+
+  // Terminal states never need the stored token again.
+  useEffect(() => {
+    if (preview.status === "invalid" || preview.status === "expired" || preview.status === "revoked" || preview.status === "accepted") {
+      try {
+        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+      } catch {
+        // ignore
+      }
+    }
+  }, [preview.status])
 
   const retryValidate = useCallback(() => {
     if (!token) return
@@ -333,15 +345,21 @@ export function InviteAcceptPage() {
   async function handleGoogle() {
     setFormError(null)
     setBusy(true)
-    const target = token
-      ? `${window.location.origin}/invite/accept?token=${token}`
-      : `${window.location.origin}/invite/accept`
+    // No token in the OAuth redirect: it is restored from tab-scoped
+    // sessionStorage on return, keeping bearer tokens out of provider
+    // authorize URLs and browser history.
+    const target = `${window.location.origin}/invite/accept`
     const result = await signInWithGoogle(target)
     setBusy(false)
     if (!result.ok) setFormError(result.message)
   }
 
   async function handleSwitchAccount() {
+    try {
+      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    } catch {
+      // ignore
+    }
     await auth.signOut().catch(() => undefined)
     setMode("signin")
   }
@@ -401,6 +419,7 @@ export function InviteAcceptPage() {
     return (
       <AuthShell title={copy.title} subtitle="DentalLife clinic invitation">
         <div className="space-y-4">
+          <AuthFeedback formError={formError} infoMessage={null} />
           <div className="rounded-lg border border-border bg-surface-low/60 px-4 py-4">
             <p className="flex items-start gap-2 text-sm leading-relaxed text-text-muted">
               <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
@@ -411,6 +430,50 @@ export function InviteAcceptPage() {
             Go to sign in
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>
+          {preview.status !== "accepted" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                const pasted = pastedLink.trim()
+                const fromUrl = (() => {
+                  try {
+                    return new URL(pasted).searchParams.get("token")
+                  } catch {
+                    return null
+                  }
+                })()
+                const candidate = fromUrl ?? pasted
+                if (!/^[0-9a-f]{64}$/.test(candidate)) {
+                  setFormError("Paste the full invitation link from your administrator.")
+                  return
+                }
+                try {
+                  window.sessionStorage.setItem(TOKEN_STORAGE_KEY, candidate)
+                } catch {
+                  // in-memory state below still carries it
+                }
+                setFormError(null)
+                setToken(candidate)
+              }}
+              className="space-y-2"
+            >
+              <Field>
+                <FieldLabel htmlFor="invite-paste">Have a newer invitation link?</FieldLabel>
+                <Input
+                  id="invite-paste"
+                  type="text"
+                  inputMode="url"
+                  autoComplete="off"
+                  placeholder="Paste the invitation link"
+                  value={pastedLink}
+                  onChange={(e) => setPastedLink(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" variant="secondary" className="h-10 w-full pointer-coarse:h-11">
+                Continue with this link
+              </Button>
+            </form>
+          ) : null}
           <Button type="button" variant="ghost" className="h-10 w-full text-muted-foreground" onClick={() => navigate("/login", { replace: true })}>
             <ArrowLeft data-icon="inline-start" aria-hidden="true" />
             Back to sign in — request access there if needed
@@ -480,7 +543,8 @@ export function InviteAcceptPage() {
             </p>
             <p className="mt-2 text-sm leading-relaxed text-text-muted">
               We sent a confirmation link to <span className="font-medium text-text">{email.trim().toLowerCase()}</span>.
-              Open it, then return here to finish accepting your invitation.
+              Open it, then return here to finish accepting your invitation. Keep this tab
+              open — if confirmation opens a new tab, reopen your invitation link there to continue.
             </p>
           </div>
         ) : isSignedIn ? (

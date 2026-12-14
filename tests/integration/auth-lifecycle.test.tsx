@@ -248,6 +248,27 @@ test("stale TOKEN_REFRESHED re-resolves membership and applies deactivation", as
   expect(accessRequests).toBeGreaterThan(requestsWhenReady)
 })
 
+test("cross-tab storage replacement resolves the incoming identity instead of stranding", async () => {
+  const { subscriptions } = observeSession()
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, ({ request }) => {
+    const isStaffToken = request.headers.get("Authorization")?.includes("staff-session")
+    return HttpResponse.json([makeClinicAccess({ role: isStaffToken ? "staff" : "admin" })])
+  }))
+  render(<AuthProvider><Probe /></AuthProvider>)
+  const adminSession = { ...makeSession("admin"), access_token: "admin-session" }
+  act(() => subscriptions[0].emit("INITIAL_SESSION", adminSession))
+  expect(await screen.findByText("ready:admin")).toBeInTheDocument()
+
+  const staffSession = { ...makeSession("staff"), access_token: "staff-session" }
+  act(() => {
+    window.dispatchEvent(new StorageEvent("storage", {
+      key: "sb-test-auth-token",
+      newValue: JSON.stringify(staffSession),
+    }))
+  })
+  expect(await screen.findByText("ready:denied")).toBeInTheDocument()
+})
+
 test("transient backend failure on stale-focus recheck keeps the authorized session", async () => {
   const { subscriptions } = observeSession()
   let fail = false

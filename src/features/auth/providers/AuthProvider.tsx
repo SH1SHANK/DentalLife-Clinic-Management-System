@@ -222,6 +222,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      * replacement by a different user = identity switch, re-resolve from
      * the initializing state rather than trusting stale authorization.
      */
+    function parseStoredSession(value: string | null): AuthSession | null {
+      if (!value) return null
+      try {
+        const parsed: unknown = JSON.parse(value)
+        const record = Array.isArray(parsed)
+          ? (parsed[0] as Record<string, unknown> | undefined)
+          : (parsed as Record<string, unknown>)
+        const user = record?.user as Record<string, unknown> | undefined
+        if (typeof record?.access_token !== "string" || typeof user?.id !== "string") return null
+        return record as unknown as AuthSession
+      } catch {
+        return null
+      }
+    }
+
     function userIdFromStorageValue(value: string | null): string | null {
       if (!value) return null
       try {
@@ -247,10 +262,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       const incomingUserId = userIdFromStorageValue(event.newValue)
       if (incomingUserId && incomingUserId !== session.user.id) {
+        // Resolve the incoming session OURSELVES from the storage value
+        // instead of waiting for SDK sync this codebase already knows is
+        // unreliable — waiting strands the tab in `initializing` forever
+        // (focus recheck also early-returns while initializing).
+        const parsed = parseStoredSession(event.newValue)
         invalidate()
-        publish({ status: "initializing" })
-        // The SDK's own storage sync (where present) will deliver the new
-        // session event; generation fencing discards anything stale.
+        if (parsed && parsed.user.id === incomingUserId) {
+          session = parsed
+          publish({ status: "initializing" })
+          void resolve(parsed, true)
+        } else {
+          publish({ status: "initializing" })
+        }
       }
     }
 

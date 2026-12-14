@@ -1,4 +1,5 @@
 import * as React from "react"
+import { ChevronDown } from "lucide-react"
 import { haptic } from "@/shared/lib/haptics"
 import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { cn } from "@/shared/lib/utils"
@@ -211,6 +212,71 @@ export function SegmentedControl<T extends string>({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Flat settings group (Profile V4): heading + divided rows on a plain
+ * bordered surface — hierarchy from type and spacing, not card chrome.
+ * Reserve SettingsCard's elevation for identity/preview/status surfaces.
+ */
+export function SettingsGroup({
+  title,
+  description,
+  children,
+  footer,
+  className,
+}: {
+  title: React.ReactNode
+  description?: React.ReactNode
+  children: React.ReactNode
+  footer?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <section aria-label={typeof title === "string" ? title : undefined} className={cn("rounded-xl border border-border bg-surface", className)}>
+      <div className="px-5 pt-4 pb-1">
+        <h3 className="font-heading text-[15px] leading-5 font-semibold">{title}</h3>
+        {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-text-muted">{description}</p>}
+      </div>
+      <div className="divide-y divide-border-subtle px-5 pb-2">{children}</div>
+      {footer && <div className="border-t border-border-subtle px-5 py-3">{footer}</div>}
+    </section>
+  )
+}
+
+/** Progressive-disclosure section: technical detail stays one click away. */
+export function SettingsDisclosure({
+  title,
+  description,
+  defaultOpen = false,
+  children,
+}: {
+  title: string
+  description?: string
+  defaultOpen?: boolean
+  children: React.ReactNode
+}) {
+  const [open, setOpen] = React.useState(defaultOpen)
+  return (
+    <div className="border-t border-border-subtle">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 rounded-b-xl px-5 py-3.5 text-left outline-none transition-colors hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span>
+          <span className="block text-sm font-medium">{title}</span>
+          {description && <span className="block text-[13px] text-text-muted">{description}</span>}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-text-muted transition-transform duration-150", open && "rotate-180")}
+        />
+      </button>
+      {open && <div className="px-5 pb-4">{children}</div>}
     </div>
   )
 }

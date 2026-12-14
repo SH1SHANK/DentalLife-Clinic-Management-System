@@ -419,10 +419,10 @@ function SidebarAccountFooter({
             </Badge>
           </div>
         </div>
-        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=overview")}>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=account")}>
           <UserRound aria-hidden="true" /> My profile
         </MenuItem>
-        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=appearance")}>
+        <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=preferences")}>
           <Palette aria-hidden="true" /> Appearance &amp; preferences
         </MenuItem>
         <MenuItem className="min-h-10 text-sm" onSelect={() => onNavigate("/profile?tab=security")}>
@@ -516,11 +516,11 @@ export function ShellLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
     const mode = getWorkspacePreferences().sidebarMode
     if (mode === "expanded") return false
-    if (mode === "collapsed" || mode === "hover") return true
+    if (mode === "collapsed") return true
     return readStoredSidebarCollapsed()
   })
   const [hoverExpand, setHoverExpand] = React.useState(
-    () => getWorkspacePreferences().sidebarMode === "hover",
+    () => getWorkspacePreferences().sidebarHoverExpand,
   )
   const workspacePrefs = useWorkspacePreferences()
   React.useEffect(() => {
@@ -530,12 +530,11 @@ export function ShellLayout({
     } else if (workspacePrefs.sidebarMode === "collapsed") {
       setSidebarCollapsed(true)
       writeStoredSidebarCollapsed(true)
-    } else if (workspacePrefs.sidebarMode === "hover") {
-      setSidebarCollapsed(true)
-      writeStoredSidebarCollapsed(true)
     }
-    setHoverExpand(workspacePrefs.sidebarMode === "hover")
   }, [workspacePrefs.sidebarMode])
+  React.useEffect(() => {
+    setHoverExpand(workspacePrefs.sidebarHoverExpand)
+  }, [workspacePrefs.sidebarHoverExpand])
   const accountInitials = React.useMemo(() => {
     const parts = (userName ?? "").trim().split(/\s+/).filter(Boolean)
     if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()

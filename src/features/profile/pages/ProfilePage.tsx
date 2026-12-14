@@ -1,30 +1,26 @@
 import * as React from "react"
 import { motion } from "motion/react"
 import {
-  Briefcase,
-  CalendarDays,
+  Building2,
   Camera,
   Check,
-  ChevronRight,
   Download,
   Globe,
   KeyRound,
   Keyboard,
-  LayoutGrid,
   Mail,
   MonitorSmartphone,
-  TriangleAlert,
   Palette,
   Pencil,
   RotateCcw,
   ScanFace,
   ShieldCheck,
   SlidersHorizontal,
+  TriangleAlert,
   UserRound,
-  Users,
   Vibrate,
 } from "lucide-react"
-import { Link, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -53,10 +49,10 @@ import {
   type AccentId,
   type CalendarDefaultView,
   type Density,
-  type MotionPref,
-  type TextSize,
   type LandingPage,
+  type MotionPref,
   type SidebarMode,
+  type TextSize,
   type ThemeMode,
 } from "@/shared/lib/preferences"
 import {
@@ -69,17 +65,17 @@ import {
 import { isPasskeySupported, listPasskeys, signOutEverywhere, signOutOtherDevices } from "@/features/auth"
 import { ProfilePhotoDialog } from "../components/ProfilePhotoDialog"
 import { PasskeysManager } from "../components/PasskeysManager"
+import { LivePreview } from "../components/LivePreview"
+import { AdministrationTab } from "../components/AdministrationTab"
 import {
   ChangeEmailDialog,
   ChangePasswordDialog,
   KeyboardShortcutsDialog,
 } from "../components/SecurityDialogs"
-import { LivePreview } from "../components/LivePreview"
-import { AdministrationTab } from "../components/AdministrationTab"
 import {
   SegmentedControl,
-  SettingsCard,
-  SettingsIcon,
+  SettingsDisclosure,
+  SettingsGroup,
   SettingsRow,
   SettingsSwitch,
 } from "../components/SettingsRow"
@@ -95,19 +91,29 @@ import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 
-type SectionId = "overview" | "personal" | "security" | "appearance" | "workspace" | "devices" | "administration"
-
-let lastProfileTab: SectionId = "overview"
+type SectionId = "account" | "security" | "preferences" | "administration"
 
 const SECTIONS: { id: SectionId; label: string; icon: React.ElementType }[] = [
-  { id: "overview", label: "Overview", icon: LayoutGrid },
-  { id: "personal", label: "Personal information", icon: UserRound },
-  { id: "security", label: "Security & sign-in", icon: ShieldCheck },
-  { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "workspace", label: "Workspace preferences", icon: SlidersHorizontal },
-  { id: "devices", label: "Devices & Sessions", icon: MonitorSmartphone },
-  { id: "administration", label: "Administration", icon: ShieldCheck },
+  { id: "account", label: "Account", icon: UserRound },
+  { id: "security", label: "Security & Devices", icon: ShieldCheck },
+  { id: "preferences", label: "Preferences", icon: Palette },
+  { id: "administration", label: "Clinic Administration", icon: Building2 },
 ]
+
+/** Legacy seven-tab deep links map onto the consolidated sections. */
+const LEGACY_TAB_MAP: Record<string, SectionId> = {
+  overview: "account",
+  personal: "account",
+  security: "security",
+  devices: "security",
+  appearance: "preferences",
+  workspace: "preferences",
+  administration: "administration",
+  account: "account",
+  preferences: "preferences",
+}
+
+let lastProfileSection: SectionId = "account"
 
 const ACCENTS: { id: AccentId; label: string; swatch: string }[] = [
   { id: "blue", label: "DentalLife Blue", swatch: "#2563eb" },
@@ -208,32 +214,50 @@ export function ProfilePage() {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const canAdmin = can("settings.manage")
-  const paramTab = ((): SectionId | null => {
+  const paramSection = ((): SectionId | null => {
     const raw = searchParams.get("tab")
-    const valid: SectionId[] = ["overview", "personal", "security", "appearance", "workspace", "devices", "administration"]
-    return raw && (valid as string[]).includes(raw) ? (raw as SectionId) : null
+    if (!raw) return null
+    return LEGACY_TAB_MAP[raw] ?? null
   })()
-  const [tab, setTabState] = React.useState<SectionId>(
-    () => (paramTab && (paramTab !== "administration" || canAdmin) ? paramTab : lastProfileTab),
+  const [section, setSectionState] = React.useState<SectionId>(() =>
+    paramSection && (paramSection !== "administration" || canAdmin) ? paramSection : lastProfileSection,
   )
-  const selectTab = React.useCallback(
+  const selectSection = React.useCallback(
     (id: SectionId) => {
-      lastProfileTab = id
-      setTabState(id)
-      setSearchParams(id === "overview" ? {} : { tab: id }, { replace: true })
+      lastProfileSection = id
+      setSectionState(id)
+      setSearchParams(id === "account" ? {} : { tab: id }, { replace: true })
     },
     [setSearchParams],
   )
   React.useEffect(() => {
-    if (!paramTab || paramTab === tab) return
-    if (paramTab === "administration" && !canAdmin) {
-      selectTab("overview")
+    if (!paramSection || paramSection === section) return
+    if (paramSection === "administration" && !canAdmin) {
+      selectSection("account")
       return
     }
-    lastProfileTab = paramTab
-    setTabState(paramTab)
+    lastProfileSection = paramSection
+    setSectionState(paramSection)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paramTab, canAdmin])
+  }, [paramSection, canAdmin])
+
+  const visibleSections = SECTIONS.filter((s) => s.id !== "administration" || canAdmin)
+  const navRefs = React.useRef(new Map<SectionId, HTMLButtonElement>())
+  const onNavKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return
+    const order = visibleSections.map((s) => s.id)
+    const index = order.indexOf(section)
+    let nextIndex = index
+    if (event.key === "ArrowDown") nextIndex = (index + 1) % order.length
+    if (event.key === "ArrowUp") nextIndex = (index - 1 + order.length) % order.length
+    if (event.key === "Home") nextIndex = 0
+    if (event.key === "End") nextIndex = order.length - 1
+    event.preventDefault()
+    const next = order[nextIndex]
+    selectSection(next)
+    navRefs.current.get(next)?.focus()
+  }
+
   const [fullName, setFullName] = React.useState("")
   const [phone, setPhone] = React.useState("")
   const [designation, setDesignation] = React.useState("")
@@ -248,7 +272,6 @@ export function ProfilePage() {
   const [hapticsOn, setHapticsOn] = React.useState(isHapticsEnabled)
   const [passkeyCount, setPasskeyCount] = React.useState<number | null>(null)
   const nameInputRef = React.useRef<HTMLInputElement>(null)
-  const tabRefs = React.useRef(new Map<SectionId, HTMLButtonElement>())
 
   const headerConfig = React.useMemo(() => ({ title: "My Profile" }), [])
   useShellHeader(headerConfig)
@@ -357,6 +380,13 @@ export function ProfilePage() {
     }
   }
 
+  const handleResetPreferences = () => {
+    resetWorkspacePreferences()
+    setHapticsEnabled(true)
+    setHapticsOn(true)
+    notifySuccess("Preferences restored to defaults.")
+  }
+
   const handleResetAppearance = () => {
     setWorkspacePreferences({
       theme: "system",
@@ -368,35 +398,12 @@ export function ProfilePage() {
     notifySuccess("Appearance restored to defaults.")
   }
 
-  const handleResetPreferences = () => {
-    resetWorkspacePreferences()
-    setHapticsEnabled(true)
-    setHapticsOn(true)
-    notifySuccess("Preferences restored to defaults.")
-  }
-
-  const goToPersonal = () => {
-    selectTab("personal")
-    window.setTimeout(() => nameInputRef.current?.focus(), 60)
-  }
-
-  const visibleSections = SECTIONS.filter(
-    (section) => section.id !== "administration" || canAdmin,
-  )
-
-  const onTabKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return
-    const order = visibleSections.map((section) => section.id)
-    const index = order.indexOf(tab)
-    let nextIndex = index
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % order.length
-    if (event.key === "ArrowLeft") nextIndex = (index - 1 + order.length) % order.length
-    if (event.key === "Home") nextIndex = 0
-    if (event.key === "End") nextIndex = order.length - 1
-    event.preventDefault()
-    const next = order[nextIndex]
-    selectTab(next)
-    tabRefs.current.get(next)?.focus()
+  const focusNameField = () => {
+    selectSection("account")
+    window.setTimeout(() => {
+      nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      nameInputRef.current?.focus()
+    }, 80)
   }
 
   if (loading) {
@@ -419,923 +426,652 @@ export function ProfilePage() {
   }
 
   const activeRole = profile.status === "active"
-  const effectiveLanding: LandingPage =
-    prefs.landingPage === "patients" && can("patients.view")
-      ? "patients"
-      : prefs.landingPage === "calendar" && can("appointments.view")
-        ? "calendar"
-        : "today"
-  const landingLabel = effectiveLanding === "patients" ? "Patients" : effectiveLanding === "calendar" ? "Calendar" : "Today"
-  const autoCalendarLabel =
-    typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches ? "Day" : "Week"
-  const calendarLabel = prefs.calendarView
-    ? prefs.calendarView[0].toUpperCase() + prefs.calendarView.slice(1)
-    : `Automatic (opens ${autoCalendarLabel})`
-  const themeLabel =
-    prefs.theme === "system" ? `System (${isDarkTheme("system") ? "Dark" : "Light"} now)` : prefs.theme === "dark" ? "Dark" : "Light"
   const googleLinked = identityProviders.includes("google")
   const passkeySupported = isPasskeySupported()
+  const autoCalendarLabel =
+    typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches ? "Day" : "Week"
 
-  const overviewEditButton = (target: SectionId, label = "Edit") => (
-    <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 text-primary" onClick={() => selectTab(target)}>
-      {label}
-      <ChevronRight aria-hidden="true" className="size-3.5" />
-    </Button>
-  )
+  const scrollToId = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   return (
     <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
-      {/* Professional identity header */}
-      <div className="rounded-2xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-5 shadow-elev-1 sm:px-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="relative shrink-0 self-start">
-            <Avatar className="size-20 ring-1 ring-border">
-              {avatarSignedUrl && <AvatarImage src={avatarSignedUrl} alt={profile.full_name} />}
-              <AvatarFallback className="bg-primary-soft text-xl font-semibold text-primary-hover">
-                {initials(profile.full_name)}
-              </AvatarFallback>
-            </Avatar>
-            <button
-              type="button"
-              onClick={() => setPhotoOpen(true)}
-              aria-label="Change profile photo"
-              title="Change profile photo"
-              className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-2 transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95 motion-reduce:hover:scale-100"
-            >
-              <Camera aria-hidden="true" className="size-4" />
-            </button>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-heading text-[26px] leading-8 font-semibold tracking-[-0.02em] text-text">
-                {profile.full_name}
-              </h2>
-              <Badge variant="secondary">{roleLabel(profile.role)}</Badge>
-              {activeRole ? (
-                <Badge variant="success">
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                  Active
-                </Badge>
-              ) : (
-                <Badge variant="secondary">Deactivated</Badge>
-              )}
-            </div>
-            {profile.designation && (
-              <p className="mt-0.5 text-[15px] leading-5 font-medium text-text">{profile.designation}</p>
-            )}
-            <p className="mt-1 break-all text-sm text-text-muted">{profile.email}</p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={goToPersonal}>
-              <Pencil aria-hidden="true" />
-              Edit profile
-            </Button>
-          </div>
-        </div>
-      </div>
+      <div className="mx-auto flex w-full max-w-[1280px] items-start gap-6 lg:gap-8">
+        {/* Secondary settings navigation (desktop) */}
+        <aside className="sticky top-20 hidden w-[208px] shrink-0 md:block">
+          <nav
+            aria-label="Profile sections"
+            onKeyDown={onNavKeyDown}
+            className="flex flex-col gap-1"
+          >
+            {visibleSections.map((item) => {
+              const Icon = item.icon
+              const active = section === item.id
+              return (
+                <button
+                  key={item.id}
+                  ref={(node) => {
+                    if (node) navRefs.current.set(item.id, node)
+                    else navRefs.current.delete(item.id)
+                  }}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => selectSection(item.id)}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm outline-none transition-colors duration-[var(--motion-press)] focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "bg-primary-soft font-medium text-primary-hover"
+                      : "text-text-muted hover:bg-hover-subtle hover:text-text",
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-[18px] shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                  {item.id === "account" && dirty && (
+                    <>
+                      <span aria-hidden="true" className="ml-auto size-1.5 shrink-0 rounded-full bg-warning" />
+                      <span className="sr-only">(unsaved changes)</span>
+                    </>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+        </aside>
 
-      {/* Section navigation */}
-      <div className="sticky top-0 z-20 mt-4 border-b border-border bg-background/95 backdrop-blur-sm">
-        <div
-          role="tablist"
-          aria-label="Profile sections"
-          onKeyDown={onTabKeyDown}
-          className="flex gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {visibleSections.map((section) => {
-            const Icon = section.icon
-            const active = tab === section.id
-            return (
-              <button
-                key={section.id}
-                ref={(node) => {
-                  if (node) tabRefs.current.set(section.id, node)
-                  else tabRefs.current.delete(section.id)
-                }}
-                type="button"
-                role="tab"
-                id={`profile-tab-${section.id}`}
-                aria-selected={active}
-                aria-controls={`profile-panel-${section.id}`}
-                tabIndex={active ? 0 : -1}
-                onClick={() => selectTab(section.id)}
-                className={cn(
-                  "relative flex h-11 shrink-0 items-center gap-2 px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  active ? "text-primary" : "text-text-muted hover:text-text",
-                )}
-              >
-                <Icon aria-hidden="true" className="size-4" />
-                {section.label}
-                {section.id === "personal" && dirty && (
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
-                )}
-                {section.id === "personal" && dirty && <span className="sr-only">(unsaved changes)</span>}
-                {active && (
-                  <motion.span
-                    layoutId="profile-tab-indicator"
-                    transition={{ type: "spring", stiffness: 550, damping: 32, mass: 0.7 }}
-                    aria-hidden="true"
-                    className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary"
-                  />
-                )}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <motion.div
-        key={tab}
-        role="tabpanel"
-        id={`profile-panel-${tab}`}
-        aria-labelledby={`profile-tab-${tab}`}
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        className="mt-5"
-      >
-        {tab === "overview" && (
-          <div className="grid items-start gap-5 lg:grid-cols-12">
-            <SettingsCard
-              icon={UserRound}
-              tint="blue"
-              title="Professional identity"
-              description="How you appear across DentalLife."
-              className="lg:col-span-7"
-              headerAction={overviewEditButton("personal")}
+        <div className="min-w-0 max-w-[1024px] flex-1">
+          {/* Compact section selector (small screens) */}
+          <div className="pb-4 md:hidden">
+            <label htmlFor="profile-section-select" className="sr-only">
+              Profile section
+            </label>
+            <Select
+              value={section}
+              onValueChange={(value) => selectSection(value as SectionId)}
             >
-              <dl className="space-y-3 text-sm">
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Name</dt>
-                  <dd className="font-medium">{profile.full_name}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Designation</dt>
-                  <dd className="font-medium">{profile.designation ?? "—"}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Phone</dt>
-                  <dd className="tabular-nums">{profile.phone ?? "Not added"}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Email</dt>
-                  <dd className="truncate font-medium">{profile.email}</dd>
-                </div>
-              </dl>
-            </SettingsCard>
+              <SelectTrigger id="profile-section-select" className="h-10 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {visibleSections.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-            <SettingsCard
-              icon={ShieldCheck}
-              tint="emerald"
-              title="Account overview"
-              description="Your DentalLife access and sign-in methods."
-              className="lg:col-span-5"
-              headerAction={overviewEditButton("security", "Manage")}
-            >
-              <dl className="space-y-3 text-sm">
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Access role</dt>
-                  <dd className="font-medium">{roleLabel(profile.role)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Status</dt>
-                  <dd>{activeRole ? "Active" : "Deactivated"}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Member since</dt>
-                  <dd className="tabular-nums">{formatKolkataDate(profile.created_at)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Last sign-in</dt>
-                  <dd className="tabular-nums">
-                    {profile.last_login_at ? formatKolkataDate(profile.last_login_at) : "—"}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="text-text-muted">Sign-in methods</dt>
-                  <dd className="text-right">
-                    Email &amp; password
-                    {passkeySupported && passkeyCount !== null && passkeyCount > 0 ? ` · Passkeys (${passkeyCount})` : ""}
-                    {googleLinked ? " · Google" : ""}
-                  </dd>
-                </div>
-              </dl>
-              {(can("team.view") || can("settings.manage")) && (
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
-                  {can("settings.manage") && (
-                    <Button
+          <motion.div
+            key={section}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-col gap-5"
+          >
+            {section === "account" && (
+              <>
+                {/* Compact identity header (Account only) */}
+                <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-4 shadow-elev-1">
+                  <div className="relative shrink-0">
+                    <Avatar className="size-14 ring-1 ring-border">
+                      {avatarSignedUrl && <AvatarImage src={avatarSignedUrl} alt={profile.full_name} />}
+                      <AvatarFallback className="bg-primary-soft text-base font-semibold text-primary-hover">
+                        {initials(profile.full_name)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-primary"
-                      onClick={() => selectTab("administration")}
+                      onClick={() => setPhotoOpen(true)}
+                      aria-label="Change profile photo"
+                      title="Change profile photo"
+                      className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-2 transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95 motion-reduce:hover:scale-100"
                     >
-                      Clinic administration
-                    </Button>
-                  )}
-                  {can("team.view") && (
-                    <Button asChild variant="ghost" size="sm" className="text-primary">
-                      <Link to="/team">Team &amp; access</Link>
-                    </Button>
-                  )}
-                </div>
-              )}
-            </SettingsCard>
-
-            <SettingsCard
-              icon={SlidersHorizontal}
-              tint="teal"
-              title="Your workspace"
-              description="Appearance and daily workflow, set just for you."
-              className="lg:col-span-12"
-              headerAction={overviewEditButton("workspace")}
-            >
-              <div className="grid gap-x-8 gap-y-3 sm:grid-cols-3">
-                <div>
-                  <p className="text-xs font-medium tracking-wide text-text-muted uppercase">Appearance</p>
-                  <p className="mt-1 text-sm font-medium">{themeLabel}</p>
-                  <p className="text-[13px] text-text-muted">
-                    {ACCENTS.find((a) => a.id === prefs.accent)?.label} accent ·{" "}
-                    {prefs.density[0].toUpperCase() + prefs.density.slice(1)} density
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium tracking-wide text-text-muted uppercase">Opens on sign-in</p>
-                  <p className="mt-1 text-sm font-medium">{landingLabel}</p>
-                  <p className="text-[13px] text-text-muted">Sidebar: {prefs.sidebarMode === "remember" ? "Remember last state" : prefs.sidebarMode === "expanded" ? "Expanded" : "Collapsed"}</p>
-                </div>
-                <div id="overview-calendar-summary">
-                  <p className="text-xs font-medium tracking-wide text-text-muted uppercase">Calendar</p>
-                  <p className="mt-1 text-sm font-medium">{calendarLabel}</p>
-                  <p className="text-[13px] text-text-muted">Asia/Kolkata clinic time</p>
-                </div>
-              </div>
-            </SettingsCard>
-          </div>
-        )}
-
-        {tab === "personal" && (
-          <form onSubmit={(e) => void handleSaveProfile(e)} className="grid items-start gap-5 lg:grid-cols-12">
-            <SettingsCard
-              icon={UserRound}
-              tint="blue"
-              title="Personal information"
-              description="Your name and contact details."
-              className="lg:col-span-7"
-              footer={
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                  {dirty && !savingProfile && <span className="text-xs text-text-muted">Unsaved changes</span>}
-                  {dirty && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-text-muted"
-                      disabled={savingProfile}
-                      onClick={() => {
-                        if (!profile) return
-                        setFullName(profile.full_name)
-                        setPhone(profile.phone ?? "")
-                        setDesignation(profile.designation ?? "")
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                  <Button type="submit" disabled={!dirty || savingProfile || Boolean(nameError)}>
-                    {savingProfile ? (
-                      <>
-                        <Spinner aria-hidden="true" /> Saving…
-                      </>
-                    ) : justSaved ? (
-                      <>
-                        <Check aria-hidden="true" /> Saved
-                      </>
-                    ) : (
-                      "Save changes"
-                    )}
-                  </Button>
-                </div>
-              }
-            >
-              <div className="flex flex-col gap-4">
-                <Field>
-                  <FieldLabel htmlFor="prof-name">Full name</FieldLabel>
-                  <Input
-                    ref={nameInputRef}
-                    id="prof-name"
-                    value={fullName}
-                    disabled={savingProfile}
-                    onChange={(e) => setFullName(e.target.value)}
-                    aria-invalid={nameError ? true : undefined}
-                    aria-describedby={nameError ? "prof-name-error" : undefined}
-                    autoComplete="name"
-                    className="max-w-md"
-                  />
-                  {nameError && (
-                    <p id="prof-name-error" role="alert" className="text-xs text-danger">
-                      {nameError}
-                    </p>
-                  )}
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="prof-phone">Phone</FieldLabel>
-                  <Input
-                    id="prof-phone"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    disabled={savingProfile}
-                    autoComplete="tel"
-                    inputMode="tel"
-                    className="max-w-md"
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="prof-email-display">Email address</FieldLabel>
-                  <div className="flex max-w-md items-center gap-2">
-                    <div
-                      id="prof-email-display"
-                      className="flex h-10 min-w-0 flex-1 items-center truncate rounded-md border border-border bg-surface-low px-2.5 text-sm text-text-muted"
-                      title={profile.email}
-                    >
-                      {profile.email}
-                    </div>
-                    <Button type="button" variant="outline" size="sm" className="h-10 shrink-0" onClick={() => setEmailOpen(true)}>
-                      Change
-                    </Button>
+                      <Camera aria-hidden="true" className="size-3.5" />
+                    </button>
                   </div>
-                  <p className="text-xs leading-relaxed text-text-muted">
-                    Used for sign-in. Changing it requires confirmation from the new address.
-                  </p>
-                </Field>
-                <div className="flex items-center gap-3 border-t border-border-subtle pt-4">
-                  <Avatar className="size-10">
-                    {avatarSignedUrl && <AvatarImage src={avatarSignedUrl} alt="" />}
-                    <AvatarFallback className="text-xs font-semibold">{initials(profile.full_name)}</AvatarFallback>
-                  </Avatar>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">Profile photo</p>
-                    <p className="text-[13px] text-text-muted">Shown in the sidebar and on your profile.</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="font-heading text-xl leading-6 font-semibold tracking-[-0.015em]">
+                        {profile.full_name}
+                      </h1>
+                      <Badge variant="secondary">{roleLabel(profile.role)}</Badge>
+                      {activeRole ? (
+                        <Badge variant="success">
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                          Active
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary">Deactivated</Badge>
+                      )}
+                    </div>
+                    {profile.designation && (
+                      <p className="mt-0.5 text-sm font-medium">{profile.designation}</p>
+                    )}
+                    <p className="mt-0.5 break-all text-sm text-text-muted">{profile.email}</p>
                   </div>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setPhotoOpen(true)}>
-                    <Camera aria-hidden="true" />
-                    {profile.avatar_url ? "Change photo" : "Add photo"}
+                  <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={focusNameField}>
+                    <Pencil aria-hidden="true" />
+                    Edit profile
                   </Button>
                 </div>
-              </div>
-            </SettingsCard>
 
-            <SettingsCard
-              icon={Briefcase}
-              tint="indigo"
-              title="Professional information"
-              description="Your clinical designation, shown on your profile."
-              className="lg:col-span-5"
-            >
-              <div className="flex flex-col gap-4">
-                <Field>
-                  <FieldLabel htmlFor="prof-designation">Professional designation</FieldLabel>
-                  <Input
-                    id="prof-designation"
-                    value={designation}
-                    onChange={(e) => setDesignation(e.target.value)}
-                    placeholder={profile.role === "staff" ? "e.g. Dentist, Receptionist" : "e.g. Dentist"}
-                    disabled={savingProfile}
-                    maxLength={80}
-                    className="max-w-sm"
-                  />
-                  <p className="text-xs leading-relaxed text-text-muted">
-                    Displayed under your name. This never changes your access permissions.
-                  </p>
-                </Field>
-                <dl className="space-y-3 border-t border-border-subtle pt-4 text-sm">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-text-muted">Access role</dt>
-                    <dd className="font-medium">{roleLabel(profile.role)}</dd>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-text-muted">Account status</dt>
-                    <dd>{activeRole ? "Active" : "Deactivated"}</dd>
-                  </div>
-                </dl>
-                {can("team.view") && (
-                  <p className="text-[13px] text-text-muted">
-                    Roles are managed by clinic administrators in{" "}
-                    <Link to="/team" className="font-medium text-primary underline-offset-4 hover:underline">
-                      Team &amp; access
-                    </Link>
-                    .
-                  </p>
-                )}
-              </div>
-            </SettingsCard>
-          </form>
-        )}
-
-        {tab === "security" && (
-          <div className="grid items-start gap-5 lg:grid-cols-12">
-            <SettingsCard
-              icon={ShieldCheck}
-              tint="emerald"
-              title="Sign-in methods"
-              description="Ways you can sign in to DentalLife."
-              className="lg:col-span-7"
-            >
-              <div className="divide-y divide-border-subtle">
-                <SettingsRow
-                  icon={KeyRound}
-                  tint="emerald"
-                  title="Email & password"
-                  description={profile.email}
-                >
-                  <Badge variant="success">Active</Badge>
-                </SettingsRow>
-                <SettingsRow
-                  icon={ScanFace}
-                  tint="teal"
-                  title="Passkeys"
-                  description={
-                    !passkeySupported
-                      ? "Not supported in this browser"
-                      : passkeyCount === null
-                        ? "Managed below"
-                        : passkeyCount > 0
-                          ? `${passkeyCount} registered on your account`
-                          : "None registered yet"
-                  }
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-primary"
-                    onClick={() =>
-                      document.getElementById("profile-passkeys-card")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                <form onSubmit={(e) => void handleSaveProfile(e)} className="flex flex-col gap-5">
+                  <SettingsGroup
+                    title="Personal information"
+                    description="Your name and contact details, shown across DentalLife."
+                    footer={
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {dirty && !savingProfile && (
+                          <span className="mr-auto flex items-center gap-1.5 text-xs text-text-muted">
+                            <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+                            Unsaved changes
+                          </span>
+                        )}
+                        {dirty && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-text-muted"
+                            disabled={savingProfile}
+                            onClick={() => {
+                              if (!profile) return
+                              setFullName(profile.full_name)
+                              setPhone(profile.phone ?? "")
+                              setDesignation(profile.designation ?? "")
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                        <Button type="submit" size="sm" disabled={!dirty || savingProfile || Boolean(nameError)}>
+                          {savingProfile ? (
+                            <>
+                              <Spinner aria-hidden="true" /> Saving…
+                            </>
+                          ) : justSaved ? (
+                            <>
+                              <Check aria-hidden="true" /> Saved
+                            </>
+                          ) : (
+                            "Save changes"
+                          )}
+                        </Button>
+                      </div>
                     }
                   >
-                    Manage
-                  </Button>
-                </SettingsRow>
-                {googleLinked && (
-                  <SettingsRow icon={Globe} tint="slate" title="Google sign-in" description="Connected to this account">
-                    <Badge variant="success">Connected</Badge>
-                  </SettingsRow>
-                )}
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              icon={KeyRound}
-              tint="amber"
-              title="Email & password"
-              description="Sensitive changes ask you to confirm first."
-              className="lg:col-span-5"
-            >
-              <div className="divide-y divide-border-subtle">
-                <SettingsRow icon={Mail} tint="blue" title="Email address" description={profile.email}>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setEmailOpen(true)}>
-                    Change email
-                  </Button>
-                </SettingsRow>
-                <SettingsRow
-                  icon={KeyRound}
-                  tint="amber"
-                  title="Password"
-                  description="Password sign-in is on for this account."
-                >
-                  <Button type="button" variant="outline" size="sm" onClick={() => setPasswordOpen(true)}>
-                    Change password
-                  </Button>
-                </SettingsRow>
-              </div>
-            </SettingsCard>
-
-            <div id="profile-passkeys-card" className="scroll-mt-24 lg:col-span-12">
-              <SettingsCard icon={ScanFace} tint="teal" title="Passkeys" description="Faster sign-in without typing your password.">
-                <PasskeysManager
-                  onCountChange={(count) => {
-                    setPasskeyCount(count)
-                  }}
-                />
-              </SettingsCard>
-            </div>
-          </div>
-        )}
-
-        {tab === "appearance" && (
-          <div className="grid items-start gap-5 lg:grid-cols-12">
-            <div className="flex flex-col gap-5 lg:col-span-7">
-              <SettingsCard
-                icon={Palette}
-                tint="violet"
-                title="Theme"
-                description="Applies immediately and is remembered on this device."
-              >
-                <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
-                  {(
-                    [
-                      ["light", "Light"],
-                      ["system", "System"],
-                      ["dark", "Dark"],
-                    ] as [ThemeMode, string][]
-                  ).map(([mode, label]) => {
-                    const selected = prefs.theme === mode
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => setWorkspacePreference("theme", mode)}
-                        className="group relative rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span
-                          className={cn(
-                            "block rounded-xl p-1 transition-shadow duration-[var(--motion-press)]",
-                            selected ? "ring-2 ring-primary ring-offset-2 ring-offset-surface" : "ring-1 ring-border group-hover:ring-border-strong",
-                          )}
-                        >
-                          <ThemePreviewMock mode={mode} />
-                        </span>
-                        {selected && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1"
-                          >
-                            <Check className="size-3" />
-                          </span>
+                    <div className="grid gap-4 py-3 sm:grid-cols-2">
+                      <Field data-invalid={nameError ? true : undefined}>
+                        <FieldLabel htmlFor="prof-name">Full name</FieldLabel>
+                        <Input
+                          ref={nameInputRef}
+                          id="prof-name"
+                          value={fullName}
+                          disabled={savingProfile}
+                          onChange={(e) => setFullName(e.target.value)}
+                          aria-invalid={nameError ? true : undefined}
+                          aria-describedby={nameError ? "prof-name-error" : undefined}
+                          autoComplete="name"
+                        />
+                        {nameError && (
+                          <p id="prof-name-error" role="alert" className="text-xs text-danger">
+                            {nameError}
+                          </p>
                         )}
-                        <span className={cn("mt-2 block text-[13px] font-medium", selected ? "text-primary" : "text-text-muted")}>
-                          {label}
-                        </span>
-                        {mode === "system" && (
-                          <span className="block text-xs text-text-muted">{isDarkTheme("system") ? "Dark now" : "Light now"}</span>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </SettingsCard>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="prof-designation">Professional designation</FieldLabel>
+                        <Input
+                          id="prof-designation"
+                          value={designation}
+                          onChange={(e) => setDesignation(e.target.value)}
+                          placeholder={profile.role === "staff" ? "e.g. Dentist, Receptionist" : "e.g. Dentist"}
+                          disabled={savingProfile}
+                          maxLength={80}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="prof-phone">Phone</FieldLabel>
+                        <Input
+                          id="prof-phone"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 98765 43210"
+                          disabled={savingProfile}
+                          autoComplete="tel"
+                          inputMode="tel"
+                        />
+                      </Field>
+                      <div className="flex items-end gap-3 pb-0.5">
+                        <Avatar className="size-10 shrink-0">
+                          {avatarSignedUrl && <AvatarImage src={avatarSignedUrl} alt="" />}
+                          <AvatarFallback className="text-xs font-semibold">{initials(profile.full_name)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium">Profile photo</p>
+                          <p className="text-xs text-text-muted">Shown in the sidebar and on your profile.</p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setPhotoOpen(true)}>
+                          <Camera aria-hidden="true" />
+                          {profile.avatar_url ? "Change photo" : "Add photo"}
+                        </Button>
+                      </div>
+                    </div>
+                    <p className="pb-3 text-[13px] leading-relaxed text-text-muted">
+                      Designation is display-only — it never changes your access role or permissions.
+                    </p>
+                  </SettingsGroup>
+                </form>
 
-              <SettingsCard
-                icon={Palette}
-                tint="violet"
-                title={`Accent colour — ${ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"}`}
-                description="Personalises controls, navigation and focus. Appointment and record status colours stay the same."
-              >
-                <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-4 gap-x-2 gap-y-4">
-                  {ACCENTS.map((accent) => {
-                    const selected = prefs.accent === accent.id
-                    return (
-                      <button
-                        key={accent.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        aria-label={accent.label}
-                        onClick={() => setWorkspacePreference("accent", accent.id)}
-                        className="flex flex-col items-center gap-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "flex size-10 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)]",
-                            selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border",
-                          )}
-                          style={{ backgroundColor: accent.swatch }}
-                        >
-                          {selected && <Check className="size-4" />}
-                        </span>
-                        <span className={cn("text-xs font-medium", selected ? "text-text" : "text-text-muted")}>{accent.label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </SettingsCard>
+                <SettingsGroup title="Account information" description="Set by clinic administrators; managed in Team & Access.">
+                  <dl>
+                    <SettingsRow title="Email address" description={profile.email}>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setEmailOpen(true)}>
+                        Change email
+                      </Button>
+                    </SettingsRow>
+                    <SettingsRow title="Access role" description="Determines what you can do in DentalLife.">
+                      <span className="text-sm font-medium">{roleLabel(profile.role)}</span>
+                    </SettingsRow>
+                    <SettingsRow title="Account status">
+                      <span className="text-sm font-medium">{activeRole ? "Active" : "Deactivated"}</span>
+                    </SettingsRow>
+                    <SettingsRow title="Member since">
+                      <span className="text-sm tabular-nums">{formatKolkataDate(profile.created_at)}</span>
+                    </SettingsRow>
+                    <SettingsRow title="Last sign-in">
+                      <span className="text-sm tabular-nums">
+                        {profile.last_login_at ? formatKolkataDate(profile.last_login_at) : "Not recorded"}
+                      </span>
+                    </SettingsRow>
+                  </dl>
+                </SettingsGroup>
+              </>
+            )}
 
-              <SettingsCard
-                icon={SlidersHorizontal}
-                tint="violet"
-                title="Display"
-                description="Density, text size and motion for this device — independent preferences."
-                footer={
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs text-text-muted">Appearance only; workspace preferences are untouched.</span>
-                    <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={handleResetAppearance}>
-                      <RotateCcw aria-hidden="true" />
-                      Reset appearance
-                    </Button>
+            {section === "security" && (
+              <SecurityDevicesPanel
+                profile={profile}
+                googleLinked={googleLinked}
+                passkeySupported={passkeySupported}
+                passkeyCount={passkeyCount}
+                onPasskeyCountChange={setPasskeyCount}
+                onChangeEmail={() => setEmailOpen(true)}
+                onChangePassword={() => setPasswordOpen(true)}
+              />
+            )}
+
+            {section === "preferences" && (
+              <>
+                <div className="grid items-start gap-5 lg:grid-cols-12">
+                  <div className="flex flex-col gap-5 lg:col-span-7">
+                    <SettingsGroup title="Theme" description="Applies immediately and is remembered on this device.">
+                      <div className="py-3">
+                        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
+                          {(
+                            [
+                              ["light", "Light"],
+                              ["system", "System"],
+                              ["dark", "Dark"],
+                            ] as [ThemeMode, string][]
+                          ).map(([mode, label]) => {
+                            const selected = prefs.theme === mode
+                            return (
+                              <button
+                                key={mode}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                onClick={() => setWorkspacePreference("theme", mode)}
+                                className="group relative rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <span
+                                  className={cn(
+                                    "block rounded-xl p-1 transition-shadow duration-[var(--motion-press)]",
+                                    selected ? "ring-2 ring-primary ring-offset-2 ring-offset-surface" : "ring-1 ring-border group-hover:ring-border-strong",
+                                  )}
+                                >
+                                  <ThemePreviewMock mode={mode} />
+                                </span>
+                                {selected && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1"
+                                  >
+                                    <Check className="size-3" />
+                                  </span>
+                                )}
+                                <span className={cn("mt-2 block text-[13px] font-medium", selected ? "text-primary" : "text-text-muted")}>
+                                  {label}
+                                </span>
+                                {mode === "system" && (
+                                  <span className="block text-xs text-text-muted">{isDarkTheme("system") ? "Dark now" : "Light now"}</span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </SettingsGroup>
+
+                    <SettingsGroup
+                      title={`Accent colour — ${ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"}`}
+                      description="Personalises controls, navigation and focus. Status colours stay the same."
+                    >
+                      <div className="flex flex-wrap gap-2 py-3" role="radiogroup" aria-label="Accent colour">
+                        {ACCENTS.map((accent) => {
+                          const selected = prefs.accent === accent.id
+                          return (
+                            <button
+                              key={accent.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              aria-label={accent.label}
+                              title={accent.label}
+                              onClick={() => setWorkspacePreference("accent", accent.id)}
+                              className={cn(
+                                "flex size-9 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border hover:scale-105 motion-reduce:hover:scale-100",
+                              )}
+                              style={{ backgroundColor: accent.swatch }}
+                            >
+                              {selected && <Check className="size-4" />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </SettingsGroup>
                   </div>
-                }
-              >
-                <div className="divide-y divide-border-subtle">
-                  <SettingsRow title="Layout density" description="Spacing and component sizing across tables, forms and navigation.">
-                    <SegmentedControl<Density>
-                      ariaLabel="Layout density"
-                      value={prefs.density}
-                      onChange={(value) => setWorkspacePreference("density", value)}
-                      options={[
-                        { value: "compact", label: "Compact" },
-                        { value: "balanced", label: "Balanced" },
-                        { value: "comfortable", label: "Comfortable" },
-                        { value: "spacious", label: "Spacious" },
-                      ]}
-                    />
-                  </SettingsRow>
-                  <SettingsRow title="Text size" description="Independent typography scaling; browser zoom still works on top.">
-                    <SegmentedControl<TextSize>
-                      ariaLabel="Text size"
-                      value={prefs.textSize}
-                      onChange={(value) => setWorkspacePreference("textSize", value)}
-                      options={[
-                        { value: "small", label: "Small" },
-                        { value: "standard", label: "Standard" },
-                        { value: "large", label: "Large" },
-                        { value: "xlarge", label: "Extra large" },
-                      ]}
-                    />
-                  </SettingsRow>
-                  <SettingsRow
-                    title="Animations"
-                    description="System follows your operating system's reduced-motion setting. Full always enables interface animations on this device."
+
+                  <div className="lg:sticky lg:top-28 lg:col-span-5">
+                    <LivePreview />
+                  </div>
+                </div>
+
+                <div id="pref-display" className="scroll-mt-24">
+                  <SettingsGroup
+                    title="Display & accessibility"
+                    description="Density, text size and motion for this device."
+                    footer={
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-text-muted">Appearance only; workspace preferences are untouched.</span>
+                        <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={handleResetAppearance}>
+                          <RotateCcw aria-hidden="true" />
+                          Reset appearance
+                        </Button>
+                      </div>
+                    }
                   >
-                    <SegmentedControl<MotionPref>
-                      ariaLabel="Animation preference"
-                      value={prefs.motion}
-                      onChange={(value) => setWorkspacePreference("motion", value)}
+                    <SettingsRow title="Layout density" description="Spacing and component sizing across tables, forms and navigation.">
+                      <SegmentedControl<Density>
+                        ariaLabel="Layout density"
+                        value={prefs.density}
+                        onChange={(value) => setWorkspacePreference("density", value)}
+                        options={[
+                          { value: "compact", label: "Compact" },
+                          { value: "balanced", label: "Balanced" },
+                          { value: "comfortable", label: "Comfortable" },
+                          { value: "spacious", label: "Spacious" },
+                        ]}
+                      />
+                    </SettingsRow>
+                    <SettingsRow title="Text size" description="Independent typography scaling; browser zoom still works on top.">
+                      <SegmentedControl<TextSize>
+                        ariaLabel="Text size"
+                        value={prefs.textSize}
+                        onChange={(value) => setWorkspacePreference("textSize", value)}
+                        options={[
+                          { value: "small", label: "Small" },
+                          { value: "standard", label: "Standard" },
+                          { value: "large", label: "Large" },
+                          { value: "xlarge", label: "Extra large" },
+                        ]}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title="Animations"
+                      description="System follows your operating system's reduced-motion setting. Full always enables interface animations on this device."
+                    >
+                      <SegmentedControl<MotionPref>
+                        ariaLabel="Animation preference"
+                        value={prefs.motion}
+                        onChange={(value) => setWorkspacePreference("motion", value)}
+                        options={[
+                          { value: "system", label: "System" },
+                          { value: "full", label: "Full" },
+                          { value: "reduced", label: "Reduced" },
+                        ]}
+                      />
+                    </SettingsRow>
+                  </SettingsGroup>
+                </div>
+
+                <SettingsGroup title="Workspace & navigation" description="How DentalLife opens and behaves for you.">
+                  <SettingsRow title="Default landing page" description="Opens right after you sign in.">
+                    <SegmentedControl<LandingPage>
+                      ariaLabel="Default landing page"
+                      value={prefs.landingPage}
+                      onChange={(value) => setWorkspacePreference("landingPage", value)}
                       options={[
-                        { value: "system", label: "System" },
-                        { value: "full", label: "Full" },
-                        { value: "reduced", label: "Reduced" },
+                        { value: "today", label: "Today", disabled: !can("dashboard.view"), title: !can("dashboard.view") ? "Not available for your role" : undefined },
+                        { value: "patients", label: "Patients", disabled: !can("patients.view"), title: !can("patients.view") ? "Not available for your role" : undefined },
+                        { value: "calendar", label: "Calendar", disabled: !can("appointments.view"), title: !can("appointments.view") ? "Not available for your role" : undefined },
                       ]}
                     />
                   </SettingsRow>
-                </div>
-              </SettingsCard>
-            </div>
-
-            <div className="lg:sticky lg:top-28 lg:col-span-5">
-              <LivePreview />
-            </div>
-          </div>
-        )}
-
-        {tab === "workspace" && (
-          <div className="grid items-start gap-5 lg:grid-cols-12">
-            <SettingsCard
-              icon={LayoutGrid}
-              tint="teal"
-              title="Daily workspace"
-              description="Where DentalLife opens, and how the sidebar starts."
-              className="lg:col-span-6"
-            >
-              <div className="divide-y divide-border-subtle">
-                <SettingsRow title="Default landing page" description="Opens right after you sign in.">
-                  <SegmentedControl<LandingPage>
-                    ariaLabel="Default landing page"
-                    value={prefs.landingPage}
-                    onChange={(value) => setWorkspacePreference("landingPage", value)}
-                    options={[
-                      { value: "today", label: "Today", disabled: !can("dashboard.view"), title: !can("dashboard.view") ? "Not available for your role" : undefined },
-                      { value: "patients", label: "Patients", disabled: !can("patients.view"), title: !can("patients.view") ? "Not available for your role" : undefined },
-                      { value: "calendar", label: "Calendar", disabled: !can("appointments.view"), title: !can("appointments.view") ? "Not available for your role" : undefined },
-                    ]}
-                  />
-                </SettingsRow>
-                <div className="py-3.5">
-                  <p className="text-sm font-medium">Sidebar behaviour</p>
-                  <p className="mt-0.5 text-[13px] text-text-muted">How the navigation starts on larger displays.</p>
-                  <div role="radiogroup" aria-label="Sidebar behaviour" className="mt-3 flex flex-col gap-1">
-                    {(
-                      [
-                        ["remember", "Remember last state", "Opens however you left it last time."],
-                        ["expanded", "Expanded", "Starts open on desktop."],
-                        ["collapsed", "Compact", "Starts as icons only on desktop."],
-                        ["hover", "Expand on hover", "Icon rail that temporarily expands over the workspace when hovered."],
-                      ] as [SidebarMode, string, string][]
-                    ).map(([mode, label, hint]) => {
-                      const selected = prefs.sidebarMode === mode
-                      return (
-                        <button
-                          key={mode}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          onClick={() => setWorkspacePreference("sidebarMode", mode)}
-                          className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "flex size-[18px] shrink-0 items-center justify-center rounded-full border-2",
-                              selected ? "border-primary" : "border-border-strong",
-                            )}
-                          >
-                            {selected && <span className="size-2 rounded-full bg-primary" />}
-                          </span>
-                          <span>
-                            <span className="block text-sm font-medium">{label}</span>
-                            <span className="block text-[13px] text-text-muted">{hint}</span>
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              icon={CalendarDays}
-              tint="teal"
-              title="Calendar"
-              description="Scheduling uses the clinic timezone (Asia/Kolkata); these only change what you see."
-              className="lg:col-span-6"
-            >
-              <div className="divide-y divide-border-subtle">
-                <SettingsRow title="Default calendar view" description="You can still switch views any time in Calendar.">
-                  <SegmentedControl<CalendarDefaultView>
-                    ariaLabel="Default calendar view"
-                    value={prefs.calendarView ?? (autoCalendarLabel === "Day" ? "day" : "week")}
-                    onChange={(value) => setWorkspacePreference("calendarView", value)}
-                    options={[
-                      { value: "day", label: "Day" },
-                      { value: "week", label: "Week" },
-                      { value: "month", label: "Month" },
-                      { value: "agenda", label: "Agenda" },
-                    ]}
-                  />
-                </SettingsRow>
-                <SettingsRow
-                  title="Week starts on"
-                  description="Monday, matching the clinic calendar."
-                >
-                  <span className="text-sm text-text-muted tabular-nums">Mon</span>
-                </SettingsRow>
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              icon={Users}
-              tint="teal"
-              title="Patient directory"
-              description="Defaults for the Patients page. Density is shared with Appearance."
-              className="lg:col-span-6"
-            >
-              <div className="flex flex-col gap-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="ws-patient-sort" className="text-[13px] font-medium">Default sort order</label>
-                    <Select
-                      value={`${prefs.patientSortColumn}:${prefs.patientSortDir}`}
-                      onValueChange={(value) => {
-                        const [column, dir] = value.split(":")
-                        setWorkspacePreference("patientSortColumn", column)
-                        setWorkspacePreference("patientSortDir", dir === "asc" ? "asc" : "desc")
-                      }}
-                    >
-                      <SelectTrigger id="ws-patient-sort" className="mt-1.5 h-10 w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {PATIENT_SORT_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <label htmlFor="ws-patient-size" className="text-[13px] font-medium">Patients per page</label>
-                    <Select
-                      value={String(prefs.patientPageSize)}
-                      onValueChange={(value) => setWorkspacePreference("patientPageSize", Number(value))}
-                    >
-                      <SelectTrigger id="ws-patient-size" className="mt-1.5 h-10 w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="25">25</SelectItem>
-                        <SelectItem value="50">50</SelectItem>
-                        <SelectItem value="100">100</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium">Table density</p>
-                    <p className="text-[13px] text-text-muted">Same setting as Appearance → Display.</p>
-                  </div>
-                  <SegmentedControl<Density>
-                    ariaLabel="Patient table density"
-                    value={prefs.density}
-                    onChange={(value) => setWorkspacePreference("density", value)}
-                    options={[
-                      { value: "comfortable", label: "Comfortable" },
-                      { value: "compact", label: "Compact" },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <p className="text-sm font-medium">Visible columns</p>
-                  <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-                    {PATIENT_DIRECTORY_COLUMNS.map((column) => {
-                      const visible = !prefs.patientHiddenCols.includes(column.id)
-                      return (
-                        <li key={column.id}>
+                  <div className="py-3.5">
+                    <p className="text-sm font-medium">Sidebar startup state</p>
+                    <p className="mt-0.5 text-[13px] text-text-muted">How the navigation starts on larger displays.</p>
+                    <div role="radiogroup" aria-label="Sidebar startup state" className="mt-3 flex flex-col gap-1">
+                      {(
+                        [
+                          ["remember", "Remember last state", "Opens however you left it last time."],
+                          ["expanded", "Expanded", "Starts open on desktop."],
+                          ["collapsed", "Compact", "Starts as icons only on desktop."],
+                        ] as [SidebarMode, string, string][]
+                      ).map(([mode, label, hint]) => {
+                        const selected = prefs.sidebarMode === mode
+                        return (
                           <button
+                            key={mode}
                             type="button"
-                            role="checkbox"
-                            aria-checked={visible}
-                            aria-label={`Show column ${column.label}`}
-                            onClick={() =>
-                              setWorkspacePreference(
-                                "patientHiddenCols",
-                                visible
-                                  ? [...prefs.patientHiddenCols, column.id]
-                                  : prefs.patientHiddenCols.filter((id) => id !== column.id),
-                              )
-                            }
-                            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => setWorkspacePreference("sidebarMode", mode)}
+                            className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span
                               aria-hidden="true"
                               className={cn(
-                                "flex size-4 items-center justify-center rounded border",
-                                visible ? "border-primary bg-primary text-white" : "border-border bg-surface",
+                                "flex size-[18px] shrink-0 items-center justify-center rounded-full border-2",
+                                selected ? "border-primary" : "border-border-strong",
                               )}
                             >
-                              {visible && <Check className="size-3" />}
+                              {selected && <span className="size-2 rounded-full bg-primary" />}
                             </span>
-                            {column.label}
+                            <span>
+                              <span className="block text-sm font-medium">{label}</span>
+                              <span className="block text-[13px] text-text-muted">{hint}</span>
+                            </span>
                           </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              </div>
-            </SettingsCard>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  <SettingsRow
+                    title="Expand sidebar on hover"
+                    description="A collapsed sidebar temporarily expands over the workspace when hovered. Pin it any time with the sidebar toggle."
+                  >
+                    <SettingsSwitch
+                      label="Expand sidebar on hover"
+                      checked={prefs.sidebarHoverExpand}
+                      onCheckedChange={(value) => setWorkspacePreference("sidebarHoverExpand", value)}
+                    />
+                  </SettingsRow>
+                </SettingsGroup>
 
-            <SettingsCard
-              icon={Vibrate}
-              tint="teal"
-              title="Interaction & shortcuts"
-              description="Small feedback that confirms actions on supported devices."
-              className="lg:col-span-6"
-            >
-              <div className="divide-y divide-border-subtle">
-                <SettingsRow
-                  icon={Vibrate}
-                  tint="teal"
-                  title="Vibration feedback"
-                  description={
-                    hapticsSupported()
-                      ? "Short vibration pulses confirm selections and completed actions."
-                      : "Not supported on this device — selections still show on screen."
-                  }
-                >
-                  <SettingsSwitch
-                    label="Vibration feedback"
-                    checked={hapticsOn}
-                    disabled={!hapticsSupported()}
-                    onCheckedChange={(value) => {
-                      setHapticsOn(value)
-                      setHapticsEnabled(value)
-                    }}
-                  />
-                </SettingsRow>
-                <SettingsRow
-                  icon={Keyboard}
-                  tint="slate"
-                  title="Keyboard shortcuts"
-                  description="Search, navigation and calendar keys that work across DentalLife."
-                >
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShortcutsOpen(true)}>
-                    View shortcuts
-                  </Button>
-                </SettingsRow>
-                <SettingsRow
-                  icon={RotateCcw}
-                  tint="slate"
-                  title="Restore default preferences"
-                  description="Resets appearance and workspace preferences on this device. Your account, patients and clinic settings are untouched."
-                >
-                  <Button type="button" variant="outline" size="sm" onClick={() => setResetOpen(true)}>
-                    Restore defaults
-                  </Button>
-                </SettingsRow>
-              </div>
-            </SettingsCard>
-          </div>
-        )}
+                <SettingsGroup title="Calendar" description="Personal calendar defaults. Clinic scheduling configuration lives in Clinic Administration.">
+                  <SettingsRow title="Default calendar view" description="You can still switch views any time in Calendar; appointments are unchanged.">
+                    <SegmentedControl<CalendarDefaultView>
+                      ariaLabel="Default calendar view"
+                      value={prefs.calendarView ?? (autoCalendarLabel === "Day" ? "day" : "week")}
+                      onChange={(value) => setWorkspacePreference("calendarView", value)}
+                      options={[
+                        { value: "day", label: "Day" },
+                        { value: "week", label: "Week" },
+                        { value: "month", label: "Month" },
+                        { value: "agenda", label: "Agenda" },
+                      ]}
+                    />
+                  </SettingsRow>
+                  <SettingsRow title="Week starts on" description="Matching the clinic calendar.">
+                    <span className="text-sm text-text-muted tabular-nums">Monday</span>
+                  </SettingsRow>
+                  <SettingsRow title="Timezone" description="Clinic-wide; appointments are always shown in clinic time.">
+                    <span className="text-sm text-text-muted tabular-nums">Asia/Kolkata</span>
+                  </SettingsRow>
+                </SettingsGroup>
 
-        {tab === "devices" && <DevicesPanel />}
-        {tab === "administration" && canAdmin && <AdministrationTab />}
-      </motion.div>
+                <SettingsGroup title="Patient directory" description="Defaults for the Patients page, applied next time you open it.">
+                  <div className="grid gap-4 py-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ws-patient-sort" className="text-[13px] font-medium">Default sort order</label>
+                      <Select
+                        value={`${prefs.patientSortColumn}:${prefs.patientSortDir}`}
+                        onValueChange={(value) => {
+                          const [column, dir] = value.split(":")
+                          setWorkspacePreference("patientSortColumn", column)
+                          setWorkspacePreference("patientSortDir", dir === "asc" ? "asc" : "desc")
+                        }}
+                      >
+                        <SelectTrigger id="ws-patient-sort" className="mt-1.5 h-10 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PATIENT_SORT_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label htmlFor="ws-patient-size" className="text-[13px] font-medium">Patients per page</label>
+                      <Select
+                        value={String(prefs.patientPageSize)}
+                        onValueChange={(value) => setWorkspacePreference("patientPageSize", Number(value))}
+                      >
+                        <SelectTrigger id="ws-patient-size" className="mt-1.5 h-10 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="25">25</SelectItem>
+                          <SelectItem value="50">50</SelectItem>
+                          <SelectItem value="100">100</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <SettingsRow
+                    title="Table density"
+                    description="The directory shares the Display & accessibility density setting."
+                  >
+                    <Button type="button" variant="outline" size="sm" onClick={() => scrollToId("pref-display")}>
+                      <SlidersHorizontal aria-hidden="true" /> Change in Display
+                    </Button>
+                  </SettingsRow>
+                  <div className="py-3.5">
+                    <p className="text-sm font-medium">Visible columns</p>
+                    <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                      {PATIENT_DIRECTORY_COLUMNS.map((column) => {
+                        const visible = !prefs.patientHiddenCols.includes(column.id)
+                        return (
+                          <li key={column.id}>
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={visible}
+                              aria-label={`Show column ${column.label}`}
+                              onClick={() =>
+                                setWorkspacePreference(
+                                  "patientHiddenCols",
+                                  visible
+                                    ? [...prefs.patientHiddenCols, column.id]
+                                    : prefs.patientHiddenCols.filter((id) => id !== column.id),
+                                )
+                              }
+                              className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  "flex size-4 items-center justify-center rounded border",
+                                  visible ? "border-primary bg-primary text-white" : "border-border bg-surface",
+                                )}
+                              >
+                                {visible && <Check className="size-3" />}
+                              </span>
+                              {column.label}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                </SettingsGroup>
+
+                <SettingsGroup title="Interaction & shortcuts" description="Feedback and keyboard access for daily work.">
+                  <SettingsRow
+                    icon={Vibrate}
+                    tint="teal"
+                    title="Vibration feedback"
+                    description={
+                      hapticsSupported()
+                        ? "Short vibration pulses confirm selections and completed actions."
+                        : "Not supported on this device — selections still show on screen."
+                    }
+                  >
+                    <SettingsSwitch
+                      label="Vibration feedback"
+                      checked={hapticsOn}
+                      disabled={!hapticsSupported()}
+                      onCheckedChange={(value) => {
+                        setHapticsOn(value)
+                        setHapticsEnabled(value)
+                      }}
+                    />
+                  </SettingsRow>
+                  <SettingsRow
+                    icon={Keyboard}
+                    tint="slate"
+                    title="Keyboard shortcuts"
+                    description="Search, navigation and calendar keys that work across DentalLife."
+                  >
+                    <Button type="button" variant="outline" size="sm" onClick={() => setShortcutsOpen(true)}>
+                      View shortcuts
+                    </Button>
+                  </SettingsRow>
+                  <SettingsRow
+                    icon={RotateCcw}
+                    tint="slate"
+                    title="Restore default preferences"
+                    description="Resets appearance and workspace preferences on this device. Your account, patients and clinic settings are untouched."
+                  >
+                    <Button type="button" variant="outline" size="sm" onClick={() => setResetOpen(true)}>
+                      Restore defaults
+                    </Button>
+                  </SettingsRow>
+                </SettingsGroup>
+              </>
+            )}
+
+            {section === "administration" && canAdmin && <AdministrationTab />}
+          </motion.div>
+        </div>
+      </div>
 
       <ProfilePhotoDialog
         open={photoOpen}
@@ -1364,7 +1100,7 @@ export function ProfilePage() {
         open={resetOpen}
         onOpenChange={setResetOpen}
         title="Restore default preferences?"
-        description="Appearance returns to System theme with the DentalLife Blue accent, comfortable density and standard text. Landing page returns to Today, the sidebar remembers its last state, and calendar and patient-directory defaults are cleared. Your account, sign-in methods and clinic data are not changed."
+        description="Appearance returns to System theme with the DentalLife Blue accent, balanced density and standard text. Landing page returns to Today, the sidebar follows its last state with hover expansion on, and calendar and patient-directory defaults are cleared. Your account, sign-in methods and clinic data are not changed."
         cancelLabel="Keep my preferences"
         confirmLabel="Restore defaults"
         onConfirm={handleResetPreferences}
@@ -1373,7 +1109,23 @@ export function ProfilePage() {
   )
 }
 
-function DevicesPanel() {
+function SecurityDevicesPanel({
+  profile,
+  googleLinked,
+  passkeySupported,
+  passkeyCount,
+  onPasskeyCountChange,
+  onChangeEmail,
+  onChangePassword,
+}: {
+  profile: UserProfileRecord
+  googleLinked: boolean
+  passkeySupported: boolean
+  passkeyCount: number | null
+  onPasskeyCountChange: (count: number) => void
+  onChangeEmail: () => void
+  onChangePassword: () => void
+}) {
   const { signOut } = useAuth()
   const [, force] = React.useReducer((n: number) => n + 1, 0)
   const [othersOpen, setOthersOpen] = React.useState(false)
@@ -1406,151 +1158,152 @@ function DevicesPanel() {
     setBusyAction("everywhere")
     try {
       const res = await signOutEverywhere()
-      if (!res.ok) {
-        notifyError(res.message)
-      }
-      // On success the auth state flips to signed-out and the app returns
-      // to sign-in; no success toast is shown against a signed-out screen.
+      if (!res.ok) notifyError(res.message)
     } finally {
       setBusyAction(null)
     }
   }
 
-  const handleSignOutThisDevice = () => {
-    void signOut().catch(() => notifyError("Could not sign out. Please try again."))
-  }
-
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-12">
-      <SettingsCard
-        icon={MonitorSmartphone}
-        tint="slate"
-        title="Current device"
-        description="What this browser supports right now."
-        className="lg:col-span-5"
-      >
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex items-center gap-2 text-text-muted">
-              <SettingsIcon icon={MonitorSmartphone} tint="slate" className="size-6 [&>svg]:size-3.5" /> Platform
-            </dt>
-            <dd className="font-medium">{platformLabel}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-text-muted">Display mode</dt>
-            <dd className="font-medium">{installed ? "Installed app" : "Browser tab"}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex items-center gap-2 text-text-muted">
-              <SettingsIcon icon={ScanFace} tint="teal" className="size-6 [&>svg]:size-3.5" /> Passkeys
-            </dt>
-            <dd className="font-medium">{isPasskeySupported() ? "API available in this browser" : "Not available in this browser"}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex items-center gap-2 text-text-muted">
-              <SettingsIcon icon={Vibrate} tint="teal" className="size-6 [&>svg]:size-3.5" /> Vibration
-            </dt>
-            <dd className="font-medium">{hapticsSupported() ? "API available" : "Not available"}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4 border-t border-border-subtle pt-3">
-            <dt className="text-text-muted">This session</dt>
-            <dd className="flex items-center gap-1.5 font-medium">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
-              Active
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-3 text-[13px] leading-relaxed text-text-muted">
-          Capability means this browser exposes the API — biometric hardware depends on the
-          device itself.
-        </p>
-      </SettingsCard>
+    <>
+      <SettingsGroup title="Sign-in methods" description="How you sign in to DentalLife.">
+        <SettingsRow icon={KeyRound} tint="emerald" title="Email & password" description={profile.email}>
+          <Badge variant="success">Active</Badge>
+        </SettingsRow>
+        <SettingsRow
+          icon={ScanFace}
+          tint="teal"
+          title="Passkeys"
+          description={
+            !passkeySupported
+              ? "Not supported in this browser"
+              : passkeyCount === null
+                ? "Managed below"
+                : passkeyCount > 0
+                  ? `${passkeyCount} registered on your account`
+                  : "None registered yet"
+          }
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-primary"
+            onClick={() =>
+              document.getElementById("profile-passkeys-card")?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+          >
+            Manage
+          </Button>
+        </SettingsRow>
+        {googleLinked && (
+          <SettingsRow icon={Globe} tint="slate" title="Google sign-in" description="Connected to this account">
+            <Badge variant="success">Connected</Badge>
+          </SettingsRow>
+        )}
+      </SettingsGroup>
 
-      <SettingsCard
-        icon={Download}
-        tint="slate"
-        title="Install DentalLife"
-        description="Add DentalLife to this device for full-screen use and faster launches."
-        className="lg:col-span-7"
-      >
-        <div className="flex flex-wrap items-center gap-4">
-          <img
-            src="/brand-assets/logo-no-bg.webp"
-            alt=""
-            width={48}
-            height={48}
-            className="size-12 shrink-0 rounded-xl border border-border bg-surface object-contain p-1.5"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">DentalLife</p>
-            <p className="text-[13px] text-text-muted">
-              {installed
+      <SettingsGroup title="Email & password" description="Sensitive changes ask you to confirm first.">
+        <SettingsRow icon={Mail} tint="blue" title="Email address" description={profile.email}>
+          <Button type="button" variant="outline" size="sm" onClick={onChangeEmail}>
+            Change email
+          </Button>
+        </SettingsRow>
+        <SettingsRow icon={KeyRound} tint="amber" title="Password" description="Password sign-in is on for this account.">
+          <Button type="button" variant="outline" size="sm" onClick={onChangePassword}>
+            Change password
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <div id="profile-passkeys-card" className="scroll-mt-24">
+        <SettingsGroup title="Passkeys" description="Faster sign-in without typing your password.">
+          <div className="py-3">
+            <PasskeysManager onCountChange={onPasskeyCountChange} />
+          </div>
+        </SettingsGroup>
+      </div>
+
+      <SettingsGroup title="Current device" description="This device and how DentalLife is installed on it.">
+        <dl>
+          <SettingsRow title="This device" description={`${platformLabel} · ${installed ? "Installed app" : "Browser tab"}`}>
+            <span className="flex items-center gap-1.5 text-sm font-medium">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+              Session active
+            </span>
+          </SettingsRow>
+          <SettingsRow
+            icon={Download}
+            tint="slate"
+            title="Install DentalLife"
+            description={
+              installed
                 ? "Installed on this device — you are running the installed app."
                 : canPrompt
-                  ? "Ready to install on this device."
-                  : "Installation is handled by your browser."}
-            </p>
-          </div>
-          {installed ? (
-            <Badge variant="success">
-              <Check aria-hidden="true" /> Installed
-            </Badge>
-          ) : canPrompt ? (
-            <Button type="button" onClick={() => void promptInstall()}>
-              <Download aria-hidden="true" />
-              Install
-            </Button>
-          ) : null}
-        </div>
-        {!installed && !canPrompt && (
-          <p className="mt-3 text-[13px] leading-relaxed text-text-muted">
-            {platform === "ios"
-              ? "On iPhone or iPad: tap the browser's Share button, then Add to Home Screen."
-              : "Use your browser's install option (usually in the address bar or menu) to add DentalLife to this device."}
+                  ? "Ready to install on this device for full-screen use."
+                  : platform === "ios"
+                    ? "On iPhone or iPad: tap the browser's Share button, then Add to Home Screen."
+                    : "Use your browser's install option (usually in the address bar or menu)."
+            }
+          >
+            {installed ? (
+              <Badge variant="success">
+                <Check aria-hidden="true" /> Installed
+              </Badge>
+            ) : canPrompt ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => void promptInstall()}>
+                <Download aria-hidden="true" /> Install
+              </Button>
+            ) : null}
+          </SettingsRow>
+        </dl>
+        <SettingsDisclosure title="Device details" description="Browser capabilities available on this device.">
+          <dl>
+            <SettingsRow title="Passkeys" description="Fingerprint, face, device PIN or security key sign-in.">
+              <span className="text-sm font-medium">
+                {passkeySupported ? "API available in this browser" : "Not available in this browser"}
+              </span>
+            </SettingsRow>
+            <SettingsRow title="Vibration" description="Haptic confirmation pulses.">
+              <span className="text-sm font-medium">{hapticsSupported() ? "API available" : "Not available"}</span>
+            </SettingsRow>
+          </dl>
+          <p className="pt-1 text-[13px] leading-relaxed text-text-muted">
+            Capability means this browser exposes the API — biometric hardware depends on the device itself.
           </p>
-        )}
-      </SettingsCard>
+        </SettingsDisclosure>
+      </SettingsGroup>
 
-      <SettingsCard
-        icon={ShieldCheck}
-        tint="slate"
-        title="Session management"
-        description="Sign-out actions for this device. Other sessions are managed in the danger zone below."
-        className="lg:col-span-12"
-      >
+      <SettingsGroup title="Session management" description="Sign-out actions for this account.">
         <SettingsRow
           icon={MonitorSmartphone}
           tint="slate"
           title="Sign out of this device"
           description="Ends this session only. Your other devices stay signed in."
         >
-          <Button type="button" variant="outline" size="sm" onClick={handleSignOutThisDevice}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void signOut().catch(() => notifyError("Could not sign out. Please try again."))}
+          >
             Sign out here
           </Button>
         </SettingsRow>
-      </SettingsCard>
+      </SettingsGroup>
 
       <section
-        aria-labelledby="danger-zone-heading"
-        className="overflow-hidden rounded-xl border border-danger/40 bg-danger-soft/50 shadow-elev-1 lg:col-span-12 dark:bg-danger-soft/30"
+        aria-label="Security actions"
+        className="rounded-xl border border-danger/40 bg-surface px-5 py-4 shadow-elev-1"
       >
-        <div className="flex items-start gap-3 border-b border-danger/30 px-5 py-4">
-          <span
-            aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger-text ring-1 ring-danger/30"
-          >
-            <TriangleAlert className="size-[18px]" />
-          </span>
-          <div className="min-w-0">
-            <h3 id="danger-zone-heading" className="font-heading text-[15px] leading-5 font-semibold tracking-[-0.01em]">
-              Danger zone
-            </h3>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-text-muted">
-              Session revocation affects your account everywhere, not just this clinic workspace.
-            </p>
-          </div>
-        </div>
-        <div className="divide-y divide-danger/20 px-5">
+        <h3 className="flex items-center gap-2 font-heading text-[15px] font-semibold">
+          <TriangleAlert aria-hidden="true" className="size-[18px] text-danger-text" />
+          Security actions
+        </h3>
+        <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-text-muted">
+          Revoking other sessions affects your account everywhere, not just this clinic workspace.
+        </p>
+        <div className="mt-2 divide-y divide-danger/20">
           <SettingsRow
             title="Sign out of other devices"
             description="Ends sessions on other browsers and devices. This device stays signed in; they will sign in again."
@@ -1605,6 +1358,7 @@ function DevicesPanel() {
         confirmDisabled={busyAction !== null}
         onConfirm={() => void handleSignOutEverywhere()}
       />
-    </div>
+    </>
   )
 }
+

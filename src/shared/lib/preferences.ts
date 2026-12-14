@@ -19,7 +19,7 @@ export type Density = "compact" | "balanced" | "comfortable" | "spacious"
 export type TextSize = "small" | "standard" | "large" | "xlarge"
 export type MotionPref = "system" | "full" | "reduced"
 export type LandingPage = "today" | "patients" | "calendar"
-export type SidebarMode = "remember" | "expanded" | "collapsed" | "hover"
+export type SidebarMode = "remember" | "expanded" | "collapsed"
 export type CalendarDefaultView = "day" | "week" | "month" | "agenda"
 
 export interface WorkspacePreferences {
@@ -30,6 +30,8 @@ export interface WorkspacePreferences {
   motion: MotionPref
   landingPage: LandingPage
   sidebarMode: SidebarMode
+  /** Temporary hover expansion of the collapsed rail (independent of startup state). */
+  sidebarHoverExpand: boolean
   /** null = automatic (existing device/viewport default in Calendar). */
   calendarView: CalendarDefaultView | null
   patientSortColumn: string
@@ -45,7 +47,8 @@ export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = {
   textSize: "standard",
   motion: "system",
   landingPage: "today",
-  sidebarMode: "hover",
+  sidebarMode: "remember",
+  sidebarHoverExpand: true,
   calendarView: null,
   patientSortColumn: "updated_at",
   patientSortDir: "desc",
@@ -103,13 +106,19 @@ function sanitize(raw: unknown, base: WorkspacePreferences): WorkspacePreference
   if (record.landingPage === "today" || record.landingPage === "patients" || record.landingPage === "calendar") {
     next.landingPage = record.landingPage
   }
-  if (
+  if (record.sidebarMode === "hover") {
+    // Legacy combined mode migrates to Compact startup + hover expansion.
+    next.sidebarMode = "collapsed"
+    next.sidebarHoverExpand = true
+  } else if (
     record.sidebarMode === "remember" ||
     record.sidebarMode === "expanded" ||
-    record.sidebarMode === "collapsed" ||
-    record.sidebarMode === "hover"
+    record.sidebarMode === "collapsed"
   ) {
     next.sidebarMode = record.sidebarMode
+  }
+  if (typeof record.sidebarHoverExpand === "boolean") {
+    next.sidebarHoverExpand = record.sidebarHoverExpand
   }
   if (record.calendarView === null) next.calendarView = null
   else if (isOneOf(record.calendarView, CALENDAR_VIEWS)) next.calendarView = record.calendarView

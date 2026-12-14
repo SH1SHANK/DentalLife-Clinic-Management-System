@@ -41,10 +41,14 @@ export function TeamPage() {
     const legacyTab = searchParams.get("tab")
     if (legacyTab === "roles") {
       setRolesOpen(true)
-    } else if (legacyTab === "requests") {
+      setSearchParams({}, { replace: true })
+      return
+    }
+    if (legacyTab === "requests") {
       const timer = window.setTimeout(() => {
         document.getElementById("pending-access-requests")?.scrollIntoView({ behavior: "smooth", block: "start" })
-      }, 350)
+      }, 400)
+      setSearchParams({}, { replace: true })
       return () => window.clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

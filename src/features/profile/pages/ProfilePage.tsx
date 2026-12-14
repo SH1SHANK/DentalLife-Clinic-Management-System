@@ -471,6 +471,7 @@ export function ProfilePage() {
       )
       if (!res.ok) throw new Error(res.message)
       notifySuccess("Profile photo updated.")
+      setPickerSelected(null)
       await syncProfileEverywhere()
     } finally {
       setUploadingAvatar(false)
@@ -486,6 +487,7 @@ export function ProfilePage() {
         removeUserAvatar(profile.id, avatarPath),
       )
       notifySuccess("Profile photo removed.")
+      setPickerSelected(null)
       await syncProfileEverywhere()
     } finally {
       setUploadingAvatar(false)
@@ -858,17 +860,6 @@ export function ProfilePage() {
                           <FieldError id="prof-phone-error">{phoneError}</FieldError>
                         )}
                       </Field>
-                      <div className="flex items-end gap-3 pb-0.5">
-                        {renderResolvedAvatar("size-10 shrink-0")}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium">Profile photo</p>
-                          <p className="text-xs text-text-muted">Shown in the sidebar and on your profile.</p>
-                        </div>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setPhotoOpen(true)}>
-                          <Camera aria-hidden="true" />
-                          {profile.avatar_url ? "Change photo" : "Add photo"}
-                        </Button>
-                      </div>
                     </div>
                     <div className="border-t border-border-subtle pt-4 pb-1">
                       <button
@@ -878,23 +869,42 @@ export function ProfilePage() {
                         className="flex w-full items-start justify-between gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       >
                         <span className="min-w-0">
-                          <span className="block text-sm font-medium">Generated avatar</span>
+                          <span className="block text-sm font-medium">Profile picture</span>
                           <span className="mt-0.5 block max-w-md text-[13px] leading-relaxed text-text-muted">
                             {avatarOpen
                               ? "Pick a generated illustration, or keep your uploaded photo."
-                              : "Optional generated illustration for your profile."}
+                              : "Photo or generated illustration — tap to customise."}
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
-                          <DicebearAvatar
-                            key={cycleSeed ?? pickerSelected ?? resolvedAvatarSeed}
-                            seed={cycleSeed ?? pickerSelected ?? resolvedAvatarSeed}
-                            name={profile.full_name}
-                            className={cn(
-                              "ring-1 ring-border transition-all duration-200",
-                              avatarOpen ? "size-16" : "size-10",
-                            )}
-                          />
+                          {avatarSignedUrl && !cycleSeed && !(avatarOpen && pickerSelected) ? (
+                            <Avatar
+                              className={cn(
+                                "shrink-0 ring-1 ring-border transition-all duration-200",
+                                avatarOpen ? "size-16" : "size-10",
+                              )}
+                            >
+                              <AvatarImage src={avatarSignedUrl} alt="" />
+                              <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary-hover">
+                                {initials(profile.full_name)}
+                              </AvatarFallback>
+                            </Avatar>
+                          ) : (
+                            <DicebearAvatar
+                              key={cycleSeed ?? pickerSelected ?? resolvedAvatarSeed}
+                              seed={
+                                cycleSeed ??
+                                (avatarOpen ? pickerSelected : null) ??
+                                currentDicebearSeed ??
+                                resolvedAvatarSeed
+                              }
+                              name={profile.full_name}
+                              className={cn(
+                                "ring-1 ring-border transition-all duration-200",
+                                avatarOpen ? "size-16" : "size-10",
+                              )}
+                            />
+                          )}
                           <ChevronDown
                             aria-hidden="true"
                             className={cn(
@@ -906,6 +916,35 @@ export function ProfilePage() {
                       </button>
                       {avatarOpen && (
                         <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200">
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={uploadingAvatar}
+                              onClick={() => setPhotoOpen(true)}
+                            >
+                              <Camera aria-hidden="true" />
+                              {avatarSignedUrl ? "Change photo" : "Add photo"}
+                            </Button>
+                            {profile.avatar_url && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="text-danger-text hover:text-danger-text"
+                                disabled={uploadingAvatar}
+                                onClick={() => void handleAvatarRemove()}
+                              >
+                                {avatarSignedUrl ? "Remove photo" : "Remove avatar"}
+                              </Button>
+                            )}
+                            <span className="text-xs text-text-muted">
+                              {avatarSignedUrl
+                                ? "Your photo is showing. Save a generated avatar to replace it."
+                                : "Or pick a generated illustration below."}
+                            </span>
+                          </div>
                           <div className="mt-3 grid max-w-[560px] grid-cols-6 gap-2.5" role="radiogroup" aria-label="Generated avatar options">
                             {pickerSeeds.map((seed, index) => {
                               const selected = pickerSelected === seed && !randomising
@@ -1013,8 +1052,8 @@ export function ProfilePage() {
 
             {section === "preferences" && (
               <>
-                <div className="grid items-start gap-5 lg:grid-cols-12">
-                  <div className="flex flex-col gap-5 lg:col-span-7">
+                <div className="grid gap-5 lg:grid-cols-12">
+                  <div className="flex h-full flex-col gap-5 lg:col-span-7">
                     <SettingsGroup title="Theme" description="Applies immediately and is remembered on this device.">
                       <div className="py-3">
                         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
@@ -1067,8 +1106,10 @@ export function ProfilePage() {
                     <SettingsGroup
                       title={`Accent colour — ${ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"}`}
                       description="Personalises controls, navigation and focus. Status colours stay the same."
+                      className="flex flex-1 flex-col"
+                      contentClassName="flex flex-1 flex-col"
                     >
-                      <div className="grid grid-cols-4 gap-2.5 py-3" role="radiogroup" aria-label="Accent colour">
+                      <div className="grid flex-1 grid-cols-4 grid-rows-2 gap-2.5 py-3" role="radiogroup" aria-label="Accent colour">
                         {ACCENTS.map((accent) => {
                           const selected = prefs.accent === accent.id
                           return (
@@ -1081,7 +1122,7 @@ export function ProfilePage() {
                               title={accent.label}
                               onClick={() => setWorkspacePreference("accent", accent.id)}
                               className={cn(
-                                "flex h-11 w-full items-center justify-center rounded-lg text-white shadow-elev-1 transition-[transform,box-shadow] duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                "flex h-full min-h-11 w-full items-center justify-center rounded-lg text-white shadow-elev-1 transition-[transform,box-shadow] duration-[var(--motion-press)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                                 selected
                                   ? "ring-2 ring-ring ring-offset-2 ring-offset-surface"
                                   : "ring-1 ring-border motion-safe:hover:scale-[1.03] motion-reduce:hover:scale-100",

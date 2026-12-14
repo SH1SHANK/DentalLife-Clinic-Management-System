@@ -227,12 +227,14 @@ export function SettingsGroup({
   children,
   footer,
   className,
+  contentClassName,
 }: {
   title: React.ReactNode
   description?: React.ReactNode
   children: React.ReactNode
   footer?: React.ReactNode
   className?: string
+  contentClassName?: string
 }) {
   return (
     <section aria-label={typeof title === "string" ? title : undefined} className={cn("rounded-xl border border-border bg-surface", className)}>
@@ -240,7 +242,7 @@ export function SettingsGroup({
         <h3 className="font-heading text-[15px] leading-5 font-semibold">{title}</h3>
         {description && <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-text-muted">{description}</p>}
       </div>
-      <div className="divide-y divide-border-subtle px-5 pb-2">{children}</div>
+      <div className={cn("divide-y divide-border-subtle px-5 pb-2", contentClassName)}>{children}</div>
       {footer && <div className="border-t border-border-subtle px-5 py-3">{footer}</div>}
     </section>
   )

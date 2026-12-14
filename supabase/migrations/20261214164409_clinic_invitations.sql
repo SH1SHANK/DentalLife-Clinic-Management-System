@@ -10,6 +10,9 @@
 -- staff row. Super Admin is deliberately NOT an invitable role: it remains
 -- assignable only through change_staff (separate privileged operation).
 --
+-- Delivery is administrator-managed manual sharing; the schema stores no
+-- delivery attempts/status (Pass II removal of provider email delivery).
+--
 -- Prepared and verified on an isolated local stack (pgTAP
 -- 20_pass2_invitations.sql). NOT applied to the primary database in this
 -- pass; ships in the release window (RELEASE_PROCEDURE step 4) together
@@ -124,10 +127,6 @@ create table public.clinic_invitations (
   accepted_at timestamptz,
   accepted_user_id uuid references auth.users(id) on delete set null,
   revoked_at timestamptz,
-  delivery_attempts integer not null default 0 check (delivery_attempts >= 0),
-  last_delivery_at timestamptz,
-  last_delivery_status text not null default 'not_attempted'
-    check (last_delivery_status in ('not_attempted', 'sent', 'failed', 'shared')),
   check (accepted_at is null or accepted_user_id is not null),
   check (accepted_at is null or revoked_at is null)
 );
@@ -278,10 +277,7 @@ begin
   update public.clinic_invitations
   set token_hash = encode(sha256(convert_to(v_token, 'UTF8')), 'hex'),
       revoked_at = null,
-      expires_at = v_expires,
-      delivery_attempts = 0,
-      last_delivery_at = null,
-      last_delivery_status = 'not_attempted'
+      expires_at = v_expires
   where id = v_row.id;
 
   perform internal.log_audit_event(auth.uid(), v_actor, 'invitation_regenerated', 'clinic_invitations', v_row.id::text,
@@ -315,37 +311,6 @@ begin
   update public.clinic_invitations set revoked_at = now() where id = v_row.id and revoked_at is null;
   perform internal.log_audit_event(auth.uid(), v_actor, 'invitation_revoked', 'clinic_invitations', v_row.id::text,
     jsonb_build_object('role', v_row.role));
-end;
-$$;
-
--- ---------------------------------------------------------------------------
--- record_invitation_delivery: delivery tracking only (never acceptance).
--- ---------------------------------------------------------------------------
-create function public.record_invitation_delivery(p_invitation_id uuid, p_status text, p_error text default null)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_actor text := internal.lock_staff_admin(auth.uid());
-  v_row public.clinic_invitations%rowtype;
-begin
-  if p_status not in ('sent', 'failed', 'shared') then
-    raise sqlstate 'PT400' using message = 'Unknown delivery status.';
-  end if;
-  select * into v_row from public.clinic_invitations where id = p_invitation_id for update;
-  if not found then raise sqlstate 'PT404' using message = 'Invitation not found.'; end if;
-  if v_row.role = 'admin' and v_actor <> 'super_admin' then
-    raise insufficient_privilege using message = 'Only a Super Admin can manage administrator invitations.';
-  end if;
-  update public.clinic_invitations
-  set delivery_attempts = delivery_attempts + 1,
-      last_delivery_at = now(),
-      last_delivery_status = p_status
-  where id = v_row.id;
-  perform internal.log_audit_event(auth.uid(), v_actor, 'invitation_delivery_' || p_status, 'clinic_invitations', v_row.id::text,
-    jsonb_build_object('error', nullif(left(btrim(coalesce(p_error, '')), 200), '')));
 end;
 $$;
 
@@ -584,9 +549,6 @@ grant execute on function public.regenerate_clinic_invitation(uuid) to authentic
 
 revoke all on function public.revoke_clinic_invitation(uuid) from public, anon;
 grant execute on function public.revoke_clinic_invitation(uuid) to authenticated;
-
-revoke all on function public.record_invitation_delivery(uuid, text, text) from public, anon;
-grant execute on function public.record_invitation_delivery(uuid, text, text) to authenticated;
 
 revoke all on function public.validate_invitation(text) from public;
 grant execute on function public.validate_invitation(text) to anon, authenticated;

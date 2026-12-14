@@ -127,14 +127,11 @@ export type Database = {
           access_request_id: string | null
           created_at: string
           created_by: string
-          delivery_attempts: number
-          designation: string | null
+                    designation: string | null
           email: string
           expires_at: string
           id: string
-          last_delivery_at: string | null
-          last_delivery_status: string
-          message: string | null
+                              message: string | null
           recipient_name: string
           revoked_at: string | null
           role: string
@@ -147,14 +144,11 @@ export type Database = {
           access_request_id?: string | null
           created_at?: string
           created_by: string
-          delivery_attempts?: number
-          designation?: string | null
+                    designation?: string | null
           email: string
           expires_at: string
           id?: string
-          last_delivery_at?: string | null
-          last_delivery_status?: string
-          message?: string | null
+                              message?: string | null
           recipient_name: string
           revoked_at?: string | null
           role: string
@@ -166,14 +160,11 @@ export type Database = {
           access_request_id?: string | null
           created_at?: string
           created_by?: string
-          delivery_attempts?: number
-          designation?: string | null
+                    designation?: string | null
           email?: string
           expires_at?: string
           id?: string
-          last_delivery_at?: string | null
-          last_delivery_status?: string
-          message?: string | null
+                              message?: string | null
           recipient_name?: string
           revoked_at?: string | null
           role?: string
@@ -946,10 +937,6 @@ export type Database = {
           entity_type: string | null
           occurred_at: string
         }[]
-      }
-      record_invitation_delivery: {
-        Args: { p_error?: string; p_invitation_id: string; p_status: string }
-        Returns: undefined
       }
       regenerate_clinic_invitation: {
         Args: { p_invitation_id: string }

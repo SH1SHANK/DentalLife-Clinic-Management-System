@@ -1028,18 +1028,6 @@ export function CalendarPage() {
               <ChevronRight aria-hidden="true" className="size-4" />
             </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 shrink-0 px-2.5 sm:hidden"
-            onClick={() => {
-              setCursorDate(today)
-              setMiniMonth(today)
-            }}
-          >
-            Today
-          </Button>
           {desktopSidebarCollapsed && (
             <Button
               variant="outline"
@@ -1224,6 +1212,7 @@ export function CalendarPage() {
           )}
           <ToggleGroup
             type="single"
+            size="sm"
             value={view}
             onValueChange={(value) => {
               if (value === "day" || value === "week" || value === "month" || value === "agenda") {
@@ -1233,13 +1222,13 @@ export function CalendarPage() {
             }}
             variant="outline"
             aria-label="Calendar view"
-            className="order-first h-9 flex-1 rounded-md border border-border bg-background sm:order-none sm:flex-none"
+            className="order-first flex-1 rounded-md border border-border bg-background sm:order-none sm:flex-none"
           >
             {(["day", "week", "month", "agenda"] as const).map((mode) => (
               <ToggleGroupItem
                 key={mode}
                 value={mode}
-                className="h-8 flex-1 px-2.5 text-xs capitalize sm:flex-none sm:px-3"
+                className="min-h-10 flex-1 px-2.5 text-xs capitalize sm:min-h-8 sm:flex-none sm:px-3"
               >
                 {mode}
               </ToggleGroupItem>

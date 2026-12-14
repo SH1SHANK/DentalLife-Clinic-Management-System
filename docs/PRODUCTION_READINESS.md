@@ -479,14 +479,71 @@ project (local mailer-only), production Auth dashboard settings
 authenticated upload/preview paths. PR-18 remains classified
 **implementation complete, release verification pending**.
 
+### PR-22 — Independent-review remediation (auth & Edge hardening) · P1/P2 · Verified locally; ships with release
+Scope: fresh-context independent review of the auth/Edge surface after
+PR-21, plus synthetic-scale query profiling on the isolated stack.
+Findings closed in this pass:
+- **Cross-tab account switch stranding (P1):** the AuthProvider storage
+  fence published only `initializing` on identity replacement and waited
+  for SDK sync the codebase already knew was unreliable, stranding the
+  tab forever. It now parses and resolves the incoming session directly;
+  covered by a new auth-lifecycle integration test.
+- **Invitation token in OAuth redirect (P1):** Google sign-in from the
+  invite page put the bearer token in the provider `redirectTo` URL
+  (history/Auth logs). The redirect is now token-free — the token is
+  restored from tab-scoped sessionStorage — and the stored token is
+  cleared on account switch and on terminal invite states.
+- **Paste-a-link recovery (P2):** email confirmation opening in a new
+  tab lost the tab-scoped token; terminal invite states now offer a
+  paste-the-link fallback, and the confirmation copy says to keep the
+  original tab open or reopen the link.
+- **Invitation link validation (P1):** `create_clinic_invitation`
+  forwarded arbitrary `p_access_request_id` values (unmapped 500s, and a
+  mismatched link could mark an unrelated request approved at accept).
+  It now locks and validates the request (exists PT404, email match
+  PT400, not rejected PT409).
+- **Accept-vs-reject race (P1):** acceptance checked rejection without
+  locking the linked request, so a concurrent reject could commit after
+  the check while membership still provisioned. Acceptance now takes
+  `FOR UPDATE` on the request first.
+- **Regeneration semantics (P2):** regenerating a superseded row could
+  violate the one-outstanding index (unmapped 500); regeneration now
+  refuses already-member emails (PT409), supersedes other outstanding
+  rows for the email, and preserves the original validity window instead
+  of forcing 72h. Concurrent creates are serialized per email with an
+  advisory lock; the Edge function maps `23505` to 409.
+- **validate_invitation disclosure (P2):** non-ok states (expired /
+  revoked / consumed / unknown) now return only `valid`/`reason`/
+  `expires_at` — no recipient, role, message or inviter details.
+- **Loopback CORS (P2):** loopback dev origins are echoed only when the
+  deployment's own `DENTALLIFE_APP_URL` is loopback; production never
+  trusts localhost origins. Covered by deno tests (7/7).
+- **google-calendar auth-before-parse (P2):** authorization now precedes
+  body parsing, consistent with every other Edge Function.
+- **Stale copy (P3):** access-request drawer and invite dialog no longer
+  claim request credentials are used or that links are emailed.
+- **Query profiling at synthetic scale (no defect):** 3,000 patients /
+  15,000 appointments / 6,000 visits seeded locally. Directory search
+  1.3 ms; today-range planner chose a sequential scan (6.7 ms) over the
+  index path (1.4 ms forced) — at this scale neither is a bottleneck, so
+  no speculative index was added (performance skill: measure first).
+
+Totals after this pass: pgTAP 73/73 (suite 21 grew 15 → 21 tests),
+deno 7/7, app tests 313/313, typecheck/arch clean, lint 0 errors with no
+new warnings, production build green (precache 3006 KiB raw vs 3072 KiB
+budget; initial JS 143.0 kB gzip). Paste-link recovery browser-verified
+on the isolated stack via Ardia (invalid → paste → valid preview).
+No production changes: migration `20261214164409` was edited in place
+while still prepared/unapplied, so release ordering is unchanged.
+
 ## Performance budgets (Pass II WS6.4, measured at HEAD)
 
 Fresh-install build after vendor splitting (gzip):
 
 | Budget | Limit | Measured | Headroom |
 | --- | --- | --- | --- |
-| Initial JS (entry + vendor-react + vendor-supabase) | 200 kB gzip | 18.2 + 68.2 + 56.8 = **143.2 kB** | 28% |
-| Precache total | 3072 KiB raw | **2962 KiB** (65 entries) | 3.6% |
+| Initial JS (entry + vendor-react + vendor-supabase) | 200 kB gzip | 18.1 + 68.2 + 56.8 = **143.0 kB** | 28% |
+| Precache total | 3072 KiB raw | **3006 KiB** (66 entries) | 2.1% |
 | Largest lazy route chunk (phone-validation chunk) | 120 kB gzip | 79.8 kB | 33% |
 | Dashboard / form / profile lazy chunks | 60 kB gzip each | 23–25 kB | >55% |
 

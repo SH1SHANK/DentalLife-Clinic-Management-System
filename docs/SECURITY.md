@@ -2,9 +2,12 @@
 
 ## Authentication and authorization
 
-- Supabase Auth verifies identity. `staff.id` is the Auth UUID. No email address or editable token claim confers a role. Public signups are **enabled** so invited users can create their Auth identity during onboarding — but an Auth account alone grants nothing: membership is provisioned only by `accept_clinic_invitation` after verified-email matching (Pass II overhaul). Allow only the application's `/create-account`, `/invite/accept`, `/reset-password` and `/overview` redirect URLs.
+- Supabase Auth verifies identity. `staff.id` is the Auth UUID. No email address or editable token claim confers a role. Public signups are **enabled** so invited users can create their Auth identity during onboarding — but an Auth account alone grants nothing: membership is provisioned only by `accept_clinic_invitation` after verified-email matching (Pass II overhaul). Allow only the application's `/invite/accept`, `/reset-password` and `/overview` redirect URLs.
 - RLS calls `internal.staff_role()` and column grants restrict self-service writes. Deactivate accounts instead of deleting identities referenced by clinical history. Staff cannot grant themselves access or edit their role or status.
 - The team directory and requests are administrator-only. Invitations run through authenticated Auth administration; role and status changes recheck caller and target in PostgreSQL. Only super-admin can manage admins. The public request form has a [global quota and non-enumerating response](ACCESS_REQUEST_DECISION.md).
+- The invitation token is a bearer secret: it is scrubbed from the address bar on landing, held only in tab-scoped `sessionStorage`, never placed in OAuth redirect URLs (provider authorize URLs and browser history must not carry it), cleared on account switch and terminal invite states, and recoverable cross-tab only by pasting the original link. Opening a link never consumes it.
+- Cross-tab identity switches resolve the incoming session from the storage event directly (the SDK's own storage sync is not relied on), so a tab can never strand in `initializing` under the previous account's authorization.
+- Edge CORS echoes only the configured app/extra origins, plus loopback dev origins solely when the deployment's own app origin is loopback — a production deployment never trusts localhost callers. Every Edge Function authorizes before parsing request bodies.
 - Never expose `internal` through PostgREST. Keep audit records and encrypted OAuth material off ordinary Data API routes. The authorized amendment view exposes only clinical revisions.
 - Do not log request bodies, patient identifiers, access tokens, credentials or signed links. Platform errors are not clinical audit records.
 

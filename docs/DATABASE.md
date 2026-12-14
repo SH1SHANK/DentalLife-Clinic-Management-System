@@ -21,7 +21,16 @@ invitation, access request, and membership:
 - Token: 256-bit random, stored only as SHA-256 hash; plaintext exists only
   in the creation/regeneration response. One outstanding invitation per
   normalized email (partial unique index); regeneration rotates the hash
-  on the same row. Expiry defaults to 72h (1h–7d configurable).
+  on the same row, supersedes any other outstanding row for the email,
+  refuses already-member emails, and preserves the original validity
+  window. Expiry defaults to 72h (1h–7d configurable). Concurrent creates
+  for one email serialize on a per-email advisory lock.
+- `validate_invitation` is minimal-disclosure: only a valid (`ok`) token
+  returns recipient/role/message/inviter details; expired, revoked,
+  consumed and unknown tokens return just `valid`/`reason`/`expires_at`.
+- A linked access request is locked and validated at invitation creation
+  (exists, email match, not rejected) and locked again at acceptance, so
+  a concurrent rejection cannot race membership provisioning.
 - Status is derived, never stored: accepted (`accepted_at`) > revoked
   (`revoked_at`) > expired (`expires_at` past) > pending. There is no
   sent/delivered state: distribution is manual and unverifiable by design.
@@ -37,8 +46,8 @@ invitation, access request, and membership:
 - `submit_access_request` v2 is password-free (optional `message`),
   service-role only; approval via
   `approve_access_request_with_invitation` issues an invitation instead of
-  provisioning membership. Existing active members and the legacy
-  `authorize_staff` path are untouched by the migration.
+  provisioning membership. The prepared `20261214180250` migration drops
+  the legacy `authorize_staff` RPC entirely (no callers remain).
 
 ## Clinical invariants and appointment state machine (Pass II WS3)
 

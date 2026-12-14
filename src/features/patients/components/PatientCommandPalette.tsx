@@ -318,15 +318,27 @@ export function PatientCommandPalette({
     ? "Could not search. Check your connection — commands below still work."
     : null
 
+  const coarsePointer = React.useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches,
+    [],
+  )
+
   const authorizedActions = React.useMemo(
     () =>
       filterCommands(
         PALETTE_COMMANDS.filter(
-          (cmd) => cmd.group === "actions" && (!cmd.capability || can(cmd.capability)),
+          (cmd) =>
+            cmd.group === "actions" &&
+            (!cmd.capability || can(cmd.capability)) &&
+            // Sidebar toggling is a desktop affordance; hide it on touch.
+            !(cmd.id === "toggle-sidebar" && coarsePointer),
         ),
         query,
       ),
-    [can, query],
+    [can, coarsePointer, query],
   )
 
   const authorizedNav = React.useMemo(
@@ -632,7 +644,7 @@ export function PatientCommandPalette({
           </p>
         )}
       </CommandList>
-      <div className="flex items-center gap-4 border-t border-border px-3 py-2 text-xs text-text-muted">
+      <div className="hidden items-center gap-4 border-t border-border px-3 py-2 text-xs text-text-muted sm:flex">
         <span className="inline-flex items-center gap-1.5">
           <Kbd>↑↓</Kbd> Navigate
         </span>

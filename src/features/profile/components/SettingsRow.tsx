@@ -110,13 +110,19 @@ export function SettingsRow({ icon, tint = "slate", title, description, children
           ? "py-5"
           : "py-3.5"
   return (
-    <div className={cn("flex items-center gap-3.5", padY, className)}>
-      {icon && <SettingsIcon icon={icon} tint={tint} />}
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-text">{title}</p>
-        {description && <p className="mt-0.5 text-[13px] leading-relaxed text-text-muted">{description}</p>}
+    <div className={cn("flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3.5", padY, className)}>
+      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+        {icon && <SettingsIcon icon={icon} tint={tint} />}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-text">{title}</p>
+          {description && <p className="mt-0.5 text-[13px] leading-relaxed text-text-muted">{description}</p>}
+        </div>
       </div>
-      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+      {children && (
+        <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-end sm:shrink-0">
+          {children}
+        </div>
+      )}
     </div>
   )
 }
@@ -187,7 +193,7 @@ export function SegmentedControl<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border border-border bg-surface-low p-1",
+        "inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-border bg-surface-low p-1 max-sm:w-full sm:gap-0.5",
         className,
       )}
     >
@@ -202,7 +208,7 @@ export function SegmentedControl<T extends string>({
             title={option.title}
             onClick={() => onChange(option.value)}
             className={cn(
-              "h-8 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45",
+              "h-8 rounded-md px-2.5 text-[13px] leading-tight font-medium whitespace-nowrap transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45 max-sm:min-w-0 max-sm:flex-1 max-sm:whitespace-normal",
               active
                 ? "bg-surface text-foreground shadow-elev-1"
                 : "text-text-muted hover:text-foreground",

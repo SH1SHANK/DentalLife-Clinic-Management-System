@@ -1496,6 +1496,7 @@ export function ProfilePage() {
                     tint="slate"
                     title="Keyboard shortcuts"
                     description="Search, navigation and calendar keys that work across DentalLife."
+                    className="hidden sm:flex"
                   >
                     <Button type="button" variant="outline" size="sm" onClick={() => setShortcutsOpen(true)}>
                       View shortcuts

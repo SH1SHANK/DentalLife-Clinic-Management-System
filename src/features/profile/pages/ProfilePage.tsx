@@ -613,7 +613,47 @@ export function ProfilePage() {
 
   return (
     <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
-      <div className="flex w-full items-start gap-6 lg:gap-8">
+                    {/* Identity header (persists across every section, full width) */}
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-4 shadow-elev-1">
+                <div className="relative shrink-0">
+                  {renderResolvedAvatar("size-14")}
+                  <button
+                    type="button"
+                    onClick={() => setPhotoOpen(true)}
+                    aria-label="Change profile photo"
+                    title="Change profile photo"
+                    className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-2 transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95 motion-reduce:hover:scale-100"
+                  >
+                    <Camera aria-hidden="true" className="size-3.5" />
+                  </button>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-heading text-xl leading-6 font-semibold tracking-[-0.015em]">
+                      {profile.full_name}
+                    </h1>
+                    <Badge variant="secondary">{roleLabel(profile.role)}</Badge>
+                    {activeRole ? (
+                      <Badge variant="success">
+                        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                        Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary">Deactivated</Badge>
+                    )}
+                  </div>
+                  {profile.designation && (
+                    <p className="mt-0.5 text-sm font-medium">{profile.designation}</p>
+                  )}
+                  <p className="mt-0.5 break-all text-sm text-text-muted">{profile.email}</p>
+                </div>
+                <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={focusNameField}>
+                  <Pencil aria-hidden="true" />
+                  Edit profile
+                </Button>
+              </div>
+
+      <div className="mt-5 flex w-full items-start gap-6 lg:mt-6 lg:gap-8">
         {/* Secondary settings navigation (desktop) */}
         <aside className="sticky top-20 hidden w-[208px] shrink-0 md:block">
           <nav
@@ -687,45 +727,6 @@ export function ProfilePage() {
           >
             {section === "account" && (
               <>
-                {/* Compact identity header (Account only) */}
-                <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-4 shadow-elev-1">
-                  <div className="relative shrink-0">
-                    {renderResolvedAvatar("size-14")}
-                    <button
-                      type="button"
-                      onClick={() => setPhotoOpen(true)}
-                      aria-label="Change profile photo"
-                      title="Change profile photo"
-                      className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-2 transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95 motion-reduce:hover:scale-100"
-                    >
-                      <Camera aria-hidden="true" className="size-3.5" />
-                    </button>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="font-heading text-xl leading-6 font-semibold tracking-[-0.015em]">
-                        {profile.full_name}
-                      </h1>
-                      <Badge variant="secondary">{roleLabel(profile.role)}</Badge>
-                      {activeRole ? (
-                        <Badge variant="success">
-                          <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                          Active
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary">Deactivated</Badge>
-                      )}
-                    </div>
-                    {profile.designation && (
-                      <p className="mt-0.5 text-sm font-medium">{profile.designation}</p>
-                    )}
-                    <p className="mt-0.5 break-all text-sm text-text-muted">{profile.email}</p>
-                  </div>
-                  <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={focusNameField}>
-                    <Pencil aria-hidden="true" />
-                    Edit profile
-                  </Button>
-                </div>
 
                 <form onSubmit={(e) => void handleSaveProfile(e)} className="flex flex-col gap-5">
                   <SettingsGroup
@@ -836,6 +837,9 @@ export function ProfilePage() {
                           disabled={savingProfile}
                           maxLength={80}
                         />
+                        <p className="text-xs text-text-muted">
+                          Display-only — doesn’t change your access role.
+                        </p>
                       </Field>
                       <Field data-invalid={phoneError ? true : undefined}>
                         <FieldLabel htmlFor="prof-phone">Phone</FieldLabel>
@@ -877,7 +881,7 @@ export function ProfilePage() {
                           <span className="block text-sm font-medium">Generated avatar</span>
                           <span className="mt-0.5 block max-w-md text-[13px] leading-relaxed text-text-muted">
                             {avatarOpen
-                              ? "Choose a generated clinician illustration, or keep your uploaded photo — a photo always takes precedence while one is set."
+                              ? "Pick a generated illustration, or keep your uploaded photo."
                               : "Optional generated illustration for your profile."}
                           </span>
                         </span>
@@ -902,7 +906,7 @@ export function ProfilePage() {
                       </button>
                       {avatarOpen && (
                         <div className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200">
-                          <div className="mt-3 grid max-w-[430px] grid-cols-6 gap-2" role="radiogroup" aria-label="Generated avatar options">
+                          <div className="mt-3 grid max-w-[560px] grid-cols-6 gap-2.5" role="radiogroup" aria-label="Generated avatar options">
                             {pickerSeeds.map((seed, index) => {
                               const selected = pickerSelected === seed && !randomising
                               return (
@@ -920,7 +924,7 @@ export function ProfilePage() {
                                     selected && "ring-2 ring-primary ring-offset-2 ring-offset-surface",
                                   )}
                                 >
-                                  <DicebearAvatar seed={seed} name={profile.full_name} className="size-12 max-w-full" />
+                                  <DicebearAvatar seed={seed} name={profile.full_name} className="size-14 max-w-full" />
                                   {selected && (
                                     <span
                                       aria-hidden="true"
@@ -961,14 +965,11 @@ export function ProfilePage() {
                             </Button>
                           </div>
                           <p className="pt-2 text-xs text-text-muted">
-                            Generated on this device — only your chosen style is saved to your profile.
+                            Saved to your profile when you tap Save avatar.
                           </p>
                         </div>
                       )}
                     </div>
-                    <p className="pb-3 text-[13px] leading-relaxed text-text-muted">
-                      Designation is display-only — it never changes your access role or permissions.
-                    </p>
                   </SettingsGroup>
                 </form>
 

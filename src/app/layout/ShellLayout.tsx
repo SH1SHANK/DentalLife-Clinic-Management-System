@@ -346,7 +346,7 @@ export function ShellLayout({
           headerActions={headerConfig.headerActions}
           filters={headerConfig.filters}
           toolbarActions={headerConfig.toolbarActions}
-          headerSearch={(
+          headerSearch={headerConfig.headerSearch ?? (
             <button
               type="button"
               onClick={openPatientSearch}
@@ -362,7 +362,7 @@ export function ShellLayout({
               </kbd>
             </button>
           )}
-          onHeaderSearch={openPatientSearch}
+          onHeaderSearch={headerConfig.headerSearch ? undefined : openPatientSearch}
           sidebarFooter={({ collapsed }) => (
             <Menu>
               <MenuTrigger asChild>

@@ -5,6 +5,8 @@ export interface ShellHeaderConfig {
   title: React.ReactNode
   breadcrumbs?: ShellBreadcrumb[]
   headerActions?: React.ReactNode
+  /** Page-owned centred header search (e.g. the patient directory). */
+  headerSearch?: React.ReactNode
   filters?: React.ReactNode
   toolbarActions?: React.ReactNode
 }

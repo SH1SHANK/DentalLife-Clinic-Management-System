@@ -15,6 +15,10 @@ export interface PatientDirectoryState {
   regTo: string
   ageMin: string
   ageMax: string
+  lastVisitFrom: string
+  lastVisitTo: string
+  pastDueOnly: boolean
+  noVisitsOnly: boolean
   sortColumn: string
   sortDir: "asc" | "desc"
   page: number
@@ -29,6 +33,10 @@ const DEFAULT_STATE: PatientDirectoryState = {
   regTo: "",
   ageMin: "",
   ageMax: "",
+  lastVisitFrom: "",
+  lastVisitTo: "",
+  pastDueOnly: false,
+  noVisitsOnly: false,
   sortColumn: "updated_at",
   sortDir: "desc",
   page: 0,

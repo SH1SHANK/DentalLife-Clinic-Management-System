@@ -58,7 +58,7 @@ export const PATIENT_DIRECTORY_COLUMNS = [
   { id: "demographics", label: "Age & sex" },
   { id: "contact", label: "Contact" },
   { id: "last_visit", label: "Last visit" },
-  { id: "next_appointment", label: "Next appointment" },
+  { id: "next_appointment", label: "Appointment" },
   { id: "registered", label: "Registered" },
 ] as const
 

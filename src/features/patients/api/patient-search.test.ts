@@ -11,15 +11,15 @@ test("search patterns normalize OP/phone separators and escape SQL wildcards", (
   assert.equal(buildPatientSearchPatterns("   "), null)
   assert.deepEqual(
     buildPatientSearchPatterns("98765-43210"),
-    { name: "%98765-43210%", code: "%9876543210%" },
+    { name: "%98765-43210%", codes: ["%9876543210%", "%919876543210%", "%+919876543210%", "%98765 43210%", "%91 98765 43210%", "%+91 98765 43210%", "%09876543210%", "%98765-43210%"] },
   )
   assert.deepEqual(
     buildPatientSearchPatterns("Asha, (test)"),
-    { name: "%Asha, (test)%", code: "%Asha,(test)%" },
+    { name: "%Asha, (test)%", codes: ["%Asha,(test)%", "%Asha, (test)%"] },
   )
   assert.deepEqual(
     buildPatientSearchPatterns("50%_off\\"),
-    { name: "%50\\%\\_off\\\\%", code: "%50\\%\\_off\\\\%" },
+    { name: "%50\\%\\_off\\\\%", codes: ["%50\\%\\_off\\\\%"] },
   )
 })
 
@@ -50,7 +50,7 @@ test("searchPatients handles limit+1 pagination only when paginate=true and quer
     fakeAdapter
   )
   assert.equal(calls[1].limit, 50)
-  assert.equal(calls[1].patterns?.code, "%OP001%")
+  assert.deepEqual(calls[1].patterns?.codes, ["%OP001%"])
   assert.equal(filtered.hasMore, false)
   assert.equal(filtered.rows.length, 50)
 })

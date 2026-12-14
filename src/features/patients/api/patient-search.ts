@@ -36,7 +36,8 @@ export interface PatientFilterParams {
 
 interface PatientSearchPatterns {
   name: string
-  code: string
+  /** OP/phone substring patterns (deduped variants incl. phone suffix). */
+  codes: string[]
 }
 
 export interface PatientListQueryParams {
@@ -65,18 +66,111 @@ function escapeSearchTerm(value: string): string {
     .trim()
 }
 
+/** Collapses internal whitespace and trims (search normalization). */
+export function normalizeSearchText(value: string): string {
+  return value.trim().replace(/\s+/g, " ")
+}
+
+/** Digits only — phone comparison ignores spaces, dashes and punctuation. */
+export function phoneDigits(value: string): string {
+  return value.replace(/\D/g, "")
+}
+
 /**
- * Builds literal SQL substring patterns and normalizes separators for OP and phone matching.
+ * Builds literal SQL substring patterns and normalizes separators for OP and
+ * phone matching. Phone queries also match on the last-10-digits suffix so
+ * "+91 98840 22110", "98840 22110" and "09884022110" find the same patient.
  */
 export function buildPatientSearchPatterns(rawQuery: string): PatientSearchPatterns | null {
-  const trimmed = rawQuery.trim()
+  const trimmed = normalizeSearchText(rawQuery)
   if (!trimmed) return null
   const safeName = escapeSearchTerm(trimmed)
   const safeStripped = escapeSearchTerm(trimmed.replace(/[\s-]/g, ""))
   if (!safeName && !safeStripped) return null
   const nameTerm = safeName || safeStripped
-  const codeTerm = safeStripped || safeName
-  return { name: `%${nameTerm}%`, code: `%${codeTerm}%` }
+  const codes: string[] = []
+  const pushCode = (term: string) => {
+    const pattern = `%${term}%`
+    if (!codes.includes(pattern)) codes.push(pattern)
+  }
+  pushCode(safeStripped || safeName)
+  const digits = phoneDigits(trimmed)
+  if (digits.length >= 10) {
+    // Stored numbers may carry spaces/country code in any grouping, so a
+    // single contiguous substring cannot match them all. For full-length
+    // phone queries, also try the common stored shapes of the last 10 digits.
+    const base10 = digits.slice(-10)
+    const grouped = `${base10.slice(0, 5)} ${base10.slice(5)}`
+    for (const variant of [
+      base10,
+      `91${base10}`,
+      `+91${base10}`,
+      grouped,
+      `91 ${grouped}`,
+      `+91 ${grouped}`,
+      `0${base10}`,
+    ]) {
+      pushCode(escapeSearchTerm(variant))
+    }
+  }
+  if (safeName && safeName !== safeStripped) pushCode(safeName)
+  return { name: `%${nameTerm}%`, codes }
+}
+
+function normalizedOp(value: string): string {
+  return value.toUpperCase().replace(/[\s\-/]/g, "")
+}
+
+function phoneMatchesExactly(queryDigits: string, stored: string | null): boolean {
+  if (!stored || !queryDigits) return false
+  const storedDigits = phoneDigits(stored)
+  if (storedDigits === queryDigits) return true
+  return (
+    queryDigits.length >= 10 &&
+    storedDigits.length >= 10 &&
+    queryDigits.slice(-10) === storedDigits.slice(-10)
+  )
+}
+
+export interface RankablePatient {
+  op_number: string
+  full_name: string
+  phone: string | null
+  phone_secondary: string | null
+}
+
+/**
+ * Deterministic relevance tiers over an already-fetched candidate set:
+ * exact OP number, then exact phone (country-code-insensitive), then name
+ * prefix, then name substring. Stable within a tier (input order kept).
+ * No fuzzy matching — partial evidence never outranks exact identifiers.
+ */
+export function rankPatientSearchResults<T extends RankablePatient>(
+  rows: T[],
+  rawQuery: string,
+): T[] {
+  const query = normalizeSearchText(rawQuery)
+  if (!query) return rows
+  const queryOp = normalizedOp(query)
+  const queryDigits = phoneDigits(query)
+  const queryName = query.toLowerCase()
+  const tierOf = (row: T): number => {
+    if (queryOp && normalizedOp(row.op_number) === queryOp) return 0
+    if (
+      phoneMatchesExactly(queryDigits, row.phone) ||
+      phoneMatchesExactly(queryDigits, row.phone_secondary)
+    ) {
+      return 1
+    }
+    const name = normalizeSearchText(row.full_name).toLowerCase()
+    if (name.startsWith(queryName)) return 2
+    if (name.includes(queryName)) return 3
+    return 4
+  }
+  return rows
+    .map((row, index) => ({ row, index, tier: tierOf(row) }))
+    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map((entry) => entry.row)
 }
 
 export type PatientPrefillField = "phone" | "op_number" | "full_name"
@@ -121,14 +215,15 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
       // PostgREST's .or() takes raw filter syntax. Quote values separately
       // from SQL pattern escaping so commas, quotes and parentheses are data.
       const name = JSON.stringify(patterns.name)
-      const code = JSON.stringify(patterns.code)
-      const filters = [
-        `full_name.ilike.${name}`,
-        `op_number.ilike.${code}`,
-        `phone.ilike.${code}`,
-        `phone_secondary.ilike.${code}`,
-      ]
-      if (code !== name) filters.push(`op_number.ilike.${name}`)
+      const filters = [`full_name.ilike.${name}`]
+      for (const codePattern of patterns.codes) {
+        const code = JSON.stringify(codePattern)
+        filters.push(
+          `op_number.ilike.${code}`,
+          `phone.ilike.${code}`,
+          `phone_secondary.ilike.${code}`,
+        )
+      }
       query = query.or(filters.join(","))
     }
     if (sex) query = query.eq("sex", sex)
@@ -157,14 +252,15 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
       .is("archived_at", null)
     if (patterns) {
       const name = JSON.stringify(patterns.name)
-      const code = JSON.stringify(patterns.code)
-      const filters = [
-        `full_name.ilike.${name}`,
-        `op_number.ilike.${code}`,
-        `phone.ilike.${code}`,
-        `phone_secondary.ilike.${code}`,
-      ]
-      if (code !== name) filters.push(`op_number.ilike.${name}`)
+      const filters = [`full_name.ilike.${name}`]
+      for (const codePattern of patterns.codes) {
+        const code = JSON.stringify(codePattern)
+        filters.push(
+          `op_number.ilike.${code}`,
+          `phone.ilike.${code}`,
+          `phone_secondary.ilike.${code}`,
+        )
+      }
       query = query.or(filters.join(","))
     }
     if (sex) query = query.eq("sex", sex)
@@ -183,6 +279,8 @@ export interface PatientDirectoryExtras {
   next_reason: string | null
   /** Earliest unresolved scheduled appointment already past (derived). */
   past_due_start_at: string | null
+  /** Number of unresolved past appointments (derived; never a stored status). */
+  past_due_count: number
   has_active_treatment: boolean
   active_treatment_type: string | null
 }
@@ -203,6 +301,7 @@ export async function loadPatientDirectoryExtras(
       next_start_at: null,
       next_reason: null,
       past_due_start_at: null,
+      past_due_count: 0,
       has_active_treatment: false,
       active_treatment_type: null,
     })
@@ -255,7 +354,10 @@ export async function loadPatientDirectoryExtras(
   }
   for (const row of pastResult.data ?? []) {
     const entry = extras.get(row.patient_id)
-    if (entry && entry.past_due_start_at === null) entry.past_due_start_at = row.start_at
+    if (entry) {
+      entry.past_due_count += 1
+      if (entry.past_due_start_at === null) entry.past_due_start_at = row.start_at
+    }
   }
   for (const row of treatmentsResult.data ?? []) {
     const entry = extras.get(row.patient_id)
@@ -526,4 +628,49 @@ export async function loadActiveTreatmentPatientIds(): Promise<string[]> {
     .limit(2000)
   if (error) throw error
   return [...new Set((data ?? []).map((r) => r.patient_id))]
+}
+
+/** Patient ids with an unresolved past (scheduled, already due) appointment, bounded. */
+export async function loadPastDuePatientIds(): Promise<string[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from("appointments")
+    .select("patient_id")
+    .eq("status", "scheduled")
+    .lt("start_at", new Date().toISOString())
+    .limit(2000)
+  if (error) throw error
+  return [...new Set((data ?? []).map((r) => r.patient_id))]
+}
+
+/** Distinct patient ids with a visit inside [fromIso, toIso] (inclusive), bounded. */
+export async function loadPatientIdsWithVisitBetween(
+  fromIso: string,
+  toIso: string,
+): Promise<string[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from("visits")
+    .select("patient_id")
+    .gte("visited_at", fromIso)
+    .lte("visited_at", toIso)
+    .limit(2000)
+  if (error) throw error
+  return [...new Set((data ?? []).map((r) => r.patient_id))]
+}
+
+/**
+ * Active patient ids with no recorded visit (bounded id-only scans).
+ * Returns the complement set used as an idIn membership filter.
+ */
+export async function loadPatientIdsWithoutVisits(): Promise<string[]> {
+  if (!supabase) return []
+  const [patientsResult, visitsResult] = await Promise.all([
+    supabase.from("patients").select("id").is("archived_at", null).limit(5000),
+    supabase.from("visits").select("patient_id").limit(5000),
+  ])
+  if (patientsResult.error) throw patientsResult.error
+  if (visitsResult.error) throw visitsResult.error
+  const visited = new Set((visitsResult.data ?? []).map((r) => r.patient_id))
+  return (patientsResult.data ?? []).map((r) => r.id).filter((id) => !visited.has(id))
 }

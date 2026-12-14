@@ -36,12 +36,7 @@ jobs:
             echo "::error::Possible committed credential material found (see matches above)."
             exit 1
           fi
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run arch:check
-      - run: npm test
-      - run: npm run build
-      - run: npm audit --omit=dev
+      - run: npm run verify
 
   edge-functions:
     runs-on: ubuntu-latest

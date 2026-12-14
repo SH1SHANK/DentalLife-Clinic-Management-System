@@ -39,9 +39,6 @@ test-results/
 *.sln
 *.sw?
 
-# Test & tooling artifacts
-coverage/
-playwright-report/
-test-results/
-
 .playwright-build/
+GEMINI.md
+.claude/

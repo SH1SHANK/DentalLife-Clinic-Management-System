@@ -16,7 +16,6 @@ import {
   PatientsPage,
   PrivacyPage,
   ProfilePage,
-  SettingsPage,
   TeamPage,
   TermsPage,
 } from "./RoutePages"
@@ -80,7 +79,7 @@ const routes: RouteObject[] = [
               guardedPage("/calendar", "appointments.view", <CalendarPage />),
               guardedPage("/profile", "profile.view", <ProfilePage />),
               guardedPage("/team", "team.view", <TeamPage />),
-              guardedPage("/settings", "settings.manage", <SettingsPage />),
+              { path: "/settings", element: <Navigate to="/profile?tab=administration" replace /> },
               { path: "/login", element: <LandingRedirect /> },
               {
                 // Password-recovery emails land here; while in `recovery`

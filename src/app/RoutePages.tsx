@@ -60,11 +60,6 @@ export const TeamPage = lazy(() =>
     default: TeamPage,
   })),
 )
-export const SettingsPage = lazy(() =>
-  import("@/features/settings/pages/SettingsPage").then(({ SettingsPage }) => ({
-    default: SettingsPage,
-  })),
-)
 export { HomePage, PrivacyPage, TermsPage } from "@/features/public"
 
 const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
@@ -74,7 +69,6 @@ const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   calendar: () => import("@/features/appointments/pages/CalendarPage"),
   profile: () => import("@/features/profile/pages/ProfilePage"),
   team: () => import("@/features/team/pages/TeamPage"),
-  settings: () => import("@/features/settings/pages/SettingsPage"),
 }
 
 /** Intent-based route-chunk prefetch (hover/focus on primary navigation). */

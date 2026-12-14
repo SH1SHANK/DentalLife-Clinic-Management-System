@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   Mail,
   MonitorSmartphone,
+  TriangleAlert,
   Palette,
   Pencil,
   RotateCcw,
@@ -23,7 +24,7 @@ import {
   Users,
   Vibrate,
 } from "lucide-react"
-import { Link } from "react-router"
+import { Link, useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -47,10 +48,13 @@ import {
   isDarkTheme,
   resetWorkspacePreferences,
   setWorkspacePreference,
+  setWorkspacePreferences,
   useWorkspacePreferences,
   type AccentId,
   type CalendarDefaultView,
   type Density,
+  type MotionPref,
+  type TextSize,
   type LandingPage,
   type SidebarMode,
   type ThemeMode,
@@ -62,7 +66,7 @@ import {
   onInstallAvailabilityChange,
   promptInstall,
 } from "@/shared/pwa/install"
-import { isPasskeySupported, listPasskeys, signOutOtherDevices } from "@/features/auth"
+import { isPasskeySupported, listPasskeys, signOutEverywhere, signOutOtherDevices } from "@/features/auth"
 import { ProfilePhotoDialog } from "../components/ProfilePhotoDialog"
 import { PasskeysManager } from "../components/PasskeysManager"
 import {
@@ -70,6 +74,8 @@ import {
   ChangePasswordDialog,
   KeyboardShortcutsDialog,
 } from "../components/SecurityDialogs"
+import { LivePreview } from "../components/LivePreview"
+import { AdministrationTab } from "../components/AdministrationTab"
 import {
   SegmentedControl,
   SettingsCard,
@@ -89,7 +95,9 @@ import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { cn } from "@/shared/lib/utils"
 
-type SectionId = "overview" | "personal" | "security" | "appearance" | "workspace" | "devices"
+type SectionId = "overview" | "personal" | "security" | "appearance" | "workspace" | "devices" | "administration"
+
+let lastProfileTab: SectionId = "overview"
 
 const SECTIONS: { id: SectionId; label: string; icon: React.ElementType }[] = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
@@ -97,15 +105,19 @@ const SECTIONS: { id: SectionId; label: string; icon: React.ElementType }[] = [
   { id: "security", label: "Security & sign-in", icon: ShieldCheck },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "workspace", label: "Workspace preferences", icon: SlidersHorizontal },
-  { id: "devices", label: "Devices & application", icon: MonitorSmartphone },
+  { id: "devices", label: "Devices & Sessions", icon: MonitorSmartphone },
+  { id: "administration", label: "Administration", icon: ShieldCheck },
 ]
 
 const ACCENTS: { id: AccentId; label: string; swatch: string }[] = [
   { id: "blue", label: "DentalLife Blue", swatch: "#2563eb" },
+  { id: "ocean", label: "Ocean", swatch: "#0369a1" },
   { id: "indigo", label: "Indigo", swatch: "#4f46e5" },
   { id: "teal", label: "Teal", swatch: "#0f766e" },
+  { id: "emerald", label: "Emerald", swatch: "#047857" },
   { id: "violet", label: "Violet", swatch: "#7c3aed" },
-  { id: "slate", label: "Slate", swatch: "#475569" },
+  { id: "rose", label: "Rose", swatch: "#be185d" },
+  { id: "slate", label: "Graphite", swatch: "#475569" },
 ]
 
 const PATIENT_SORT_OPTIONS: { value: string; label: string }[] = [
@@ -126,31 +138,39 @@ function initials(name: string): string {
 }
 
 function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
-  if (mode === "system") {
-    return (
-      <div className="flex h-16 overflow-hidden rounded-lg border border-border" aria-hidden="true">
-        <div className="w-1/2 space-y-1.5 bg-white p-2">
-          <div className="h-1.5 w-3/4 rounded-full bg-gray-300" />
-          <div className="h-1.5 w-full rounded-full bg-gray-200" />
-          <div className="h-1.5 w-2/3 rounded-full bg-gray-200" />
-        </div>
-        <div className="w-1/2 space-y-1.5 bg-gray-900 p-2">
-          <div className="h-1.5 w-3/4 rounded-full bg-gray-600" />
-          <div className="h-1.5 w-full rounded-full bg-gray-700" />
-          <div className="h-1.5 w-2/3 rounded-full bg-gray-700" />
-        </div>
+  const darkHalf = (key: string) => (
+    <div key={key} className="flex h-full flex-1">
+      <div className="w-[30%] space-y-1.5 bg-gray-800 p-1.5">
+        <div className="h-2 w-3/4 rounded-full bg-blue-500/70" />
+        <div className="h-1.5 w-full rounded-full bg-gray-600" />
+        <div className="h-1.5 w-5/6 rounded-full bg-gray-700" />
       </div>
-    )
-  }
-  const dark = mode === "dark"
+      <div className="flex-1 space-y-1.5 bg-gray-900 p-1.5">
+        <div className="h-2 w-2/3 rounded-full bg-gray-600" />
+        <div className="h-1.5 w-full rounded-full bg-gray-700" />
+        <div className="h-1.5 w-4/5 rounded-full bg-blue-500" />
+        <div className="h-1.5 w-full rounded-full bg-gray-700" />
+      </div>
+    </div>
+  )
+  const lightHalf = (key: string) => (
+    <div key={key} className="flex h-full flex-1">
+      <div className="w-[30%] space-y-1.5 bg-gray-100 p-1.5">
+        <div className="h-2 w-3/4 rounded-full bg-blue-600" />
+        <div className="h-1.5 w-full rounded-full bg-gray-300" />
+        <div className="h-1.5 w-5/6 rounded-full bg-gray-200" />
+      </div>
+      <div className="flex-1 space-y-1.5 bg-white p-1.5">
+        <div className="h-2 w-2/3 rounded-full bg-gray-300" />
+        <div className="h-1.5 w-full rounded-full bg-gray-200" />
+        <div className="h-1.5 w-4/5 rounded-full bg-blue-600" />
+        <div className="h-1.5 w-full rounded-full bg-gray-200" />
+      </div>
+    </div>
+  )
   return (
-    <div className="flex h-16 overflow-hidden rounded-lg border border-border" aria-hidden="true">
-      <div className={cn("w-1/3", dark ? "bg-gray-800" : "bg-gray-100")} />
-      <div className={cn("flex-1 space-y-1.5 p-2", dark ? "bg-gray-900" : "bg-white")}>
-        <div className={cn("h-1.5 w-3/4 rounded-full", dark ? "bg-gray-600" : "bg-gray-300")} />
-        <div className={cn("h-1.5 w-full rounded-full", dark ? "bg-gray-700" : "bg-gray-200")} />
-        <div className={cn("h-1.5 w-2/3 rounded-full", dark ? "bg-gray-700" : "bg-gray-200")} />
-      </div>
+    <div className="flex h-20 overflow-hidden rounded-lg border border-border" aria-hidden="true">
+      {mode === "light" ? lightHalf("light") : mode === "dark" ? darkHalf("dark") : (<>{lightHalf("l")}{darkHalf("d")}</>)}
     </div>
   )
 }
@@ -186,7 +206,34 @@ export function ProfilePage() {
       : null
   const seededProfileId = React.useRef<string | null>(null)
 
-  const [tab, setTab] = React.useState<SectionId>("overview")
+  const [searchParams, setSearchParams] = useSearchParams()
+  const canAdmin = can("settings.manage")
+  const paramTab = ((): SectionId | null => {
+    const raw = searchParams.get("tab")
+    const valid: SectionId[] = ["overview", "personal", "security", "appearance", "workspace", "devices", "administration"]
+    return raw && (valid as string[]).includes(raw) ? (raw as SectionId) : null
+  })()
+  const [tab, setTabState] = React.useState<SectionId>(
+    () => (paramTab && (paramTab !== "administration" || canAdmin) ? paramTab : lastProfileTab),
+  )
+  const selectTab = React.useCallback(
+    (id: SectionId) => {
+      lastProfileTab = id
+      setTabState(id)
+      setSearchParams(id === "overview" ? {} : { tab: id }, { replace: true })
+    },
+    [setSearchParams],
+  )
+  React.useEffect(() => {
+    if (!paramTab || paramTab === tab) return
+    if (paramTab === "administration" && !canAdmin) {
+      selectTab("overview")
+      return
+    }
+    lastProfileTab = paramTab
+    setTabState(paramTab)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramTab, canAdmin])
   const [fullName, setFullName] = React.useState("")
   const [phone, setPhone] = React.useState("")
   const [designation, setDesignation] = React.useState("")
@@ -310,6 +357,17 @@ export function ProfilePage() {
     }
   }
 
+  const handleResetAppearance = () => {
+    setWorkspacePreferences({
+      theme: "system",
+      accent: "blue",
+      textSize: "standard",
+      density: "balanced",
+      motion: "system",
+    })
+    notifySuccess("Appearance restored to defaults.")
+  }
+
   const handleResetPreferences = () => {
     resetWorkspacePreferences()
     setHapticsEnabled(true)
@@ -318,13 +376,17 @@ export function ProfilePage() {
   }
 
   const goToPersonal = () => {
-    setTab("personal")
+    selectTab("personal")
     window.setTimeout(() => nameInputRef.current?.focus(), 60)
   }
 
+  const visibleSections = SECTIONS.filter(
+    (section) => section.id !== "administration" || canAdmin,
+  )
+
   const onTabKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return
-    const order = SECTIONS.map((section) => section.id)
+    const order = visibleSections.map((section) => section.id)
     const index = order.indexOf(tab)
     let nextIndex = index
     if (event.key === "ArrowRight") nextIndex = (index + 1) % order.length
@@ -333,7 +395,7 @@ export function ProfilePage() {
     if (event.key === "End") nextIndex = order.length - 1
     event.preventDefault()
     const next = order[nextIndex]
-    setTab(next)
+    selectTab(next)
     tabRefs.current.get(next)?.focus()
   }
 
@@ -375,14 +437,14 @@ export function ProfilePage() {
   const passkeySupported = isPasskeySupported()
 
   const overviewEditButton = (target: SectionId, label = "Edit") => (
-    <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 text-primary" onClick={() => setTab(target)}>
+    <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 text-primary" onClick={() => selectTab(target)}>
       {label}
       <ChevronRight aria-hidden="true" className="size-3.5" />
     </Button>
   )
 
   return (
-    <div className="px-4 pt-5 pb-10 sm:px-6 lg:px-8">
+    <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
       {/* Professional identity header */}
       <div className="rounded-2xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-5 py-5 shadow-elev-1 sm:px-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -440,7 +502,7 @@ export function ProfilePage() {
           onKeyDown={onTabKeyDown}
           className="flex gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {SECTIONS.map((section) => {
+          {visibleSections.map((section) => {
             const Icon = section.icon
             const active = tab === section.id
             return (
@@ -456,7 +518,7 @@ export function ProfilePage() {
                 aria-selected={active}
                 aria-controls={`profile-panel-${section.id}`}
                 tabIndex={active ? 0 : -1}
-                onClick={() => setTab(section.id)}
+                onClick={() => selectTab(section.id)}
                 className={cn(
                   "relative flex h-11 shrink-0 items-center gap-2 px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   active ? "text-primary" : "text-text-muted hover:text-text",
@@ -493,7 +555,7 @@ export function ProfilePage() {
         className="mt-5"
       >
         {tab === "overview" && (
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid items-start gap-5 lg:grid-cols-12">
             <SettingsCard
               icon={UserRound}
               tint="blue"
@@ -561,8 +623,14 @@ export function ProfilePage() {
               {(can("team.view") || can("settings.manage")) && (
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
                   {can("settings.manage") && (
-                    <Button asChild variant="ghost" size="sm" className="text-primary">
-                      <Link to="/settings">Clinic settings</Link>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-primary"
+                      onClick={() => selectTab("administration")}
+                    >
+                      Clinic administration
                     </Button>
                   )}
                   {can("team.view") && (
@@ -588,7 +656,7 @@ export function ProfilePage() {
                   <p className="mt-1 text-sm font-medium">{themeLabel}</p>
                   <p className="text-[13px] text-text-muted">
                     {ACCENTS.find((a) => a.id === prefs.accent)?.label} accent ·{" "}
-                    {prefs.density === "compact" ? "Compact" : "Comfortable"} density
+                    {prefs.density[0].toUpperCase() + prefs.density.slice(1)} density
                   </p>
                 </div>
                 <div>
@@ -607,7 +675,7 @@ export function ProfilePage() {
         )}
 
         {tab === "personal" && (
-          <form onSubmit={(e) => void handleSaveProfile(e)} className="grid gap-5 lg:grid-cols-12">
+          <form onSubmit={(e) => void handleSaveProfile(e)} className="grid items-start gap-5 lg:grid-cols-12">
             <SettingsCard
               icon={UserRound}
               tint="blue"
@@ -617,6 +685,23 @@ export function ProfilePage() {
               footer={
                 <div className="flex flex-wrap items-center justify-end gap-3">
                   {dirty && !savingProfile && <span className="text-xs text-text-muted">Unsaved changes</span>}
+                  {dirty && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-text-muted"
+                      disabled={savingProfile}
+                      onClick={() => {
+                        if (!profile) return
+                        setFullName(profile.full_name)
+                        setPhone(profile.phone ?? "")
+                        setDesignation(profile.designation ?? "")
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
                   <Button type="submit" disabled={!dirty || savingProfile || Boolean(nameError)}>
                     {savingProfile ? (
                       <>
@@ -749,7 +834,7 @@ export function ProfilePage() {
         )}
 
         {tab === "security" && (
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid items-start gap-5 lg:grid-cols-12">
             <SettingsCard
               icon={ShieldCheck}
               tint="emerald"
@@ -839,179 +924,165 @@ export function ProfilePage() {
         )}
 
         {tab === "appearance" && (
-          <div className="grid gap-5 lg:grid-cols-12">
-            <SettingsCard
-              icon={Palette}
-              tint="violet"
-              title="Theme"
-              description="Applies immediately and is remembered on this device."
-              className="lg:col-span-6"
-            >
-              <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
-                {(
-                  [
-                    ["light", "Light"],
-                    ["system", "System"],
-                    ["dark", "Dark"],
-                  ] as [ThemeMode, string][]
-                ).map(([mode, label]) => {
-                  const selected = prefs.theme === mode
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setWorkspacePreference("theme", mode)}
-                      className="group relative rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span
-                        className={cn(
-                          "block rounded-xl p-1 transition-shadow duration-[var(--motion-press)]",
-                          selected ? "ring-2 ring-primary ring-offset-2 ring-offset-surface" : "ring-1 ring-border group-hover:ring-border-strong",
-                        )}
+          <div className="grid items-start gap-5 lg:grid-cols-12">
+            <div className="flex flex-col gap-5 lg:col-span-7">
+              <SettingsCard
+                icon={Palette}
+                tint="violet"
+                title="Theme"
+                description="Applies immediately and is remembered on this device."
+              >
+                <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
+                  {(
+                    [
+                      ["light", "Light"],
+                      ["system", "System"],
+                      ["dark", "Dark"],
+                    ] as [ThemeMode, string][]
+                  ).map(([mode, label]) => {
+                    const selected = prefs.theme === mode
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setWorkspacePreference("theme", mode)}
+                        className="group relative rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <ThemePreviewMock mode={mode} />
-                      </span>
-                      {selected && (
+                        <span
+                          className={cn(
+                            "block rounded-xl p-1 transition-shadow duration-[var(--motion-press)]",
+                            selected ? "ring-2 ring-primary ring-offset-2 ring-offset-surface" : "ring-1 ring-border group-hover:ring-border-strong",
+                          )}
+                        >
+                          <ThemePreviewMock mode={mode} />
+                        </span>
+                        {selected && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1"
+                          >
+                            <Check className="size-3" />
+                          </span>
+                        )}
+                        <span className={cn("mt-2 block text-[13px] font-medium", selected ? "text-primary" : "text-text-muted")}>
+                          {label}
+                        </span>
+                        {mode === "system" && (
+                          <span className="block text-xs text-text-muted">{isDarkTheme("system") ? "Dark now" : "Light now"}</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </SettingsCard>
+
+              <SettingsCard
+                icon={Palette}
+                tint="violet"
+                title={`Accent colour — ${ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"}`}
+                description="Personalises controls, navigation and focus. Appointment and record status colours stay the same."
+              >
+                <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-4 gap-x-2 gap-y-4">
+                  {ACCENTS.map((accent) => {
+                    const selected = prefs.accent === accent.id
+                    return (
+                      <button
+                        key={accent.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={accent.label}
+                        onClick={() => setWorkspacePreference("accent", accent.id)}
+                        className="flex flex-col items-center gap-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      >
                         <span
                           aria-hidden="true"
-                          className="absolute top-2.5 right-2.5 flex size-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1"
+                          className={cn(
+                            "flex size-10 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)]",
+                            selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border",
+                          )}
+                          style={{ backgroundColor: accent.swatch }}
                         >
-                          <Check className="size-3" />
+                          {selected && <Check className="size-4" />}
                         </span>
-                      )}
-                      <span className={cn("mt-2 block text-[13px] font-medium", selected ? "text-primary" : "text-text-muted")}>
-                        {label}
-                      </span>
-                      {mode === "system" && (
-                        <span className="block text-xs text-text-muted">{isDarkTheme("system") ? "Dark now" : "Light now"}</span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              icon={Palette}
-              tint="violet"
-              title="Accent colour"
-              description="Personalises controls, navigation and focus. Appointment and record status colours stay the same."
-              className="lg:col-span-6"
-            >
-              <div role="radiogroup" aria-label="Accent colour" className="flex flex-wrap gap-4">
-                {ACCENTS.map((accent) => {
-                  const selected = prefs.accent === accent.id
-                  return (
-                    <button
-                      key={accent.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={accent.label}
-                      onClick={() => setWorkspacePreference("accent", accent.id)}
-                      className="flex w-[72px] flex-col items-center gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "flex size-10 items-center justify-center rounded-full text-white shadow-elev-1 transition-transform duration-[var(--motion-press)]",
-                          selected ? "ring-2 ring-ring ring-offset-2 ring-offset-surface" : "ring-1 ring-border",
-                        )}
-                        style={{ backgroundColor: accent.swatch }}
-                      >
-                        {selected && <Check className="size-4" />}
-                      </span>
-                      <span className={cn("text-xs font-medium", selected ? "text-text" : "text-text-muted")}>{accent.label}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              icon={SlidersHorizontal}
-              tint="violet"
-              title="Display"
-              description="Density, text size and motion for this device."
-              className="lg:col-span-6"
-            >
-              <div className="divide-y divide-border-subtle">
-                <SettingsRow
-                  title="Interface density"
-                  description="Compact fits more rows on smaller displays."
-                >
-                  <SegmentedControl<Density>
-                    ariaLabel="Interface density"
-                    value={prefs.density}
-                    onChange={(value) => setWorkspacePreference("density", value)}
-                    options={[
-                      { value: "comfortable", label: "Comfortable" },
-                      { value: "compact", label: "Compact" },
-                    ]}
-                  />
-                </SettingsRow>
-                <SettingsRow title="Text size" description="Larger text scales the whole workspace; zoom still works.">
-                  <SegmentedControl
-                    ariaLabel="Text size"
-                    value={prefs.textSize}
-                    onChange={(value) => setWorkspacePreference("textSize", value)}
-                    options={[
-                      { value: "standard", label: "Standard" },
-                      { value: "large", label: "Larger" },
-                    ]}
-                  />
-                </SettingsRow>
-                <SettingsRow
-                  title="Reduce motion"
-                  description="System follows your operating system's reduced-motion setting."
-                >
-                  <SegmentedControl
-                    ariaLabel="Motion preference"
-                    value={prefs.motion}
-                    onChange={(value) => setWorkspacePreference("motion", value)}
-                    options={[
-                      { value: "system", label: "System" },
-                      { value: "reduced", label: "Reduced" },
-                    ]}
-                  />
-                </SettingsRow>
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              icon={LayoutGrid}
-              tint="blue"
-              title="Live preview"
-              description="Your changes above, applied instantly."
-              className="lg:col-span-6"
-            >
-              <div aria-hidden="true" className="pointer-events-none rounded-lg border border-border bg-surface-low/60 p-4">
-                <div className={cn("flex items-center gap-3", prefs.density === "compact" ? "py-1" : "py-2.5")}>
-                  <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary-hover">
-                    {initials(profile.full_name)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="h-2.5 w-32 rounded-full bg-surface-high" />
-                    <div className="mt-1.5 h-2 w-20 rounded-full bg-surface-high" />
-                  </div>
-                  <span className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-on-primary">
-                    Book
-                  </span>
+                        <span className={cn("text-xs font-medium", selected ? "text-text" : "text-text-muted")}>{accent.label}</span>
+                      </button>
+                    )
+                  })}
                 </div>
-                <p className="mt-2 text-xs text-text-muted">
-                  Density {prefs.density === "compact" ? "Compact" : "Comfortable"} · Text{" "}
-                  {prefs.textSize === "large" ? "Larger" : "Standard"} · Motion{" "}
-                  {prefs.motion === "reduced" ? "Reduced" : "System"}
-                </p>
-              </div>
-            </SettingsCard>
+              </SettingsCard>
+
+              <SettingsCard
+                icon={SlidersHorizontal}
+                tint="violet"
+                title="Display"
+                description="Density, text size and motion for this device — independent preferences."
+                footer={
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-text-muted">Appearance only; workspace preferences are untouched.</span>
+                    <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={handleResetAppearance}>
+                      <RotateCcw aria-hidden="true" />
+                      Reset appearance
+                    </Button>
+                  </div>
+                }
+              >
+                <div className="divide-y divide-border-subtle">
+                  <SettingsRow title="Layout density" description="Spacing and component sizing across tables, forms and navigation.">
+                    <SegmentedControl<Density>
+                      ariaLabel="Layout density"
+                      value={prefs.density}
+                      onChange={(value) => setWorkspacePreference("density", value)}
+                      options={[
+                        { value: "compact", label: "Compact" },
+                        { value: "balanced", label: "Balanced" },
+                        { value: "comfortable", label: "Comfortable" },
+                        { value: "spacious", label: "Spacious" },
+                      ]}
+                    />
+                  </SettingsRow>
+                  <SettingsRow title="Text size" description="Independent typography scaling; browser zoom still works on top.">
+                    <SegmentedControl<TextSize>
+                      ariaLabel="Text size"
+                      value={prefs.textSize}
+                      onChange={(value) => setWorkspacePreference("textSize", value)}
+                      options={[
+                        { value: "small", label: "Small" },
+                        { value: "standard", label: "Standard" },
+                        { value: "large", label: "Large" },
+                        { value: "xlarge", label: "Extra large" },
+                      ]}
+                    />
+                  </SettingsRow>
+                  <SettingsRow
+                    title="Animations"
+                    description="System follows your operating system's reduced-motion setting. Full always enables interface animations on this device."
+                  >
+                    <SegmentedControl<MotionPref>
+                      ariaLabel="Animation preference"
+                      value={prefs.motion}
+                      onChange={(value) => setWorkspacePreference("motion", value)}
+                      options={[
+                        { value: "system", label: "System" },
+                        { value: "full", label: "Full" },
+                        { value: "reduced", label: "Reduced" },
+                      ]}
+                    />
+                  </SettingsRow>
+                </div>
+              </SettingsCard>
+            </div>
+
+            <div className="lg:sticky lg:top-28 lg:col-span-5">
+              <LivePreview />
+            </div>
           </div>
         )}
 
         {tab === "workspace" && (
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid items-start gap-5 lg:grid-cols-12">
             <SettingsCard
               icon={LayoutGrid}
               tint="teal"
@@ -1262,6 +1333,7 @@ export function ProfilePage() {
         )}
 
         {tab === "devices" && <DevicesPanel />}
+        {tab === "administration" && canAdmin && <AdministrationTab />}
       </motion.div>
 
       <ProfilePhotoDialog
@@ -1301,8 +1373,11 @@ export function ProfilePage() {
 }
 
 function DevicesPanel() {
+  const { signOut } = useAuth()
   const [, force] = React.useReducer((n: number) => n + 1, 0)
-  const [signOutOpen, setSignOutOpen] = React.useState(false)
+  const [othersOpen, setOthersOpen] = React.useState(false)
+  const [everywhereOpen, setEverywhereOpen] = React.useState(false)
+  const [busyAction, setBusyAction] = React.useState<"others" | "everywhere" | null>(null)
   React.useEffect(() => onInstallAvailabilityChange(force), [])
 
   const installed = isInstalled()
@@ -1311,16 +1386,85 @@ function DevicesPanel() {
   const platformLabel = platform === "ios" ? "iPhone / iPad" : platform === "android" ? "Android" : "Desktop"
 
   const handleSignOutOthers = async () => {
-    const res = await signOutOtherDevices()
-    if (!res.ok) {
-      notifyError(res.message)
-      return
+    if (busyAction) return
+    setBusyAction("others")
+    try {
+      const res = await signOutOtherDevices()
+      if (!res.ok) {
+        notifyError(res.message)
+        return
+      }
+      notifySuccess("Signed out on your other devices. This device stays signed in.")
+    } finally {
+      setBusyAction(null)
     }
-    notifySuccess("Signed out on your other devices. This device stays signed in.")
+  }
+
+  const handleSignOutEverywhere = async () => {
+    if (busyAction) return
+    setBusyAction("everywhere")
+    try {
+      const res = await signOutEverywhere()
+      if (!res.ok) {
+        notifyError(res.message)
+      }
+      // On success the auth state flips to signed-out and the app returns
+      // to sign-in; no success toast is shown against a signed-out screen.
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleSignOutThisDevice = () => {
+    void signOut().catch(() => notifyError("Could not sign out. Please try again."))
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-12">
+    <div className="grid items-start gap-5 lg:grid-cols-12">
+      <SettingsCard
+        icon={MonitorSmartphone}
+        tint="slate"
+        title="Current device"
+        description="What this browser supports right now."
+        className="lg:col-span-5"
+      >
+        <dl className="space-y-3 text-sm">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="flex items-center gap-2 text-text-muted">
+              <SettingsIcon icon={MonitorSmartphone} tint="slate" className="size-6 [&>svg]:size-3.5" /> Platform
+            </dt>
+            <dd className="font-medium">{platformLabel}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-text-muted">Display mode</dt>
+            <dd className="font-medium">{installed ? "Installed app" : "Browser tab"}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="flex items-center gap-2 text-text-muted">
+              <SettingsIcon icon={ScanFace} tint="teal" className="size-6 [&>svg]:size-3.5" /> Passkeys
+            </dt>
+            <dd className="font-medium">{isPasskeySupported() ? "API available in this browser" : "Not available in this browser"}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="flex items-center gap-2 text-text-muted">
+              <SettingsIcon icon={Vibrate} tint="teal" className="size-6 [&>svg]:size-3.5" /> Vibration
+            </dt>
+            <dd className="font-medium">{hapticsSupported() ? "API available" : "Not available"}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4 border-t border-border-subtle pt-3">
+            <dt className="text-text-muted">This session</dt>
+            <dd className="flex items-center gap-1.5 font-medium">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+              Active
+            </dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-[13px] leading-relaxed text-text-muted">
+          Capability means this browser exposes the API — biometric hardware depends on the
+          device itself.
+        </p>
+      </SettingsCard>
+
       <SettingsCard
         icon={Download}
         tint="slate"
@@ -1367,65 +1511,98 @@ function DevicesPanel() {
       </SettingsCard>
 
       <SettingsCard
-        icon={MonitorSmartphone}
-        tint="slate"
-        title="This device"
-        description="What this browser supports right now."
-        className="lg:col-span-5"
-      >
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex items-center gap-2 text-text-muted">
-              <SettingsIcon icon={MonitorSmartphone} tint="slate" className="size-6 [&>svg]:size-3.5" /> Platform
-            </dt>
-            <dd className="font-medium">{platformLabel}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-text-muted">Display mode</dt>
-            <dd className="font-medium">{installed ? "Installed app" : "Browser tab"}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex items-center gap-2 text-text-muted">
-              <SettingsIcon icon={ScanFace} tint="teal" className="size-6 [&>svg]:size-3.5" /> Passkeys
-            </dt>
-            <dd className="font-medium">{isPasskeySupported() ? "Supported" : "Not supported"}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex items-center gap-2 text-text-muted">
-              <SettingsIcon icon={Vibrate} tint="teal" className="size-6 [&>svg]:size-3.5" /> Vibration
-            </dt>
-            <dd className="font-medium">{hapticsSupported() ? "Supported" : "Not supported"}</dd>
-          </div>
-        </dl>
-      </SettingsCard>
-
-      <SettingsCard
         icon={ShieldCheck}
         tint="slate"
-        title="Sessions on other devices"
-        description="If you lose a device, end its DentalLife session here. This device stays signed in."
+        title="Session management"
+        description="Sign-out actions for this device. Other sessions are managed in the danger zone below."
         className="lg:col-span-12"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-xl text-sm leading-relaxed text-text-muted">
-            Signing out elsewhere ends every other session for your account. Devices you use again
-            will simply ask you to sign in.
-          </p>
-          <Button type="button" variant="outline" onClick={() => setSignOutOpen(true)}>
-            Sign out on other devices
+        <SettingsRow
+          icon={MonitorSmartphone}
+          tint="slate"
+          title="Sign out of this device"
+          description="Ends this session only. Your other devices stay signed in."
+        >
+          <Button type="button" variant="outline" size="sm" onClick={handleSignOutThisDevice}>
+            Sign out here
           </Button>
-        </div>
+        </SettingsRow>
       </SettingsCard>
 
+      <section
+        aria-labelledby="danger-zone-heading"
+        className="overflow-hidden rounded-xl border border-danger/40 bg-danger-soft/50 shadow-elev-1 lg:col-span-12 dark:bg-danger-soft/30"
+      >
+        <div className="flex items-start gap-3 border-b border-danger/30 px-5 py-4">
+          <span
+            aria-hidden="true"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger-text ring-1 ring-danger/30"
+          >
+            <TriangleAlert className="size-[18px]" />
+          </span>
+          <div className="min-w-0">
+            <h3 id="danger-zone-heading" className="font-heading text-[15px] leading-5 font-semibold tracking-[-0.01em]">
+              Danger zone
+            </h3>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-text-muted">
+              Session revocation affects your account everywhere, not just this clinic workspace.
+            </p>
+          </div>
+        </div>
+        <div className="divide-y divide-danger/20 px-5">
+          <SettingsRow
+            title="Sign out of other devices"
+            description="Ends sessions on other browsers and devices. This device stays signed in; they will sign in again."
+          >
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="border-danger/50 text-danger-text hover:bg-danger-soft hover:text-danger-text"
+              disabled={busyAction !== null}
+              onClick={() => setOthersOpen(true)}
+            >
+              Sign out elsewhere
+            </Button>
+          </SettingsRow>
+          <SettingsRow
+            title="Sign out everywhere"
+            description="Ends every session, including this one. Access tokens already issued may remain valid until they expire."
+          >
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={busyAction !== null}
+              onClick={() => setEverywhereOpen(true)}
+            >
+              Sign out everywhere
+            </Button>
+          </SettingsRow>
+        </div>
+      </section>
+
       <ConfirmDialog
-        open={signOutOpen}
-        onOpenChange={setSignOutOpen}
+        open={othersOpen}
+        onOpenChange={setOthersOpen}
         title="Sign out on other devices?"
-        description="All your other DentalLife sessions (other browsers and devices) will end. This device stays signed in."
+        description="All your other DentalLife sessions (other browsers and devices) will end and need to sign in again. This device stays signed in."
         cancelLabel="Keep sessions"
         confirmLabel="Sign out elsewhere"
         tone="danger"
+        confirmDisabled={busyAction !== null}
         onConfirm={() => void handleSignOutOthers()}
+      />
+      <ConfirmDialog
+        open={everywhereOpen}
+        onOpenChange={setEverywhereOpen}
+        title="Sign out everywhere?"
+        description="Every DentalLife session for your account — including this device — will be signed out. This cannot be undone remotely; you will sign in again everywhere. Tokens already issued may remain valid until they expire."
+        cancelLabel="Keep sessions"
+        confirmLabel="Sign out everywhere"
+        tone="danger"
+        confirmDisabled={busyAction !== null}
+        onConfirm={() => void handleSignOutEverywhere()}
       />
     </div>
   )

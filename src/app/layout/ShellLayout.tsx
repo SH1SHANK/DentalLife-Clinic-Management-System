@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   LogOut,
   Search,
-  Settings,
   ShieldCheck,
   User,
   Users,
@@ -153,14 +152,6 @@ export function ShellLayout({
           label: "Team & Access",
           href: "/team",
           icon: ShieldCheck,
-        })
-      }
-      if (canManageSettings) {
-        items.push({
-          id: "settings",
-          label: "Settings",
-          href: "/settings",
-          icon: Settings,
         })
       }
       sections.push({ id: "admin", title: "Administration", items })
@@ -441,9 +432,6 @@ export function ShellLayout({
               { label: "Profile", href: "/profile", icon: User },
               ...(canViewTeam
                 ? [{ label: "Team & Access", href: "/team", icon: ShieldCheck }]
-                : []),
-              ...(canManageSettings
-                ? [{ label: "Settings", href: "/settings", icon: Settings }]
                 : []),
             ].map((item) => (
               <Link

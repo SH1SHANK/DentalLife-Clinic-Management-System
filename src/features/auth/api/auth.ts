@@ -89,7 +89,9 @@ export const supabaseAuthAdapter: AuthAdapter = {
 
   async signOut() {
     if (!supabase) return
-    const { error } = await supabase.auth.signOut()
+    // Local scope: the everyday Sign Out ends only this device's session.
+    // (Supabase JS defaults to global; every-scope actions are explicit.)
+    const { error } = await supabase.auth.signOut({ scope: "local" })
     if (error) throw error
   },
 }
@@ -410,6 +412,24 @@ export async function signOutOtherDevices(): Promise<
     return { ok: false, message: "Authentication is not configured." }
   }
   const { error } = await supabase.auth.signOut({ scope: "others" })
+  if (error) {
+    return { ok: false, message: mapAuthError(error.message, error.status) }
+  }
+  return { ok: true }
+}
+
+/**
+ * End every session for this account, including the current one.
+ * Revocation applies to refresh tokens server-side; access tokens already
+ * issued may remain valid until they expire.
+ */
+export async function signOutEverywhere(): Promise<
+  { ok: true } | { ok: false; message: string }
+> {
+  if (!supabase) {
+    return { ok: false, message: "Authentication is not configured." }
+  }
+  const { error } = await supabase.auth.signOut({ scope: "global" })
   if (error) {
     return { ok: false, message: mapAuthError(error.message, error.status) }
   }

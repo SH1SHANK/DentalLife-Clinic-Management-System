@@ -47,7 +47,7 @@ export function ConfirmDialog({
             )}
           >
             <div className="flex flex-col gap-2">
-              <AlertDialogPrimitive.Title className="font-heading text-base font-semibold tracking-[-0.015em] text-gray-900">
+              <AlertDialogPrimitive.Title className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
                 {title}
               </AlertDialogPrimitive.Title>
               {description ? (

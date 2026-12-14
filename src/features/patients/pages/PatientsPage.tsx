@@ -1382,7 +1382,7 @@ export function PatientsPage() {
                               {age !== null || row.sex ? (
                                 <>
                                   <span
-                                    className="block truncate text-sm text-text tabular-nums"
+                                    className="block text-sm leading-snug text-text tabular-nums"
                                     title={age !== null ? `${age} years${recordedAge ? " (recorded)" : ""}` : undefined}
                                   >
                                     {age !== null ? `${age} years` : "—"}

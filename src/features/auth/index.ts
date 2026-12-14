@@ -20,5 +20,6 @@ export {
   signInWithGoogle,
   signInWithPasskey,
   signOutOtherDevices,
+  signOutEverywhere,
   type PasskeyRecord,
 } from "./api/auth.ts"

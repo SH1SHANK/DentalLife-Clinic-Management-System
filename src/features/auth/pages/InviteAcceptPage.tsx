@@ -669,7 +669,15 @@ export function InviteAcceptPage() {
                     onChange={(e) => setPassword(e.target.value)}
                   />
                 </Field>
-                {mode === "create" ? <PasswordStrengthMeter password={password} /> : null}
+                {mode === "create" ? (
+                  <PasswordStrengthMeter
+                    password={password}
+                    requirements={[
+                      { id: "length", label: "At least 8 characters", satisfied: password.length >= 8, enforced: true },
+                      { id: "match", label: "Passwords match", satisfied: password.length > 0 && password === confirmPassword, enforced: true },
+                    ]}
+                  />
+                ) : null}
                 {mode === "create" ? (
                   <Field>
                     <FieldLabel htmlFor="invite-confirm">Confirm password</FieldLabel>

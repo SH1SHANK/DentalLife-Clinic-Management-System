@@ -1,16 +1,38 @@
-import { passwordStrength } from "@/shared/lib/password-strength"
+import { estimatePasswordStrength } from "@/shared/lib/password-strength"
 import { cn } from "@/shared/lib/utils"
 
-const LEVEL_CLASS = ["bg-border-strong", "bg-danger", "bg-warning", "bg-primary", "bg-success"] as const
+/** Filled-segment colour per level: danger → warning → teal → emerald. */
+const LEVEL_CLASS = ["", "bg-danger", "bg-warning", "bg-cat-teal", "bg-success"] as const
+
+export interface PasswordRequirement {
+  id: string
+  label: string
+  satisfied: boolean
+  /** Shown with a "(required)" suffix; enforced rules block submission. */
+  enforced?: boolean
+}
 
 /**
- * Advisory password-strength meter (Pass II, D3 pattern 19): segmented
- * bar + rule checklist with drawn SVG checks. Visual guidance only —
- * the enforced policy (>= 8 chars + match) lives in the form schemas.
+ * Animated password-strength indicator (D3 settle via color crossfade):
+ * segmented bar, strength label, one contextual guidance line, and the
+ * caller's enforced-requirements checklist with spring-drawn checks.
+ *
+ * Advisory only — never renders on an untouched (empty) field, never
+ * blocks submission, and evaluates everything locally in memory.
  */
-export function PasswordStrengthMeter({ password }: { password: string }) {
+export function PasswordStrengthMeter({
+  password,
+  requirements,
+}: {
+  password: string
+  requirements?: PasswordRequirement[]
+}) {
   if (!password) return null
-  const strength = passwordStrength(password)
+  const strength = estimatePasswordStrength(password)
+  const level = strength.level
+  const checks: PasswordRequirement[] = requirements ?? [
+    { id: "length", label: "At least 8 characters", satisfied: password.length >= 8, enforced: true },
+  ]
 
   return (
     <div className="space-y-2 pt-1" aria-live="polite">
@@ -21,7 +43,7 @@ export function PasswordStrengthMeter({ password }: { password: string }) {
               key={segment}
               className={cn(
                 "h-1.5 flex-1 rounded-full transition-colors duration-300 motion-reduce:transition-none",
-                segment <= strength.level ? LEVEL_CLASS[strength.level] : "bg-border-strong/40",
+                segment <= level ? LEVEL_CLASS[level] : "bg-border-strong/40",
               )}
             />
           ))}
@@ -30,8 +52,11 @@ export function PasswordStrengthMeter({ password }: { password: string }) {
           {strength.label}
         </span>
       </div>
+      {strength.guidance ? (
+        <p className="text-xs leading-relaxed text-text-muted">{strength.guidance}</p>
+      ) : null}
       <ul className="space-y-1">
-        {strength.rules.map((rule) => (
+        {checks.map((rule) => (
           <li key={rule.id} className="flex items-center gap-2 text-xs">
             <svg
               aria-hidden="true"

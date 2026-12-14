@@ -52,6 +52,7 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
 
   const isBusy = updateForm.formState.isSubmitting
   const watchedPassword = useWatch({ control: updateForm.control, name: "password" })
+  const watchedConfirm = useWatch({ control: updateForm.control, name: "confirmPassword" })
 
   return (
     <>
@@ -103,7 +104,13 @@ export function UpdatePasswordForm({ onPasswordUpdated }: { onPasswordUpdated?: 
                 {updateForm.formState.errors.password.message}
               </FieldError>
             ) : null}
-            <PasswordStrengthMeter password={watchedPassword ?? ""} />
+            <PasswordStrengthMeter
+              password={watchedPassword ?? ""}
+              requirements={[
+                { id: "length", label: "At least 8 characters", satisfied: (watchedPassword?.length ?? 0) >= 8, enforced: true },
+                { id: "match", label: "Passwords match", satisfied: Boolean(watchedPassword) && watchedPassword === watchedConfirm, enforced: true },
+              ]}
+            />
           </Field>
 
           <Field>

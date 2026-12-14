@@ -1,34 +1,57 @@
 import { describe, expect, test } from "vitest"
-import { passwordStrength } from "./password-strength.ts"
+import { estimatePasswordStrength } from "./password-strength"
 
-describe("passwordStrength (advisory only)", () => {
-  test("empty and short passwords are level 0/1 and fail the enforced rule", () => {
-    expect(passwordStrength("").level).toBe(0)
-    const short = passwordStrength("abc123")
-    expect(short.level).toBe(1)
-    expect(short.label).toBe("Too short")
-    expect(short.rules.find((r) => r.id === "length")?.satisfied).toBe(false)
-    expect(short.rules.find((r) => r.id === "length")?.enforced).toBe(true)
+describe("password strength estimator", () => {
+  test("empty password is level 0 with no guidance", () => {
+    const result = estimatePasswordStrength("")
+    expect(result.level).toBe(0)
+    expect(result.guidance).toBe("")
   })
 
-  test("8+ chars satisfies the enforced rule at Fair minimum", () => {
-    const result = passwordStrength("password")
-    expect(result.rules[0].satisfied).toBe(true)
-    expect(result.level).toBeGreaterThanOrEqual(2)
+  test("short passwords are Weak regardless of variety", () => {
+    const short = estimatePasswordStrength("Ab1!")
+    expect(short.level).toBe(1)
+    expect(short.label).toBe("Weak")
+    expect(short.guidance).toMatch(/more characters/i)
+  })
+
+  test("common passwords are Weak with a predictability warning", () => {
+    for (const pw of ["password", "Password123", "qwerty123", "12345678"]) {
+      const result = estimatePasswordStrength(pw)
+      expect(result.level, pw).toBe(1)
+      expect(result.guidance).toMatch(/common password/i)
+    }
+  })
+
+  test("repeats and sequences are penalized below their length suggests", () => {
+    expect(estimatePasswordStrength("aaaaaaaaaaaa").level).toBe(1)
+    expect(estimatePasswordStrength("abcabcabcabc").level).toBeLessThanOrEqual(2)
+    expect(estimatePasswordStrength("abcd1234abcd").level).toBeLessThanOrEqual(3)
+    expect(estimatePasswordStrength("abcd1234abcd").guidance).toMatch(/Sequential|patterns/i)
+  })
+
+  test("dictionary words dampen otherwise long passwords", () => {
+    const result = estimatePasswordStrength("DentalClinic2024!")
+    expect(result.level).toBeLessThanOrEqual(3)
+    expect(result.guidance).toMatch(/Everyday words|predictable/i)
   })
 
   test("variety and length increase the level", () => {
-    const fair = passwordStrength("password1")
-    const good = passwordStrength("Password1")
-    const strong = passwordStrength("Password123!")
-    expect(good.level).toBeGreaterThan(fair.level)
-    expect(strong.level).toBe(4)
-    expect(strong.label).toBe("Strong")
-    expect(strong.rules.every((r) => r.satisfied)).toBe(true)
+    const fair = estimatePasswordStrength("riverstone42")
+    const strong = estimatePasswordStrength("Tr7!kQ9#mZ2x")
+    expect(strong.level).toBeGreaterThanOrEqual(3)
+    expect(strong.level).toBeGreaterThan(fair.level)
   })
 
-  test("long passwords reach Good even with one character class", () => {
-    const result = passwordStrength("correcthorsebatterystaple")
-    expect(result.level).toBeGreaterThanOrEqual(3)
+  test("a long passphrase can reach Excellent with unique-password guidance", () => {
+    const result = estimatePasswordStrength("correct-horse-battery-staple")
+    expect(result.level).toBe(4)
+    expect(result.label).toBe("Excellent")
+    expect(result.guidance).toMatch(/unique to DentalLife/i)
+  })
+
+  test("labels follow the four-level scale", () => {
+    expect(estimatePasswordStrength("aB3!x").label).toBe("Weak")
+    expect(estimatePasswordStrength("Tr7!kQ9#").label).toBe("Strong")
   })
 })

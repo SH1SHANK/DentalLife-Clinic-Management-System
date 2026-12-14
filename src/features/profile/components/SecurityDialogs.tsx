@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Eye, EyeOff } from "lucide-react"
-import { changeUserPassword, requestEmailChange } from "@/features/auth"
+import { changeUserPassword, PasswordStrengthMeter, requestEmailChange } from "@/features/auth"
 import { Button } from "@/shared/ui/primitives/button"
 import {
   Dialog,
@@ -184,6 +184,14 @@ export function ChangePasswordDialog({
             error={newError}
             hint="At least 8 characters. A long phrase you can remember works well."
             onChange={setNewPassword}
+          />
+          <PasswordStrengthMeter
+            password={newPassword}
+            requirements={[
+              { id: "length", label: "At least 8 characters", satisfied: newPassword.length >= 8, enforced: true },
+              { id: "match", label: "Passwords match", satisfied: newPassword.length > 0 && newPassword === confirmPassword, enforced: true },
+              { id: "different", label: "Different from current password", satisfied: newPassword.length > 0 && newPassword !== currentPassword, enforced: true },
+            ]}
           />
           <PasswordField
             id="prof-dialog-conf-pwd"

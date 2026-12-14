@@ -1,13 +1,19 @@
 import * as React from "react"
-import { CalendarDays, ChevronsLeft, ChevronsRight } from "lucide-react"
+import { CalendarDays } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Calendar } from "@/shared/ui/primitives/calendar"
+import { Input } from "@/shared/ui/primitives/input"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/shared/ui/composites"
-import { addMonths, formatDateIN, isValidDateKey } from "@/shared/lib/date"
+import {
+  formatDateDDMMYYYY,
+  formatDateIN,
+  isValidDateKey,
+  parseDateDDMMYYYY,
+} from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
 
 interface DateInputWithPickerProps {
@@ -18,7 +24,7 @@ interface DateInputWithPickerProps {
   onChange: (isoDate: string) => void
   disabled?: boolean
   placeholder?: string
-  /** Inclusive YYYY-MM-DD bounds; out-of-range days cannot be selected. */
+  /** Inclusive YYYY-MM-DD bounds; out-of-range dates are rejected. */
   min?: string
   max?: string
   className?: string
@@ -38,11 +44,11 @@ function toDateKey(date: Date): string {
 }
 
 /**
- * Date field built on the Tremor Calendar primitive in a Popover.
- * Matches standard input dimensions (40px, 8px radius, no shadow);
- * year steppers keep distant dates (e.g. DOB) efficient to reach.
- * Disabled fields render as a refined read-only surface with the actual
- * value — never an empty-looking disabled input.
+ * Editable date field: type DD/MM/YYYY (or YYYY-MM-DD) directly, or pick from
+ * the calendar popover with month/year selects. Typing commits on blur/Enter
+ * and only within min/max bounds; invalid text reverts with aria-invalid.
+ * Matches standard input dimensions (40px). Disabled fields render as a
+ * refined read-only surface with the actual value.
  */
 export function DateInputWithPicker({
   id,
@@ -50,19 +56,34 @@ export function DateInputWithPicker({
   value,
   onChange,
   disabled,
-  placeholder = "Select date",
+  placeholder = "DD/MM/YYYY",
   min,
   max,
   className,
 }: DateInputWithPickerProps) {
   const [open, setOpen] = React.useState(false)
+  const [text, setText] = React.useState(() => (value ? formatDateDDMMYYYY(value) : ""))
+  const [invalid, setInvalid] = React.useState(false)
   const selected = parseDateKey(value)
   const [month, setMonth] = React.useState<Date>(() => selected ?? new Date())
+
+  // External value changes (picker selection, form reset/hydration) re-sync.
+  React.useEffect(() => {
+    setText(value ? formatDateDDMMYYYY(value) : "")
+    setInvalid(false)
+  }, [value])
 
   React.useEffect(() => {
     if (open) setMonth(selected ?? new Date())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+
+  const yearRange = React.useMemo(() => {
+    const currentYear = new Date().getFullYear()
+    const from = min ? Number(min.slice(0, 4)) : currentYear - 130
+    const to = max ? Number(max.slice(0, 4)) : currentYear + 10
+    return { from: Math.min(from, to), to: Math.max(from, to) }
+  }, [min, max])
 
   if (disabled) {
     return (
@@ -79,89 +100,109 @@ export function DateInputWithPicker({
     )
   }
 
+  const commitText = () => {
+    const trimmed = text.trim()
+    if (!trimmed) {
+      if (value) onChange("")
+      setInvalid(false)
+      return
+    }
+    const key = isValidDateKey(trimmed) ? trimmed : parseDateDDMMYYYY(trimmed)
+    if (!key || (min && key < min) || (max && key > max)) {
+      setInvalid(true)
+      setText(value ? formatDateDDMMYYYY(value) : "")
+      return
+    }
+    setInvalid(false)
+    if (key !== value) onChange(key)
+    setText(formatDateDDMMYYYY(key))
+  }
+
   const handleSelect = (date: Date | undefined) => {
     if (!date) return
     const key = toDateKey(date)
     if (min && key < min) return
     if (max && key > max) return
     onChange(key)
+    setText(formatDateDDMMYYYY(key))
     setOpen(false)
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          id={id}
-          name={name}
-          variant="outline"
-          aria-haspopup="dialog"
-          aria-label={selected ? formatDateIN(value) : placeholder}
-          className={cn(
-            "h-10 w-full min-w-0 justify-between gap-2 rounded-lg px-3 text-sm font-normal shadow-none",
-            !selected && "text-muted-foreground",
-            className,
-          )}
-        >
-          <span className="truncate tabular-nums">
-            {selected ? formatDateIN(value) : placeholder}
-          </span>
-          <CalendarDays
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
+    <div className={cn("relative w-full min-w-0", className)}>
+      <Input
+        id={id}
+        name={name}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={text}
+        placeholder={placeholder.length <= 12 ? placeholder : "DD/MM/YYYY"}
+        aria-label={selected ? `Date ${formatDateIN(value)}` : placeholder}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        onChange={(e) => {
+          setText(e.target.value)
+          if (invalid) setInvalid(false)
+        }}
+        onBlur={commitText}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            commitText()
+            e.currentTarget.blur()
+          }
+        }}
+        className="h-10 w-full pr-10 tabular-nums"
+      />
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-haspopup="dialog"
+            aria-label={selected ? `Choose a different date, currently ${formatDateIN(value)}` : "Choose a date"}
+            className="absolute top-1/2 right-1 size-8 -translate-y-1/2 text-text-muted hover:text-foreground"
+          >
+            <CalendarDays aria-hidden="true" className="size-4" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-auto p-0">
+          <Calendar
+            mode="single"
+            weekStartsOn={1}
+            selected={selected ?? undefined}
+            month={month}
+            onMonthChange={setMonth}
+            onSelect={handleSelect}
+            yearRange={yearRange}
+            className="[--cell-size:--spacing(9)]"
           />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
-        <Calendar
-          mode="single"
-          weekStartsOn={1}
-          selected={selected ?? undefined}
-          month={month}
-          onMonthChange={setMonth}
-          onSelect={handleSelect}
-          className="[--cell-size:--spacing(9)]"
-        />
-        <div className="flex items-center justify-between border-t border-border px-2 py-1.5">
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Previous year"
-              title="Previous year"
-              onClick={() => setMonth((m) => addMonths(m, -12))}
-            >
-              <ChevronsLeft aria-hidden="true" className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Next year"
-              title="Next year"
-              onClick={() => setMonth((m) => addMonths(m, 12))}
-            >
-              <ChevronsRight aria-hidden="true" className="size-4" />
-            </Button>
-          </div>
           {selected && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-text-muted"
-              onClick={() => {
-                onChange("")
-                setOpen(false)
-              }}
-            >
-              Clear date
-            </Button>
+            <div className="flex items-center justify-end border-t border-border px-2 py-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-text-muted"
+                onClick={() => {
+                  onChange("")
+                  setText("")
+                  setOpen(false)
+                }}
+              >
+                Clear date
+              </Button>
+            </div>
           )}
-        </div>
-      </PopoverContent>
-    </Popover>
+        </PopoverContent>
+      </Popover>
+      {invalid && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-danger">
+          Enter a valid date as DD/MM/YYYY.
+        </p>
+      )}
+    </div>
   )
 }

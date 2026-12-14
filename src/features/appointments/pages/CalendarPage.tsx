@@ -1020,6 +1020,10 @@ export function CalendarPage() {
                         "after:absolute after:bottom-0.5 after:left-1/2 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-['']",
                     }}
                     className="p-1 [--cell-size:--spacing(9)]"
+                    yearRange={{
+                      from: miniMonth.getFullYear() - 10,
+                      to: miniMonth.getFullYear() + 10,
+                    }}
                     classNames={{
                       day: "relative h-9 w-9 p-0 transition-transform duration-150 hover:scale-110",
                       today: "bg-primary/10 text-primary rounded-full",

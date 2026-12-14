@@ -261,6 +261,8 @@ export function formatCalendarDate(date: Date, pattern: string): string {
       return `${date.getDate()}, ${date.getFullYear()}`
     case "EEEE":
       return calFmt("EEEE", { weekday: "long" }).format(date)
+    case "MMMM":
+      return calFmt("MMMM", { month: "long" }).format(date)
     case "MMMM yyyy":
       return calFmt("MMMM yyyy", { month: "long", year: "numeric" }).format(date)
     case "MMMM d":

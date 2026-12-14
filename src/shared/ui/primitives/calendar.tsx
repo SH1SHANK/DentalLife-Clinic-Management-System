@@ -5,6 +5,13 @@ import { cn } from "@/shared/lib/utils"
 import { haptic } from "@/shared/lib/haptics"
 import { buttonVariants } from "@/shared/ui/primitives/button"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/primitives/select"
+import {
   addDays,
   addMonths,
   eachDayOfInterval,
@@ -31,6 +38,11 @@ export interface CalendarProps {
   modifiersClassNames?: { hasAppointments?: string }
   weekStartsOn?: number
   showOutsideDays?: boolean
+  /**
+   * When set, the caption becomes month/year selects bounded to this range
+   * (jump-to-date and DOB pickers); otherwise a static "MMMM yyyy" caption.
+   */
+  yearRange?: { from: number; to: number }
   className?: string
   classNames?: {
     root?: string
@@ -60,6 +72,7 @@ function Calendar({
   modifiersClassNames,
   weekStartsOn = 0,
   showOutsideDays = true,
+  yearRange,
   className,
   classNames,
 }: CalendarProps) {
@@ -131,23 +144,73 @@ function Calendar({
     addDays(firstVisible, i),
   )
   const appointmentDays = modifiers?.hasAppointments ?? []
+  const yearOptions = React.useMemo(() => {
+    if (!yearRange) return []
+    const years: number[] = []
+    for (let y = yearRange.from; y <= yearRange.to; y++) years.push(y)
+    const currentYear = visibleMonth.getFullYear()
+    if (currentYear < yearRange.from || currentYear > yearRange.to) {
+      years.push(currentYear)
+      years.sort((a, b) => a - b)
+    }
+    return years
+  }, [yearRange, visibleMonth])
 
   return (
     <div
       data-slot="calendar"
-      className={cn("bg-background group/calendar p-3", className)}
+      className={cn("bg-background group/calendar w-fit p-3 [--cell-size:2.25rem]", className)}
     >
-      <div className="flex flex-col w-full gap-4">
-        <div className="flex items-center justify-center h-(--cell-size) w-full px-(--cell-size) relative">
-          <span
-            className={cn(
-              "text-sm font-medium",
-              classNames?.month_caption,
-            )}
-            aria-live="polite"
-          >
-            {formatCalendarDate(visibleMonth, "MMMM yyyy")}
-          </span>
+      <div className="flex flex-col gap-4">
+        <div className="relative flex h-(--cell-size) items-center justify-center px-(--cell-size)">
+          {yearRange ? (
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={String(visibleMonth.getMonth())}
+                onValueChange={(value) =>
+                  changeMonth(new Date(visibleMonth.getFullYear(), Number(value), 1))
+                }
+              >
+                <SelectTrigger aria-label="Month" className="h-8 w-[118px] px-2 text-[13px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: 12 }, (_, m) => (
+                    <SelectItem key={m} value={String(m)}>
+                      {formatCalendarDate(new Date(visibleMonth.getFullYear(), m, 1), "MMMM")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={String(visibleMonth.getFullYear())}
+                onValueChange={(value) =>
+                  changeMonth(new Date(Number(value), visibleMonth.getMonth(), 1))
+                }
+              >
+                <SelectTrigger aria-label="Year" className="h-8 w-[84px] px-2 text-[13px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {yearOptions.map((year) => (
+                    <SelectItem key={year} value={String(year)}>
+                      {year}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <span
+              className={cn(
+                "text-sm font-medium",
+                classNames?.month_caption,
+              )}
+              aria-live="polite"
+            >
+              {formatCalendarDate(visibleMonth, "MMMM yyyy")}
+            </span>
+          )}
           <div className="absolute inset-x-0 flex items-center justify-between">
             <button
               type="button"
@@ -175,7 +238,7 @@ function Calendar({
             </button>
           </div>
         </div>
-        <table className="w-full table-fixed border-collapse" role="grid" aria-label={formatCalendarDate(visibleMonth, "MMMM yyyy")} onKeyDown={onGridKeyDown}>
+        <table className="table-fixed border-collapse" role="grid" aria-label={formatCalendarDate(visibleMonth, "MMMM yyyy")} onKeyDown={onGridKeyDown}>
           <thead>
             <tr>
               {weekdayHeaders.map((day) => (

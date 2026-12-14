@@ -50,7 +50,7 @@ test("searchPatients handles limit+1 pagination only when paginate=true and quer
     fakeAdapter
   )
   assert.equal(calls[1].limit, 50)
-  assert.deepEqual(calls[1].patterns?.codes, ["%OP001%"])
+  assert.deepEqual(calls[1].patterns?.codes, ["%OP001%", "%OP 001%"])
   assert.equal(filtered.hasMore, false)
   assert.equal(filtered.rows.length, 50)
 })

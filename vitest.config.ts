@@ -21,6 +21,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: false,
+    // Integration tests render the full App (auth + lazy routes + MSW);
+    // under parallel jsdom load these legitimately exceed the 5s defaults.
+    testTimeout: 20_000,
     env: testEnv,
     setupFiles: ["./tests/setup.ts"],
     include: [

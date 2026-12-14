@@ -4,17 +4,22 @@ import { HttpResponse, http } from "msw"
 import { TEST_SUPABASE_URL } from "../../../../tests/mocks/handlers"
 import { server } from "../../../../tests/mocks/server"
 import { describe, expect, test, vi } from "vitest"
+import { MemoryRouter } from "react-router"
 import { AccessStatusScreen } from "@/features/auth/components/AccessStatusScreen"
 import { LoginCard } from "@/features/auth/components/LoginCard"
+
+function renderUi(ui: React.ReactNode) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>)
+}
 
 describe("Auth UI components", () => {
   test("LoginCard validates required email/password and switches between auth modes", async () => {
     const user = userEvent.setup()
-    render(<LoginCard initialMode="sign_in" />)
+    renderUi(<LoginCard initialMode="sign_in" />)
 
     expect(screen.getByRole("heading", { name: /sign in/i })).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: /sign in/i }))
+    await user.click(screen.getByRole("button", { name: "Sign in" }))
     await waitFor(() => {
       expect(screen.getByText("Enter your email address.")).toBeInTheDocument()
       expect(screen.getByText("Enter your password.")).toBeInTheDocument()
@@ -32,7 +37,7 @@ describe("Auth UI components", () => {
 
   test("LoginCard update_password mode validates matching 8+ char password", async () => {
     const user = userEvent.setup()
-    render(<LoginCard initialMode="update_password" />)
+    renderUi(<LoginCard initialMode="update_password" />)
 
     expect(screen.getByRole("heading", { name: /set new password/i })).toBeInTheDocument()
     await user.type(screen.getByLabelText(/^new password$/i), "short")
@@ -51,7 +56,7 @@ describe("Auth UI components", () => {
     const onRefresh = vi.fn()
     const onSignOut = vi.fn()
 
-    const { rerender } = render(
+    const { rerender } = renderUi(
       <AccessStatusScreen
         reason="pending"
         userEmail="new.staff@dentallife.test"
@@ -70,11 +75,13 @@ describe("Auth UI components", () => {
     expect(onSignOut).toHaveBeenCalledTimes(1)
 
     rerender(
-      <AccessStatusScreen
-        reason="deactivated"
+      <MemoryRouter>
+        <AccessStatusScreen
+          reason="deactivated"
         userEmail="old.staff@dentallife.test"
-        onSignOut={onSignOut}
-      />,
+          onSignOut={onSignOut}
+        />
+      </MemoryRouter>,
     )
     expect(screen.getByText("Account deactivated")).toBeInTheDocument()
   })
@@ -82,7 +89,7 @@ describe("Auth UI components", () => {
   test("AccessStatusScreen distinguishes unavailable verification from denial", async () => {
     const user = userEvent.setup()
     const onRefresh = vi.fn()
-    render(
+    renderUi(
       <AccessStatusScreen
         reason="unavailable"
         userEmail="staff@dentallife.test"
@@ -104,7 +111,7 @@ test("password reset sends a loopback-origin callback and preserves enumeration-
     expect(await request.json()).toMatchObject({ email: "reset@example.com" })
     return HttpResponse.json({ message: "Unknown email" }, { status: 400 })
   }))
-  render(<LoginCard initialMode="forgot_password" />)
+  renderUi(<LoginCard initialMode="forgot_password" />)
   await user.type(screen.getByLabelText("Email"), "reset@example.com")
   await user.click(screen.getByRole("button", { name: "Send reset link" }))
   expect(await screen.findByText(/if an account matches that email/i)).toBeInTheDocument()
@@ -116,7 +123,7 @@ test("access request submits validated fields and shows confirmation", async () 
     expect(await request.json()).toMatchObject({ full_name: "Synthetic Applicant", email: "apply@example.com", password: "SyntheticPassword123" })
     return HttpResponse.json({ outcome: "ok", message: "The request was accepted." })
   }))
-  render(<LoginCard initialMode="request_access" />)
+  renderUi(<LoginCard initialMode="request_access" />)
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
   await user.type(screen.getByLabelText("Password"), "SyntheticPassword123")
@@ -133,7 +140,7 @@ test("access request surfaces the rate-limit outcome instead of a generic failur
       message: "Too many access requests right now. Please try again later.",
     }),
   ))
-  render(<LoginCard initialMode="request_access" />)
+  renderUi(<LoginCard initialMode="request_access" />)
   await user.type(screen.getByLabelText(/full name/i), "Synthetic Applicant")
   await user.type(screen.getByLabelText(/email/i), "apply@example.com")
   await user.type(screen.getByLabelText("Password"), "SyntheticPassword123")

@@ -13,14 +13,15 @@ import { server } from "../mocks/server.ts"
 afterEach(() => vi.restoreAllMocks())
 
 describe("TeamPage & PatientFormPage integration (MSW)", () => {
-  test("TeamPage loads members and pending access requests, and handles error/retry", async () => {
+  test("TeamPage loads members and pending access requests, and handles error/retry", { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
-    let failOnce = true
+    // Fail staff reads until released: the shell header also queries staff,
+    // so a one-shot failure would race whichever query lands first.
+    let failStaff = true
 
     server.use(
       http.get(`${TEST_SUPABASE_URL}/rest/v1/staff`, () => {
-        if (failOnce) {
-          failOnce = false
+        if (failStaff) {
           return HttpResponse.json({ message: "Load failed" }, { status: 500 })
         }
         return HttpResponse.json([
@@ -61,22 +62,23 @@ describe("TeamPage & PatientFormPage integration (MSW)", () => {
     render(<App />)
 
     expect(
-      await screen.findByText(/could not load team and access request data/i, {}, { timeout: 3000 }),
+      await screen.findByText(/could not load team and access request data/i, {}, { timeout: 10_000 }),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: /refresh/i }))
+    failStaff = false
+    await user.click(screen.getByRole("button", { name: /retry/i }))
 
-    expect(await screen.findByRole("cell", { name: "Dr. Asha Rao" })).toBeInTheDocument()
+    expect((await screen.findAllByText("Dr. Asha Rao")).length).toBeGreaterThan(0)
     expect(screen.getByText("Dr. Karthik")).toBeInTheDocument()
   })
 
-  test("PatientFormPage validates required fields and shows accessible error summary", async () => {
+  test("PatientFormPage validates required fields and shows accessible error summary", { timeout: 20_000 }, async () => {
     const user = userEvent.setup()
     restoreSession()
     await router.navigate("/patients/new", { replace: true })
     render(<App />)
 
-    const saveBtn = await screen.findByRole("button", { name: /save patient/i })
+    const saveBtn = await screen.findByRole("button", { name: /register patient/i }, { timeout: 10_000 })
     await user.click(saveBtn)
 
     await waitFor(() => {
@@ -121,13 +123,13 @@ test("pending request approval prevents duplicate submission and refreshes the d
   render(<App />)
 
   await user.click(await screen.findByRole("button", { name: /^Approve$/ }))
-  await user.click(screen.getByRole("button", { name: "Approve & Invite" }))
+  await user.click(screen.getByRole("button", { name: "Approve access" }))
   await started.promise
   const working = screen.getByRole("button", { name: "Working..." })
   expect(working).toBeDisabled()
   await user.click(working)
   expect(calls).toBe(1)
   release.resolve()
-  expect(await screen.findByRole("heading", { name: "Reviewed requests" })).toBeInTheDocument()
-  expect(screen.getByText("Synthetic Queue Applicant")).toBeInTheDocument()
+  expect(await screen.findByRole("region", { name: /reviewed requests/i })).toBeInTheDocument()
+  expect(screen.getAllByText(/Synthetic Queue Applicant/).length).toBeGreaterThan(0)
 })

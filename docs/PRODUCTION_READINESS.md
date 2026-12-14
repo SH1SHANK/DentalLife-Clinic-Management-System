@@ -51,7 +51,7 @@ Severity: **P0** release-blocking security/data-loss/clinical defect ·
 **P1** major reliability/functional defect · **P2** significant hardening ·
 **P3** debt. Status: Open / In progress / Resolved / Blocked (operator action).
 
-### PR-01 — Test suite red; CI does not run tests · P1 · Open (Phase 9)
+### PR-01 — Test suite red; CI does not run tests · P1 · Resolved (Phase 9; CI in Phase 11)
 Evidence: 35/289 tests fail in 9 files (`auth-ui`, `patient-command-palette`,
 `shell-layout`, `app-auth-routing`, `auth-lifecycle`, `dashboard-and-patients`,
 `patient-record`, `team-and-patient-form`, `patient-search`).
@@ -64,6 +64,19 @@ Impact: no automated regression signal for auth/session handling — the most
 safety-critical client logic. CI (`ci.yml`) gates typecheck/arch/build only.
 Remediation: repair harness/expectations to current behaviour (Phase 9);
 add `npm test` + lint to CI once green (Phase 11). Verification: full suite green.
+**Resolution:** suite repaired to current behaviour — **289/289 tests pass**
+(twice consecutively), typecheck/arch green. Root causes were stale
+expectations after the redesigns (nav IA, dashboard derivation, copy,
+record/form route split, `imatch` OP check, removed login-activity RPC),
+plus harness gaps: missing authenticated-session seeding for the palette,
+missing MSW handlers (`clinic_settings`, `visits`), no `IntersectionObserver`
+stub for the form scrollspy, app QueryClient singleton cache leaking across
+tests (now cleared per test), and 1s async defaults flaking under parallel
+jsdom load (global timeouts raised). One real code defect fixed along the
+way: `TOKEN_REFRESHED` with a rotated token re-resolved membership on every
+refresh; same-user rotation now keeps the resolved membership (focus-stale
+recheck still revokes promptly). No production data involved — MSW mocks
+only, loopback-guarded as before.
 
 ### PR-02 — Backup/recovery not activated · P1 · Blocked (operator)
 Evidence: `backup.yml` guard skips when secrets are unset; account has only

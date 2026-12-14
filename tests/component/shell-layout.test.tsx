@@ -32,7 +32,7 @@ function renderShell(role: "staff" | "admin" | "super_admin", initialPath = "/pa
 }
 
 describe("ShellLayout navigation, role visibility & command palette", () => {
-  test("hides Team and Settings nav items for staff and shows them for admin", () => {
+  test("hides Team nav item for staff and shows it for admin (settings live under Profile)", () => {
     const { unmount } = renderShell("staff")
     expect(screen.getByText("Patients Content")).toBeInTheDocument()
     const sidebar = within(screen.getByRole("navigation", { name: "Navigation" }))
@@ -40,19 +40,21 @@ describe("ShellLayout navigation, role visibility & command palette", () => {
     expect(sidebar.getByRole("link", { name: /calendar/i })).toBeInTheDocument()
     expect(sidebar.queryByRole("link", { name: /team/i })).not.toBeInTheDocument()
     expect(sidebar.queryByRole("link", { name: /settings/i })).not.toBeInTheDocument()
+    expect(sidebar.getByRole("link", { name: /profile/i })).toBeInTheDocument()
     unmount()
 
     renderShell("admin")
     const adminSidebar = within(screen.getByRole("navigation", { name: "Navigation" }))
     expect(adminSidebar.getByRole("link", { name: /team/i })).toBeInTheDocument()
-    expect(adminSidebar.getByRole("link", { name: /settings/i })).toBeInTheDocument()
+    expect(adminSidebar.queryByRole("link", { name: /settings/i })).not.toBeInTheDocument()
+    expect(adminSidebar.getByRole("link", { name: /profile/i })).toBeInTheDocument()
   })
 
   test("bottom navigation shows primary destinations and capability-gates More", async () => {
     const user = userEvent.setup()
     const { unmount } = renderShell("staff")
     const primary = within(screen.getByRole("navigation", { name: "Primary" }))
-    expect(primary.getByRole("link", { name: /overview/i })).toBeInTheDocument()
+    expect(primary.getByRole("link", { name: /today/i })).toBeInTheDocument()
     expect(primary.getByRole("link", { name: /patients/i })).toBeInTheDocument()
     expect(primary.getByRole("link", { name: /patients/i })).toHaveAttribute(
       "aria-current",
@@ -70,7 +72,7 @@ describe("ShellLayout navigation, role visibility & command palette", () => {
     await user.click(adminPrimary.getByRole("button", { name: /more/i }))
     const adminSheet = within(await screen.findByRole("dialog"))
     expect(adminSheet.getByRole("link", { name: /team/i })).toBeInTheDocument()
-    expect(adminSheet.getByRole("link", { name: /settings/i })).toBeInTheDocument()
+    expect(adminSheet.getByRole("link", { name: /clinic administration/i })).toBeInTheDocument()
   })
 
   test("opens and closes command palette with Ctrl+K / Escape", async () => {

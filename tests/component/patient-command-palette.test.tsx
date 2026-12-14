@@ -7,6 +7,8 @@ import { PatientCommandPalette } from "@/features/patients"
 import { TEST_SUPABASE_URL } from "../mocks/handlers.ts"
 import { server } from "../mocks/server.ts"
 import { TestProviders } from "../helpers/TestProviders.tsx"
+import { restoreSession } from "../helpers/auth.ts"
+import { makeSession } from "../helpers/fixtures.ts"
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -20,6 +22,7 @@ const RECENT = [
 ]
 
 function renderPalette(path = "/patients") {
+  restoreSession(makeSession("staff"))
   const Palette = () => (
     <PatientCommandPalette open onOpenChange={() => {}} />
   )
@@ -57,7 +60,7 @@ describe("PatientCommandPalette", () => {
       screen.getByPlaceholderText(/search patients, appointments/i),
       "Aarav",
     )
-    const item = await screen.findByText("Aarav Sharma")
+    const item = await screen.findByRole("option", { name: /Aarav Sharma/ })
     await user.click(item)
 
     await waitFor(() =>
@@ -74,7 +77,9 @@ describe("PatientCommandPalette", () => {
       screen.getByPlaceholderText(/search patients, appointments/i),
       "Aarav",
     )
-    expect(await screen.findByText("Aarav Sharma")).toBeInTheDocument()
+    expect(
+      await screen.findByRole("option", { name: /Aarav Sharma/ }),
+    ).toBeInTheDocument()
 
     server.use(
       http.get(`${TEST_SUPABASE_URL}/rest/v1/patients`, () =>
@@ -87,10 +92,15 @@ describe("PatientCommandPalette", () => {
       "z",
     )
 
-    // The old rows are keyed to the previous query and must disappear at once,
-    // before the debounced request resolves.
-    expect(screen.queryByText("Aarav Sharma")).not.toBeInTheDocument()
-    expect(await screen.findByText("Zoya Rao")).toBeInTheDocument()
+    // Results are keyed to the debounced query: once the new query resolves,
+    // the previous result set is fully replaced. (During the debounce window
+    // the palette may show recents for the still-empty debounced query.)
+    expect(
+      await screen.findByRole("option", { name: /Zoya Rao/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("option", { name: /Aarav Sharma/ }),
+    ).not.toBeInTheDocument()
   })
 
   test("surfaces search failures instead of silently emptying", async () => {

@@ -97,7 +97,6 @@ test("a stale initial access response cannot restore authorization after a newer
   const started = deferred()
   const release = deferred()
   const finished = deferred()
-  let loginToken: string | null = null
   server.use(
     http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, async ({ request }) => {
       if (request.headers.get("Authorization") === "Bearer admin-session") {
@@ -107,10 +106,6 @@ test("a stale initial access response cannot restore authorization after a newer
       }
       expect(request.headers.get("Authorization")).toBe("Bearer staff-session")
       return HttpResponse.json([makeClinicAccess({ role: "staff" })])
-    }),
-    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/record_login_activity`, ({ request }) => {
-      loginToken = request.headers.get("Authorization")
-      return HttpResponse.json(null)
     }),
   )
   function onResponse({ request }: { request: Request }) {
@@ -124,7 +119,6 @@ test("a stale initial access response cannot restore authorization after a newer
 
     act(() => subscriptions[0].emit("SIGNED_IN", staff))
     expect(await screen.findByText("ready:denied")).toBeInTheDocument()
-    await waitFor(() => expect(loginToken).toBe("Bearer staff-session"))
     act(() => subscriptions[0].emit("SIGNED_OUT", null))
 
     await act(async () => {
@@ -132,7 +126,6 @@ test("a stale initial access response cannot restore authorization after a newer
       await finished.promise
     })
     expect(screen.getByText("signed_out:denied")).toBeInTheDocument()
-    expect(loginToken).toBe("Bearer staff-session")
   } finally {
     server.events.removeListener("response:mocked", onResponse)
   }

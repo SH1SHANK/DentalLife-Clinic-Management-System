@@ -49,9 +49,9 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
     await router.navigate("/team", { replace: true })
     render(<App />)
 
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /team/i })).toBeInTheDocument()
-    })
+    expect(
+      (await screen.findAllByRole("heading", { name: "Team & Access" })).length,
+    ).toBeGreaterThan(0)
     expect(window.location.pathname).toBe("/team")
   })
 
@@ -74,6 +74,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
       ),
     )
 
+    await router.navigate("/today", { replace: true })
     render(<App />)
 
     expect(
@@ -101,6 +102,7 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
       }
     })
 
+    await router.navigate("/reset-password", { replace: true })
     render(<App />)
 
     expect(
@@ -109,14 +111,21 @@ describe("App auth, session restoration & role-based routing (MSW)", () => {
   })
 })
 
-test("staff direct navigation to settings shows access-restricted without recreating the router", async () => {
+test("staff direct navigation to settings lands on their profile without the administration section", async () => {
   restoreSession(makeSession("staff"))
+  server.use(
+    http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
+      HttpResponse.json([makeClinicAccess({ role: "staff" })]),
+    ),
+  )
   await router.navigate("/settings", { replace: true })
   render(<App />)
-  expect(
-    await screen.findByRole("heading", { name: "Access restricted" }),
-  ).toBeInTheDocument()
-  expect(router.state.location.pathname).toBe("/settings")
+  // /settings redirects to the profile administration tab; staff lack
+  // settings.manage, so the profile falls back to the account section and
+  // never renders administration controls.
+  await waitFor(() => expect(router.state.location.pathname).toBe("/profile"))
+  expect((await screen.findAllByText(/Asha Rao/)).length).toBeGreaterThan(0)
+  expect(screen.queryByRole("button", { name: "Clinic" })).not.toBeInTheDocument()
 })
 
 test("session ending without sign-out explains expiry on the sign-in screen", async () => {
@@ -135,10 +144,10 @@ test("session ending without sign-out explains expiry on the sign-in screen", as
       HttpResponse.json([makeClinicAccess({ role: "staff" })]),
     ),
   )
-  await router.navigate("/", { replace: true })
+  await router.navigate("/today", { replace: true })
   render(<App />)
   expect(
-    await screen.findByRole("heading", { name: "Overview" }, { timeout: 10_000 }),
+    await screen.findByRole("heading", { name: /(good (morning|afternoon|evening)|welcome back)/i }, { timeout: 10_000 }),
   ).toBeInTheDocument()
   const { act } = await import("@testing-library/react")
   act(() => emit?.("SIGNED_OUT", null))

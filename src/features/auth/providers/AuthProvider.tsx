@@ -185,6 +185,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session = next
         return
       }
+      if (sameUser && event === "TOKEN_REFRESHED") {
+        // Credential rotation for the same identity: keep the resolved
+        // membership (focus-stale recheck still revokes promptly); only the
+        // stored session rotates. Re-resolving here would churn an RPC on
+        // every hourly refresh in every tab.
+        session = next
+        return
+      }
       if (sameUser && session?.user.email === next.user.email && (event === "USER_UPDATED" || sameToken)) {
         session = next
         return

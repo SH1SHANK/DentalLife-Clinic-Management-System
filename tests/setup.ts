@@ -1,7 +1,13 @@
 import "@testing-library/jest-dom/vitest"
+import { configure } from "@testing-library/dom"
+
+// Full-App integration renders (auth resolution + lazy route chunks +
+// MSW) exceed the 1s async default under parallel jsdom load.
+configure({ asyncUtilTimeout: 5_000 })
 import { cleanup } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest"
 import { server } from "./mocks/server.ts"
+import { getAppQueryClient } from "@/shared/lib/query-client"
 import { assertIsolatedSupabaseEnv } from "./guard/test-environment.ts"
 import { installLoopbackNetworkGuard } from "./guard/network-guard.ts"
 
@@ -35,6 +41,20 @@ if (typeof window !== "undefined") {
     }
   }
 
+  if (!window.IntersectionObserver) {
+    window.IntersectionObserver = class IntersectionObserver {
+      root = null
+      rootMargin = ""
+      thresholds = []
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+    } as unknown as typeof IntersectionObserver
+  }
+
   if (!window.HTMLElement.prototype.scrollIntoView) {
     window.HTMLElement.prototype.scrollIntoView = vi.fn()
   }
@@ -54,6 +74,10 @@ beforeAll(() => {
 
 beforeEach(() => {
   installLoopbackNetworkGuard()
+  // The app QueryClient is a module singleton cleared only on identity
+  // change; without this, cached server state leaks across tests that
+  // render <App /> under the same test identity.
+  getAppQueryClient().clear()
 })
 
 afterEach(() => {

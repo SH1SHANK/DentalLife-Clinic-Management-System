@@ -186,11 +186,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return
       }
       if (sameUser && event === "TOKEN_REFRESHED") {
-        // Credential rotation for the same identity: keep the resolved
-        // membership (focus-stale recheck still revokes promptly); only the
-        // stored session rotates. Re-resolving here would churn an RPC on
-        // every hourly refresh in every tab.
+        // Credential rotation for the same identity. While the resolved
+        // membership is fresh, only the stored session rotates (no RPC
+        // churn). Once the resolution is stale (the normal hourly token
+        // refresh always is), re-resolve membership so deactivation or
+        // role changes take effect without waiting for a focus event.
+        // The backend remains authoritative throughout: RLS denies a
+        // deactivated user's queries immediately, cached or not.
         session = next
+        if (Date.now() - lastAccessResolvedAt >= FOCUS_RESOLVE_STALE_MS) {
+          void resolve(next, true)
+        }
         return
       }
       if (sameUser && session?.user.email === next.user.email && (event === "USER_UPDATED" || sameToken)) {

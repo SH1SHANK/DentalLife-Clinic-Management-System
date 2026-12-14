@@ -214,6 +214,40 @@ test("TOKEN_REFRESHED rotates credentials without re-resolving membership", asyn
   expect(screen.getByText("state:ready:")).toBeInTheDocument()
 })
 
+test("stale TOKEN_REFRESHED re-resolves membership and applies deactivation", async () => {
+  const { subscriptions } = observeSession()
+  let active = true
+  let accessRequests = 0
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () => {
+    accessRequests++
+    return HttpResponse.json([makeClinicAccess({ role: "admin", member_status: active ? "active" : "deactivated" })])
+  }))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  const session = makeSession("admin")
+  act(() => subscriptions[0].emit("INITIAL_SESSION", session))
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+  const requestsWhenReady = accessRequests
+
+  // Fresh rotation: no re-resolution (Pass II freshness bound).
+  act(() => subscriptions[0].emit("TOKEN_REFRESHED", { ...session, access_token: "rotated-fresh" }))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(accessRequests).toBe(requestsWhenReady)
+  expect(screen.getByText("state:ready:")).toBeInTheDocument()
+
+  // Stale rotation after deactivation: membership re-resolves and the
+  // session is blocked as deactivated.
+  active = false
+  const realNow = Date.now
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() + 61_000)
+  try {
+    act(() => subscriptions[0].emit("TOKEN_REFRESHED", { ...session, access_token: "rotated-stale" }))
+    expect(await screen.findByText("state:blocked:deactivated")).toBeInTheDocument()
+  } finally {
+    vi.spyOn(Date, "now").mockImplementation(realNow)
+  }
+  expect(accessRequests).toBeGreaterThan(requestsWhenReady)
+})
+
 test("transient backend failure on stale-focus recheck keeps the authorized session", async () => {
   const { subscriptions } = observeSession()
   let fail = false

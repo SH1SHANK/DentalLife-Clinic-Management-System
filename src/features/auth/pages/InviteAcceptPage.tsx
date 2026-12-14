@@ -28,6 +28,43 @@ import { useSpringValue } from "@/shared/lib/spring"
 import { GoogleSignInButton } from "../components/GoogleSignInButton"
 
 const TOKEN_STORAGE_KEY = "dentallife:invite-token"
+const TOKEN_PERSIST_KEY = "dentallife:invite-token:persist"
+
+/**
+ * The invite token must survive two round-trips that tab-scoped
+ * sessionStorage does not reliably survive: OAuth redirects away and
+ * back, and email-confirmation links opened in a new tab. It is kept in
+ * sessionStorage (primary) mirrored to localStorage (fallback), and
+ * cleared from BOTH on acceptance, terminal preview states, and account
+ * switch. The mirror shares the exposure class of the Supabase session
+ * itself (also localStorage) and the token alone still grants nothing —
+ * acceptance requires the verified, email-matched account.
+ */
+function storeInviteToken(value: string): void {
+  try {
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, value)
+  } catch {
+    // storage unavailable — in-memory copy still works for this mount
+  }
+  try {
+    window.localStorage.setItem(TOKEN_PERSIST_KEY, value)
+  } catch {
+    // storage unavailable — session copy above still works same-tab
+  }
+}
+
+function clearInviteToken(): void {
+  try {
+    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+  try {
+    window.localStorage.removeItem(TOKEN_PERSIST_KEY)
+  } catch {
+    // ignore
+  }
+}
 
 type Preview =
   | { status: "loading" }
@@ -65,7 +102,13 @@ function readInitialToken(search: string): string | null {
   const fromUrl = new URLSearchParams(search).get("token")
   if (fromUrl) return fromUrl
   try {
-    return window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+    const sessionToken = window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+    if (sessionToken) return sessionToken
+  } catch {
+    // fall through to the persistent mirror
+  }
+  try {
+    return window.localStorage.getItem(TOKEN_PERSIST_KEY)
   } catch {
     return null
   }
@@ -181,8 +224,8 @@ function ModeSwitch({ mode, onModeChange }: { mode: "create" | "signin"; onModeC
  * Invitation landing + onboarding (Pass II overhaul).
  *
  * The token is read once, immediately scrubbed from the address bar, and
- * kept only in tab-scoped sessionStorage so the Google/email confirmation
- * round-trips can recover it. Opening the link never consumes the
+ * kept in browser storage (see storeInviteToken) so the Google/email
+ * confirmation round-trips can recover it. Opening the link never consumes the
  * invitation; consumption happens only in accept_clinic_invitation after
  * verified identity, inside one database transaction.
  */
@@ -207,15 +250,11 @@ export function InviteAcceptPage() {
   const [confirmEmailSent, setConfirmEmailSent] = useState(false)
   const [acceptedRole, setAcceptedRole] = useState<string | null>(null)
 
-  // Scrub the token from the address bar and persist it tab-locally for
-  // the OAuth / email-confirmation round-trips (mount-once side effect).
+  // Scrub the token from the address bar and persist it for the OAuth /
+  // email-confirmation round-trips (mount-once side effect).
   useEffect(() => {
     if (!token) return
-    try {
-      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token)
-    } catch {
-      // storage unavailable — in-memory copy still works for this mount
-    }
+    storeInviteToken(token)
     const params = new URLSearchParams(window.location.search)
     if (params.has("token")) {
       params.delete("token")
@@ -243,11 +282,7 @@ export function InviteAcceptPage() {
   // Terminal states never need the stored token again.
   useEffect(() => {
     if (preview.status === "invalid" || preview.status === "expired" || preview.status === "revoked" || preview.status === "accepted") {
-      try {
-        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-      } catch {
-        // ignore
-      }
+      clearInviteToken()
     }
   }, [preview.status])
 
@@ -273,11 +308,7 @@ export function InviteAcceptPage() {
     setFormError(null)
     try {
       const { role } = await acceptInvitation(token)
-      try {
-        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-      } catch {
-        // ignore
-      }
+      clearInviteToken()
       setAcceptedRole(role)
       await auth.refreshAccess().catch(() => undefined)
     } catch (err) {
@@ -373,8 +404,8 @@ export function InviteAcceptPage() {
   async function handleGoogle() {
     setFormError(null)
     setBusy(true)
-    // No token in the OAuth redirect: it is restored from tab-scoped
-    // sessionStorage on return, keeping bearer tokens out of provider
+    // No token in the OAuth redirect: it is restored from browser
+    // storage on return, keeping bearer tokens out of provider
     // authorize URLs and browser history.
     const target = `${window.location.origin}/invite/accept`
     const result = await signInWithGoogle(target)
@@ -383,11 +414,7 @@ export function InviteAcceptPage() {
   }
 
   async function handleSwitchAccount() {
-    try {
-      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-    } catch {
-      // ignore
-    }
+    clearInviteToken()
     await auth.signOut().catch(() => undefined)
     setMode("signin")
     setPassword("")
@@ -477,11 +504,7 @@ export function InviteAcceptPage() {
                   setFormError("Paste the full invitation link from your administrator.")
                   return
                 }
-                try {
-                  window.sessionStorage.setItem(TOKEN_STORAGE_KEY, candidate)
-                } catch {
-                  // in-memory state below still carries it
-                }
+                storeInviteToken(candidate)
                 setFormError(null)
                 setToken(candidate)
               }}

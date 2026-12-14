@@ -44,6 +44,7 @@ function mockValidate(payload: Record<string, unknown>) {
 afterEach(() => {
   vi.restoreAllMocks()
   window.sessionStorage.clear()
+  window.localStorage.clear()
 })
 
 test("shows verified invitation preview and scrubs the token from the URL", async () => {
@@ -145,4 +146,12 @@ test("already-registered signup routes to sign-in instead of confirmation state"
 
   expect(await screen.findByText(/account with this email already exists/i)).toBeInTheDocument()
   expect(screen.getByRole("button", { name: /sign in and continue/i })).toBeInTheDocument()
+})
+
+test("token recovers from persistent storage when session storage is empty (OAuth return)", async () => {
+  mockValidate(VALID_PREVIEW)
+  window.localStorage.setItem("dentallife:invite-token:persist", TOKEN)
+  renderPage("")
+
+  expect(await screen.findByText(/Priya Sharma/)).toBeInTheDocument()
 })

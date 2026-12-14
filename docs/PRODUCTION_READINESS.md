@@ -71,13 +71,19 @@ the patient-files R2 bucket, no `dentallife-backups`. DB backup script and
 runbook exist (`scripts/backup.sh`, `docs/RECOVERY_RUNBOOK.md`) but have never
 run; R2 object backup/restore is unproven.
 Impact: database or bucket loss is unrecoverable — release blocker for real
-clinical data. Proposed objectives for owner approval: **RPO 24 h** (daily
-encrypted logical DB backup, 35-day retention) and **RTO 1 business day**
-(restore DB + re-point app; R2 primary bucket is the file system of record,
-so object recovery additionally needs a copy/sync procedure or bucket
-versioning decision). Remediation: operator creates bucket + secrets
+clinical data. Proposed objectives for owner approval (as drafted in the
+runbook): **RPO 24 h** (daily encrypted logical DB backup, 35-day retention)
+and **RTO 4 h** (restore DB + reconcile files; R2 primary bucket is the file
+system of record, so object recovery additionally needs the copy/sync
+procedure in the runbook). Remediation: operator creates bucket + secrets
 (checklist in RECOVERY_RUNBOOK), runs one manual backup, performs an isolated
 restore exercise. No code change can substitute.
+**Phase 7 review:** `docs/RECOVERY_RUNBOOK.md` already defines the proposed
+objectives (RPO 24 h, RTO 4 h), per-asset mechanisms, and a
+verified-vs-theoretical table; an Observability section now records that
+monitoring stays on existing infrastructure (Supabase redacted edge logs +
+advisors, Pages/CI status, React error boundaries) with no third-party
+telemetry, by privacy design. Status remains **Blocked** on operator action.
 
 ### PR-03 — Production deployment is stale · P1 · Blocked (approval)
 Evidence: Pages latest deployment `2a615fcb` (2026-12-13, dirty tree at

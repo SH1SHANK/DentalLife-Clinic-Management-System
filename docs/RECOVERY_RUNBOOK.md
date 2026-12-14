@@ -5,6 +5,24 @@ RPO 24h (daily backup), RTO 4h for database+files restoration by the
 operator. No procedure below is marked verified until an isolated restore
 exercise is explicitly authorized and performed.
 
+Status review 2026-12-14 (production-readiness Phase 7): backup activation
+(PR-02) remains blocked on operator bucket/secrets; objectives above stand
+as the proposal for owner approval. No third-party monitoring/analytics was
+added — see Observability.
+
+## Observability (existing infrastructure only)
+
+- **Edge Functions:** structured, redacted JSON logs in Supabase
+  (`edge_logs`); sensitive fields are masked in `_shared/clinic-edge.ts`.
+- **Database/Auth:** Supabase advisors (security/performance/health)
+  reviewed during the readiness programme; run `get_issues` after changes.
+- **Frontend errors:** React error boundaries (app + route level) with
+  reload/reset recovery; query/mutation failures surface as toasts with
+  retry. No error telemetry leaves the clinic's own infrastructure, so no
+  patient data can leak to a monitoring vendor.
+- **Deployments:** Cloudflare Pages deployment history and build logs;
+  CI runs on GitHub Actions (`.github/workflows/ci.yml`).
+
 ## What is backed up (design)
 
 | Asset | Mechanism | Destination | Retention |

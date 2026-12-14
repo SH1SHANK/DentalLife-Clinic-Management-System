@@ -168,13 +168,20 @@ since revoked by `20261213214725_harden_direct_writes`).
 Remediation: this register supersedes it; archive historical reports under
 `docs/archive/` during Phase 10 consolidation (history preserved via git).
 
-### PR-13 — Unindexed audit FKs (advisor info) · P3 · Open (Phase 3)
+### PR-13 — Unindexed audit FKs (advisor info) · P3 · Resolved (Phase 3)
 Evidence: Supabase performance advisor lists 12 FKs without covering indexes,
 mostly `*_by` actor FKs (patients.archived_by, staff.deactivated_by,
 clinic_settings.updated_by, access_requests.approved_user_id, internal
 audit actor). Negligible at current scale (12 patients); cheap additive
 migration removes the advisor noise and future lock cost.
 Remediation: Phase 3 index migration (additive, no data change).
+**Resolution:** migration `20261214154354_production_fk_indexes` applied to
+the primary database and mirrored locally; performance advisor no longer
+reports `unindexed_foreign_keys` (the remaining `unused_index` notices are
+expected at this data scale — stats-based, including the new indexes).
+Phase 3 auditability spot-check: `internal.audit_logs` contains live events
+for patient saves, file reserve/finalize/archive/preview/download, clinic
+settings, and Google connection changes.
 
 ### PR-14 — `submit_access_request` executable by anon/authenticated · P3 · Open (Phase 2/11)
 Evidence: Supabase security advisor `anon_security_definer_function_executable`

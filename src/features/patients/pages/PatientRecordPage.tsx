@@ -3,7 +3,6 @@ import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { Link, useParams, useSearchParams } from "react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  AlertCircle,
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -11,6 +10,8 @@ import {
   CalendarPlus,
   Check,
   ChevronDown,
+  ChevronRight,
+  TriangleAlert,
   ClipboardList,
   Copy,
   Droplets,
@@ -72,6 +73,15 @@ import { Button } from "@/shared/ui/primitives/button"
 import { ConfirmDialog } from "@/shared/ui/composites/confirm-dialog"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/shared/ui/composites"
 import { useShellHeader } from "@/shared/ui/shell"
+import { motion } from "motion/react"
+import { springs } from "@/shared/lib/motion"
+import { haptic } from "@/shared/lib/haptics"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog"
 import { recordRecentPatient } from "../api/patient-search"
 import { loadPatient, setPatientArchived, type PatientRow } from "../api/patients"
 import { patientsKeys, patientRecordPolicy } from "../api/query-keys"
@@ -444,12 +454,48 @@ export function PatientRecordPage() {
   const ageLabel = patient ? patientAgeLabel(patient, getTodayInKolkata()) : null
   const archived = Boolean(patient?.archived_at)
 
+  const [isMobileRecord, setIsMobileRecord] = React.useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 767px)").matches,
+  )
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)")
+    const onChange = () => setIsMobileRecord(mq.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [])
+  const [activeTab, setActiveTab] = React.useState("patient-overview")
+  const recordTabRefs = React.useRef(new Map<string, HTMLElement>())
+  React.useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActiveTab(entry.target.id)
+        }
+      },
+      { rootMargin: "-30% 0px -60% 0px", threshold: 0 },
+    )
+    for (const id of ["patient-overview", "appointments", "visits", "treatments", "documents"]) {
+      const el = document.getElementById(id)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [patient?.id])
+  React.useEffect(() => {
+    recordTabRefs.current
+      .get(activeTab)
+      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
+  }, [activeTab])
+  const [moreSheetOpen, setMoreSheetOpen] = React.useState(false)
+  const [callSheetOpen, setCallSheetOpen] = React.useState(false)
+
   const headerConfig = React.useMemo(
     () => ({
-      title: patient?.full_name ?? "Patient record",
+      title: isMobileRecord ? "Patient record" : (patient?.full_name ?? "Patient record"),
       breadcrumbs: [{ label: "Patients", href: "/patients" }],
     }),
-    [patient?.full_name],
+    [isMobileRecord, patient?.full_name],
   )
   useShellHeader(headerConfig)
 
@@ -486,6 +532,21 @@ export function PatientRecordPage() {
     [...appointments]
       .filter((a) => a.status === "scheduled" && a.start_at < now)
       .sort((a, b) => a.start_at.localeCompare(b.start_at))[0] ?? null
+  const nextAppointmentParts = nextAppointment
+    ? isoToKolkataParts(nextAppointment.start_at)
+    : null
+  const nextAppointmentMonthLabel = nextAppointmentParts
+    ? new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", month: "short" }).format(
+        new Date(
+          Date.UTC(
+            Number(nextAppointmentParts.date.slice(0, 4)),
+            Number(nextAppointmentParts.date.slice(5, 7)) - 1,
+            Number(nextAppointmentParts.date.slice(8)),
+            12,
+          ),
+        ),
+      )
+    : ""
   const orderedAppointments = [
     ...(nextAppointment ? [nextAppointment] : []),
     ...pastAppointments,
@@ -493,6 +554,20 @@ export function PatientRecordPage() {
   const visibleAppointments = showAllAppointments
     ? orderedAppointments
     : orderedAppointments.slice(0, 5)
+  const appointmentGroups = [
+    {
+      label: "Upcoming",
+      items: visibleAppointments
+        .filter((a) => a.status === "scheduled" && a.start_at >= now)
+        .sort((a, b) => a.start_at.localeCompare(b.start_at)),
+    },
+    {
+      label: "Past",
+      items: visibleAppointments
+        .filter((a) => !(a.status === "scheduled" && a.start_at >= now))
+        .sort((a, b) => b.start_at.localeCompare(a.start_at)),
+    },
+  ].filter((group) => group.items.length > 0)
 
   const handleResolveStatus = async (status: AppointmentStatus) => {
     if (!resolveAppt || resolving) return
@@ -647,22 +722,38 @@ export function PatientRecordPage() {
   }
 
   return (
-    <div id="patient-overview" className="animate-in fade-in-0 mx-auto w-full max-w-[1400px] scroll-mt-24 px-4 py-5 duration-300 sm:px-6">
-      <header className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-4 sm:p-5">
+    <div id="patient-overview" className="animate-in fade-in-0 mx-auto flex w-full max-w-[1400px] flex-col scroll-mt-24 px-4 py-5 duration-300 sm:px-6">
+      <header className="order-1 flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:order-none sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-4 sm:p-5">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <DicebearAvatar
             id={patient.id}
             name={patient.full_name}
-            className="size-11 shrink-0 rounded-2xl sm:size-14"
+            className="size-14 shrink-0 rounded-2xl"
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-heading text-[22px] leading-7 font-semibold tracking-[-0.02em] break-words sm:text-[1.75rem] sm:leading-8">
                 {patient.full_name}
               </h1>
-              <Badge variant="neutral" className="tabular-nums">
-                OP {patient.op_number}
-              </Badge>
+              <span className="inline-flex items-center gap-1">
+                <Badge variant="neutral" className="tabular-nums">
+                  OP {patient.op_number}
+                </Badge>
+                <button
+                  type="button"
+                  aria-label="Copy OP number"
+                  title="Copy OP number"
+                  className="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(patient.op_number).then(() => {
+                      notifySuccess("OP number copied.")
+                      haptic("selection")
+                    })
+                  }}
+                >
+                  <Copy aria-hidden="true" className="size-3.5" />
+                </button>
+              </span>
               {archived && (
                 <Badge
                   variant="neutral"
@@ -676,7 +767,10 @@ export function PatientRecordPage() {
               {ageLabel && (
                 <span className="inline-flex items-center gap-1.5">
                   <CalendarDays aria-hidden="true" className="size-3.5 text-teal-600 dark:text-teal-400" />
-                  <span className="font-medium text-text">{ageLabel}</span>
+                  <span className="font-medium text-text">
+                    <span className="hidden sm:inline">{ageLabel}</span>
+                    <span className="sm:hidden">{ageLabel.split(" recorded")[0]}</span>
+                  </span>
                 </span>
               )}
               {patient.sex && <span>{patient.sex}</span>}
@@ -695,7 +789,7 @@ export function PatientRecordPage() {
             </p>
           </div>
         </div>
-        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+        <div className="hidden w-full shrink-0 flex-wrap items-center gap-2 sm:flex sm:w-auto sm:flex-nowrap">
           {canManage && !archived && (
             <Button variant="primary" className="h-11 flex-1 px-4 sm:h-10 sm:flex-none" onClick={() => openVisit(null)}>
               <Stethoscope data-icon="inline-start" aria-hidden="true" />
@@ -754,34 +848,140 @@ export function PatientRecordPage() {
         </div>
       </header>
 
+      {/* Mobile quick-action strip: the four primary patient operations */}
+      <div
+        className="order-2 mt-3 grid grid-cols-4 gap-2 sm:hidden"
+        role="group"
+        aria-label="Patient quick actions"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            haptic("selection")
+            const numbers = [patient.phone, patient.phone_secondary].filter(Boolean) as string[]
+            if (numbers.length === 1) {
+              window.location.href = `tel:${numbers[0].replace(/[^+\d]/g, "")}`
+            } else {
+              setCallSheetOpen(true)
+            }
+          }}
+          className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1 py-2.5 text-[12px] font-medium text-text outline-none transition-[transform,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+        >
+          <span className="flex size-11 items-center justify-center rounded-full bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+            <Phone aria-hidden="true" className="size-5" />
+          </span>
+          Call
+        </button>
+        <button
+          type="button"
+          disabled={archived}
+          onClick={() => {
+            haptic("selection")
+            setBookOpen(true)
+          }}
+          className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1 py-2.5 text-[12px] font-medium text-text outline-none transition-[transform,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] disabled:opacity-45"
+        >
+          <span className="flex size-11 items-center justify-center rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+            <CalendarPlus aria-hidden="true" className="size-5" />
+          </span>
+          Appointment
+        </button>
+        <button
+          type="button"
+          disabled={!canManage || archived}
+          onClick={() => {
+            haptic("selection")
+            openVisit(null)
+          }}
+          className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-primary/25 bg-primary-soft/60 px-1 py-2.5 text-[12px] font-semibold text-primary-hover outline-none transition-[transform,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] disabled:opacity-45"
+        >
+          <span className="flex size-11 items-center justify-center rounded-full bg-primary text-on-primary">
+            <Stethoscope aria-hidden="true" className="size-5" />
+          </span>
+          New visit
+        </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            haptic("selection")
+            setMoreSheetOpen(true)
+          }}
+          className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1 py-2.5 text-[12px] font-medium text-text outline-none transition-[transform,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+        >
+          <span className="flex size-11 items-center justify-center rounded-full bg-surface-low text-text-muted">
+            <Ellipsis aria-hidden="true" className="size-5" />
+          </span>
+          More
+        </button>
+      </div>
+
       <nav
         aria-label="Patient sections"
-        className="sticky top-0 z-10 mt-4 flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface p-1 shadow-elev-1"
+        className="sticky top-0 z-20 order-4 -mx-4 mt-3 overflow-x-auto border-b border-border bg-surface/95 px-4 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:mx-0 sm:mt-4 sm:rounded-lg sm:border sm:bg-surface sm:px-1 sm:py-1 sm:shadow-elev-1 sm:backdrop-blur-none"
       >
-        {(
-          [
-            ["patient-overview", "Overview"],
-            ["appointments", "Appointments"],
-            ["visits", "Visits"],
-            ["treatments", "Treatments"],
-            ["documents", "Documents"],
-          ] as const
-        ).map(([sectionId, label]) => (
-          <a
-            key={sectionId}
-            href={`#${sectionId}`}
-            className="shrink-0 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-text-muted transition-colors hover:bg-hover-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {label}
-          </a>
-        ))}
+        <div className="flex gap-1">
+          {(
+            [
+              ["patient-overview", "Overview"],
+              ["appointments", "Appointments"],
+              ["visits", "Visits"],
+              ["treatments", "Treatments"],
+              ["documents", "Documents"],
+            ] as const
+          ).map(([sectionId, label]) => {
+            const active = activeTab === sectionId
+            return (
+              <a
+                key={sectionId}
+                href={`#${sectionId}`}
+                ref={(node) => {
+                  if (node) recordTabRefs.current.set(sectionId, node)
+                }}
+                onClick={() => setActiveTab(sectionId)}
+                aria-current={active ? "true" : undefined}
+                className={`relative flex min-h-11 shrink-0 items-center px-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:rounded-md sm:py-1.5 ${
+                  active
+                    ? "font-semibold text-primary-hover"
+                    : "text-text-muted hover:text-foreground"
+                }`}
+              >
+                {label}
+                {active && (
+                  <motion.span
+                    layoutId="record-tab-underline"
+                    transition={springs.responsive}
+                    aria-hidden="true"
+                    className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary sm:hidden"
+                  />
+                )}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-1 bottom-0 hidden h-0.5 rounded-full bg-primary sm:block"
+                  />
+                )}
+              </a>
+            )
+          })}
+        </div>
       </nav>
 
       {patient.medical_alerts && (
-        <div className="mt-4 rounded-xl border border-warning/50 bg-warning-soft px-4 py-3 shadow-elev-1">
+        <div className="order-3 mt-3 rounded-xl border border-warning/50 bg-warning-soft px-3.5 py-3 sm:order-none sm:mt-4 sm:px-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-warning-text">
-            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
             Medical alerts
+            {canManage && (
+              <Link
+                to={`/patients/${patient.id}/edit`}
+                aria-label="Edit medical alerts"
+                title="Edit medical alerts"
+                className="ml-auto flex size-9 items-center justify-center rounded-full text-warning-text transition-colors hover:bg-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+              </Link>
+            )}
           </p>
           {patient.medical_alerts.split(/\n|;/).map((alert) => alert.trim()).filter(Boolean).length > 1 ? (
             <ul className="mt-1.5 list-disc space-y-0.5 pl-6 text-sm">
@@ -799,7 +999,7 @@ export function PatientRecordPage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="order-5 mt-4 hidden grid-cols-2 gap-3 sm:order-none sm:grid lg:grid-cols-4">
         <SummaryCard
           icon={CalendarDays}
           iconClassName="bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400"
@@ -859,7 +1059,173 @@ export function PatientRecordPage() {
         />
       </div>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+      {/* Mobile overview: prominent next appointment, compact clinical
+          summary and essential patient information (desktop keeps the
+          four summary cards + side information card) */}
+      <div className="order-5 mt-4 flex flex-col gap-3 sm:hidden">
+        {nextAppointment ? (
+          <a
+            href="#appointments"
+            className="flex items-center gap-3 rounded-xl border border-border bg-primary-soft/50 p-3.5 outline-none transition-colors duration-150 hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Next appointment: ${nextAppointment.reason || "Appointment"} on ${formatDateIN(isoToKolkataParts(nextAppointment.start_at).date)}`}
+          >
+            <span
+              aria-hidden="true"
+              className="flex w-12 shrink-0 flex-col items-center rounded-lg bg-primary-soft py-1.5 text-primary-hover tabular-nums"
+            >
+              <span className="font-heading text-xl leading-5 font-semibold">
+                {isoToKolkataParts(nextAppointment.start_at).date.slice(8)}
+              </span>
+              <span className="text-[10px] leading-3 font-medium tracking-wide uppercase opacity-80">
+                {nextAppointmentMonthLabel}
+              </span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm leading-snug font-semibold">
+                {nextAppointment.reason || "Appointment"}
+              </span>
+              <span className="mt-0.5 block text-[13px] text-text-muted tabular-nums">
+                {formatDateIN(isoToKolkataParts(nextAppointment.start_at).date)} ·{" "}
+                {isoToKolkataParts(nextAppointment.start_at).timeLabel}
+              </span>
+            </span>
+            <Badge variant="scheduled" className="shrink-0 capitalize">
+              {nextAppointment.status.replace("_", " ")}
+            </Badge>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+          </a>
+        ) : unresolvedPastAppointment ? (
+          <a
+            href="#appointments"
+            className="flex items-center gap-3 rounded-xl border border-warning/50 bg-warning-soft/60 p-3.5 outline-none transition-colors duration-150 hover:border-warning focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning-text"
+            >
+              <TriangleAlert className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm leading-snug font-semibold text-warning-text">
+                Past-due appointment needs attention
+              </span>
+              <span className="mt-0.5 block text-[13px] text-text-muted tabular-nums">
+                {formatKolkataDateTime(unresolvedPastAppointment.start_at)}
+                {unresolvedPastAppointment.reason ? ` · ${unresolvedPastAppointment.reason}` : ""}
+              </span>
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+          </a>
+        ) : (
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5">
+            <span
+              aria-hidden="true"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-low text-text-muted"
+            >
+              <CalendarDays className="size-5" />
+            </span>
+            <p className="min-w-0 flex-1 text-sm font-medium">No upcoming appointments</p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={archived}
+              onClick={() => setBookOpen(true)}
+            >
+              Book appointment
+            </Button>
+          </div>
+        )}
+
+        <div className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-surface">
+          <a
+            href="#visits"
+            className="flex min-h-12 items-center gap-3 px-3.5 py-2.5 outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300">
+              <Stethoscope className="size-[18px]" />
+            </span>
+            <span className="flex-1 text-sm font-medium">Last visit</span>
+            <span className="text-sm text-text-muted tabular-nums">
+              {visits[0] ? formatDateIN(visits[0].visited_at) : "No visits yet"}
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+          </a>
+          <a
+            href="#treatments"
+            className="flex min-h-12 items-center gap-3 px-3.5 py-2.5 outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
+              <ClipboardList className="size-[18px]" />
+            </span>
+            <span className="flex-1 text-sm font-medium">Active treatments</span>
+            <span className="max-w-[45%] truncate text-sm text-text-muted">
+              {activeTreatment
+                ? activeTreatment.treatment_type.replaceAll("_", " ")
+                : "No active treatments"}
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+          </a>
+          <a
+            href="#documents"
+            className="flex min-h-12 items-center gap-3 px-3.5 py-2.5 outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300">
+              <FolderOpen className="size-[18px]" />
+            </span>
+            <span className="flex-1 text-sm font-medium">Photos &amp; documents</span>
+            <span className="text-sm text-text-muted tabular-nums">
+              {finalizedFiles.length > 0
+                ? `${finalizedFiles.length} saved`
+                : "No files yet"}
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+          </a>
+        </div>
+
+        <section
+          aria-label="Patient information"
+          className="rounded-xl border border-border bg-surface p-3.5"
+        >
+          <h2 className="text-sm font-semibold">Patient information</h2>
+          <dl className="mt-1">
+            <DetailRow
+              label="Phone"
+              value={patient.phone}
+              href={patient.phone ? `tel:${patient.phone.replace(/[^+\d]/g, "")}` : undefined}
+              copyValue={patient.phone ?? undefined}
+            />
+            <DetailRow
+              label="Email"
+              value={patient.email}
+              href={patient.email ? `mailto:${patient.email}` : undefined}
+              copyValue={patient.email ?? undefined}
+            />
+            <DetailRow
+              label="Date of birth"
+              value={patient.date_of_birth ? formatDateIN(patient.date_of_birth) : null}
+            />
+            <DetailRow
+              label="Recorded age"
+              value={ageLabel && !patient.date_of_birth ? ageLabel : null}
+            />
+            <DetailRow label="Sex" value={patient.sex} />
+            <DetailRow label="Blood group" value={patient.blood_group} />
+          </dl>
+          {patient.address && (
+            <p className="mt-2 text-sm whitespace-pre-wrap text-text-muted">{patient.address}</p>
+          )}
+          <a
+            href="#patient-info"
+            className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            View all details
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </a>
+        </section>
+      </div>
+
+      <div className="order-6 mt-6 grid items-start gap-6 sm:order-none lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
         <div className="min-w-0 space-y-6">
           <Section
             title="Appointments"
@@ -893,7 +1259,15 @@ export function PatientRecordPage() {
             ) : (
               <>
                 <ul className="space-y-2">
-                  {visibleAppointments.map((appointment) => {
+                  {appointmentGroups.flatMap((group) => [
+                    <li
+                      key={`heading-${group.label}`}
+                      aria-hidden="true"
+                      className="pt-1 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase"
+                    >
+                      {group.label}
+                    </li>,
+                    ...group.items.map((appointment) => {
                     const parts = isoToKolkataParts(appointment.start_at)
                     const [y, m, d] = parts.date.split("-").map(Number)
                     const monthLabel = new Intl.DateTimeFormat("en-IN", {
@@ -909,7 +1283,7 @@ export function PatientRecordPage() {
                     return (
                       <li
                         key={appointment.id}
-                        className={`flex items-center gap-3 rounded-lg border p-3 ${
+                        className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border p-3 ${
                           pastDue
                             ? "border-warning/50 bg-warning-soft/50"
                             : isNext
@@ -934,12 +1308,12 @@ export function PatientRecordPage() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span
-                            className="block truncate text-sm font-medium"
+                            className="block text-sm font-medium break-words sm:truncate"
                             title={appointment.reason || "No reason recorded"}
                           >
                             {appointment.reason || "No reason recorded"}
                           </span>
-                          <span className="block truncate text-[13px] text-text-muted tabular-nums">
+                          <span className="block text-[13px] break-words text-text-muted tabular-nums sm:truncate">
                             {formatKolkataDateTime(appointment.start_at)}
                             {appointment.invitation_status === "sent" &&
                               " · Invitation requested"}
@@ -951,6 +1325,7 @@ export function PatientRecordPage() {
                             )}
                           </span>
                         </span>
+                        <span className="flex w-full flex-wrap items-center gap-2 pl-[68px] sm:w-auto sm:pl-0">
                         <Badge
                           variant={
                             appointment.status === "no_show"
@@ -958,7 +1333,7 @@ export function PatientRecordPage() {
                               : appointment.status
                           }
                         >
-                          {appointment.status.replace("_", " ")}
+                          {appointment.status.replace("_", " ").replace(/^\w/, (c) => c.toUpperCase())}
                         </Badge>
                         {pastDue && (
                           <Badge variant="warning">Past due</Badge>
@@ -1006,9 +1381,11 @@ export function PatientRecordPage() {
                               </Button>
                             )
                           ))}
+                        </span>
                       </li>
                     )
-                  })}
+                    }),
+                  ])}
                 </ul>
                 {orderedAppointments.length > 5 && (
                   <Button
@@ -1248,8 +1625,9 @@ export function PatientRecordPage() {
 
         <aside className="space-y-4 lg:sticky lg:top-20">
           <section
+            id="patient-info"
             aria-labelledby="patient-info-title"
-            className="rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5"
+            className="scroll-mt-24 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:p-5"
           >
             <h2
               id="patient-info-title"
@@ -1473,6 +1851,174 @@ export function PatientRecordPage() {
           void queryClient.invalidateQueries({ queryKey: [...recordKey, "appointments"] })
         }}
       />
+
+      <Dialog open={callSheetOpen} onOpenChange={setCallSheetOpen}>
+        <DialogContent mobileSheet aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Call {patient.full_name}</DialogTitle>
+          </DialogHeader>
+          {[patient.phone, patient.phone_secondary].filter(Boolean).length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {[patient.phone, patient.phone_secondary]
+                .filter(Boolean)
+                .map((number, index) => (
+                  <a
+                    key={`${number}-${index}`}
+                    href={`tel:${String(number).replace(/[^+\d]/g, "")}`}
+                    className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 text-base font-medium tabular-nums outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-full bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                      <Phone aria-hidden="true" className="size-4" />
+                    </span>
+                    {String(number)}
+                    <span className="ml-auto text-xs text-text-muted">
+                      {index === 0 ? "Primary" : "Secondary"}
+                    </span>
+                  </a>
+                ))}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm leading-relaxed text-text-muted">
+                No contact number is recorded for this patient yet.
+              </p>
+              {canManage && (
+                <Button asChild variant="secondary" size="sm" className="self-start">
+                  <Link to={`/patients/${patient.id}/edit`}>
+                    <Pencil aria-hidden="true" /> Edit patient information
+                  </Link>
+                </Button>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={moreSheetOpen} onOpenChange={setMoreSheetOpen}>
+        <DialogContent mobileSheet aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>More actions</DialogTitle>
+          </DialogHeader>
+          <nav aria-label="Patient actions" className="flex flex-col">
+            {[
+              ...(canManage
+                ? [
+                    {
+                      label: "Edit patient details",
+                      icon: Pencil,
+                      onSelect: undefined as (() => void) | undefined,
+                      href: `/patients/${patient.id}/edit`,
+                    },
+                  ]
+                : []),
+              {
+                label: "View patient information",
+                icon: ClipboardList,
+                onSelect: () =>
+                  document.getElementById("patient-info")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                href: undefined as string | undefined,
+              },
+              {
+                label: "View patient history",
+                icon: History,
+                onSelect: () =>
+                  document.getElementById("visits")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                href: undefined as string | undefined,
+              },
+              {
+                label: "Add treatment",
+                icon: ClipboardList,
+                onSelect: () =>
+                  document.getElementById("treatments")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                href: undefined as string | undefined,
+              },
+              {
+                label: "Upload photo or document",
+                icon: FolderOpen,
+                onSelect: () =>
+                  document.getElementById("documents")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                href: undefined as string | undefined,
+              },
+              ...(patient.phone
+                ? [
+                    {
+                      label: "Copy phone number",
+                      icon: Phone,
+                      onSelect: () => {
+                        void navigator.clipboard?.writeText(patient.phone ?? "").then(() => {
+                          notifySuccess("Phone number copied.")
+                        })
+                      },
+                      href: undefined as string | undefined,
+                    },
+                  ]
+                : []),
+              {
+                label: "Copy OP number",
+                icon: Copy,
+                onSelect: () => {
+                  void navigator.clipboard?.writeText(patient.op_number).then(() => {
+                    notifySuccess("OP number copied.")
+                  })
+                },
+                href: undefined as string | undefined,
+              },
+              ...(canManage
+                ? [
+                    {
+                      label: archived ? "Restore patient" : "Archive patient",
+                      icon: archived ? ArchiveRestore : Archive,
+                      onSelect: () => setArchiveOpen(true),
+                      href: undefined as string | undefined,
+                      danger: true,
+                    },
+                  ]
+                : []),
+            ].map((item) => {
+              const Icon = item.icon
+              const rowClass = `flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] ${"danger" in item && item.danger ? "text-danger-text" : "text-text"}`
+              const inner = (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${"danger" in item && item.danger ? "bg-danger-soft text-danger-text" : "bg-surface-low text-text-muted"}`}
+                  >
+                    <Icon className="size-[18px]" />
+                  </span>
+                  <span className="min-w-0 flex-1">{item.label}</span>
+                  <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+                </>
+              )
+              return item.href ? (
+                <Link
+                  key={item.label}
+                  to={item.href}
+                  onClick={() => {
+                    haptic("selection")
+                    setMoreSheetOpen(false)
+                  }}
+                  className={rowClass}
+                >
+                  {inner}
+                </Link>
+              ) : (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    haptic("selection")
+                    setMoreSheetOpen(false)
+                    item.onSelect?.()
+                  }}
+                  className={rowClass}
+                >
+                  {inner}
+                </button>
+              )
+            })}
+          </nav>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={archiveOpen}

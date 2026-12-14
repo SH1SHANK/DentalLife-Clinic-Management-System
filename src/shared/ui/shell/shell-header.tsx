@@ -1,6 +1,6 @@
 import { createElement, Fragment, useContext, type ReactNode, type Ref } from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { ChevronRight, Menu } from "lucide-react"
+import { ArrowLeft, ChevronRight, Menu } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 import {
   HoverHighlightContext,
@@ -74,7 +74,7 @@ export function ShellHeader({
             <Menu aria-hidden />
           </Button>
           {breadcrumbs && breadcrumbs.length > 0 ? (
-            <nav aria-label="Breadcrumb" className="min-w-0">
+            <nav aria-label="Breadcrumb" className="relative min-w-0 flex-1">
               <ol className="flex min-w-0 items-center gap-1.5 text-sm">
                 {breadcrumbs.map((crumb, index) => (
                   <Fragment key={`${crumb.label}-${index}`}>
@@ -85,21 +85,24 @@ export function ShellHeader({
                           {
                             href: crumb.href,
                             className:
-                              "truncate text-(--shell-text-muted) transition-colors hover:text-(--shell-foreground)",
+                              "flex size-11 items-center justify-center rounded-full text-(--shell-foreground) transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:size-auto md:rounded-none md:p-0 md:hover:bg-transparent",
                           },
-                          crumb.label,
+                          <span key="label" className="sr-only md:not-sr-only">
+                            {crumb.label}
+                          </span>,
+                          <ArrowLeft key="back" aria-hidden="true" className="size-5 md:hidden" />,
                         )
                       ) : (
                         <span className="truncate text-(--shell-text-muted)">{crumb.label}</span>
                       )}
                     </li>
                     <ChevronRight
-                      className="size-3.5 shrink-0 text-text-muted"
+                      className="size-3.5 shrink-0 text-text-muted max-md:hidden"
                       aria-hidden="true"
                     />
                   </Fragment>
                 ))}
-                <li className="flex min-w-0 items-center">
+                <li className="flex min-w-0 flex-1 items-center justify-center md:justify-start">
                   <Heading
                     id={titleId}
                     aria-current="page"

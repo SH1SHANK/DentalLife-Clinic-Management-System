@@ -281,13 +281,32 @@ limitation until plan upgrade.
   structured logs with sensitive-field redaction, generic client errors,
   active-staff re-check per request via caller RLS context.
 
-## Release gates (preliminary, updated at Phase 12)
+## Release gates (final assessment, Phase 12 — 14 Dec 2026)
+
+Re-verified at HEAD `5e4c5a0` on top of programme commit `92092ed`:
+fresh production build (precache 2973 KiB of 3072 KiB budget), lint
+0 errors (52 pre-existing compiler-heuristic warnings, unchanged set),
+typecheck/arch pass, full test suite 289/289 (twice), production
+dependency audit clean, Edge Functions `deno check` + unit tests pass.
+Live re-inspection: Supabase security advisors report only the three
+known items (intentional anon RPC = PR-14, authenticated definer API =
+intended surface, leaked-password protection = plan limit); remote
+migrations end at `20261214154354` (PR-14 correctly unapplied); Pages
+production unchanged at `2a615fcb`; R2 still has only the patient-files
+bucket. Final build served with `_headers` applied loads `/login` in
+Ardia with a clean console under the enforced CSP.
 
 | Gate | Status | Basis |
 | --- | --- | --- |
-| Security | PASS WITH ACCEPTED LIMITATIONS | PR-04/PR-14 in progress; leaked-password plan limit |
-| Data integrity | PASS WITH ACCEPTED LIMITATIONS | DB invariants verified live; PR-13 indexes pending; PR-02 backup recovery unproven |
-| Quality | **FAIL** | PR-01 red suite (typecheck/arch/lint/build pass) |
-| UX / PWA | PASS WITH ACCEPTED LIMITATIONS | PR-05 SW allowlist; PR-11 token debt |
-| Operational | **BLOCKED** | PR-02 backup activation (operator), PR-10 recovery custody |
-| Legal & privacy | **BLOCKED** | PR-09 owner/counsel approval and retention policy |
+| Security | PASS WITH ACCEPTED LIMITATIONS | RLS/RPC posture verified live; CSP enforced and verified locally (re-verify on deployed RC incl. upload/preview); PR-14 prepared to ship with RC; leaked-password protection unavailable on current plan (owner/platform decision) |
+| Data integrity | PASS WITH ACCEPTED LIMITATIONS | DB invariants, constraints, indexes and audit coverage verified live; **recovery unproven** — no backup has ever run or been restored (PR-02), so this gate passes only for the current demo-scale data, not for real clinical records |
+| Quality | PASS | typecheck, arch, lint (0 errors), 289/289 tests, production build, prod audit clean, deno checks green; CI enforces the same gates |
+| UX / PWA | PASS WITH ACCEPTED LIMITATIONS | SW navigation + prompt update verified; auth/public dark surfaces fixed and verified; residual PR-11 palette-class debt in feature components (renders correctly today; tokenize opportunistically) |
+| Operational | **BLOCKED** | PR-02: backup bucket/secrets + isolated restore exercise (operator); PR-10: owner recovery custody confirmation |
+| Legal & privacy | **BLOCKED** | PR-09: owner/counsel approval of expanded pages, concrete retention periods, jurisdiction wording, DPDP/CERT-In verification against current authoritative sources |
+
+**Release recommendation:** the codebase is a verified release candidate.
+Deployment remains blocked on (1) explicit release authorization,
+(2) backup activation + restore demonstration before real patient data
+(PR-02), and (3) legal approval (PR-09). Ship order and rollback are in
+`docs/RELEASE_PROCEDURE.md`; PR-14 ships in the same window (step 4).

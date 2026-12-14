@@ -1,5 +1,10 @@
 import { supabase } from "../../../infrastructure/supabase/client.ts"
-import { isoToKolkataParts } from "../../../shared/lib/date.ts"
+import { getTodayInKolkata, isoToKolkataParts } from "../../../shared/lib/date.ts"
+import {
+  classifyPatientQuery,
+  patientQueryTokens,
+  type PalettePatientRow,
+} from "./patient-search-engine.ts"
 
 export interface PatientSearchQuery {
   query?: string
@@ -34,10 +39,16 @@ export interface PatientFilterParams {
   idIn?: string[]
 }
 
-interface PatientSearchPatterns {
-  name: string
-  /** OP/phone substring patterns (deduped variants incl. phone suffix). */
+export interface PatientSearchTokenPattern {
+  /** Name substring pattern for text tokens (absent for digit tokens). */
+  name?: string
+  /** OP/phone substring patterns for digit-bearing tokens. */
   codes: string[]
+}
+
+interface PatientSearchPatterns {
+  /** One group per query token; groups are ANDed, patterns within a group ORed. */
+  tokens: PatientSearchTokenPattern[]
 }
 
 export interface PatientListQueryParams {
@@ -77,28 +88,22 @@ export function phoneDigits(value: string): string {
 }
 
 /**
- * Builds literal SQL substring patterns and normalizes separators for OP and
- * phone matching. Phone queries also match on the last-10-digits suffix so
- * "+91 98840 22110", "98840 22110" and "09884022110" find the same patient.
+ * Builds token-AND search patterns: every query token must match some
+ * field (order-independent, so surname-first typing works), while a
+ * single token matches across fields. Digit-only queries take the
+ * identifier path — OP/phone patterns only, never the name field, and
+ * never fuzzy. Phone queries also match on stored shapes of the last
+ * 10 digits so "+91 98840 22110", "98840 22110" and "09884022110"
+ * find the same patient.
  */
-export function buildPatientSearchPatterns(rawQuery: string): PatientSearchPatterns | null {
-  const trimmed = normalizeSearchText(rawQuery)
-  if (!trimmed) return null
-  const safeName = escapeSearchTerm(trimmed)
-  const safeStripped = escapeSearchTerm(trimmed.replace(/[\s-]/g, ""))
-  if (!safeName && !safeStripped) return null
-  const nameTerm = safeName || safeStripped
+function phoneCodeVariants(digits: string): string[] {
   const codes: string[] = []
-  const pushCode = (term: string) => {
-    const pattern = `%${term}%`
+  const push = (term: string) => {
+    const pattern = `%${escapeSearchTerm(term)}%`
     if (!codes.includes(pattern)) codes.push(pattern)
   }
-  pushCode(safeStripped || safeName)
-  const digits = phoneDigits(trimmed)
+  push(digits)
   if (digits.length >= 10) {
-    // Stored numbers may carry spaces/country code in any grouping, so a
-    // single contiguous substring cannot match them all. For full-length
-    // phone queries, also try the common stored shapes of the last 10 digits.
     const base10 = digits.slice(-10)
     const grouped = `${base10.slice(0, 5)} ${base10.slice(5)}`
     for (const variant of [
@@ -110,11 +115,63 @@ export function buildPatientSearchPatterns(rawQuery: string): PatientSearchPatte
       `+91 ${grouped}`,
       `0${base10}`,
     ]) {
-      pushCode(escapeSearchTerm(variant))
+      push(variant)
     }
   }
-  if (safeName && safeName !== safeStripped) pushCode(safeName)
-  return { name: `%${nameTerm}%`, codes }
+  return codes
+}
+
+export function buildPatientSearchPatterns(rawQuery: string): PatientSearchPatterns | null {
+  const trimmed = normalizeSearchText(rawQuery)
+  if (!trimmed) return null
+
+  if (classifyPatientQuery(trimmed) === "identifier") {
+    const digits = phoneDigits(trimmed)
+    const codes = phoneCodeVariants(digits)
+    const rawPattern = `%${escapeSearchTerm(trimmed)}%`
+    if (!codes.includes(rawPattern)) codes.push(rawPattern)
+    return { tokens: [{ codes }] }
+  }
+
+  const tokens = patientQueryTokens(trimmed)
+  if (tokens.length === 0) {
+    return { tokens: [{ name: `%${escapeSearchTerm(trimmed)}%`, codes: [] }] }
+  }
+  return {
+    tokens: tokens.map((token) => {
+      const hasDigit = /\d/.test(token)
+      const hasLetter = /[a-z]/.test(token)
+      if (hasDigit && !hasLetter) {
+        return { codes: phoneCodeVariants(phoneDigits(token)) }
+      }
+      if (hasDigit) {
+        return { name: `%${escapeSearchTerm(token)}%`, codes: phoneCodeVariants(phoneDigits(token)) }
+      }
+      return { name: `%${escapeSearchTerm(token)}%`, codes: [] }
+    }),
+  }
+}
+
+/** Applies token groups as AND of per-token OR filters (PostgREST .or() chain). */
+function applyPatientSearchPatterns<Q extends { or: (filters: string) => Q }>(
+  query: Q,
+  patterns: PatientSearchPatterns,
+): Q {
+  let result = query
+  for (const token of patterns.tokens) {
+    const filters: string[] = []
+    if (token.name) filters.push(`full_name.ilike.${JSON.stringify(token.name)}`)
+    for (const codePattern of token.codes) {
+      const code = JSON.stringify(codePattern)
+      filters.push(
+        `op_number.ilike.${code}`,
+        `phone.ilike.${code}`,
+        `phone_secondary.ilike.${code}`,
+      )
+    }
+    if (filters.length > 0) result = result.or(filters.join(","))
+  }
+  return result
 }
 
 function normalizedOp(value: string): string {
@@ -164,6 +221,18 @@ export function rankPatientSearchResults<T extends RankablePatient>(
     }
     const name = normalizeSearchText(row.full_name).toLowerCase()
     if (name.startsWith(queryName)) return 2
+    const nameTokens = name.split(/[\s-]+/).filter(Boolean)
+    const qTokens = patientQueryTokens(query)
+    if (
+      qTokens.length > 0 &&
+      qTokens.every((token) =>
+        /\d/.test(token)
+          ? normalizedOp(row.op_number).includes(token) || (row.phone ? phoneDigits(row.phone).includes(token) : false)
+          : nameTokens.some((nameToken) => nameToken.startsWith(token)),
+      )
+    ) {
+      return 2
+    }
     if (name.includes(queryName)) return 3
     return 4
   }
@@ -212,19 +281,7 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
     if (idIn !== undefined && idIn.length === 0) return []
     let query = supabase.from("patients").select(select).is("archived_at", null)
     if (patterns) {
-      // PostgREST's .or() takes raw filter syntax. Quote values separately
-      // from SQL pattern escaping so commas, quotes and parentheses are data.
-      const name = JSON.stringify(patterns.name)
-      const filters = [`full_name.ilike.${name}`]
-      for (const codePattern of patterns.codes) {
-        const code = JSON.stringify(codePattern)
-        filters.push(
-          `op_number.ilike.${code}`,
-          `phone.ilike.${code}`,
-          `phone_secondary.ilike.${code}`,
-        )
-      }
-      query = query.or(filters.join(","))
+      query = applyPatientSearchPatterns(query, patterns)
     }
     if (sex) query = query.eq("sex", sex)
     if (createdAfter) query = query.gte("created_at", createdAfter)
@@ -251,17 +308,7 @@ export const supabasePatientSearchAdapter: PatientSearchAdapter = {
       .select("id", { count: "exact", head: true })
       .is("archived_at", null)
     if (patterns) {
-      const name = JSON.stringify(patterns.name)
-      const filters = [`full_name.ilike.${name}`]
-      for (const codePattern of patterns.codes) {
-        const code = JSON.stringify(codePattern)
-        filters.push(
-          `op_number.ilike.${code}`,
-          `phone.ilike.${code}`,
-          `phone_secondary.ilike.${code}`,
-        )
-      }
-      query = query.or(filters.join(","))
+      query = applyPatientSearchPatterns(query, patterns)
     }
     if (sex) query = query.eq("sex", sex)
     if (createdAfter) query = query.gte("created_at", createdAfter)
@@ -673,4 +720,177 @@ export async function loadPatientIdsWithoutVisits(): Promise<string[]> {
   if (visitsResult.error) throw visitsResult.error
   const visited = new Set((visitsResult.data ?? []).map((r) => r.patient_id))
   return (patientsResult.data ?? []).map((r) => r.id).filter((id) => !visited.has(id))
+}
+
+// ---------------------------------------------------------------------------
+// Command-palette patient index + clinical text search (search refactor).
+// The palette builds a MiniSearch index client-side from this minimal,
+// bounded dataset; visits/diagnoses are searched server-side via
+// pg_trgm (search_clinical_text RPC), keeping PHI-heavy text off the
+// client index.
+// ---------------------------------------------------------------------------
+
+const PALETTE_PATIENT_SELECT =
+  "id, full_name, op_number, phone, phone_secondary, sex, date_of_birth, legacy_age_years, legacy_age_recorded_at, archived_at, updated_at"
+
+export interface PaletteIndexData {
+  rows: PalettePatientRow[]
+  lastVisitById: Map<string, number>
+  todayPatientIds: Set<string>
+}
+
+function kolkataTodayBounds(): { startIso: string; endIso: string } {
+  const today = getTodayInKolkata()
+  const startIso = `${today}T00:00:00+05:30`
+  const endIso = new Date(Date.parse(startIso) + 86_400_000).toISOString()
+  return { startIso, endIso }
+}
+
+/**
+ * Minimal patient dataset for the in-memory palette index, plus latest
+ * visit per patient and today's scheduled-appointment patient ids.
+ * Bounded at 5,000 patients (single-clinic scale); beyond that the
+ * palette index covers the most recently updated slice.
+ */
+export async function loadPalettePatientIndex(signal?: AbortSignal): Promise<PaletteIndexData> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const rows: PalettePatientRow[] = []
+  for (let offset = 0; offset < 5000; offset += 1000) {
+    let query = supabase
+      .from("patients")
+      .select(PALETTE_PATIENT_SELECT)
+      .order("updated_at", { ascending: false })
+      .order("id")
+      .range(offset, offset + 999)
+    if (signal) query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error) throw error
+    rows.push(...((data ?? []) as PalettePatientRow[]))
+    if (!data || data.length < 1000) break
+  }
+
+  const { startIso, endIso } = kolkataTodayBounds()
+  let visitsQuery = supabase
+    .from("visits")
+    .select("patient_id, visited_at")
+    .order("visited_at", { ascending: false })
+    .limit(5000)
+  if (signal) visitsQuery = visitsQuery.abortSignal(signal)
+  let todayQuery = supabase
+    .from("appointments")
+    .select("patient_id")
+    .eq("status", "scheduled")
+    .gte("start_at", startIso)
+    .lt("start_at", endIso)
+    .limit(2000)
+  if (signal) todayQuery = todayQuery.abortSignal(signal)
+  const [visitsResult, todayResult] = await Promise.all([visitsQuery, todayQuery])
+  if (visitsResult.error) throw visitsResult.error
+  if (todayResult.error) throw todayResult.error
+
+  const lastVisitById = new Map<string, number>()
+  for (const row of visitsResult.data ?? []) {
+    if (!lastVisitById.has(row.patient_id)) {
+      lastVisitById.set(row.patient_id, Date.parse(row.visited_at))
+    }
+  }
+  return {
+    rows,
+    lastVisitById,
+    todayPatientIds: new Set((todayResult.data ?? []).map((r) => r.patient_id)),
+  }
+}
+
+/** Today's appointments for the palette's empty-query group. */
+export async function loadTodayPaletteAppointments(signal?: AbortSignal): Promise<PaletteAppointmentResult[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const { startIso, endIso } = kolkataTodayBounds()
+  let query = supabase
+    .from("appointments")
+    .select("id, patient_id, start_at, reason, status, patients(full_name, op_number)")
+    .gte("start_at", startIso)
+    .lt("start_at", endIso)
+    .order("start_at", { ascending: true })
+    .limit(6)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw error
+  return (data ?? []).map((row) => {
+    const r = row as unknown as {
+      id: string
+      patient_id: string
+      start_at: string
+      reason: string | null
+      status: string
+      patients: { full_name: string } | { full_name: string }[] | null
+    }
+    const patient = Array.isArray(r.patients) ? r.patients[0] : r.patients
+    return {
+      id: r.id,
+      patient_id: r.patient_id,
+      patient_name: patient?.full_name ?? "Patient",
+      date: isoToKolkataParts(r.start_at).date,
+      start_at: r.start_at,
+      reason: r.reason,
+      status: r.status,
+    }
+  })
+}
+
+export interface ClinicalTextHit {
+  patient_id: string
+  patient_name: string
+  op_number: string
+  snippet: string
+  source: string
+  score: number
+}
+
+/** Server-side pg_trgm search over visit diagnoses/complaints and treatments. */
+export async function searchClinicalText(
+  query: string,
+  signal?: AbortSignal,
+): Promise<ClinicalTextHit[]> {
+  if (!supabase) throw new Error("Database client is not configured.")
+  const trimmed = query.trim()
+  if (trimmed.length < 3) return []
+  let builder = supabase.rpc("search_clinical_text", { p_query: trimmed })
+  if (signal) builder = builder.abortSignal(signal)
+  const { data, error } = await builder
+  if (error) throw error
+  return (data ?? []) as ClinicalTextHit[]
+}
+
+// ---------------------------------------------------------------------------
+// Search-selection telemetry: query LENGTH, chosen rank, and time-to-select
+// only — never the query text (it can contain phone fragments). Stored
+// locally per signed-in user, capped at 100, dropped on user switch.
+// ---------------------------------------------------------------------------
+
+const SELECTION_LOG_KEY = "dentallife:search-selections"
+
+export interface PaletteSelectionEntry {
+  /** Query length in characters (content never stored). */
+  len: number
+  /** Zero-based rank of the selected result, or -1 for non-patient picks. */
+  rank: number
+  /** Milliseconds from first keystroke to selection. */
+  ms: number
+}
+
+export function recordPaletteSelection(userId: string, entry: PaletteSelectionEntry): void {
+  if (!userId || userId === "anonymous") return
+  try {
+    const raw = window.localStorage.getItem(SELECTION_LOG_KEY)
+    const parsed = raw ? (JSON.parse(raw) as { userId?: string; entries?: PaletteSelectionEntry[] }) : null
+    const entries =
+      parsed?.userId === userId && Array.isArray(parsed.entries) ? parsed.entries : []
+    entries.push(entry)
+    window.localStorage.setItem(
+      SELECTION_LOG_KEY,
+      JSON.stringify({ userId, entries: entries.slice(-100) }),
+    )
+  } catch {
+    // Storage unavailable — telemetry is best-effort only.
+  }
 }

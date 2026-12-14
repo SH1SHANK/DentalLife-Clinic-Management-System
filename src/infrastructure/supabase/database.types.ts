@@ -939,6 +939,17 @@ export type Database = {
         Args: { p_token: string }
         Returns: Json
       }
+      search_clinical_text: {
+        Args: { p_query: string }
+        Returns: {
+          patient_id: string
+          patient_name: string
+          op_number: string
+          snippet: string
+          source: string
+          score: number
+        }[]
+      }
       update_clinic_settings: {
         Args: {
           p_allow_out_of_hours: boolean

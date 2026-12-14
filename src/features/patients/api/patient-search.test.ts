@@ -7,19 +7,26 @@ import {
   type PatientSearchAdapter,
 } from "./patient-search.ts"
 
-test("search patterns normalize OP/phone separators and escape SQL wildcards", () => {
+test("search patterns route identifiers to codes and text to token-AND name groups", () => {
   assert.equal(buildPatientSearchPatterns("   "), null)
+  // Identifier path: digits/hyphens only -> codes only, never the name field.
   assert.deepEqual(
     buildPatientSearchPatterns("98765-43210"),
-    { name: "%98765-43210%", codes: ["%9876543210%", "%919876543210%", "%+919876543210%", "%98765 43210%", "%91 98765 43210%", "%+91 98765 43210%", "%09876543210%", "%98765-43210%"] },
+    { tokens: [{ codes: ["%9876543210%", "%919876543210%", "%+919876543210%", "%98765 43210%", "%91 98765 43210%", "%+91 98765 43210%", "%09876543210%", "%98765-43210%"] }] },
   )
+  // Text path: one AND group per token (order-independent surname-first).
   assert.deepEqual(
     buildPatientSearchPatterns("Asha, (test)"),
-    { name: "%Asha, (test)%", codes: ["%Asha,(test)%", "%Asha, (test)%"] },
+    { tokens: [{ name: "%asha,%", codes: [] }, { name: "%(test)%", codes: [] }] },
   )
   assert.deepEqual(
+    buildPatientSearchPatterns("srinivasan lakshmi"),
+    { tokens: [{ name: "%srinivasan%", codes: [] }, { name: "%lakshmi%", codes: [] }] },
+  )
+  // Mixed alphanumeric token keeps SQL wildcards escaped; digits also code-match.
+  assert.deepEqual(
     buildPatientSearchPatterns("50%_off\\"),
-    { name: "%50\\%\\_off\\\\%", codes: ["%50\\%\\_off\\\\%"] },
+    { tokens: [{ name: "%50\\%\\_off\\\\%", codes: ["%50%"] }] },
   )
 })
 
@@ -50,7 +57,10 @@ test("searchPatients handles limit+1 pagination only when paginate=true and quer
     fakeAdapter
   )
   assert.equal(calls[1].limit, 50)
-  assert.deepEqual(calls[1].patterns?.codes, ["%OP001%", "%OP 001%"])
+  assert.deepEqual(calls[1].patterns?.tokens, [
+    { name: "%op%", codes: [] },
+    { codes: ["%001%"] },
+  ])
   assert.equal(filtered.hasMore, false)
   assert.equal(filtered.rows.length, 50)
 })

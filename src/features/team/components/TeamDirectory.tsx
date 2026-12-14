@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Eye,
   Search,
+  SlidersHorizontal,
   UserCheck,
   UserMinus,
   UserRound,
@@ -25,6 +26,14 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/primitives/table"
 import {
   Menu,
@@ -66,6 +75,31 @@ export function TeamDirectory({
   const [search, setSearch] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState<"all" | ClinicRole>("all")
   const [sort, setSort] = React.useState<MemberSort>("name")
+  const [filtersOpen, setFiltersOpen] = React.useState(false)
+  const [draftRole, setDraftRole] = React.useState<"all" | ClinicRole>("all")
+  const [draftStatus, setDraftStatus] = React.useState<"all" | "active" | "deactivated">("all")
+  const [draftSort, setDraftSort] = React.useState<MemberSort>("name")
+  const activeFilterCount =
+    (roleFilter !== "all" ? 1 : 0) +
+    (statusFilter !== "all" ? 1 : 0) +
+    (sort !== "name" ? 1 : 0)
+  const openFilters = () => {
+    setDraftRole(roleFilter)
+    setDraftStatus(statusFilter)
+    setDraftSort(sort)
+    setFiltersOpen(true)
+  }
+  const applyFilters = () => {
+    setRoleFilter(draftRole)
+    onStatusFilterChange(draftStatus)
+    setSort(draftSort)
+    setFiltersOpen(false)
+  }
+  const resetFilters = () => {
+    setDraftRole("all")
+    setDraftStatus("all")
+    setDraftSort("name")
+  }
 
   const filteredUsers = React.useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -189,7 +223,23 @@ export function TeamDirectory({
             className="h-9 pl-9"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2 max-sm:w-full sm:ml-auto sm:flex sm:flex-wrap sm:items-center">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9 gap-1.5 md:hidden"
+          aria-label="Open member filters"
+          onClick={openFilters}
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          Filters
+          {activeFilterCount > 0 && (
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white">
+              {activeFilterCount}
+            </span>
+          )}
+        </Button>
+        <div className="hidden md:ml-auto md:flex md:flex-wrap md:items-center md:gap-2">
           <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as "all" | ClinicRole)}>
             <SelectTrigger className="h-9 w-full min-w-0 sm:w-36" aria-label="Filter by role">
               <SelectValue placeholder="All roles" />
@@ -408,6 +458,72 @@ export function TeamDirectory({
           </p>
         </div>
       )}
+
+      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <DialogContent mobileSheet aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Filters &amp; sort</DialogTitle>
+            <DialogDescription>
+              {activeFilterCount > 0
+                ? `${activeFilterCount} active`
+                : "None active"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div>
+              <label htmlFor="team-filter-role" className="text-[13px] font-medium">Role</label>
+              <Select value={draftRole} onValueChange={(v) => setDraftRole(v as "all" | ClinicRole)}>
+                <SelectTrigger id="team-filter-role" className="mt-1.5 h-11 w-full" aria-label="Filter by role">
+                  <SelectValue placeholder="All roles" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All roles</SelectItem>
+                  <SelectItem value="super_admin">Super Admin</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                  <SelectItem value="staff">Staff</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label htmlFor="team-filter-status" className="text-[13px] font-medium">Account status</label>
+              <Select
+                value={draftStatus}
+                onValueChange={(v) => setDraftStatus(v as "all" | "active" | "deactivated")}
+              >
+                <SelectTrigger id="team-filter-status" className="mt-1.5 h-11 w-full" aria-label="Filter by account status">
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="deactivated">Deactivated</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label htmlFor="team-filter-sort" className="text-[13px] font-medium">Sort by</label>
+              <Select value={draftSort} onValueChange={(v) => setDraftSort(v as MemberSort)}>
+                <SelectTrigger id="team-filter-sort" className="mt-1.5 h-11 w-full" aria-label="Sort team members">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name">Name (A–Z)</SelectItem>
+                  <SelectItem value="joined">Recently joined</SelectItem>
+                  <SelectItem value="last-login">Last sign-in</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="mt-4 flex-row items-center justify-between gap-2">
+            <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={resetFilters}>
+              Reset
+            </Button>
+            <Button type="button" size="sm" onClick={applyFilters}>
+              Apply filters
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

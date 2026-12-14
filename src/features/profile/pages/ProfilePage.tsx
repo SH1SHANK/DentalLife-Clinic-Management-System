@@ -1,7 +1,7 @@
 import * as React from "react"
 import { motion } from "motion/react"
+import { springs } from "@/shared/lib/motion"
 import {
-  ArrowLeft,
   Building2,
   Camera,
   Check,
@@ -15,7 +15,6 @@ import {
   Pencil,
   RotateCcw,
   ChevronDown,
-  ChevronRight,
   Dices,
   ScanFace,
   ShieldCheck,
@@ -24,7 +23,7 @@ import {
   UserRound,
   Vibrate,
 } from "lucide-react"
-import { useNavigationType, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -296,35 +295,52 @@ export function ProfilePage() {
 
   const visibleSections = SECTIONS.filter((s) => s.id !== "administration" || canAdmin)
   const navRefs = React.useRef(new Map<SectionId, HTMLButtonElement>())
-  // Mobile nested navigation: "index" is the settings root screen;
-  // any section opens as its own screen with back navigation. The URL
-  // tab param stays the route-backed source for deep links, and POP
-  // (browser back/forward) re-syncs the mobile view to the param.
-  const navigationType = useNavigationType()
-  const [mobileView, setMobileView] = React.useState<SectionId | "index">(
-    () => paramSection ?? "index",
-  )
-  const prevNavigationTypeRef = React.useRef(navigationType)
+  // Mobile tab bar: compact sticky tabs beneath the identity header.
+  // Selection stays route-backed via selectSection (?tab= deep links and
+  // browser history), form state persists across sections so unsaved
+  // edits are never lost when switching tabs.
+  const mobileTabRefs = React.useRef(new Map<SectionId, HTMLButtonElement>())
+  const MOBILE_TAB_LABELS: Record<SectionId, string> = {
+    account: "Account",
+    security: "Security",
+    preferences: "Appearance",
+    administration: "Clinic",
+  }
   React.useEffect(() => {
-    if (navigationType === prevNavigationTypeRef.current) return
-    prevNavigationTypeRef.current = navigationType
-    if (navigationType === "POP") setMobileView(paramSection ?? "index")
-  }, [navigationType, paramSection])
-  const MOBILE_SECTION_META: Record<SectionId, { label: string; description: string }> = {
-    account: { label: "Personal information", description: "Name, contact details and picture" },
-    security: { label: "Security & sign-in", description: "Password, passkeys & sessions" },
-    preferences: { label: "Appearance & preferences", description: "Theme, accent & workspace" },
-    administration: { label: "Clinic administration", description: "Clinic settings and permissions" },
+    mobileTabRefs.current
+      .get(section)
+      ?.scrollIntoView({
+        behavior: prefs.motion === "reduced" ? "auto" : "smooth",
+        inline: "center",
+        block: "nearest",
+      })
+  }, [section, prefs.motion])
+  const resetMainScroll = () => {
+    document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "auto" })
   }
-  const openMobileSection = (id: SectionId) => {
-    setMobileView(id)
+  const selectMobileTab = (id: SectionId) => {
     selectSection(id)
-    document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "auto" })
+    resetMainScroll()
   }
-  const backToMobileIndex = () => {
-    setMobileView("index")
-    selectSection("account")
-    document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "auto" })
+  const onMobileTabKeyDown = (event: React.KeyboardEvent) => {
+    if (
+      event.key !== "ArrowRight" &&
+      event.key !== "ArrowLeft" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    )
+      return
+    const order = visibleSections.map((s) => s.id)
+    const index = order.indexOf(section)
+    let nextIndex = index
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % order.length
+    if (event.key === "ArrowLeft") nextIndex = (index - 1 + order.length) % order.length
+    if (event.key === "Home") nextIndex = 0
+    if (event.key === "End") nextIndex = order.length - 1
+    event.preventDefault()
+    const next = order[nextIndex]
+    selectMobileTab(next)
+    mobileTabRefs.current.get(next)?.focus()
   }
   const onNavKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return
@@ -648,12 +664,7 @@ export function ProfilePage() {
   return (
     <div className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
                     {/* Identity header (persists across every section, full width) */}
-              <div
-        className={cn(
-          "rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-4 py-4 shadow-elev-1 sm:px-5",
-          mobileView !== "index" && "hidden md:block",
-        )}
-      >
+              <div className="rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-4 py-4 shadow-elev-1 sm:px-5">
         <div className="flex items-center gap-3 sm:gap-4">
                 <div className="relative shrink-0">
                   {renderResolvedAvatar("size-14")}
@@ -744,86 +755,72 @@ export function ProfilePage() {
         </aside>
 
         <div className="min-w-0 flex-1">
-          {/* Mobile settings index: tappable rows instead of a dropdown */}
-          <div className={cn("pb-4 md:hidden", mobileView !== "index" && "hidden")}>
-            <nav
+          {/* Mobile tab bar: sticky under the app header while scrolling
+              the active section; horizontally scrollable on narrow widths */}
+          <div className="sticky top-0 z-20 -mx-4 mb-4 border-b border-border bg-surface/95 px-4 backdrop-blur md:hidden">
+            <div
+              role="tablist"
               aria-label="Profile sections"
-              className="overflow-hidden rounded-xl border border-border bg-surface"
+              onKeyDown={onMobileTabKeyDown}
+              className="flex gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {visibleSections.map((item) => {
                 const Icon = item.icon
                 const active = section === item.id
-                const meta = MOBILE_SECTION_META[item.id]
                 return (
                   <button
                     key={item.id}
+                    ref={(node) => {
+                      if (node) mobileTabRefs.current.set(item.id, node)
+                      else mobileTabRefs.current.delete(item.id)
+                    }}
                     type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => openMobileSection(item.id)}
+                    role="tab"
+                    id={`profile-tab-${item.id}`}
+                    aria-selected={active}
+                    aria-controls={`profile-panel-${item.id}`}
+                    onClick={() => selectMobileTab(item.id)}
                     className={cn(
-                      "flex min-h-12 w-full items-center gap-3 border-b border-border-subtle px-3.5 py-3 text-left outline-none transition-colors duration-150 last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                      active ? "bg-primary-soft/50" : "hover:bg-hover-subtle",
+                      "relative flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "font-semibold text-primary-hover"
+                        : "font-medium text-text-muted hover:text-text",
                     )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "flex size-9 shrink-0 items-center justify-center rounded-lg",
-                        active
-                          ? "bg-primary-soft text-primary-hover"
-                          : "bg-surface-low text-text-muted",
-                      )}
-                    >
-                      <Icon className="size-[18px]" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{meta.label}</span>
-                      <span className="block truncate text-xs text-text-muted">{meta.description}</span>
-                    </span>
+                    {active && (
+                      <motion.span
+                        layoutId="profile-mobile-tab-pill"
+                        transition={springs.responsive}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-primary-soft"
+                      />
+                    )}
+                    <Icon aria-hidden="true" className="relative size-4 shrink-0" />
+                    <span className="relative">{MOBILE_TAB_LABELS[item.id]}</span>
                     {item.id === "account" && dirty && (
                       <>
-                        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
+                        <span
+                          aria-hidden="true"
+                          className="relative ml-0.5 size-1.5 shrink-0 rounded-full bg-warning"
+                        />
                         <span className="sr-only">(unsaved changes)</span>
                       </>
                     )}
-                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
                   </button>
                 )
               })}
-            </nav>
-          </div>
-
-          {mobileView !== "index" && (
-            <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center gap-1.5 border-b border-border bg-surface/95 px-3 py-1.5 backdrop-blur md:hidden">
-              <button
-                type="button"
-                aria-label="Back to settings"
-                onClick={backToMobileIndex}
-                className="flex size-11 shrink-0 items-center justify-center rounded-full text-text outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
-              >
-                <ArrowLeft aria-hidden="true" className="size-5" />
-              </button>
-              <h2 className="min-w-0 flex-1 truncate font-heading text-base font-semibold">
-                {MOBILE_SECTION_META[mobileView].label}
-              </h2>
-              {mobileView === "account" && dirty && (
-                <>
-                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
-                  <span className="sr-only">(unsaved changes)</span>
-                </>
-              )}
             </div>
-          )}
+          </div>
 
           <motion.div
             key={section}
+            role="tabpanel"
+            id={`profile-panel-${section}`}
+            aria-labelledby={`profile-tab-${section}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className={cn(
-              "flex flex-col gap-5",
-              mobileView === "index" && "hidden md:flex",
-            )}
+            className="flex flex-col gap-5"
           >
             {section === "account" && (
               <>

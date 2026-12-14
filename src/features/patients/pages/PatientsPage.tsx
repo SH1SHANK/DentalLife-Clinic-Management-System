@@ -27,6 +27,13 @@ import {
 } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import {
@@ -280,6 +287,8 @@ export function PatientsPage() {
   const [bookOpen, setBookOpen] = React.useState(false)
   const [copiedOpId, setCopiedOpId] = React.useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = React.useState(false)
+  const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false)
+  const [mobileSortOpen, setMobileSortOpen] = React.useState(false)
   const [draftFilters, setDraftFilters] = React.useState<AdvancedFilters>(EMPTY_ADVANCED)
 
   const today = getTodayInKolkata()
@@ -777,9 +786,24 @@ export function PatientsPage() {
   )
   useShellHeader(headerConfig)
 
+  const seedDraftFilters = () => {
+    setDraftFilters({
+      sex: dir.sex,
+      regFrom: dir.regFrom,
+      regTo: dir.regTo,
+      ageMin: dir.ageMin,
+      ageMax: dir.ageMax,
+      lastVisitFrom: dir.lastVisitFrom,
+      lastVisitTo: dir.lastVisitTo,
+      pastDueOnly: dir.pastDueOnly,
+      noVisitsOnly: dir.noVisitsOnly,
+    })
+  }
+
   const applyDraftFilters = () => {
     updateDir({ ...draftFilters }, true)
     setFiltersOpen(false)
+    setMobileFiltersOpen(false)
   }
 
   const draftToggle = (key: "pastDueOnly" | "noVisitsOnly") => {
@@ -812,6 +836,120 @@ export function PatientsPage() {
       </button>
     )
   }
+
+  const filtersPanel = (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-baseline justify-between">
+            <h3 className="text-sm font-semibold">Filters</h3>
+            <span className="text-xs text-text-muted">
+              {advancedCount > 0 ? `${advancedCount} active` : "None active"}
+            </span>
+          </div>
+          <div>
+            <label htmlFor="draft-filter-sex" className="text-[13px] font-medium">Sex</label>
+            <Select
+              value={draftFilters.sex}
+              onValueChange={(v) => setDraftFilters((prev) => ({ ...prev, sex: v }))}
+            >
+              <SelectTrigger id="draft-filter-sex" className="mt-1.5 h-9 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any sex</SelectItem>
+                {SEX_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <span className="text-[13px] font-medium">Registered between</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <DateInputWithPicker
+                id="draft-filter-reg-from"
+                value={draftFilters.regFrom}
+                placeholder="From"
+                onChange={(v) => setDraftFilters((prev) => ({ ...prev, regFrom: v }))}
+              />
+              <DateInputWithPicker
+                id="draft-filter-reg-to"
+                value={draftFilters.regTo}
+                placeholder="To"
+                onChange={(v) => setDraftFilters((prev) => ({ ...prev, regTo: v }))}
+              />
+            </div>
+          </div>
+          <div>
+            <span className="text-[13px] font-medium">Age (years)</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <Input
+                inputMode="numeric"
+                value={draftFilters.ageMin}
+                onChange={(e) =>
+                  setDraftFilters((prev) => ({
+                    ...prev,
+                    ageMin: e.target.value.replace(/[^\d]/g, ""),
+                  }))
+                }
+                placeholder="Min"
+                aria-label="Minimum age in years"
+                className="h-9"
+              />
+              <Input
+                inputMode="numeric"
+                value={draftFilters.ageMax}
+                onChange={(e) =>
+                  setDraftFilters((prev) => ({
+                    ...prev,
+                    ageMax: e.target.value.replace(/[^\d]/g, ""),
+                  }))
+                }
+                placeholder="Max"
+                aria-label="Maximum age in years"
+                className="h-9"
+              />
+            </div>
+          </div>
+          <div>
+            <span className="text-[13px] font-medium">Last visit between</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <DateInputWithPicker
+                id="draft-filter-visit-from"
+                value={draftFilters.lastVisitFrom}
+                placeholder="From"
+                onChange={(v) => setDraftFilters((prev) => ({ ...prev, lastVisitFrom: v }))}
+              />
+              <DateInputWithPicker
+                id="draft-filter-visit-to"
+                value={draftFilters.lastVisitTo}
+                placeholder="To"
+                onChange={(v) => setDraftFilters((prev) => ({ ...prev, lastVisitTo: v }))}
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1 border-t border-border-subtle pt-3">
+            {renderFilterToggle("pastDueOnly", "Past-due appointment only", "Scheduled appointments already past their time")}
+            {renderFilterToggle("noVisitsOnly", "No previous visits", "Patients with no recorded visit")}
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-primary"
+              disabled={countAdvanced(draftFilters) === 0}
+              onClick={() => setDraftFilters({ ...EMPTY_ADVANCED })}
+            >
+              Reset
+            </Button>
+            <Button type="button" size="sm" onClick={applyDraftFilters}>
+              Apply filters
+            </Button>
+          </div>
+        </div>
+    )
 
   return (
     <div className="flex min-w-0 flex-col px-4 pt-5 pb-6 sm:px-6" aria-busy={loading && patients.length === 0}>
@@ -891,9 +1029,39 @@ export function PatientsPage() {
           </p>
 
           <div className="ml-auto flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 md:hidden"
+              aria-label="Sort patients"
+              onClick={() => setMobileSortOpen(true)}
+            >
+              <ArrowUpDown aria-hidden="true" className="size-4" />
+              Sort
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 md:hidden"
+              aria-label="Advanced filters"
+              onClick={() => {
+                seedDraftFilters()
+                setMobileFiltersOpen(true)
+              }}
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              Filters
+              {advancedCount > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold text-white">
+                  {advancedCount}
+                </span>
+              )}
+            </Button>
             <Menu>
               <MenuTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 gap-1.5" aria-label="Sort patients">
+                <Button variant="outline" size="sm" className="h-9 gap-1.5 max-md:hidden" aria-label="Sort patients">
                   <ArrowUpDown aria-hidden="true" className="size-4" />
                   <span className="hidden sm:inline">Sort</span>
                   <ChevronDown aria-hidden="true" className="size-3.5 text-text-muted" />
@@ -924,24 +1092,12 @@ export function PatientsPage() {
             <Popover
               open={filtersOpen}
               onOpenChange={(open) => {
-                if (open) {
-                  setDraftFilters({
-                    sex: dir.sex,
-                    regFrom: dir.regFrom,
-                    regTo: dir.regTo,
-                    ageMin: dir.ageMin,
-                    ageMax: dir.ageMax,
-                    lastVisitFrom: dir.lastVisitFrom,
-                    lastVisitTo: dir.lastVisitTo,
-                    pastDueOnly: dir.pastDueOnly,
-                    noVisitsOnly: dir.noVisitsOnly,
-                  })
-                }
+                if (open) seedDraftFilters()
                 setFiltersOpen(open)
               }}
             >
               <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 gap-1.5" aria-label="Advanced filters">
+                <Button variant="outline" size="sm" className="h-9 gap-1.5 max-md:hidden" aria-label="Advanced filters">
                   <SlidersHorizontal aria-hidden="true" className="size-4" />
                   <span className="hidden sm:inline">Filters</span>
                   {advancedCount > 0 && (
@@ -952,123 +1108,13 @@ export function PatientsPage() {
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="max-h-[75vh] w-80 overflow-y-auto p-4">
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="text-sm font-semibold">Filters</h3>
-                    <span className="text-xs text-text-muted">
-                      {advancedCount > 0 ? `${advancedCount} active` : "None active"}
-                    </span>
-                  </div>
-                  <div>
-                    <label htmlFor="draft-filter-sex" className="text-[13px] font-medium">Sex</label>
-                    <Select
-                      value={draftFilters.sex}
-                      onValueChange={(v) => setDraftFilters((prev) => ({ ...prev, sex: v }))}
-                    >
-                      <SelectTrigger id="draft-filter-sex" className="mt-1.5 h-9 w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any sex</SelectItem>
-                        {SEX_OPTIONS.map((option) => (
-                          <SelectItem key={option} value={option}>
-                            {option}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <span className="text-[13px] font-medium">Registered between</span>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2">
-                      <DateInputWithPicker
-                        id="draft-filter-reg-from"
-                        value={draftFilters.regFrom}
-                        placeholder="From"
-                        onChange={(v) => setDraftFilters((prev) => ({ ...prev, regFrom: v }))}
-                      />
-                      <DateInputWithPicker
-                        id="draft-filter-reg-to"
-                        value={draftFilters.regTo}
-                        placeholder="To"
-                        onChange={(v) => setDraftFilters((prev) => ({ ...prev, regTo: v }))}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-[13px] font-medium">Age (years)</span>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2">
-                      <Input
-                        inputMode="numeric"
-                        value={draftFilters.ageMin}
-                        onChange={(e) =>
-                          setDraftFilters((prev) => ({
-                            ...prev,
-                            ageMin: e.target.value.replace(/[^\d]/g, ""),
-                          }))
-                        }
-                        placeholder="Min"
-                        aria-label="Minimum age in years"
-                        className="h-9"
-                      />
-                      <Input
-                        inputMode="numeric"
-                        value={draftFilters.ageMax}
-                        onChange={(e) =>
-                          setDraftFilters((prev) => ({
-                            ...prev,
-                            ageMax: e.target.value.replace(/[^\d]/g, ""),
-                          }))
-                        }
-                        placeholder="Max"
-                        aria-label="Maximum age in years"
-                        className="h-9"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-[13px] font-medium">Last visit between</span>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2">
-                      <DateInputWithPicker
-                        id="draft-filter-visit-from"
-                        value={draftFilters.lastVisitFrom}
-                        placeholder="From"
-                        onChange={(v) => setDraftFilters((prev) => ({ ...prev, lastVisitFrom: v }))}
-                      />
-                      <DateInputWithPicker
-                        id="draft-filter-visit-to"
-                        value={draftFilters.lastVisitTo}
-                        placeholder="To"
-                        onChange={(v) => setDraftFilters((prev) => ({ ...prev, lastVisitTo: v }))}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-1 border-t border-border-subtle pt-3">
-                    {renderFilterToggle("pastDueOnly", "Past-due appointment only", "Scheduled appointments already past their time")}
-                    {renderFilterToggle("noVisitsOnly", "No previous visits", "Patients with no recorded visit")}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-primary"
-                      disabled={countAdvanced(draftFilters) === 0}
-                      onClick={() => setDraftFilters({ ...EMPTY_ADVANCED })}
-                    >
-                      Reset
-                    </Button>
-                    <Button type="button" size="sm" onClick={applyDraftFilters}>
-                      Apply filters
-                    </Button>
-                  </div>
-                </div>
+                {filtersPanel}
               </PopoverContent>
             </Popover>
 
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 gap-1.5" aria-label="Table view options">
+                <Button variant="outline" size="sm" className="h-9 gap-1.5 max-md:hidden" aria-label="Table view options">
                   <Columns3 aria-hidden="true" className="size-4" />
                   <span className="hidden sm:inline">View</span>
                 </Button>
@@ -1633,6 +1679,51 @@ export function PatientsPage() {
           </>
         )}
       </div>
+
+      <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <DialogContent mobileSheet aria-describedby={undefined}>
+          <DialogHeader className="sr-only">
+            <DialogTitle>Filters</DialogTitle>
+            <DialogDescription>
+              {advancedCount > 0 ? `${advancedCount} active` : "None active"}
+            </DialogDescription>
+          </DialogHeader>
+          {filtersPanel}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={mobileSortOpen} onOpenChange={setMobileSortOpen}>
+        <DialogContent mobileSheet aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Sort by</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col" role="radiogroup" aria-label="Sort by">
+            {SORT_OPTIONS.map((option) => {
+              const value = `${option.column}:${option.dir}`
+              const selected = `${dir.sortColumn}:${dir.sortDir}` === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    updateDir({ sortColumn: option.column, sortDir: option.dir }, true)
+                    setMobileSortOpen(false)
+                  }}
+                  className={cn(
+                    "flex min-h-12 w-full items-center justify-between rounded-lg px-3 text-left text-sm outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring",
+                    selected ? "font-semibold text-primary-hover" : "text-text-muted",
+                  )}
+                >
+                  {option.label}
+                  {selected && <Check aria-hidden="true" className="size-4 shrink-0" />}
+                </button>
+              )
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Patient preview drawer */}
       {previewPatient && (

@@ -15,6 +15,7 @@ export {
   APPOINTMENT_STATUS,
   APPOINTMENT_STATUS_ORDER,
   getStatusMeta,
+  isPastDueAppointment,
 } from "./api/status.ts"
 export type { AppointmentStatusMeta } from "./api/status.ts"
 export {

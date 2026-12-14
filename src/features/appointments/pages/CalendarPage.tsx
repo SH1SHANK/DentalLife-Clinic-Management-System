@@ -15,17 +15,21 @@ import {
 import {
   CalendarDays,
   Check,
+  ClipboardList,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ListFilter,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
-  Sidebar,
+  Search,
   SlidersHorizontal,
   X,
 } from "lucide-react"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
+import { Dialog, DialogContent } from "@/shared/ui/primitives/dialog"
 import { haptic } from "@/shared/lib/haptics"
 import {
   AppointmentDialog,
@@ -45,7 +49,7 @@ import {
   dateKey,
   localDate,
 } from "@/features/appointments/components/CalendarViews"
-import { getStatusMeta } from "@/features/appointments/api/status"
+import { getStatusMeta, isPastDueAppointment } from "@/features/appointments/api/status"
 import { Calendar } from "@/shared/ui/primitives/calendar"
 import { Input } from "@/shared/ui/primitives/input"
 import {
@@ -153,10 +157,6 @@ function StatusFilterList({
           )
         })}
       </ul>
-      <p className="mt-2 text-[11px] text-text-muted">
-        Past due is derived (scheduled time passed) — it never changes the
-        stored appointment status.
-      </p>
     </div>
   )
 }
@@ -262,11 +262,13 @@ function DailyAgendaPanel({
   appointments,
   selectedAppointmentId,
   onSelect,
+  className,
 }: {
   date: Date
   appointments: CalendarAppointment[]
   selectedAppointmentId: string | null
   onSelect: (appointment: CalendarAppointment) => void
+  className?: string
 }) {
   const nowMs = Date.now()
   const dayAppointments = appointments
@@ -303,7 +305,7 @@ function DailyAgendaPanel({
   return (
     <aside
       aria-label="Daily agenda"
-      className="hidden w-[320px] shrink-0 overflow-y-auto border-l border-border p-4 lg:block"
+      className={className ?? "hidden w-[320px] shrink-0 overflow-y-auto border-l border-border p-4 lg:block"}
     >
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="font-heading text-base font-semibold">
@@ -369,6 +371,77 @@ function DailyAgendaPanel({
   )
 }
 
+
+function MonthYearSelector({
+  cursorDate,
+  todayStr,
+  onSelectMonth,
+}: {
+  cursorDate: Date
+  todayStr: string
+  onSelectMonth: (date: Date) => void
+}) {
+  const [year, setYear] = React.useState(cursorDate.getFullYear())
+  const now = new Date()
+  const monthNames = Array.from({ length: 12 }, (_, m) =>
+    new Intl.DateTimeFormat("en-IN", { month: "short" }).format(
+      new Date(2026, m, 1),
+    ),
+  )
+  return (
+    <div className="w-[280px] p-3">
+      <div className="flex items-center justify-between">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Previous year"
+          onClick={() => setYear((y) => y - 1)}
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
+        </Button>
+        <span className="font-heading text-base font-semibold tabular-nums">
+          {year}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Next year"
+          onClick={() => setYear((y) => y + 1)}
+        >
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </Button>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5">
+        {monthNames.map((name, m) => {
+          const isSelected =
+            year === cursorDate.getFullYear() && m === cursorDate.getMonth()
+          const isCurrent =
+            year === now.getFullYear() && m === now.getMonth()
+          return (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => onSelectMonth(new Date(year, m, 1, 12))}
+              className={`flex h-10 items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                isSelected
+                  ? "bg-primary text-primary-foreground"
+                  : "text-foreground hover:bg-hover-subtle"
+              } ${isCurrent && !isSelected ? "ring-1 ring-primary/50" : ""}`}
+            >
+              {name}
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-2 text-center text-[11px] text-text-muted">
+        Today: {format(new Date(`${todayStr}T12:00:00`), "MMMM yyyy")}
+      </p>
+    </div>
+  )
+}
 
 export function CalendarPage() {
   const todayStr = getTodayInKolkata()
@@ -452,11 +525,13 @@ export function CalendarPage() {
       }
     })
   const [datePickerOpen, setDatePickerOpen] = React.useState(false)
+  const [searchOpen, setSearchOpen] = React.useState(false)
+  const [agendaOpen, setAgendaOpen] = React.useState(false)
   const [isDesktop, setIsDesktop] = React.useState(
-    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
+    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches,
   )
   React.useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)")
+    const mq = window.matchMedia("(min-width: 1280px)")
     const onChange = () => setIsDesktop(mq.matches)
     mq.addEventListener("change", onChange)
     return () => mq.removeEventListener("change", onChange)
@@ -540,8 +615,7 @@ export function CalendarPage() {
       if (hiddenStatuses.has(appointment.status)) return false
       if (
         hiddenStatuses.has("pastdue") &&
-        appointment.status === "scheduled" &&
-        new Date(appointment.end_at).getTime() <= nowMs
+        isPastDueAppointment(appointment, nowMs)
       ) {
         return false
       }
@@ -579,8 +653,7 @@ export function CalendarPage() {
     for (const appointment of appointments) {
       counts[appointment.status] = (counts[appointment.status] ?? 0) + 1
       if (
-        appointment.status === "scheduled" &&
-        new Date(appointment.end_at).getTime() <= nowMs
+        isPastDueAppointment(appointment, nowMs)
       ) {
         counts.pastdue++
       }
@@ -594,22 +667,26 @@ export function CalendarPage() {
   )
   const dayCounts = React.useMemo(() => {
     const nowMs = Date.now()
-    const pastdue = selectedDayAppointments.filter(
-      (a) => a.status === "scheduled" && new Date(a.end_at).getTime() <= nowMs,
-    ).length
-    const undocumented = selectedDayAppointments.filter(
-      (a) =>
-        a.status === "completed" &&
-        visitIdsQuery.data !== undefined &&
-        !visitIdsQuery.data.includes(a.id),
-    ).length
+    const docIds = visitIdsQuery.data
     return {
       total: selectedDayAppointments.length,
-      scheduled: selectedDayAppointments.filter((a) => a.status === "scheduled").length,
+      upcoming: selectedDayAppointments.filter(
+        (a) => a.status === "scheduled" && new Date(a.end_at).getTime() > nowMs,
+      ).length,
       completed: selectedDayAppointments.filter((a) => a.status === "completed").length,
       cancelled: selectedDayAppointments.filter((a) => a.status === "cancelled").length,
       noShow: selectedDayAppointments.filter((a) => a.status === "no_show").length,
-      attention: pastdue + undocumented,
+      pastdue: selectedDayAppointments.filter((a) =>
+        isPastDueAppointment(a, nowMs),
+      ).length,
+      // Completed appointments still missing their clinical documentation.
+      // Undefined while visit linkage loads — treated as 0, never guessed.
+      noVisitRecorded:
+        docIds === undefined
+          ? 0
+          : selectedDayAppointments.filter(
+              (a) => a.status === "completed" && !docIds.includes(a.id),
+            ).length,
     }
   }, [selectedDayAppointments, visitIdsQuery.data])
   const nextForSelectedDay = React.useMemo(() => {
@@ -818,6 +895,46 @@ export function CalendarPage() {
     }
   }
 
+  // Calendar keyboard shortcuts: arrows move period, T today, D/W/M/A views.
+  // Ignored while typing in any field or while a dialog is open.
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest('[role="dialog"]'))
+      ) {
+        return
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault()
+        movePeriod(-1)
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault()
+        movePeriod(1)
+      } else if (e.key === "t" || e.key === "T") {
+        setCursorDate(today)
+        setMiniMonth(today)
+      } else if (e.key === "d" || e.key === "D") {
+        setView("day")
+      } else if (e.key === "w" || e.key === "W") {
+        setView("week")
+      } else if (e.key === "m" || e.key === "M") {
+        setView("month")
+      } else if (e.key === "a" || e.key === "A") {
+        setView("agenda")
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cursorDate, view, today])
+
   useShellHeader({
     title: "Calendar",
     headerActions: (
@@ -831,59 +948,41 @@ export function CalendarPage() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2.5 sm:px-4">
+      <div className="flex min-h-[60px] flex-wrap items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="hidden lg:inline-flex"
-            aria-label={desktopSidebarCollapsed ? "Show calendar sidebar" : "Hide calendar sidebar"}
-            aria-expanded={!desktopSidebarCollapsed}
-            onClick={() => {
-              setDesktopSidebarCollapsed((v) => !v)
-              try {
-                window.localStorage.setItem(
-                  "dentallife:calendar-sidebar-collapsed",
-                  desktopSidebarCollapsed ? "0" : "1",
-                )
-              } catch {
-                // Ignore storage errors.
-              }
-            }}
-          >
-            <Sidebar aria-hidden="true" className="size-4" />
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setCursorDate(today)
-              setMiniMonth(today)
-            }}
-          >
-            Today
-          </Button>
-          <div className="flex items-center rounded-md border border-border">
+          <div className="flex h-9 items-center overflow-hidden rounded-md border border-border">
             <Button
               variant="ghost"
               size="icon-sm"
               aria-label="Previous period"
-              className="rounded-r-none"
+              className="h-full rounded-none"
               onClick={() => movePeriod(-1)}
             >
               <ChevronLeft aria-hidden="true" className="size-4" />
             </Button>
-            <span aria-hidden="true" className="h-4 w-px bg-border" />
             <Button
               variant="ghost"
               size="icon-sm"
               aria-label="Next period"
-              className="rounded-l-none"
+              className="h-full rounded-none"
               onClick={() => movePeriod(1)}
             >
               <ChevronRight aria-hidden="true" className="size-4" />
             </Button>
           </div>
+          {desktopSidebarCollapsed && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden h-9 shrink-0 gap-1.5 rounded-md px-2.5 shadow-none transition-all duration-150 hover:border-border-strong active:scale-95 lg:inline-flex"
+              aria-label="Show calendar navigation"
+              title="Show calendar navigation"
+              onClick={() => setDesktopSidebarCollapsed(false)}
+            >
+              <PanelLeftOpen aria-hidden="true" className="size-4" />
+              Calendar
+            </Button>
+          )}
           <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
             <PopoverTrigger asChild>
               <button
@@ -891,55 +990,112 @@ export function CalendarPage() {
                 aria-label={`Jump to date, currently ${rangeLabel(view, visibleDays)}`}
                 className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span className="truncate font-heading text-lg font-semibold tracking-[-0.02em] text-foreground sm:text-xl">
+                <span className="truncate font-heading text-xl font-semibold tracking-[-0.02em] text-foreground">
                   {rangeLabel(view, visibleDays)}
                 </span>
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-auto p-0">
-              <Calendar
-                mode="single"
-                weekStartsOn={1}
-                selected={cursorDate}
-                month={miniMonth}
-                onMonthChange={setMiniMonth}
-                onSelect={(date) => {
-                  if (!date) return
-                  setCursorDate(date)
-                  setMiniMonth(date)
-                  setDatePickerOpen(false)
-                }}
-                modifiers={{ hasAppointments: miniMonthDates }}
-                modifiersClassNames={{
-                  hasAppointments:
-                    "after:absolute after:bottom-0.5 after:left-1/2 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-['']",
-                }}
-                className="p-1 [--cell-size:--spacing(9)]"
-                classNames={{
-                  day: "relative h-9 w-9 p-0",
-                  today: "bg-primary/10 text-primary rounded-full",
-                  selected: "bg-primary text-primary-foreground rounded-full",
-                }}
-              />
+              {view === "month" ? (
+                <MonthYearSelector
+                  cursorDate={cursorDate}
+                  todayStr={todayStr}
+                  onSelectMonth={(date) => {
+                    setCursorDate(date)
+                    setMiniMonth(date)
+                    setDatePickerOpen(false)
+                  }}
+                />
+              ) : (
+                <>
+                  <Calendar
+                    mode="single"
+                    weekStartsOn={1}
+                    selected={cursorDate}
+                    month={miniMonth}
+                    onMonthChange={setMiniMonth}
+                    onSelect={(date) => {
+                      if (!date) return
+                      setCursorDate(date)
+                      setMiniMonth(date)
+                      setDatePickerOpen(false)
+                    }}
+                    modifiers={{ hasAppointments: miniMonthDates }}
+                    modifiersClassNames={{
+                      hasAppointments:
+                        "after:absolute after:bottom-0.5 after:left-1/2 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-['']",
+                    }}
+                    className="p-1 [--cell-size:--spacing(9)]"
+                    classNames={{
+                      day: "relative h-9 w-9 p-0 transition-transform duration-150 hover:scale-110",
+                      today: "bg-primary/10 text-primary rounded-full",
+                      selected: "bg-primary text-primary-foreground rounded-full",
+                    }}
+                  />
+                  {(view === "week" || view === "agenda") && (
+                    <p className="border-t border-border px-3 py-2 text-center text-xs text-text-muted tabular-nums">
+                      Week of {format(visibleDays[0], "d MMM")} –{" "}
+                      {format(visibleDays[visibleDays.length - 1], "d MMM yyyy")}
+                    </p>
+                  )}
+                </>
+              )}
             </PopoverContent>
           </Popover>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[170px] flex-1 sm:flex-none">
-            <ListFilter
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400"
-            />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search in this period"
-              aria-label="Search appointments in this period by patient, OP number, reason or status"
-              className="h-9 pl-9"
-            />
-          </label>
+          {searchOpen ? (
+            <div className="relative w-56">
+              <ListFilter
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-400"
+              />
+              <Input
+                autoFocus
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setSearch("")
+                    setSearchOpen(false)
+                  }
+                }}
+                placeholder="Search this period…"
+                aria-label="Search appointments in this period by patient, OP number, reason or status"
+                className="h-9 pl-9 pr-8"
+              />
+              {search && (
+                <span className="absolute -bottom-5 left-1 text-[11px] whitespace-nowrap text-text-muted tabular-nums" aria-live="polite">
+                  {filteredAppointments.length} in period
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label="Close search"
+                onClick={() => {
+                  setSearch("")
+                  setSearchOpen(false)
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-text-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </button>
+            </div>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5"
+              aria-label="Search appointments in this period"
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search aria-hidden="true" className="size-4" />
+              <span className="hidden xl:inline">Search</span>
+            </Button>
+          )}
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="h-9 gap-1.5" aria-label="Filter appointments by status">
@@ -964,6 +1120,19 @@ export function CalendarPage() {
               />
             </PopoverContent>
           </Popover>
+          {view === "day" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5"
+              aria-pressed={agendaOpen}
+              aria-label="Toggle daily agenda"
+              onClick={() => setAgendaOpen((v) => !v)}
+            >
+              <ClipboardList aria-hidden="true" className="size-4" />
+              <span className="hidden xl:inline">Agenda</span>
+            </Button>
+          )}
           <ToggleGroup
             type="single"
             value={view}
@@ -1015,14 +1184,35 @@ export function CalendarPage() {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           className={cn(
-            "max-w-full shrink-0 overflow-y-auto border-b border-border px-4 py-4 lg:border-b-0 lg:border-r",
+            "max-w-full shrink-0 overflow-hidden border-b border-border lg:border-b-0 lg:border-r transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none",
             desktopSidebarCollapsed
-              ? "hidden lg:hidden"
-              : "hidden lg:block lg:w-[260px]",
+              ? "hidden lg:block lg:w-0 lg:border-r-0 lg:opacity-0"
+              : "hidden lg:block lg:w-[248px] lg:opacity-100",
             sidebarOpen && "block",
           )}
           aria-label="Calendar overview"
         >
+          <div className="h-full w-[248px] max-w-full overflow-y-auto px-4 py-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-foreground">Calendar navigation</h3>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className="hidden size-8 shrink-0 rounded-md shadow-none transition-all duration-150 hover:border-border-strong active:scale-95 lg:inline-flex"
+              aria-label="Hide calendar navigation"
+              title="Hide calendar navigation"
+              onClick={() => {
+                setDesktopSidebarCollapsed(true)
+                try {
+                  window.localStorage.setItem("dentallife:calendar-sidebar-collapsed", "1")
+                } catch {
+                  // Ignore storage errors.
+                }
+              }}
+            >
+              <PanelLeftClose aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
           <section aria-label="Mini calendar">
             <Calendar
               mode="single"
@@ -1043,7 +1233,7 @@ export function CalendarPage() {
               weekStartsOn={1}
               className="mx-auto p-1 [--cell-size:--spacing(7)]"
               classNames={{
-                day: "relative h-7 w-7 p-0",
+                day: "relative h-7 w-7 p-0 transition-transform duration-150 hover:scale-110",
                 today: "bg-primary/10 text-primary rounded-full",
                 selected: "bg-primary text-primary-foreground rounded-full",
               }}
@@ -1054,23 +1244,35 @@ export function CalendarPage() {
             <h3 className="text-sm font-semibold text-foreground">
               {format(cursorDate, "EEEE, MMMM d")}
             </h3>
-            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
-              <div>
-                <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">Total</dt>
-                <dd className="font-heading text-xl font-semibold tabular-nums">{dayCounts.total}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">Scheduled</dt>
-                <dd className="font-heading text-xl font-semibold text-blue-600 tabular-nums dark:text-blue-400">{dayCounts.scheduled}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">Completed</dt>
-                <dd className="font-heading text-xl font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">{dayCounts.completed}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-medium tracking-wide text-text-muted uppercase">Needs attention</dt>
-                <dd className="font-heading text-xl font-semibold text-amber-600 tabular-nums dark:text-amber-400">{dayCounts.attention}</dd>
-              </div>
+            <dl className="mt-2.5 space-y-1.5 text-sm">
+              {[
+                { label: "Appointments", value: dayCounts.total, cls: "text-foreground" },
+                { label: "Upcoming", value: dayCounts.upcoming, cls: "text-blue-600 dark:text-blue-400" },
+                { label: "Completed", value: dayCounts.completed, cls: "text-emerald-600 dark:text-emerald-400" },
+              ].map((row) => (
+                <div key={row.label} className="flex items-baseline justify-between gap-3">
+                  <dt className="text-text-muted">{row.label}</dt>
+                  <dd className={`font-heading text-base font-semibold tabular-nums ${row.cls}`}>
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+              {dayCounts.pastdue > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-amber-700 dark:text-amber-300">Past due</dt>
+                  <dd className="font-heading text-base font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                    {dayCounts.pastdue}
+                  </dd>
+                </div>
+              )}
+              {dayCounts.noVisitRecorded > 0 && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-amber-700 dark:text-amber-300">No visit recorded</dt>
+                  <dd className="font-heading text-base font-semibold text-amber-600 tabular-nums dark:text-amber-400">
+                    {dayCounts.noVisitRecorded}
+                  </dd>
+                </div>
+              )}
             </dl>
             {(dayCounts.cancelled > 0 || dayCounts.noShow > 0) && (
               <p className="mt-2 text-xs text-text-muted tabular-nums">
@@ -1100,18 +1302,29 @@ export function CalendarPage() {
             </section>
           )}
 
-          <section aria-label="Appointment status filters" className="mt-5 border-t border-border pt-4">
-            <StatusFilterList
-              hidden={hiddenStatuses}
-              counts={statusCounts}
-              onToggle={toggleStatusFilter}
-              onReset={() => setHiddenStatuses(new Set())}
-            />
+          <section aria-label="Appointment status legend" className="mt-5 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-foreground">Appointment status</h3>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {STATUS_FILTERS.map((item) => (
+                <li key={item.id} className="flex items-center gap-2.5 px-1 py-0.5">
+                  <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${item.dot}`} />
+                  <span className="flex-1 text-text-muted">{item.label}</span>
+                  <span className="text-xs text-text-muted tabular-nums">
+                    {statusCounts[item.id] ?? 0}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </section>
+          </div>
         </aside>
 
         <main className="flex min-h-0 min-w-0 flex-1" aria-label="Appointment calendar">
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col p-3 sm:p-4" aria-label={view === "agenda" ? "Appointment agenda" : "Calendar grid"}>
+          <section
+            key={view}
+            className="flex min-h-0 min-w-0 flex-1 flex-col p-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200 sm:p-4"
+            aria-label={view === "agenda" ? "Appointment agenda" : "Calendar grid"}
+          >
             {loading ? (
               <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
                 Loading appointments…
@@ -1155,7 +1368,7 @@ export function CalendarPage() {
             )}
           </section>
 
-          {view === "day" && !selectedAppointment && (
+          {view === "day" && agendaOpen && !selectedAppointment && isDesktop && (
             <DailyAgendaPanel
               date={cursorDate}
               appointments={filteredAppointments}
@@ -1164,10 +1377,27 @@ export function CalendarPage() {
             />
           )}
 
+          {view === "day" && agendaOpen && !selectedAppointment && !isDesktop && (
+            <Dialog open onOpenChange={(open) => !open && setAgendaOpen(false)}>
+              <DialogContent mobileSheet className="max-w-md">
+                <DailyAgendaPanel
+                  date={cursorDate}
+                  appointments={filteredAppointments}
+                  selectedAppointmentId={selectedAppointmentId}
+                  onSelect={(appointment) => {
+                    setSelectedAppointmentId(appointment.id)
+                    setAgendaOpen(false)
+                  }}
+                  className="w-full border-0"
+                />
+              </DialogContent>
+            </Dialog>
+          )}
+
           {selectedAppointment && isDesktop && (
             <aside
               aria-label="Appointment details"
-              className="hidden w-[360px] shrink-0 overflow-y-auto border-l border-border p-4 lg:block"
+              className="hidden w-[360px] shrink-0 overflow-y-auto border-l border-border p-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2 motion-safe:duration-200 xl:block"
             >
               <div className="flex items-start gap-3">
                 <span

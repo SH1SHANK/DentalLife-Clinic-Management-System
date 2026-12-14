@@ -186,20 +186,21 @@ function AppointmentPill({
       onClick={onClick}
       aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${status.label}`}
       className={cn(
-        "flex min-w-0 items-center gap-1.5 rounded-sm px-1.5 py-1 text-left text-kicker font-medium transition-[filter] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+        "flex min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-1.5 py-1 text-left shadow-elev-1 transition-all duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0",
         status.tone,
       )}
       style={{
+        borderLeftColor: status.fg,
         boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 32%, transparent)`,
       }}
     >
-      <span
-        aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full"
-        style={{ backgroundColor: status.fg }}
-      />
-      <span className="shrink-0 tabular-nums">{appointment.timeLabel}</span>
-      <span className="truncate">{appointment.patient_name}</span>
+      <span className="w-full truncate text-xs leading-tight font-semibold">
+        {appointment.patient_name}
+      </span>
+      <span className="w-full truncate text-[10px] leading-tight tabular-nums opacity-80">
+        {appointment.timeLabel.replace(/^0/, "")}
+        {appointment.reason ? ` · ${appointment.reason}` : ""}
+      </span>
     </button>
   )
 }
@@ -282,6 +283,12 @@ export function TimeGrid({
                   >
                     {format(day, "d")}
                   </span>
+                  {(appointmentsByDate.get(key)?.length ?? 0) > 0 && (
+                    <span className="mt-0.5 text-[10px] leading-none text-text-muted tabular-nums">
+                      {appointmentsByDate.get(key)?.length} appt
+                      {(appointmentsByDate.get(key)?.length ?? 0) === 1 ? "" : "s"}
+                    </span>
+                  )}
                 </div>
               )
             })}
@@ -345,7 +352,7 @@ export function TimeGrid({
                           }
                           onClick={() => onCreate(key, time)}
                           aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(OPD_START_HOUR * 60 + offset)}`}
-                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 hover:bg-primary/[0.045] focus-visible:bg-primary/[0.06] focus-visible:outline-none disabled:pointer-events-none"
+                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:pointer-events-none"
                           style={{
                             top: offset * PIXELS_PER_MINUTE,
                             height: SLOT_MINUTES * PIXELS_PER_MINUTE,
@@ -388,7 +395,7 @@ export function TimeGrid({
                           onClick={() => onSelect(appointment)}
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
-                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight transition-[filter] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-all duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0",
                             status.tone,
                             appointment.id === selectedAppointmentId &&
                               "ring-2 ring-primary ring-offset-1",

@@ -58,3 +58,18 @@ export function getStatusMeta(status: AppointmentStatus): AppointmentStatusMeta 
   }
   return meta
 }
+
+/**
+ * Single derived-classification helper shared by calendar presentation:
+ * a scheduled appointment whose end has passed is past due. This never
+ * mutates the persisted status — it is purely a display/filter concept.
+ */
+export function isPastDueAppointment(
+  appointment: { status: AppointmentStatus; end_at: string },
+  nowMs: number = Date.now(),
+): boolean {
+  return (
+    appointment.status === "scheduled" &&
+    new Date(appointment.end_at).getTime() <= nowMs
+  )
+}

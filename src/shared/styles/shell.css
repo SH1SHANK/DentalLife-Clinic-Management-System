@@ -1,53 +1,20 @@
-/* Menus and popovers render in a portal outside the shell, so the layer class repeats the palette for them. */
+/* Shell tokens have a single owner: the :root .app-shell alias block in
+ * index.css (var(--color-*) semantic aliases). This file keeps only the
+ * menu tokens that block does not define, plus scrollbar/resize rules.
+ * Menus and popovers render in a portal outside the shell, so the layer
+ * class repeats the palette for them. */
 .app-shell,
 .app-shell-layer {
-  --shell-background: #ffffff;
-  --shell-sidebar: #f9fafb;
-  --shell-control: #ffffff;
-  --shell-muted: #f3f4f6;
-  --shell-border: #e5e7eb;
-  --shell-border-strong: #d1d5db;
-  --shell-foreground: #161616;
-  --shell-text-muted: #5c5c5c;
-  --shell-text-subtle: #737373;
-  --shell-hover: rgb(0 0 0 / 0.045);
-  --shell-accent: #2563eb;
-  --shell-accent-soft: #eff6ff;
-  --shell-accent-foreground: #f9fbff;
-  --shell-success: #16a34a;
-  --shell-warning: #d97706;
-  --shell-danger: #e5484d;
-  --shell-ring: #8b8b8b;
-  --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
   --shell-menu: #ffffff;
   --shell-menu-highlight: rgb(0 0 0 / 0.06);
-  --shell-menu-shadow: var(--shadow-elev-4);
 }
 
 .dark .app-shell,
 .dark .app-shell-layer,
 .app-shell.dark,
 .app-shell-layer.dark {
-  --shell-background: #101114;
-  --shell-sidebar: #15171b;
-  --shell-control: #191b20;
-  --shell-muted: #202329;
-  --shell-border: #272b33;
-  --shell-border-strong: #343943;
-  --shell-foreground: #f1f3f5;
-  --shell-text-muted: #9aa3b2;
-  --shell-text-subtle: #9aa3b2;
-  --shell-hover: rgb(255 255 255 / 0.045);
-  --shell-accent-soft: rgb(42 119 163 / 0.16);
-  --shell-success: #22c55e;
-  --shell-warning: #fbbf24;
-  --shell-danger: #f97373;
-  --shell-ring: #676767;
-  --shell-control-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   --shell-menu: #1f232a;
   --shell-menu-highlight: rgb(255 255 255 / 0.07);
-  --shell-menu-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.06),
-    0 16px 36px -8px rgb(0 0 0 / 0.6);
 }
 
 @supports not selector(::-webkit-scrollbar) {

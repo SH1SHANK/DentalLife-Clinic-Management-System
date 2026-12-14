@@ -216,10 +216,10 @@ export function DashboardGreeting({
             {greeting?.timeLabel ??
               formatMinutes12h(parseTimeToMinutes(getCurrentTimeInKolkata(now)))}
           </span>
-          <span aria-hidden="true" className="h-3.5 w-px bg-border" />
+          <span aria-hidden="true" className="hidden h-3.5 w-px bg-border @md:inline-block" />
           <span
             className={cn(
-              "hidden text-xs tabular-nums min-[420px]:inline",
+              "hidden text-xs tabular-nums @md:inline",
               refreshFailed ? "text-warning-text" : "text-text-muted",
             )}
           >

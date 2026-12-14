@@ -17,10 +17,8 @@ import {
   createInvitation,
   loadAdminActivity,
   loadInvitations,
-  recordInvitationShared,
   regenerateInvitation,
   revokeInvitation,
-  sendInvitationEmail,
   type AdminActivityRecord,
   type ClinicInvitation,
   type ClinicInvitationRole,
@@ -152,9 +150,7 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
             accessRequestId: request.id,
           })
           setShareInvitation({ result, recipientName: request.full_name })
-          return result.delivery === "sent"
-            ? `Approved ${request.full_name} — onboarding invitation emailed.`
-            : `Approved ${request.full_name} — share the onboarding invitation link to finish setup.`
+          return `Approved ${request.full_name} — share the onboarding invitation link to finish setup.`
         }
         await rejectAccessRequest(request.id)
         return `Rejected access request for ${request.full_name}.`
@@ -186,13 +182,7 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
     setBusy("invite")
     try {
       const result = await trackCriticalOperation("admin-operation", () => createInvitation(params))
-      if (result.delivery === "sent") {
-        toast.success(`Invitation emailed to ${params.email}.`)
-      } else if (result.delivery === "failed") {
-        toast.warning(`Invitation created for ${params.email}, but the email could not be sent. Share the link manually.`)
-      } else {
-        toast.success(`Invitation created — share the link with ${params.email}.`)
-      }
+      toast.success(`Invitation created — share the link with ${params.email}.`)
       await refreshInvitations()
       return result
     } catch (error) {
@@ -242,16 +232,7 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
     }
   }
 
-  async function sendEmail(id: string, token: string): Promise<InvitationResult | null> {
-    try {
-      return await sendInvitationEmail(id, token)
-    } catch {
-      return null
-    }
-  }
-
-  async function recordShared(id: string) {
-    await recordInvitationShared(id)
+  async function markShared() {
     await refreshInvitations()
   }
 
@@ -263,8 +244,8 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
     invite,
     regenerate,
     revoke,
-    sendEmail,
-    recordShared,
+    recordShared: markShared,
+    refreshInvitations,
     shareInvitation,
     setShareInvitation,
     invitations: (invitationsQuery.data ?? []) as ClinicInvitation[],

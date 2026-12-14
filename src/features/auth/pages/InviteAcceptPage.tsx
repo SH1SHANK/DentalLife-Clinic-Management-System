@@ -42,6 +42,22 @@ type Preview =
       message: string | null
     }
 
+async function fetchPreview(token: string): Promise<Preview> {
+  const result = await validateInvitation(token)
+  if (result.reason === "ok") {
+    return {
+      status: "ready",
+      recipientName: result.recipientName,
+      role: result.role,
+      expiresAt: result.expiresAt,
+      clinicName: result.clinicName,
+      inviterName: result.inviterName,
+      message: result.message,
+    }
+  }
+  return { status: result.reason }
+}
+
 function readInitialToken(search: string): string | null {
   const fromUrl = new URLSearchParams(search).get("token")
   if (fromUrl) return fromUrl
@@ -205,31 +221,28 @@ export function InviteAcceptPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const validate = useCallback(async (value: string) => {
-    try {
-      const result = await validateInvitation(value)
-      if (result.reason === "ok") {
-        setPreview({
-          status: "ready",
-          recipientName: result.recipientName,
-          role: result.role,
-          expiresAt: result.expiresAt,
-          clinicName: result.clinicName,
-          inviterName: result.inviterName,
-          message: result.message,
-        })
-      } else {
-        setPreview({ status: result.reason })
-      }
-    } catch {
-      setPreview({ status: "error" })
-    }
-  }, [])
-
   useEffect(() => {
-    // Mount-time fetch of the invitation preview (external system sync).
-    if (token) void validate(token)
-  }, [token, validate])
+    if (!token) return
+    let cancelled = false
+    fetchPreview(token)
+      .then((result) => {
+        if (!cancelled) setPreview(result)
+      })
+      .catch(() => {
+        if (!cancelled) setPreview({ status: "error" })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
+  const retryValidate = useCallback(() => {
+    if (!token) return
+    setPreview({ status: "loading" })
+    void fetchPreview(token)
+      .then(setPreview)
+      .catch(() => setPreview({ status: "error" }))
+  }, [token])
 
   const signedInEmail =
     auth.state.status === "ready"
@@ -262,7 +275,7 @@ export function InviteAcceptPage() {
         setFormError("Your clinic membership is deactivated. Contact your clinic administrator.")
       } else if (/expired|revoked|already been used|no longer valid/i.test(message)) {
         setFormError(message)
-        void validate(token)
+        retryValidate()
       } else {
         setFormError("We couldn't complete activation. Check your connection and try again.")
       }
@@ -417,11 +430,7 @@ export function InviteAcceptPage() {
             variant="primary"
             className="h-11 w-full pointer-coarse:h-12"
             disabled={!token}
-            onClick={() => {
-              if (!token) return
-              setPreview({ status: "loading" })
-              void validate(token)
-            }}
+            onClick={retryValidate}
           >
             Try again
           </Button>

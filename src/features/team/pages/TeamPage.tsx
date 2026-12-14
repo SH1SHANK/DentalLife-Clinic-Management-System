@@ -13,7 +13,7 @@ import { AdminActivitySection } from "../components/AdminActivitySection"
 import { InviteMemberDialog } from "../components/InviteMemberDialog"
 import { InvitationsSection } from "../components/InvitationsSection"
 import { ShareInvitationPanel } from "../components/ShareInvitationPanel"
-import { invitationStatus, type InvitationResult } from "../api/invitations.ts"
+import { invitationStatus } from "../api/invitations.ts"
 import { MemberDrawer } from "../components/MemberDrawer"
 import { RolesPermissionsDialog } from "../components/RolesPermissions"
 import { TeamActionConfirmation } from "../components/TeamActionConfirmation"
@@ -34,7 +34,6 @@ export function TeamPage() {
   const auth = useAuth()
   const { settings: clinicSettings } = useClinicSettings()
   const [tab, setTab] = React.useState<TeamTab>("members")
-  const [sendingEmail, setSendingEmail] = React.useState(false)
   const [inviteOpen, setInviteOpen] = React.useState(false)
   const [rolesOpen, setRolesOpen] = React.useState(false)
   const [selectedUserId, setSelectedUserId] = React.useState<string | null>(null)
@@ -98,15 +97,7 @@ export function TeamPage() {
     [users],
   )
 
-  const handleSendEmail = async (invitationId: string, token: string): Promise<InvitationResult | null> => {
-    setSendingEmail(true)
-    const sent = await team.sendEmail(invitationId, token)
-    setSendingEmail(false)
-    if (sent && team.shareInvitation) {
-      team.setShareInvitation({ result: sent, recipientName: team.shareInvitation.recipientName })
-    }
-    return sent
-  }
+
   const pendingRequests = requests.filter((r) => r.status === "pending")
   const reviewedRequests = requests.filter((r) => r.status !== "pending")
 
@@ -382,8 +373,7 @@ export function TeamPage() {
           clinicName={clinicSettings.clinicName}
           onClose={() => setInviteOpen(false)}
           onInvite={team.invite}
-          onSendEmail={handleSendEmail}
-          onShared={(id) => void team.recordShared(id)}
+          onShared={() => void team.recordShared()}
         />
       )}
       <Dialog open={Boolean(team.shareInvitation)} onOpenChange={(open) => { if (!open) team.setShareInvitation(null) }}>
@@ -399,12 +389,7 @@ export function TeamPage() {
               result={team.shareInvitation.result}
               recipientName={team.shareInvitation.recipientName}
               clinicName={clinicSettings.clinicName}
-              sendingEmail={sendingEmail}
-              onSendEmail={handleSendEmail}
-              onShared={(id) => void team.recordShared(id)}
-              onEmailSent={(sent) =>
-                team.setShareInvitation({ result: sent, recipientName: team.shareInvitation?.recipientName ?? "" })
-              }
+              onShared={() => void team.recordShared()}
             />
           ) : null}
         </DialogContent>

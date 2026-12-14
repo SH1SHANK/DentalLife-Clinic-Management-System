@@ -3,8 +3,6 @@ import { invokeFunction } from "../../../infrastructure/supabase/functions.ts"
 
 export type ClinicInvitationRole = "staff" | "admin"
 export type InvitationStatus = "pending" | "accepted" | "expired" | "revoked"
-export type InvitationDeliveryStatus = "not_attempted" | "sent" | "failed" | "shared"
-
 export interface ClinicInvitation {
   id: string
   email: string
@@ -19,14 +17,10 @@ export interface ClinicInvitation {
   accepted_at: string | null
   accepted_user_id: string | null
   revoked_at: string | null
-  delivery_attempts: number
-  last_delivery_at: string | null
-  last_delivery_status: InvitationDeliveryStatus
 }
 
 export interface InvitationResult {
-  outcome: "created" | "sent"
-  delivery: "sent" | "failed" | "manual"
+  outcome: "created"
   invitation: { id: string; email: string; role: string; expires_at: string }
   link: string
 }
@@ -49,7 +43,7 @@ export function invitationStatus(invitation: ClinicInvitation, now: Date = new D
 }
 
 const INVITATION_COLUMNS =
-  "id,email,recipient_name,designation,role,message,created_by,access_request_id,created_at,expires_at,accepted_at,accepted_user_id,revoked_at,delivery_attempts,last_delivery_at,last_delivery_status"
+  "id,email,recipient_name,designation,role,message,created_by,access_request_id,created_at,expires_at,accepted_at,accepted_user_id,revoked_at"
 
 export async function loadInvitations(): Promise<ClinicInvitation[]> {
   if (!supabase) throw new Error("Database client is not configured.")
@@ -104,24 +98,4 @@ export async function revokeInvitation(invitationId: string): Promise<void> {
   await invokeFunction("clinic-invitations", {
     body: { action: "revoke", invitation_id: invitationId },
   })
-}
-
-export function sendInvitationEmail(invitationId: string, token: string): Promise<InvitationResult> {
-  return invokeFunction<InvitationResult>("clinic-invitations", {
-    body: { action: "send", invitation_id: invitationId, token },
-  })
-}
-
-export async function recordInvitationShared(invitationId: string): Promise<void> {
-  await invokeFunction("clinic-invitations", {
-    body: { action: "record_delivery", invitation_id: invitationId, status: "shared" },
-  }).catch(() => undefined)
-}
-
-export function tokenFromLink(link: string): string | null {
-  try {
-    return new URL(link).searchParams.get("token")
-  } catch {
-    return null
-  }
 }

@@ -23,14 +23,13 @@ const EXPIRY_OPTIONS = [
  * be regenerated/revoked in the Invitations tab) independently of whether
  * the email was actually delivered.
  */
-export function InviteMemberDialog({ inviteOpen, inviting, canInviteAdmin, clinicName, onClose, onInvite, onSendEmail, onShared }: {
+export function InviteMemberDialog({ inviteOpen, inviting, canInviteAdmin, clinicName, onClose, onInvite, onShared }: {
   inviteOpen: boolean
   inviting: boolean
   canInviteAdmin: boolean
   clinicName: string
   onClose: () => void
   onInvite: (params: CreateInvitationParams) => Promise<InvitationResult | null>
-  onSendEmail: (invitationId: string, token: string) => Promise<InvitationResult | null>
   onShared: (invitationId: string) => void
 }) {
   const [inviteName, setInviteName] = useState("")
@@ -41,7 +40,6 @@ export function InviteMemberDialog({ inviteOpen, inviting, canInviteAdmin, clini
   const [expiryHours, setExpiryHours] = useState<number>(72)
   const [touched, setTouched] = useState(false)
   const [result, setResult] = useState<InvitationResult | null>(null)
-  const [sendingEmail, setSendingEmail] = useState(false)
 
   const nameError = touched && inviteName.trim().length < 2 ? "Enter the member's full name." : null
   const emailError = touched && !isValidEmail(inviteEmail.trim().toLowerCase()) ? "Enter a valid email address." : null
@@ -98,16 +96,7 @@ export function InviteMemberDialog({ inviteOpen, inviting, canInviteAdmin, clini
               result={result}
               recipientName={inviteName.trim() || result.invitation.email}
               clinicName={clinicName}
-              sendingEmail={sendingEmail}
-              onSendEmail={async (id, token) => {
-                setSendingEmail(true)
-                const sent = await onSendEmail(id, token)
-                setSendingEmail(false)
-                if (sent) setResult(sent)
-                return sent
-              }}
               onShared={onShared}
-              onEmailSent={(sent) => setResult(sent)}
             />
             <DialogFooter className="pt-4">
               <Button type="button" variant="primary" className="h-10 w-full pointer-coarse:h-11" onClick={handleClose}>

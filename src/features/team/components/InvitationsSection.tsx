@@ -1,5 +1,5 @@
 import * as React from "react"
-import { RefreshCw, Send, ShieldCheck } from "lucide-react"
+import { ChevronDown, RefreshCw, ShieldCheck } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { formatDateIN } from "@/shared/lib/date"
@@ -16,13 +16,6 @@ const STATUS_META: Record<InvitationStatus, { label: string; className: string }
   accepted: { label: "Accepted", className: "bg-success-soft text-success-text" },
   expired: { label: "Expired", className: "bg-surface-low text-text-muted" },
   revoked: { label: "Revoked", className: "bg-danger-soft text-danger-text" },
-}
-
-const DELIVERY_LABEL: Record<ClinicInvitation["last_delivery_status"], string> = {
-  not_attempted: "Not sent yet",
-  sent: "Emailed",
-  failed: "Email failed",
-  shared: "Shared manually",
 }
 
 interface InvitationsSectionProps {
@@ -59,6 +52,7 @@ export function InvitationsSection({
   onShareResult,
 }: InvitationsSectionProps) {
   const [revokeCandidate, setRevokeCandidate] = React.useState<string | null>(null)
+  const [expandedId, setExpandedId] = React.useState<string | null>(null)
 
   if (error) {
     return (
@@ -123,14 +117,56 @@ export function InvitationsSection({
                   {creator ? ` · Invited by ${creator}` : ""}
                 </p>
                 <p className="mt-0.5 text-xs text-text-muted">
-                  Delivery: {DELIVERY_LABEL[invitation.last_delivery_status]}
-                  {invitation.delivery_attempts > 0 ? ` (${invitation.delivery_attempts} attempt${invitation.delivery_attempts === 1 ? "" : "s"})` : ""}
-                  {invitation.last_delivery_at ? ` · ${formatDateIN(invitation.last_delivery_at)}` : ""}
+                  Created {formatDateIN(invitation.created_at)}
+                  {invitation.access_request_id ? " · From access request" : ""}
                 </p>
               </div>
               <span className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", meta.className)}>
                 {meta.label}
               </span>
+            </div>
+
+            <div className="mt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs text-text-muted"
+                aria-expanded={expandedId === invitation.id}
+                onClick={() => setExpandedId(expandedId === invitation.id ? null : invitation.id)}
+              >
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn("size-3.5 transition-transform duration-150 motion-reduce:transition-none", expandedId === invitation.id && "rotate-180")}
+                />
+                {expandedId === invitation.id ? "Hide details" : "View details"}
+              </Button>
+              {expandedId === invitation.id ? (
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg bg-surface-low/60 px-3 py-2.5 text-xs sm:grid-cols-4">
+                  <div>
+                    <dt className="text-text-muted">Created</dt>
+                    <dd className="mt-0.5 font-medium text-text">{formatDateIN(invitation.created_at)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-muted">Expires</dt>
+                    <dd className="mt-0.5 font-medium text-text">{formatDateIN(invitation.expires_at)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-muted">Accepted</dt>
+                    <dd className="mt-0.5 font-medium text-text">{invitation.accepted_at ? formatDateIN(invitation.accepted_at) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-muted">Revoked</dt>
+                    <dd className="mt-0.5 font-medium text-text">{invitation.revoked_at ? formatDateIN(invitation.revoked_at) : "—"}</dd>
+                  </div>
+                  {invitation.message ? (
+                    <div className="col-span-2 sm:col-span-4">
+                      <dt className="text-text-muted">Personal message</dt>
+                      <dd className="mt-0.5 font-medium whitespace-pre-line text-text">{invitation.message}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+              ) : null}
             </div>
 
             {canManageThis && status !== "accepted" ? (
@@ -180,12 +216,7 @@ export function InvitationsSection({
                         Revoke
                       </Button>
                     ) : null}
-                    {status === "pending" && invitation.last_delivery_status === "failed" ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-warning-text">
-                        <Send aria-hidden="true" className="size-3.5" />
-                        Email failed — share the new link manually
-                      </span>
-                    ) : null}
+
                   </>
                 )}
               </div>

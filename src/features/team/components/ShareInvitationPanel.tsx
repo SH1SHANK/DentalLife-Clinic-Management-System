@@ -2,108 +2,96 @@ import * as React from "react"
 import { Check, Copy, Mail, MessageCircle, Share2 } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Input } from "@/shared/ui/primitives/input"
-import { notifyError, notifySuccess } from "@/shared/lib/toast"
-import { tokenFromLink, type InvitationResult } from "../api/invitations.ts"
+import { notifySuccess } from "@/shared/lib/toast"
+import {
+  buildInvitationMessage,
+  invitationMailtoHref,
+  invitationWhatsAppHref,
+  type InvitationMessageInput,
+} from "@/shared/lib/invitation-message"
+import type { InvitationResult } from "../api/invitations.ts"
 
 interface ShareInvitationPanelProps {
   result: InvitationResult
   recipientName: string
   clinicName: string
-  sendingEmail: boolean
-  onSendEmail: (invitationId: string, token: string) => Promise<InvitationResult | null>
+  /** Called after the admin shares via any channel (list refresh). */
   onShared: (invitationId: string) => void
-  onEmailSent?: (result: InvitationResult) => void
 }
 
 /**
- * Post-creation sharing surface for an invitation link (Pass II WS11).
- * The same link works across channels; possession alone never grants
- * access — acceptance requires the verified invited email (server-side).
+ * Manual sharing surface for a freshly generated invitation link.
+ * DentalLife sends nothing itself: every action (copy, WhatsApp, email
+ * client, native share) runs on the administrator's device. The link is
+ * shown only here, immediately after creation/regeneration — tokens are
+ * stored solely as hashes, so older pending invitations are shared by
+ * generating a replacement link.
  */
 export function ShareInvitationPanel({
   result,
   recipientName,
   clinicName,
-  sendingEmail,
-  onSendEmail,
   onShared,
-  onEmailSent,
 }: ShareInvitationPanelProps) {
   const [copied, setCopied] = React.useState(false)
   const { link, invitation } = result
-  const roleLabel = invitation.role === "admin" ? "Administrator" : "Staff member"
+  const messageInput: InvitationMessageInput = {
+    recipientName,
+    clinicName,
+    role: invitation.role === "admin" ? "admin" : "staff",
+    link,
+    expiresAt: invitation.expires_at,
+    recipientEmail: invitation.email,
+  }
   const expires = new Date(invitation.expires_at).toLocaleDateString("en-IN", {
     timeZone: "Asia/Kolkata",
     day: "numeric",
     month: "short",
     year: "numeric",
   })
-  const shareText = [
-    `Hi ${recipientName}, you've been invited to join ${clinicName} on DentalLife as ${roleLabel}.`,
-    `Set up your account here: ${link}`,
-    `Please use your invited email address during setup. This invitation expires on ${expires}.`,
-  ].join("\n")
+  const message = buildInvitationMessage(messageInput)
 
-  const markShared = () => onShared(invitation.id)
-
-  async function copyLink() {
+  async function copyText(value: string, successMessage: string) {
     try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-      notifySuccess("Invitation link copied.")
-      markShared()
-      window.setTimeout(() => setCopied(false), 2000)
+      await navigator.clipboard.writeText(value)
+      notifySuccess(successMessage)
+      onShared(invitation.id)
+      return true
     } catch {
-      notifyError("Couldn't copy the link. Select it and copy manually.")
+      return false
     }
   }
 
+  async function copyLink() {
+    if (await copyText(link, "Invitation link copied.")) {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    }
+  }
+
+  async function copyMessage() {
+    await copyText(message, "Invitation message copied.")
+  }
+
   async function nativeShare() {
-    if (!navigator.share) return
+    if (!("share" in navigator)) return
     try {
-      await navigator.share({ title: `Join ${clinicName} on DentalLife`, text: shareText, url: link })
-      markShared()
+      await navigator.share({ title: `Join ${clinicName} on DentalLife`, text: message, url: link })
+      onShared(invitation.id)
     } catch {
       // User dismissed the share sheet — not an error.
     }
   }
 
-  async function emailLink() {
-    const token = tokenFromLink(link)
-    if (!token) {
-      notifyError("This invitation link can't be emailed. Copy and share it manually.")
-      return
-    }
-    const sent = await onSendEmail(invitation.id, token)
-    if (sent?.delivery === "sent") {
-      notifySuccess(`Invitation emailed to ${invitation.email}.`)
-      onEmailSent?.(sent)
-    } else if (sent?.delivery === "failed") {
-      notifyError("Email delivery failed. Share the link manually instead.")
-    } else {
-      notifyError("Email is not configured for this workspace. Share the link manually instead.")
-    }
-  }
-
-  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`
+  const canNativeShare = typeof navigator !== "undefined" && "share" in navigator
 
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-border bg-surface-low/60 px-4 py-3">
         <p className="text-sm leading-relaxed text-text-muted">
-          {result.delivery === "sent" ? (
-            <>
-              Emailed to <span className="font-medium text-text">{invitation.email}</span>. You can
-              also share the same link another way below.
-            </>
-          ) : (
-            <>
-              Share this one-time link with{" "}
-              <span className="font-medium text-text">{invitation.email}</span> ({roleLabel.toLowerCase()}).
-              It expires {expires}. Possession of the link alone doesn&rsquo;t grant access — the
-              recipient must verify the invited email during setup.
-            </>
-          )}
+          Share this one-time link with{" "}
+          <span className="font-medium text-text">{invitation.email}</span> — it expires {expires}.
+          DentalLife doesn&rsquo;t send it for you: use your own email, WhatsApp, or messaging app.
         </p>
       </div>
 
@@ -115,41 +103,35 @@ export function ShareInvitationPanel({
           className="min-w-0 flex-1 text-xs"
           onFocus={(e) => e.target.select()}
         />
-        <Button type="button" variant="secondary" className="h-10 shrink-0 pointer-coarse:h-11" onClick={() => void copyLink()}>
+        <Button type="button" variant="primary" className="h-10 shrink-0 pointer-coarse:h-11" onClick={() => void copyLink()}>
           {copied ? <Check data-icon="inline-start" aria-hidden="true" /> : <Copy data-icon="inline-start" aria-hidden="true" />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? "Copied" : "Copy invitation link"}
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-10 w-full pointer-coarse:h-11"
-          disabled={sendingEmail || result.delivery === "sent"}
-          loading={sendingEmail}
-          onClick={() => void emailLink()}
-        >
-          <Mail data-icon="inline-start" aria-hidden="true" />
-          {result.delivery === "sent" ? "Emailed" : "Send email"}
-        </Button>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Button asChild variant="outline" className="h-10 w-full pointer-coarse:h-11">
-          <a href={whatsappHref} target="_blank" rel="noreferrer" onClick={markShared}>
+          <a href={invitationWhatsAppHref(messageInput)} target="_blank" rel="noreferrer" onClick={() => onShared(invitation.id)}>
             <MessageCircle data-icon="inline-start" aria-hidden="true" />
-            WhatsApp
+            Share via WhatsApp
           </a>
         </Button>
-        {typeof navigator !== "undefined" && "share" in navigator ? (
+        <Button asChild variant="outline" className="h-10 w-full pointer-coarse:h-11">
+          <a href={invitationMailtoHref(messageInput)} onClick={() => onShared(invitation.id)}>
+            <Mail data-icon="inline-start" aria-hidden="true" />
+            Share via email
+          </a>
+        </Button>
+        {canNativeShare ? (
           <Button type="button" variant="outline" className="h-10 w-full pointer-coarse:h-11" onClick={() => void nativeShare()}>
             <Share2 data-icon="inline-start" aria-hidden="true" />
             Share…
           </Button>
-        ) : (
-          <Button type="button" variant="outline" className="h-10 w-full pointer-coarse:h-11" onClick={() => void copyLink()}>
-            <Share2 data-icon="inline-start" aria-hidden="true" />
-            Copy link
-          </Button>
-        )}
+        ) : null}
+        <Button type="button" variant="outline" className="h-10 w-full pointer-coarse:h-11" onClick={() => void copyMessage()}>
+          <Copy data-icon="inline-start" aria-hidden="true" />
+          Copy invitation message
+        </Button>
       </div>
     </div>
   )

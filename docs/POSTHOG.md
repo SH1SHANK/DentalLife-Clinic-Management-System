@@ -315,6 +315,13 @@ this is a staff-only authenticated workspace, analytics are
 anonymous (no identify, no person profiles), and the opt-outs
 above are the control surface.
 
+One environment caveat (verified in Phase 3): some client
+blockers also kill the SDK's web-vitals extension script by
+filename (`web-vitals.js`); the tunnel serves it correctly
+(HTTP 200), but blocked browsers simply lose vitals metrics —
+nothing else is affected. The fetch shim cannot cover
+script-tag loads.
+
 Starter dashboard queries (create insights from these in the
 HogQL editor; filter `properties.environment = 'production'`):
 

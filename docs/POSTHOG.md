@@ -780,8 +780,10 @@ suppressed when the denominator is < 20).
 ### Baseline classification (live read-back)
 
 - **Operational**: Production Health dashboard + `$exception`
-  insights (9 events); digest subscription 298438 (first delivery
-  completed); retention (plan default 12 mo, cleanup 2027-01-03);
+  insights (9 events); digest subscription 298438 (creation-test
+  delivery completed; first *scheduled* delivery not yet observed
+  at Phase 9 verification); retention (plan default 12 mo, cleanup
+  2027-01-03);
   privacy opt-outs (replay/heatmaps/console/perf-timing/dead-clicks
   off at both layers; `anonymize_ips=true`).
 - **Configured but awaiting data**: Product Adoption, Onboarding &
@@ -808,20 +810,23 @@ suppressed when the denominator is < 20).
 
 Registered definitions live in `docs/POSTHOG.md` (this section) and,
 where created, as *proposed* data-catalog metrics (never canonical
-until a human approves). Denominators are sessions unless stated.
+until a human approves). Four proposals were created in Phase 9
+(google/appointment/file/edge failures per day, sourced from their
+threshold insights) — they remain unapproved proposals. Denominators
+are sessions unless stated.
 
 | Metric | Definition | Denominator / notes | Status |
 | --- | --- | --- | --- |
 | Active workspace sessions | distinct `$session_id` with ≥1 workspace `$pageview` per day/week | absolute only (person DAU/WAU cannot exist by design) | Ready (insight 15536852 family), awaiting data |
 | Meaningful workspace activity | sessions with ≥1 registry event beyond preference/view-change alone | active sessions (also absolute) | Query-ready |
-| Calendar adoption | counts + per-session rates by `action`/`via`/`view` | active sessions | Ready; breakdowns added Phase 9 |
+| Calendar adoption | counts + per-session rates by `action`/`via`/`view` | active sessions | Ready; per-series breakdowns deferred (schema allows query-level breakdowns only — see fixes note) |
 | Command-palette adoption | `command_palette_used` opens by `trigger` | active sessions | Ready (opened ≠ used successfully) |
 | File management | `file_upload_completed` with `outcome=completed` only, by `input_source` | active sessions | Fixed Phase 9 (was counting failures as uploads) |
 | Onboarding completion | completions ÷ (completions + skips) — **count ratio, not person rate**; drop-off by `chapter`; skip by `at_step` | completions+skips | Ready with caveat (started re-fires on resume) |
 | First meaningful action | distribution by `action` (book/reschedule/visit/palette) | absolute only | Ready (palette/visit parity fixed Phase 9) |
 | Time-to-first-action | **Not computable** across identities by design | proxy requires a coarse `elapsed_bucket` prop — deferred, not fabricated | Blocked |
 | Exception rate | `$exception` ÷ active sessions; affected sessions = share with ≥1 | active sessions | Unblocked Phase 9 (env/release now attached to browser exceptions) |
-| Critical-operation failure rate | log outcomes `failure ÷ attempts` for `appointment.save` + `appointment.status_transition` | attempts (retries counted, labeled) | Logs insight added Phase 9 |
+| Critical-operation failure rate | log outcomes `failure ÷ attempts` for `appointment.save` + `appointment.status_transition` | attempts (retries counted, labeled) | Logs widget added to Production Health Phase 9; chart-style logs insight unavailable (InsightVizNode kinds exclude logs) — outcome counts query-ready via HogQL/logs views |
 | Google sync failures | `google.invitation` failure outcomes + edge `google-calendar` exceptions, absolute | no rate (retry subset is pre-failed) | Source attribution fixed Phase 9 |
 | File failures | `outcome=failed ÷ (completed+failed)` | genuine network/server failures only (validation/cancel silent by design) | Ready, labeled subset |
 | Uncertain/stale outcomes | `stale` (appointments) + `patient.save/uncertain` log absolutes | absolute only | Patient path instrumented Phase 9 |
@@ -845,10 +850,18 @@ prev-pathname, referring domains); survey marker is a constant
 device key set only after confirmed display; tunnel GET prefixes
 boundary-checked with dot-segments rejected and headers
 allowlisted. PostHog: file-upload insight filters
-`outcome=completed`; breakdowns added to calendar/directory/
-productivity/onboarding insights; redundant wizard dashboards
-removed; synthetic verification issues resolved where tooling
-allows.
+`outcome=completed` (was counting failures as uploads); support
+insight renamed honestly + breakdown by `source` added (calendar/
+directory/onboarding per-series breakdowns were rejected by the
+query schema — query-level only, would pollute multi-series
+insights — so they remain documented query-ready recommendations);
+redundant wizard dashboards 2509449/2509464 and their 14 insights
+deleted; a warn/error logs widget added to Production Health
+(chart-style logs insights are not constructible via InsightVizNode
+kinds); Edge-failures insight + ≥3/day alert added; the three
+source-scoped GitHub created alerts disabled (double-notification
+dedup — verified live with one synthetic issue); six synthetic
+verification issues plus the Phase 9 synthetic resolved.
 
 ### Release monitoring procedure (per release)
 
@@ -923,8 +936,10 @@ same change, per the no-stranded-flag rule). No other flags exist.
   inspected beyond enums).
 - Pre-hardening records (1 dev event with raw URL/referrer keys,
   4 log rows with raw `url.full` + timestamps, all benign values):
-  deletion attempted Phase 9 — outcome recorded in the handoff;
-  if the API cannot delete logs, they expire with retention.
+  no event/log deletion capability exists in the checked API/CLI
+  surface, so they expire with retention (first cleanup
+  2027-01-03); values were shape-verified benign (no query
+  strings, no identifier segments).
 - `$geoip_*` enrichment precision corrected: server-side fields
   include **4-decimal-place coordinates** (~11 m), city and postal
   code on every event; raw IP anonymized. No client-side removal
@@ -934,9 +949,12 @@ same change, per the no-stranded-flag rule). No other flags exist.
   no attribution, no network timing) is the approved Phase 3
   design; AGENTS.md + project opt-in now say so consistently.
   Broader performance capture remains opted out.
-- `is_ai_data_processing_approved` set to **false** (Phase 9):
-  no in-product AI feature is used; error-text AI summaries stay
-  off unless the owner explicitly approves.
+- `is_ai_data_processing_approved` reads **true** at project level
+  (org default) and the field is absent from the CLI
+  project-settings schema, so it cannot be flipped agent-side:
+  **owner UI step** to set false. Meanwhile no in-product AI
+  feature is used or enabled by us, and no person/clinical data
+  classes exist in PostHog to process.
 - `hog` OAuth breadth (~64 scopes incl. unused writes) flagged
   HIGH: remedy is owner re-authentication with narrower scopes —
   an owner step, not agent-actionable. Credentials remain

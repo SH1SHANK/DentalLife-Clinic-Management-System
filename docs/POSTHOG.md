@@ -203,7 +203,8 @@ URLs. `before_send` repeats the scrub for SDK-attached fields.
 
 Transport: browser payloads go through the Supabase-origin
 `posthog-tunnel` (token-validated, ingestion-path allowlist,
-1 MiB cap, nothing logged) because client blockers drop direct
+1 MiB cap, nothing logged, SDK headers forwarded so flag
+evaluation authenticates) because client blockers drop direct
 ingestion POSTs (verified `ERR_BLOCKED_BY_CLIENT`). No CSP host
 allowance is needed for ingestion. One observed blocker pattern
 also drops the SDK's canonical `/i/v0/e/` path at fetch level

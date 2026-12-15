@@ -77,12 +77,22 @@ Deno.serve((request) =>
     )
     const query = new URL(request.url).search
     if (query) upstreamUrl.search = query
+    // Forward the SDK's headers ( notably its flags authorization)
+    // minus hop-by-hop/Host; the body is forwarded byte-identical.
+    const forwardHeaders = new Headers()
+    for (const [key, value] of request.headers) {
+      const lower = key.toLowerCase()
+      if (lower === "host" || lower === "content-length" || lower === "connection") {
+        continue
+      }
+      forwardHeaders.set(key, value)
+    }
+    if (!forwardHeaders.has("content-type")) {
+      forwardHeaders.set("content-type", "application/json")
+    }
     const upstream = await fetch(upstreamUrl, {
       method: decision.method,
-      headers: {
-        "content-type":
-          request.headers.get("content-type") ?? "application/json",
-      },
+      headers: forwardHeaders,
       body: decision.method === "POST" ? bodyBuffer : undefined,
     })
     return new Response(upstream.body, {

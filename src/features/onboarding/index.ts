@@ -4,6 +4,7 @@ export {
   ONBOARDING_CUTOFF,
   completeOnboarding,
   consumeOnboardingJustAccepted,
+  peekOnboardingJustAccepted,
   getJoinedAt,
   getOnboardingState,
   isAutoEligibleForOnboarding,

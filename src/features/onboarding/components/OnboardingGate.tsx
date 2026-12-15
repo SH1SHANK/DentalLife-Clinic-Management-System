@@ -4,6 +4,7 @@ import { useAuth } from "@/features/auth"
 import { getCriticalOperationState, useCriticalOperationState } from "@/shared/lib/critical-operations"
 import {
   consumeOnboardingJustAccepted,
+  peekOnboardingJustAccepted,
   getJoinedAt,
   getOnboardingState,
   isAutoEligibleForOnboarding,
@@ -80,12 +81,14 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
     // drops to zero via the subscription above.
     if (criticalOps.localCount > 0) return
     if (getCriticalOperationState().localCount > 0) return
-    evaluatedForRef.current = userId
     let cancelled = false
     void (async () => {
       const state = getOnboardingState(userId)
-      // Consumed on read (also when `done`): the flag fires at most once.
-      const justAccepted = consumeOnboardingJustAccepted(userId)
+      // Peek only during evaluation: the flag is consumed once a
+      // decision is actually applied below, so a cancelled run
+      // (StrictMode double-effect in development, unmount) cannot
+      // eat it before the surviving run reads it.
+      const justAccepted = peekOnboardingJustAccepted(userId)
       // M1: a `done` marker can never be eligible again — skip the
       // joined_at fetch entirely (the flag above is still consumed).
       const joinedAt =
@@ -93,6 +96,10 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
           ? null
           : await getJoinedAt(userId).catch(() => null)
       if (cancelled || popstateLatchedRef.current) return
+      // Decision is being applied: latch this landing visit and
+      // consume the flag (fires at most once, also when `done`).
+      evaluatedForRef.current = userId
+      if (justAccepted) consumeOnboardingJustAccepted(userId)
       const eligible = isAutoEligibleForOnboarding({ state, justAccepted, joinedAt })
       setDecision(eligible ? "redirect" : "none")
     })()

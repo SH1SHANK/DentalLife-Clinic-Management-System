@@ -146,34 +146,17 @@ export function markOnboardingJustAccepted(userId: string | null | undefined): v
 }
 
 /**
- * Read-and-clear the just-accepted flag: true only when it names this
- * user and is at most JUST_ACCEPTED_TTL_MS old. A read for a DIFFERENT
- * user returns false WITHOUT clearing, so user B's gate evaluation on a
- * shared tab cannot destroy user A's pending flag; the matching user's
- * own read still consumes it (fires at most once, even when the marker
- * turns out to be `done`). Expired or unparseable values are cleared.
- * Legacy plain-userId values (pre-TTL builds, same tab) keep working:
- * a match consumes, a mismatch is left in place.
+ * Parse the just-accepted flag against a user id without side
+ * effects. `match` = names this user and is fresh; `mismatch` =
+ * names someone else (left untouched); `expired` = stale/future/
+ * malformed (safe to clear); `absent` = nothing stored. Legacy
+ * plain-userId values (pre-TTL builds, same tab) parse as match/
+ * mismatch with no timestamp.
  */
-export function consumeOnboardingJustAccepted(
-  userId: string | null | undefined,
-): boolean {
-  const id = normalizeUserId(userId)
-  if (!id) return false
-  let raw: string | null = null
-  try {
-    raw = window.sessionStorage.getItem(JUST_ACCEPTED_STORAGE_KEY)
-  } catch {
-    return false
-  }
-  if (raw === null) return false
-  const clear = () => {
-    try {
-      window.sessionStorage.removeItem(JUST_ACCEPTED_STORAGE_KEY)
-    } catch {
-      // Best effort; a stale flag also expires by timestamp.
-    }
-  }
+type JustAcceptedRead = "match" | "mismatch" | "expired" | "absent"
+
+function readJustAcceptedFlag(raw: string | null, id: string): JustAcceptedRead {
+  if (raw === null) return "absent"
   type JustAcceptedFlag = { userId?: unknown; at?: unknown }
   let parsed: JustAcceptedFlag | null = null
   try {
@@ -183,8 +166,6 @@ export function consumeOnboardingJustAccepted(
     // Legacy plain-userId format below.
   }
   if (!parsed) {
-    // Legacy plain-userId value (or a JSON string of one). A mismatch
-    // is left in place: it may belong to another user on this tab.
     let legacyId = raw
     try {
       const value: unknown = JSON.parse(raw)
@@ -192,25 +173,70 @@ export function consumeOnboardingJustAccepted(
     } catch {
       // Plain (non-JSON) legacy text: compare as-is.
     }
-    if (legacyId === id) {
-      clear()
-      return true
-    }
-    return false
+    return legacyId === id ? "match" : "mismatch"
   }
   const flaggedUserId = typeof parsed.userId === "string" ? parsed.userId : null
-  const flaggedAt = typeof parsed.at === "number" && Number.isFinite(parsed.at) ? parsed.at : null
-  if (!flaggedUserId || flaggedAt === null) {
-    clear()
-    return false
-  }
+  const flaggedAt =
+    typeof parsed.at === "number" && Number.isFinite(parsed.at) ? parsed.at : null
+  if (!flaggedUserId || flaggedAt === null) return "expired"
   if (flaggedAt > Date.now() || Date.now() - flaggedAt > JUST_ACCEPTED_TTL_MS) {
-    clear()
-    return false
+    return "expired"
   }
-  if (flaggedUserId !== id) return false
-  clear()
-  return true
+  return flaggedUserId === id ? "match" : "mismatch"
+}
+
+function readRawJustAcceptedFlag(): string | null {
+  try {
+    return window.sessionStorage.getItem(JUST_ACCEPTED_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function clearJustAcceptedFlag(): void {
+  try {
+    window.sessionStorage.removeItem(JUST_ACCEPTED_STORAGE_KEY)
+  } catch {
+    // Best effort; a stale flag also expires by timestamp.
+  }
+}
+
+/**
+ * Non-destructive read: true when a fresh flag names this user. The
+ * gate peeks during eligibility evaluation and only consumes once
+ * it actually applies a decision, so a cancelled evaluation (e.g.
+ * StrictMode's development double-effect) cannot eat the flag.
+ */
+export function peekOnboardingJustAccepted(
+  userId: string | null | undefined,
+): boolean {
+  const id = normalizeUserId(userId)
+  if (!id) return false
+  return readJustAcceptedFlag(readRawJustAcceptedFlag(), id) === "match"
+}
+
+/**
+ * Read-and-clear the just-accepted flag: true only when it names
+ * this user and is fresh. A read for a DIFFERENT user returns false
+ * WITHOUT clearing, so user B's gate evaluation on a shared tab
+ * cannot destroy user A's pending flag; the matching user's own
+ * read still consumes it (fires at most once, even when the marker
+ * turns out to be `done`). Expired values are cleared.
+ */
+export function consumeOnboardingJustAccepted(
+  userId: string | null | undefined,
+): boolean {
+  const id = normalizeUserId(userId)
+  if (!id) return false
+  const raw = readRawJustAcceptedFlag()
+  if (raw === null) return false
+  const read = readJustAcceptedFlag(raw, id)
+  if (read === "match") {
+    clearJustAcceptedFlag()
+    return true
+  }
+  if (read === "expired") clearJustAcceptedFlag()
+  return false
 }
 
 // joined_at is immutable for a membership, so a resolved value may be

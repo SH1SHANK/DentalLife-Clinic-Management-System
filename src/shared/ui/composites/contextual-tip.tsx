@@ -6,6 +6,11 @@ import {
   type MessageCategory,
   type MessageSurface,
 } from "@/shared/lib/messages"
+import {
+  getFeatureFlagServerSnapshot,
+  getFeatureFlagSnapshot,
+  subscribeFeatureFlags,
+} from "@/shared/lib/telemetry-emit"
 import { cn } from "@/shared/lib/utils"
 
 const CATEGORY_ICONS: Record<MessageCategory, React.ReactNode> = {
@@ -110,6 +115,16 @@ interface ContextualTipProps {
  */
 export function ContextualTip({ surface, permission, dismissScopeId, intervalMs = 12_000, paused = false, className }: ContextualTipProps) {
   const reducedMotion = usePrefersReducedMotion()
+  // Phase 5 kill switch (`guided-discovery-tips`, binary 100%/0%):
+  // explicit false hides every tip without a redeploy; unknown or
+  // unloaded keeps the status quo (tips on) so a PostHog outage
+  // never changes the workspace on its own.
+  const featureFlags = React.useSyncExternalStore(
+    subscribeFeatureFlags,
+    getFeatureFlagSnapshot,
+    getFeatureFlagServerSnapshot,
+  )
+  const tipsEnabled = featureFlags["guided-discovery-tips"] !== false
   const [hovered, setHovered] = React.useState(false)
   const [focused, setFocused] = React.useState(false)
   const [dismissedIds, setDismissedIds] = React.useState<ReadonlySet<string>>(() =>
@@ -154,7 +169,7 @@ export function ContextualTip({ surface, permission, dismissScopeId, intervalMs 
     setCurrent(selectVisibleTip(surface, permission, nextDismissedIds))
   }
 
-  if (!current) return null
+  if (!current || !tipsEnabled) return null
 
   return (
     <div

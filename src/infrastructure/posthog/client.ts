@@ -2,6 +2,7 @@ import type { PostHogInterface } from "posthog-js"
 import { posthogConfig } from "../../shared/config/env.ts"
 import { scrubText } from "../observability-scrub.ts"
 import {
+  FEATURE_FLAGS_EVENT,
   PREFERENCE_CHANGED_EVENT,
   ROUTE_VIEW_EVENT,
   TELEMETRY_EVENT,
@@ -189,6 +190,8 @@ function ensureClient(): Promise<PostHogInterface | null> {
       posthog.register(superProperties())
       client = posthog
       installGlobalErrorHandlers()
+      publishFeatureFlags(posthog)
+      posthog.onFeatureFlags(() => publishFeatureFlags(posthog))
       if (import.meta.env.DEV) {
         // Development-only transmission proof for the foundation
         // verification; production builds never auto-fire this.
@@ -466,10 +469,49 @@ export async function resetTelemetryIdentity(): Promise<void> {
   }
 }
 
-/** No feature flags are approved in Phase 1; this always returns false. */
-export type TelemetryFlagKey = never
+/**
+ * Publish the current flag values to the UI-layer cache
+ * (telemetry-emit). Only boolean flags are forwarded; the cache
+ * snapshot identity changes only on actual value changes.
+ */
+const KNOWN_FLAG_KEYS: readonly TelemetryFlagKey[] = ["guided-discovery-tips"]
 
-export function isTelemetryFlagEnabled(_key: TelemetryFlagKey): boolean {
-  void _key
-  return false
+function publishFeatureFlags(posthog: PostHogInterface): void {
+  try {
+    const clean: Record<string, boolean> = {}
+    for (const key of KNOWN_FLAG_KEYS) {
+      const value = posthog.isFeatureEnabled(key)
+      if (typeof value === "boolean") clean[key] = value
+    }
+    window.dispatchEvent(
+      new CustomEvent(FEATURE_FLAGS_EVENT, { detail: { flags: clean } }),
+    )
+  } catch {
+    // Flag publishing must never break the app.
+  }
+}
+
+/**
+ * Phase 5 live flags. `guided-discovery-tips` is a binary kill
+ * switch (100%/0%): anonymous rotating identities make percentage
+ * rollouts unsafe, so rollout is all-or-nothing by design.
+ */
+export type TelemetryFlagKey = "guided-discovery-tips"
+
+/**
+ * Synchronous flag read for non-React callers. Returns `fallback`
+ * when the client is not ready or evaluation is unavailable —
+ * callers pass the status-quo behavior as the fallback, so a
+ * PostHog outage never changes the app on its own.
+ */
+export function isTelemetryFlagEnabled(
+  key: TelemetryFlagKey,
+  fallback = false,
+): boolean {
+  if (!client) return fallback
+  try {
+    return client.isFeatureEnabled(key, { defaultValue: fallback })
+  } catch {
+    return fallback
+  }
 }

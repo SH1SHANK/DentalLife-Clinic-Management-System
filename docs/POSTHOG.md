@@ -334,6 +334,55 @@ HogQL editor; filter `properties.environment = 'production'`):
   reschedule/resize completions by `via`.
 - Search health: `patient_search_performed` by `result_bucket`.
 
+## Phase 4 — dashboards, insights, cohorts (assessed: none)
+
+Five dashboards created 2026-12-15 via the `hog` CLI
+(typed trends queries verified before saving; every tile
+re-run clean via `dashboard-insights-run`). All insights use
+`-30d` default range and, for product events, an
+`environment = production` filter. Counts are always visible
+alongside any breakdown — at single-clinic scale, percentages
+without denominators mislead.
+
+- **Production Health** (dashboard 2511165): errors over time by
+  source; errors by release; critical workflow failures
+  (appointments/files/google/auth sources); errors by normalized
+  route; Edge errors by function (Google Calendar share =
+  integration health). Exception tiles are deliberately NOT
+  environment-filtered (Edge events carry no environment
+  property; synthetic test errors from 2026-12-15 are included
+  and labeled in the insight description).
+- **Product Adoption** (2511168): workspace sessions (distinct
+  `$session_id` on $pageview — the honest active-use proxy
+  under anonymous identities), pageviews by route class,
+  calendar interactions, directory/clinical workflow counts,
+  productivity feature counts.
+- **Onboarding & Activation** (2511171): stage counts
+  (started / step completions / skipped / completed) and
+  first-workspace-action breakdown, plus a text tile recording
+  the identity caveat: stage counts, not a person funnel.
+  Role-based activation is unavailable by design — role is
+  never sent (the single super-admin role would identify a
+  person).
+- **Performance** (2511175): LCP p75 by route and by release,
+  INP p75 trend, CLS p75 trend on `$web_vitals` events.
+  Tiles populate as real browsers (without vitals-script
+  blockers) accumulate data.
+- **Support & Feedback** (2511179): support-request and
+  help-surface counts, plus a text tile recording what is
+  deliberately not instrumented (surveys, free-text feedback,
+  resolution states — no privacy-reviewed structured source).
+
+**Cohorts: none created.** PostHog cohorts are person-based;
+this project sends no person profiles (`person_profiles:
+"never"`, memory-only anonymous ids rotating per session), so
+person cohorts ("newly activated users" etc.) would be empty
+by construction. Revisit only if a future phase deliberately
+introduces identified analytics under a new privacy review.
+
+The pre-existing wizard dashboards/insights (generic templates
+from project setup) were left untouched.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,
@@ -343,6 +392,6 @@ HogQL editor; filter `properties.environment = 'production'`):
 - Optional: `hog ci setup --scope error_tracking:write` plus org
   admin approval, if source maps should upload from CI instead of
   the local deploy machine.
-- Optional: build the starter dashboard from the Phase 3 queries
-  above (insights are environment-filtered; keep the
-  `environment = 'production'` filter on every tile).
+- Optional: refine the Phase 4 dashboards/insight tiles in the
+  UI (descriptions are hidden on dashboards; tile layout is on
+  the 12-column grid).

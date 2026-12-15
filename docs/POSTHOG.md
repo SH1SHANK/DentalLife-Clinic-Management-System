@@ -513,6 +513,85 @@ the extension script by filename); the tunnel serves the
 extension correctly (HTTP 200) and real visible browsers will
 report LCP/CLS/INP normally.
 
+## Phase 7 — logs, tracing, alerts & automated operations
+
+**Logs (browser, native captureLog).** Operational boundaries emit
+structured records via `logTelemetry()` (client) or the log emitter
+(UI-layer callers). Body is a static operation name; attributes are
+allowlisted standard fields only: `service`, `environment`,
+`release`, `operation`, `outcome`, and optionally `error_class`
+(allowlisted shape), `diagnostic_id`, `duration_bucket` (coarse
+buckets, never raw timings), `source`. Console capture is off in
+SDK config and project settings; the SDK `beforeSend` scrubs again
+at the boundary. Wired boundaries: appointment save + status
+transition (success/conflict/stale/failure with duration bucket),
+Google invitation retries (sent/busy/stale/failure), file
+finalize genuine failures, and unexpected session lifecycle
+transitions (expired/blocked only — routine sign-outs are not
+logged). Edge Functions still report through the REST adapter
+(`$exception` + structured custom events) rather than the Logs
+product OTLP pipeline — one ingestion path per runtime, queryable
+either way in PostHog. The tunnel accepts `POST /i/v1/logs`: the
+SDK logs transport carries the project token as a `?token=`
+query param (not in the OTLP body), so the tunnel validates the
+body token or the query token — exact match either way.
+
+**Tracing/APM: not adopted.** The browser SDK's performance capture
+is vitals-only (Phase 3); network-timing events stay off because
+they carry request URLs. No OpenTelemetry spans are emitted from
+browser or Edge — at single-clinic scale, structured operation
+logs + exception issues answer the questions we actually have
+without a tracing framework. Revisit only if multi-service
+latency diagnosis becomes a real need.
+
+**Alerts inventory** (inspected before creating; no duplicates):
+
+- Error-tracking GitHub alerts (Phase 2): created / reopened /
+  spiking + created scoped to `appointments`, `files`, `google`.
+  Delivery verified in Phase 7: a synthetic `source=google`
+  failure created GitHub issue #11. (The alert functions'
+  `repository` input expects the bare repo name; an
+  `owner/repo` value double-prefixes and 404s — all six alerts
+  carry the bare name.)
+- Insight threshold alerts (Phase 7, daily, owner subscribed):
+  Google failures ≥1/day, appointment mutation failures ≥3/day,
+  file failures ≥3/day (insights 15540080 / 15540095 / 15540098).
+- Log alerts: blocked on the `logs:write` OAuth scope — owner
+  runs `hog auth add logs:write`, then creates error-level log
+  alerts by operation (e.g. `google.invitation` outcome!=success)
+  in Error Tracking → Alerts.
+
+**Digest**: weekly email subscription (id 298438) of the
+Production Health dashboard to the owner-nominated inbox; test
+delivery completed on creation. No custom background jobs.
+
+**Uptime**: `.github/workflows/uptime.yml` checks the frontend
+and tunnel reachability every 30 minutes (best-effort GitHub
+cron), opening/updating/closing a single GitHub incident issue.
+PostHog telemetry alone cannot prove availability during a total
+outage — this remains the external tripwire.
+
+**Workflows evaluation**: PostHog Workflows were assessed for
+replacing the support-notify Edge Function and alert glue; the
+existing DB-trigger → Edge Function path was kept (single-purpose,
+no sensitive data in the trigger path, no loop risk: the webhook
+fires once per row change and never re-enters PostHog alerting).
+
+**Triage procedure** (solo developer):
+
+1. Start from the GitHub alert issue or the weekly digest link.
+2. Open the issue in PostHog Error Tracking; check `source`,
+   `release`, route template, and diagnostic id — match the
+   release to the deploy (`git log` on the tag) before theorizing.
+3. Correlate with Logs (operation/outcome/duration_bucket) for
+   the minutes around first_seen.
+4. Fix forward or roll back (Pages previous deployment / EF
+   redeploy); mark the PostHog issue resolved only after the fix
+   release is live — reopened alerts then watch for regressions.
+5. Clinic Super Admins have no role in this loop (developer-only
+   PostHog/Supabase access); staff-visible surface stays the
+   in-app diagnostic report + support inbox.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,
@@ -525,6 +604,9 @@ report LCP/CLS/INP normally.
 - Support notifications: add the Vault + Edge secrets listed in
   the Phase 6 section, then send one test request from the app
   to confirm the developer email arrives.
+- Log alerts: run `hog auth add logs:write` (browser approval),
+  then create error-level log alerts by operation (see Phase 7
+  section) if digest + issue alerts prove too noisy or too quiet.
 - Optional: refine the Phase 4 dashboards/insight tiles in the
   UI (descriptions are hidden on dashboards; tile layout is on
   the 12-column grid).

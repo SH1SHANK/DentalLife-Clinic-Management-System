@@ -317,6 +317,9 @@ describe("repository scan", () => {
   const exempt = new Set([
     "tests/guard/test-environment.ts",
     "tests/integration/test-environment-guard.test.ts",
+    // Uptime tripwire only: probes tunnel reachability with an empty
+    // POST (token validation rejects it); never reads or writes data.
+    ".github/workflows/uptime.yml",
   ])
   const hostedPattern = /(?:[a-z0-9-]+\.)+supabase\.(?:co|com)\b/i
 

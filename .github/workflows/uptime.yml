@@ -1,0 +1,53 @@
+name: Uptime check
+
+# External availability signal (PostHog telemetry cannot prove the app
+# is up during a total outage). GitHub scheduled workflows are
+# best-effort and can be delayed; this is a tripwire, not an SLA.
+# Failures open (or update) a single GitHub issue; recovery closes it.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check frontend
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 https://dentallife-hospital-management-system.pages.dev/ || echo 000)
+          echo "frontend HTTP $code"
+          if [ "$code" != "200" ]; then echo "FRONTEND_DOWN=$code" >> "$GITHUB_ENV"; fi
+
+      - name: Check PostHog tunnel reachability
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 -X POST -H "Content-Type: application/json" -H "Origin: https://dentallife-hospital-management-system.pages.dev" -d '{}' https://ivuxbezewdyteqzeizvx.supabase.co/functions/v1/posthog-tunnel/i/v0/e || echo 000)
+          echo "tunnel HTTP $code (401/token rejection = tunnel alive)"
+          if [ "$code" = "000" ]; then echo "TUNNEL_DOWN=1" >> "$GITHUB_ENV"; fi
+
+      - name: Open or update incident issue
+        if: env.FRONTEND_DOWN || env.TUNNEL_DOWN
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --search "Uptime check failing in:title" --state open --json number --jq '.[0].number' || true)
+          if [ -z "$existing" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Uptime check failing" --body "Automated uptime check failed (frontend: ${FRONTEND_DOWN:-ok}, tunnel: ${TUNNEL_DOWN:-ok}). Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Still failing at $(date -u +%FT%TZ). Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
+
+      - name: Auto-close recovered incident
+        if: success() && !env.FRONTEND_DOWN && !env.TUNNEL_DOWN
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --search "Uptime check failing in:title" --state open --json number --jq '.[0].number' || true)
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Uptime check passing again ($(date -u +%FT%TZ))."
+          fi

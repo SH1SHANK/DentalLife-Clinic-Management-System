@@ -927,6 +927,14 @@ export type Database = {
           occurred_at: string
         }[]
       }
+      file_cleanup_status: {
+        Args: Record<string, never>
+        Returns: {
+          last_run_at: string | null
+          last_status: string | null
+          active: boolean
+        }[]
+      }
       regenerate_clinic_invitation: {
         Args: { p_invitation_id: string }
         Returns: Json

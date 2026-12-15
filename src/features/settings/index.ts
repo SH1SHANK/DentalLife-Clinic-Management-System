@@ -1,4 +1,9 @@
-export { getGoogleCalendarStatus, type GoogleCalendarConnection } from "./api/settings.ts"
+export {
+  getFileCleanupStatus,
+  getGoogleCalendarStatus,
+  type FileCleanupStatus,
+  type GoogleCalendarConnection,
+} from "./api/settings.ts"
 export {
   DEFAULT_CLINIC_SETTINGS,
   loadClinicSettings,

@@ -13,6 +13,7 @@ import { isValidPhoneNumber, type CountryCode } from "libphonenumber-js/min"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { useAuth } from "@/features/auth"
 import {
+  getFileCleanupStatus,
   getGoogleCalendarStatus,
   loadClinicSettings,
   settingsKeys,
@@ -36,7 +37,7 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select"
 import { Spinner } from "@/shared/ui/primitives/spinner"
-import { CLINIC_TIMEZONE } from "@/shared/lib/date"
+import { CLINIC_TIMEZONE, formatKolkataDateTime } from "@/shared/lib/date"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
 import { isSupabaseConfigured, sentryConfig } from "@/shared/config/env"
 import {
@@ -101,6 +102,12 @@ export function AdministrationTab() {
     },
     enabled: authState.status === "ready",
     ...settingsPolicy,
+  })
+  const cleanupQuery = useQuery({
+    queryKey: [...settingsKeys.all(identity), "file-cleanup"],
+    queryFn: getFileCleanupStatus,
+    enabled: authState.status === "ready",
+    staleTime: 60_000,
   })
   const clinicQuery = useQuery({
     queryKey: settingsKeys.clinic(identity),
@@ -251,8 +258,9 @@ export function AdministrationTab() {
       "DentalLife diagnostics (sanitised)",
       `Environment: ${import.meta.env.MODE}`,
       `Platform: ${platform}`,
-      `Google Calendar: ${statusQuery.isPending ? "checking" : connection?.connected ? "connected" : "not connected"}`,
+      `Google Calendar: ${statusQuery.isPending ? "checking" : connection?.connected ? "connected" : (connection?.state ?? "not connected")}`,
       `Error reporting: ${sentryStatus === null ? "checking" : !sentryStatus.configured ? "not configured" : sentryStatus.initialized ? "active" : "configured, not initialised"} (release: ${sentryConfig.release ?? "not set"})`,
+      `File cleanup sweep: ${cleanupQuery.data ? `${cleanupQuery.data.active ? "active" : "paused"}${cleanupQuery.data.lastRunAt ? `, last ran ${cleanupQuery.data.lastRunAt}` : ""}` : "not scheduled"} (last status: ${cleanupQuery.data?.lastStatus ?? "unknown"})`,
       `Passkeys in this browser: ${typeof window !== "undefined" && "PublicKeyCredential" in window ? "supported" : "not supported"}`,
     ]
     void navigator.clipboard?.writeText(lines.join("\n")).then(() => notifySuccess("Diagnostic summary copied."))
@@ -580,7 +588,15 @@ export function AdministrationTab() {
               {import.meta.env.MODE === "production" ? "Production" : "Development"}
             </ValueRow>
             <ValueRow label="Google Calendar integration">
-              {statusQuery.isPending ? "Checking…" : connection?.connected ? "Connected" : "Not connected"}
+              {statusQuery.isPending
+                ? "Checking…"
+                : connection?.connected
+                  ? "Connected"
+                  : connection?.state === "needs_reauth"
+                    ? "Needs reconnecting"
+                    : connection?.state === "degraded"
+                      ? "Connection problem"
+                      : "Not connected"}
             </ValueRow>
             <ValueRow label="Error reporting">
               {sentryStatus === null
@@ -590,6 +606,17 @@ export function AdministrationTab() {
                   : sentryStatus.initialized
                     ? "Active"
                     : "Configured (not initialised)"}
+            </ValueRow>
+            <ValueRow label="File cleanup sweep">
+              {cleanupQuery.isPending
+                ? "Checking…"
+                : !cleanupQuery.data
+                  ? "Not scheduled"
+                  : `${cleanupQuery.data.active ? "Active" : "Paused"}${
+                      cleanupQuery.data.lastRunAt
+                        ? ` · last ran ${formatKolkataDateTime(cleanupQuery.data.lastRunAt)} (${cleanupQuery.data.lastStatus ?? "unknown"})`
+                        : " · not run yet"
+                    }`}
             </ValueRow>
             <ValueRow label="Reporting release">
               {sentryConfig.release ?? "Not set"}

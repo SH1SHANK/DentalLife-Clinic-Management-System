@@ -1,4 +1,3 @@
-import { OAuth2Client } from "google-auth-library"
 import {
   configuredClinicGoogleEmail,
   logEvent,
@@ -17,18 +16,6 @@ const eventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/even
  * configuration, rotated by replacing the secret. Staff Google sign-in
  * (Supabase Auth) is a completely separate flow.
  */
-function oauthClient() {
-  return new OAuth2Client({
-    clientId: requiredEnv("GOOGLE_CLIENT_ID"),
-    clientSecret: requiredEnv("GOOGLE_CLIENT_SECRET"),
-    transporterOptions: { timeout: 15_000 },
-  })
-}
-
-export function googleConnectionStatus() {
-  return { connected: Boolean(Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim()) }
-}
-
 /** The stored refresh token was rejected (revoked, Testing-mode 7-day
  *  expiry, or the 100-token-per-client limit). Retrying cannot help;
  *  the owner must run the consent flow again and replace the secret. */
@@ -36,23 +23,90 @@ export class GoogleNeedsReauthError extends Error {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+let cachedAccessToken: { value: string; expiresAt: number } | null = null
+let cachedStatus: { at: number; value: GoogleConnectionStatus } | null = null
+
+export type GoogleConnectionStatus = {
+  connected: boolean
+  state: "connected" | "needs_reauth" | "degraded" | "not_configured"
+}
+
+async function fetchAccessTokenOnce(): Promise<string> {
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: requiredEnv("GOOGLE_CLIENT_ID"),
+      client_secret: requiredEnv("GOOGLE_CLIENT_SECRET"),
+      refresh_token: requiredEnv("GOOGLE_REFRESH_TOKEN"),
+      grant_type: "refresh_token",
+    }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const payload = (await response.json().catch(() => null)) as {
+    access_token?: string
+    expires_in?: number
+    error?: string
+  } | null
+  if (!response.ok || !payload?.access_token) {
+    if (payload?.error === "invalid_grant") {
+      throw new GoogleNeedsReauthError(
+        "Google refresh token rejected (invalid_grant).",
+      )
+    }
+    throw new Error(`Google token request failed (${response.status}).`)
+  }
+  cachedAccessToken = {
+    value: payload.access_token,
+    expiresAt: Date.now() + (payload.expires_in ?? 3600) * 1000,
+  }
+  return payload.access_token
+}
+
+/**
+ * Connection status performs a real refresh-token exchange (cached
+ * 60s): mere secret presence reported "connected" for dead tokens,
+ * and periodic use also keeps the token inside Google's 6-month
+ * inactivity revocation window. Access tokens are cached until 60s
+ * before expiry so invites do not re-exchange per call.
+ */
+export async function googleConnectionStatus(): Promise<GoogleConnectionStatus> {
+  if (!Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim()) {
+    return { connected: false, state: "not_configured" }
+  }
+  if (cachedStatus && Date.now() - cachedStatus.at < 60_000) {
+    return cachedStatus.value
+  }
+  let value: GoogleConnectionStatus
+  try {
+    await accessToken()
+    value = { connected: true, state: "connected" }
+  } catch (error) {
+    value = error instanceof GoogleNeedsReauthError
+      ? { connected: false, state: "needs_reauth" }
+      : { connected: false, state: "degraded" }
+    if (value.state === "needs_reauth") {
+      logEvent("warn", "google_needs_reauth")
+    }
+  }
+  cachedStatus = { at: Date.now(), value }
+  return value
+}
+
 async function accessToken(): Promise<string> {
-  const client = oauthClient()
-  client.setCredentials({ refresh_token: requiredEnv("GOOGLE_REFRESH_TOKEN") })
+  if (
+    cachedAccessToken &&
+    cachedAccessToken.expiresAt > Date.now() + 60_000
+  ) {
+    return cachedAccessToken.value
+  }
   let lastError: unknown
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const { token } = await client.getAccessToken()
-      if (!token) throw new Error("No Google access token.")
-      return token
+      return await fetchAccessTokenOnce()
     } catch (error) {
       lastError = error
-      const message = error instanceof Error ? error.message : ""
-      if (/invalid_grant/i.test(message)) {
-        throw new GoogleNeedsReauthError(
-          "Google refresh token rejected (invalid_grant).",
-        )
-      }
+      if (error instanceof GoogleNeedsReauthError) throw error
       if (attempt < 2) {
         await sleep(500 * 2 ** attempt + Math.floor(Math.random() * 250))
       }

@@ -22,7 +22,7 @@ Deno.serve((request) =>
 
     const body = parsed.data
     if (body.action === "status") {
-      return json(request, googleConnectionStatus(), 200, requestId)
+      return json(request, await googleConnectionStatus(), 200, requestId)
     }
     const status = await invite(admin, body.appointmentId, body.updatedAt)
     return json(request, { status }, 200, requestId)

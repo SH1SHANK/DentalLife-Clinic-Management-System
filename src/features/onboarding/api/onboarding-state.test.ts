@@ -3,6 +3,7 @@ import {
   ONBOARDING_CUTOFF,
   completeOnboarding,
   consumeOnboardingJustAccepted,
+  peekOnboardingJustAccepted,
   getJoinedAt,
   getOnboardingState,
   isAutoEligibleForOnboarding,
@@ -97,6 +98,16 @@ describe("just-accepted session flag", () => {
     // on a shared tab; A's own read still consumes it exactly once.
     expect(consumeOnboardingJustAccepted(USER_A)).toBe(true)
     expect(consumeOnboardingJustAccepted(USER_A)).toBe(false)
+
+    // Peek is non-destructive: match/mismatch/expired mirror consume
+    // reads without clearing, so a cancelled gate evaluation cannot
+    // eat the flag before the surviving run consumes it.
+    markOnboardingJustAccepted(USER_A)
+    expect(peekOnboardingJustAccepted(USER_A)).toBe(true)
+    expect(peekOnboardingJustAccepted(USER_A)).toBe(true)
+    expect(peekOnboardingJustAccepted(USER_B)).toBe(false)
+    expect(consumeOnboardingJustAccepted(USER_A)).toBe(true)
+    expect(peekOnboardingJustAccepted(USER_A)).toBe(false)
   })
 
   test("expired just-accepted flags are cleared and fail closed", () => {

@@ -74,9 +74,12 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
     setGoogleBusy(true)
     try {
       const typedEmail = signInForm.getValues("email")?.trim()
+      const userTypedEmail = signInForm.formState.dirtyFields.email === true
       const res = await signInWithGoogle(undefined, {
         prompt: "select_account",
-        loginHint: typedEmail ? typedEmail : undefined,
+        // Only an email typed in this session becomes a login hint;
+        // a prefilled (remembered/reauth) address stays local.
+        loginHint: userTypedEmail && typedEmail ? typedEmail : undefined,
       })
       if (!res.ok) {
         setFormError(res.message)

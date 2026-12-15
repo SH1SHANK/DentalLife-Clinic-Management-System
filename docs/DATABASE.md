@@ -103,8 +103,9 @@ scheduled ──transition_appointment_status──▶ completed | no_show | can
 scheduled ──complete_appointment_with_visit──▶ completed (+ visit, atomic)
 scheduled ──create_visit(linked)──▶ completed (+ visit, atomic, unless cancelled)
 scheduled ──save_appointment_tx(edit)──▶ scheduled (reschedule; same patient only)
-cancelled ──▶ scheduled        (reinstate; trigger-enforced)
-no_show   ──▶ scheduled        (reinstate; trigger-enforced)
+cancelled ──▶ scheduled        (trigger permits, but NO RPC path exposes it today:
+                                  transition_appointment_status rejects 'scheduled' as a target)
+no_show   ──▶ scheduled        (same — reinstatement is not currently reachable)
 completed ──▶ (terminal; no outgoing transitions)
 ```
 

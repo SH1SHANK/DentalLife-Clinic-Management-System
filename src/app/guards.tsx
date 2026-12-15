@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router"
 import {
   AccessStatusScreen,
@@ -10,7 +10,15 @@ import {
   type Capability,
 } from "@/features/auth"
 import { notifyError } from "@/shared/lib/toast"
+import { getCriticalOperationState } from "@/shared/lib/critical-operations"
 import { Button } from "@/shared/ui/primitives/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog"
 import { LoadingState } from "@/shared/ui/composites/loading-state"
 import { ErrorPage } from "@/shared/ui/composites/error-page"
 import { classifyError } from "@/shared/lib/error-kind"
@@ -52,6 +60,56 @@ function ShellSkeleton() {
   )
 }
 
+/**
+ * Reauthentication overlay for a suspended workspace. Reuses the normal
+ * sign-in form (email/password, passkey, Google) in panel presentation.
+ * Escape and outside interaction never dismiss it: the only exits are a
+ * successful same-user sign-in (resume), a different/blocked identity
+ * (destroy), or the explicit discard action below.
+ */
+function ReauthenticationOverlay({
+  initialEmail,
+  onDiscard,
+}: {
+  initialEmail?: string
+  onDiscard: () => void
+}) {
+  return (
+    <Dialog open onOpenChange={() => {}}>
+      <DialogContent
+        showCloseButton={false}
+        overlayClassName="bg-background/95 backdrop-blur-sm"
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>Your session expired</DialogTitle>
+          <DialogDescription>
+            Sign in again to continue where you left off. Unsaved work stays on
+            this screen.
+          </DialogDescription>
+        </DialogHeader>
+        <LoginCard presentation="panel" initialEmail={initialEmail} />
+        <div className="border-t border-border pt-4">
+          <p className="text-sm leading-relaxed text-text-muted">
+            Signing in with a different account discards the work on this
+            screen.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 h-10 w-full"
+            onClick={onDiscard}
+          >
+            Sign out and discard
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function RequireAuthentication() {
   const { state, signOut, refreshAccess, completeRecovery } = useAuth()
   const { pathname, search } = useLocation()
@@ -71,15 +129,138 @@ export function RequireAuthentication() {
   useEffect(() => {
     if (state.status !== "ready") return
     const ret = consumeReturnTo()
+    const wasCaptured = capturedReturnToRef.current
+    capturedReturnToRef.current = false
     // Only honour a value captured during this mount's signed-out
     // episode; a stale entry from an earlier load must never pull a
     // fresh deep-link navigation back to the landing page.
-    if (ret && capturedReturnToRef.current && ret !== pathname + search) {
+    if (ret && wasCaptured && ret !== pathname + search) {
       navigate(ret, { replace: true })
     }
     // Consume-once via storage clear; pathname intentionally excluded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status])
+
+  // --- Suspended-workspace reauthentication ---------------------------
+  // When an established session expires (signed_out/"expired" only —
+  // explicit sign-out publishes no reason and a cross-tab sign-out
+  // publishes "signed_out_elsewhere") while critical operations are
+  // active, the previous workspace stays mounted inert behind a
+  // reauthentication dialog instead of unmounting. The latch is taken
+  // during the render that first shows the expiry (later would be too
+  // late: the commit would already have unmounted the outlet) and is
+  // held for the whole episode regardless of later count changes.
+  const [lastReady, setLastReady] = useState<{
+    userId: string
+    email?: string
+  } | null>(null)
+  const readyEmail =
+    state.status === "ready" ? (state.access.email ?? undefined) : undefined
+  if (
+    state.status === "ready" &&
+    (lastReady === null ||
+      lastReady.userId !== state.userId ||
+      lastReady.email !== readyEmail)
+  ) {
+    setLastReady({
+      userId: state.userId,
+      email: readyEmail,
+    })
+  }
+  if (
+    lastReady !== null &&
+    (state.status === "blocked" ||
+      state.status === "recovery" ||
+      (state.status === "signed_out" && state.reason !== "expired"))
+  ) {
+    setLastReady(null)
+  }
+
+  const [suspendedUserId, setSuspendedUserId] = useState<string | null>(null)
+  const suspendedSinceRef = useRef<number | null>(null)
+  // Bounded retention: an unattended suspension auto-discards after
+  // 30 minutes (post-expiry DOM/cache retention is a documented
+  // residual — see SECURITY.md). Clearing lastReady prevents re-latch.
+  useEffect(() => {
+    if (suspendedUserId === null) {
+      suspendedSinceRef.current = null
+      return
+    }
+    suspendedSinceRef.current ??= Date.now()
+    const remaining =
+      30 * 60_000 - (Date.now() - (suspendedSinceRef.current ?? Date.now()))
+    const timer = window.setTimeout(() => {
+      setLastReady(null)
+      setSuspendedUserId(null)
+    }, Math.max(0, remaining))
+    return () => window.clearTimeout(timer)
+  }, [suspendedUserId])
+  const isExpired =
+    state.status === "signed_out" && state.reason === "expired"
+  // Adjust-state-during-render latch (React docs pattern): runs before
+  // commit, so the outlet is never unmounted in between.
+  if (
+    isExpired &&
+    suspendedUserId === null &&
+    lastReady &&
+    getCriticalOperationState().localCount > 0
+  ) {
+    setSuspendedUserId(lastReady.userId)
+  }
+  if (!isExpired && suspendedUserId !== null) {
+    setSuspendedUserId(null)
+  }
+
+  // Best-effort focus continuity: remember the last element focused
+  // inside the (non-inert) workspace and restore it on resume.
+  const workspaceRef = useRef<HTMLDivElement | null>(null)
+  const lastFocusedRef = useRef<HTMLElement | null>(null)
+  const wasSuspendedRef = useRef(false)
+  useEffect(() => {
+    function onFocusIn(event: FocusEvent) {
+      const wrapper = workspaceRef.current
+      const target = event.target
+      if (!wrapper || !(target instanceof HTMLElement)) return
+      if (!wrapper.contains(target) || wrapper.hasAttribute("inert")) return
+      lastFocusedRef.current = target
+    }
+    document.addEventListener("focusin", onFocusIn)
+    return () => document.removeEventListener("focusin", onFocusIn)
+  }, [])
+  useEffect(() => {
+    if (state.status === "ready" && wasSuspendedRef.current) {
+      const previous = lastFocusedRef.current
+      if (
+        previous &&
+        document.contains(previous) &&
+        !previous.closest("[inert]")
+      ) {
+        previous.focus()
+      } else {
+        const heading = document.querySelector<HTMLElement>("main h1, h1")
+        if (heading) {
+          heading.tabIndex = -1
+          heading.focus()
+        }
+      }
+    }
+    wasSuspendedRef.current = suspendedUserId !== null
+  }, [state.status, suspendedUserId])
+
+  // The workspace wrapper occupies the same tree position in the ready
+  // and suspended branches, so toggling `inert` never remounts the
+  // outlet subtree. Ready always renders it (non-inert) for that reason.
+  const renderWorkspace = (userId: string, suspended: boolean) => (
+    <div
+      ref={workspaceRef}
+      data-reauth-suspended={suspended ? "" : undefined}
+      inert={suspended || undefined}
+      aria-hidden={suspended || undefined}
+      className={suspended ? "pointer-events-none select-none" : undefined}
+    >
+      <Outlet key={userId} />
+    </div>
+  )
 
   switch (state.status) {
     case "initializing":
@@ -93,14 +274,31 @@ export function RequireAuthentication() {
         />
       )
     case "signed_out": {
+      if (suspendedUserId) {
+        return (
+          <>
+            {renderWorkspace(suspendedUserId, true)}
+            <ReauthenticationOverlay
+              initialEmail={lastReady?.email}
+              onDiscard={() =>
+                void signOut().catch(() =>
+                  notifyError("Could not sign out. Please try again."),
+                )
+              }
+            />
+          </>
+        )
+      }
       // Explain *why* the sign-in form is here: an expired session or an
       // invalid/expired email link must never look like a bare redirect.
       const notice =
         state.reason === "expired"
           ? "Your session expired. Sign in again to continue — unsaved changes from the previous screen were not saved."
-          : authCallbackError
-            ? "That link has expired or is invalid. Request a new link below, or sign in if you already have an account."
-            : null
+          : state.reason === "signed_out_elsewhere"
+            ? "You were signed out in another window. Sign in again to continue."
+            : authCallbackError
+              ? "That link has expired or is invalid. Request a new link below, or sign in if you already have an account."
+              : null
       return pathname === "/request-access" ? (
         <LoginCard key="request-access" initialMode="request_access" />
       ) : (
@@ -118,7 +316,7 @@ export function RequireAuthentication() {
         />
       )
     case "ready":
-      return <Outlet key={state.userId} />
+      return <>{renderWorkspace(state.userId, false)}</>
   }
 }
 
@@ -129,8 +327,14 @@ export function RequireAuthentication() {
  * usability controls only — the backend enforces authorization.
  */
 export function RequireCapability({ capability }: { capability: Capability }) {
-  const { can, signOut } = useAuth()
+  const { can, signOut, state } = useAuth()
   if (can(capability)) return <Outlet />
+  // This gate is only mounted by RequireAuthentication while `ready`, or
+  // while a workspace is suspended for reauthentication (signed_out).
+  // In suspension the page must stay mounted (inert, behind the overlay)
+  // or its unsaved state would be destroyed at the moment of expiry;
+  // authorization is fully re-resolved before resume renders `ready`.
+  if (state.status === "signed_out") return <Outlet />
   return (
     <div className="flex min-h-64 items-center justify-center p-6">
       <div className="w-full max-w-md rounded-lg border border-border bg-surface p-6 text-center shadow-xs">

@@ -18,5 +18,8 @@ describe("safeReturnPath", () => {
     expect(safeReturnPath("/request-access")).toBeNull()
     expect(safeReturnPath("patients/relative")).toBeNull()
     expect(safeReturnPath("/white space")).toBeNull()
+    expect(safeReturnPath("/\\evil.com/phish")).toBeNull()
+    expect(safeReturnPath("/%2fevil.com/phish")).toBeNull()
+    expect(safeReturnPath("/%5Cevil.com/phish")).toBeNull()
   })
 })

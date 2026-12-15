@@ -44,11 +44,17 @@ export type AuthState =
       status: "signed_out"
       /**
        * "expired" when an established session ended without a user-initiated
-       * sign-out in this tab (refresh failure, revocation, sign-out in
-       * another tab). Lets the sign-in screen explain itself instead of
-       * silently presenting a bare form.
+       * sign-out in this tab (refresh failure, revocation). Lets the sign-in
+       * screen explain itself instead of silently presenting a bare form,
+       * and is the only signed-out reason eligible for the suspended-
+       * workspace reauthentication flow in the route guard.
+       * "signed_out_elsewhere" when the shared session token was removed in
+       * another tab (explicit sign-out there): not eligible for suspension
+       * in steady state, so a cross-tab sign-out destroys this tab's
+       * workspace (a same-tick SIGNED_OUT may briefly read as "expired"
+       * before the storage event lands, then self-corrects).
        */
-      reason?: "expired"
+      reason?: "expired" | "signed_out_elsewhere"
     }
   | { status: "recovery"; email: string | null }
   | {

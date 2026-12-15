@@ -15,6 +15,14 @@ const RETURN_TO_KEY = "dentallife:return-to"
 const EXCLUDED_PREFIXES = ["/login", "/invite", "/reset-password", "/request-access"]
 
 export function safeReturnPath(path: string): string | null {
+  // Reject backslashes anywhere and encoded leading slashes: URL
+  // parsers treat /\evil.com as https://evil.com (host change), so any
+  // backslash breaks the same-origin contract this boundary owns.
+  if (path.includes("\\")) return null
+  const afterSlashes = path.replace(/^\/+/, "").toLowerCase()
+  if (afterSlashes.startsWith("%2f") || afterSlashes.startsWith("%5c")) {
+    return null
+  }
   if (!/^\/(?!\/)[^\s]*$/.test(path)) return null
   if (EXCLUDED_PREFIXES.some((p) => path.startsWith(p))) return null
   return path

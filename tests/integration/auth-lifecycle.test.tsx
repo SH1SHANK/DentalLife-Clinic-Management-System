@@ -324,3 +324,48 @@ test("session ending without user sign-out is reported as expired", async () => 
   act(() => subscriptions[0].emit("SIGNED_OUT", null))
   expect(screen.getByText("state:signed_out:expired")).toBeInTheDocument()
 })
+
+test("cross-tab token removal is reported as signed_out_elsewhere, not expired", async () => {
+  const { subscriptions } = observeSession()
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, () =>
+    HttpResponse.json([makeClinicAccess({ role: "staff" })]),
+  ))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  act(() => subscriptions[0].emit("INITIAL_SESSION", makeSession("staff")))
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+  act(() => {
+    window.dispatchEvent(new StorageEvent("storage", {
+      key: "sb-test-auth-token",
+      newValue: null,
+    }))
+  })
+  expect(screen.getByText("state:signed_out:signed_out_elsewhere")).toBeInTheDocument()
+})
+
+test("same-user sign-in after expiry resumes without an initializing flash", async () => {
+  const { subscriptions } = observeSession()
+  const session = makeSession("staff")
+  const started = deferred()
+  const release = deferred()
+  let requests = 0
+  server.use(http.post(`${TEST_SUPABASE_URL}/rest/v1/rpc/current_staff_access`, async () => {
+    if (++requests === 1) return HttpResponse.json([makeClinicAccess({ role: "staff" })])
+    started.resolve()
+    await release.promise
+    return HttpResponse.json([makeClinicAccess({ role: "staff" })])
+  }))
+  render(<AuthProvider><ReasonProbe /></AuthProvider>)
+  act(() => subscriptions[0].emit("INITIAL_SESSION", session))
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+  act(() => subscriptions[0].emit("SIGNED_OUT", null))
+  expect(screen.getByText("state:signed_out:expired")).toBeInTheDocument()
+
+  act(() => subscriptions[0].emit("SIGNED_IN", session))
+  await started.promise
+  // Access re-resolution for the same user is in flight: the state must
+  // stay signed_out(expired) so a suspended workspace is not unmounted
+  // by an intervening `initializing` render.
+  expect(screen.getByText("state:signed_out:expired")).toBeInTheDocument()
+  release.resolve()
+  expect(await screen.findByText("state:ready:")).toBeInTheDocument()
+})

@@ -57,6 +57,10 @@ for (const route of ROUTES) {
     await signIn(page, admin.email, admin.password)
     await page.goto(route.path)
     await expect(page.locator("h1").first()).toBeVisible()
+    if (route.path === "/today") {
+      // Avoid analyzing the loading skeleton (muted placeholders).
+      await expect(page.getByText(/next up/i).first()).toBeVisible()
+    }
     await expectNoSeriousViolations(page, route.path)
   })
 
@@ -72,6 +76,9 @@ for (const route of ROUTES) {
     await signIn(page, admin.email, admin.password)
     await page.goto(route.path)
     await expect(page.locator("h1").first()).toBeVisible()
+    if (route.path === "/today") {
+      await expect(page.getByText(/next up/i).first()).toBeVisible()
+    }
     await expectNoSeriousViolations(page, `${route.path} dark`)
   })
 }

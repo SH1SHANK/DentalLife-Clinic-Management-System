@@ -56,10 +56,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let sawEvent = false
     let signingOut = false
     let lastAccessResolvedAt = 0
+    // Last identity that reached `ready` in this tab. Retained across an
+    // "expired" sign-out so a same-user reauthentication can resume without
+    // flashing `initializing` (which would unmount a suspended workspace);
+    // cleared whenever authorization is withdrawn for any other reason.
+    let lastReadyUserId: string | null = null
     // RLS applies immediately. Recheck the visible workspace on resume.
     const FOCUS_RESOLVE_STALE_MS = 60_000
 
     function publish(next: AuthState) {
+      if (next.status === "ready") {
+        lastReadyUserId = next.userId
+      } else if (
+        next.status === "blocked" ||
+        next.status === "recovery" ||
+        (next.status === "signed_out" && next.reason !== "expired")
+      ) {
+        lastReadyUserId = null
+      }
       current = next
       setState(next)
     }
@@ -111,7 +125,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (current.status === "blocked" && session?.user.id === next.user.id) {
         publish({ ...current, refreshing: true })
       } else if (current.status !== "ready" || current.userId !== next.user.id) {
-        publish({ status: "initializing" })
+        // Same-user reauthentication after an expiry: stay in
+        // signed_out(expired) instead of flashing `initializing`, so a
+        // suspended workspace (route guard) is not unmounted before the
+        // resumed identity is known. A different user still goes through
+        // `initializing`, withdrawing the previous workspace immediately.
+        const resumingExpiredSession =
+          current.status === "signed_out" &&
+          current.reason === "expired" &&
+          lastReadyUserId === next.user.id
+        if (!resumingExpiredSession) publish({ status: "initializing" })
       }
 
       async function load() {
@@ -159,14 +182,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (event === "SIGNED_OUT" || !next) {
         const hadSession = session !== null
         // A preceding storage-fence transition may already have explained
-        // the expiry; never downgrade that to a bare signed_out.
-        const alreadyExpired =
-          current.status === "signed_out" && current.reason === "expired"
+        // the ending (expired, or signed out in another tab); never
+        // downgrade that explanation to a bare signed_out.
+        const explainedReason =
+          current.status === "signed_out" ? current.reason : undefined
         invalidate()
         session = null
         publish(
-          (hadSession || alreadyExpired) && !signingOut
-            ? { status: "signed_out", reason: "expired" }
+          (hadSession || explainedReason) && !signingOut
+            ? { status: "signed_out", reason: explainedReason ?? "expired" }
             : { status: "signed_out" },
         )
         return
@@ -253,11 +277,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     function onStorage(event: StorageEvent) {
       if (!event.key || !event.key.includes("auth-token")) return
-      if (!session || signingOut) return
+      if (signingOut) return
+      if (!session) {
+        // No live session here (e.g. this tab already expired and its
+        // workspace may be suspended): a token removal in another tab is
+        // still an explicit sign-out elsewhere — end any suspension
+        // instead of leaving the previous workspace mounted.
+        if (
+          event.newValue === null &&
+          current.status === "signed_out" &&
+          current.reason === "expired"
+        ) {
+          invalidate()
+          publish({ status: "signed_out", reason: "signed_out_elsewhere" })
+        }
+        return
+      }
       if (event.newValue === null) {
+        // The shared token was removed in another tab: that tab signed
+        // out (or its session ended). This is NOT a local expiry — publish
+        // the distinct reason so this tab's workspace is destroyed rather
+        // than suspended for reauthentication.
         invalidate()
         session = null
-        publish({ status: "signed_out", reason: "expired" })
+        publish({ status: "signed_out", reason: "signed_out_elsewhere" })
         return
       }
       const incomingUserId = userIdFromStorageValue(event.newValue)

@@ -67,6 +67,18 @@ data already delivered to the browser it is not a security boundary,
 and lockout friction mid-consultation carries its own safety cost.
 Revisit only alongside native AAL2, never as a substitute for it.
 
+Bounded suspension (implemented with the reauthentication flow): when
+a session expires mid-work with unsaved clinical edits, the workspace
+stays mounted inert behind the reauthentication dialog for at most
+30 minutes, then is destroyed (cache included). During that window
+the previous screen's DOM remains present in the unlocked browser
+(visual/`aria-hidden`/`inert` only — DevTools or reader tools can
+still read it), which is an accepted residual on shared devices,
+bounded by the TTL and by device-lock hygiene. Explicit sign-out,
+cross-tab sign-out, blocked/revoked authorization, or a different
+sign-in identity always destroy the suspended workspace immediately;
+only a re-verified same identity resumes it.
+
 ## Super Admin recovery (break-glass)
 
 ### Super Admin identity recovery (break-glass)

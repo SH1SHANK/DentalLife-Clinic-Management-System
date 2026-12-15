@@ -31,7 +31,7 @@ intent layer above them.
 | `save_patient_tx(p_patient, p_treatments, p_operation_id, p_expected_revision)` | Patient + treatments in one transaction; idempotent operation replay; stale revision → PT409 with current row |
 | `set_patient_archived_tx(...)` | Archive/unarchive a patient (admin-gated where required) |
 | `save_appointment_tx(...)` | Create/edit/reschedule with overlap exclusion + clinic-hours trigger; revision-checked |
-| `transition_appointment_status(...)` | scheduled → completed/no_show/cancelled; reinstate cancelled/no_show → scheduled; `completed` is terminal |
+| `transition_appointment_status(...)` | scheduled → completed/no_show/cancelled only (rejects `scheduled` as target — cancelled/no_show reinstatement is trigger-permitted but has no RPC path today); `completed` is terminal |
 | `complete_appointment_with_visit(...)` | Atomically completes an appointment and creates its visit |
 | `create_visit(...)` | Walk-in or linked visit creation; one visit per appointment (unique), composite patient FKs |
 | `amend_visit(...)` | Append-only amendment: previous content, actor, time, reason retained in audit |

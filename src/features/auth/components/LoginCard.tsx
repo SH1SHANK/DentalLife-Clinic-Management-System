@@ -33,15 +33,25 @@ interface LoginCardProps {
   onPasswordUpdated?: () => void
   /** Context notice (expired session, invalid/expired link…). */
   notice?: string | null
+  /**
+   * "panel" renders only the form column (no full-page AuthShell) so the
+   * same sign-in/forgot/request flows can be reused inside the suspended-
+   * workspace reauthentication dialog. The host surface owns the heading.
+   */
+  presentation?: "shell" | "panel"
+  /** Prefills the sign-in email (reauthentication for the previous user). */
+  initialEmail?: string
 }
 
 export function LoginCard({
   initialMode = "sign_in",
   onPasswordUpdated,
   notice,
+  presentation = "shell",
+  initialEmail,
 }: LoginCardProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode)
-  const [email, setEmail] = useState("")
+  const [email, setEmail] = useState(initialEmail ?? "")
 
   function switchMode(next: AuthMode, nextEmail: string) {
     setEmail(nextEmail)
@@ -50,8 +60,8 @@ export function LoginCard({
 
   const copy = MODE_COPY[mode]
 
-  return (
-    <AuthShell title={copy.title} subtitle={copy.subtitle} notice={mode === initialMode ? notice : null}>
+  const formColumn = (
+    <>
       <div key={mode} className="animate-in fade-in slide-in-from-bottom-1 duration-200">
         {mode === "sign_in" && <SignInForm email={email} onSwitch={switchMode} />}
         {mode === "forgot_password" && (
@@ -67,6 +77,16 @@ export function LoginCard({
           <AuthDiscoveryMessage />
         </div>
       ) : null}
+    </>
+  )
+
+  if (presentation === "panel") {
+    return <div>{formColumn}</div>
+  }
+
+  return (
+    <AuthShell title={copy.title} subtitle={copy.subtitle} notice={mode === initialMode ? notice : null}>
+      {formColumn}
     </AuthShell>
   )
 }

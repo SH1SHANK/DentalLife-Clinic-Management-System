@@ -197,7 +197,7 @@ non-loopback Supabase endpoint before a test runs — see
   [invitation status](GOOGLE_CALENDAR.md), not the booking.
 - [Edge Functions](EDGE_FUNCTIONS.md) handle invitation operations,
   access requests, Google Calendar invitations/status, private R2
-  file operations, and the PostHog tunnel (`posthog-tunnel`:
+  file operations, support notifications, and the PostHog tunnel (`posthog-tunnel`:
   browser payloads are forwarded to PostHog ingestion from the
   Edge, token-validated and origin-locked, rather than the browser
   contacting `us.i.posthog.com` directly — see

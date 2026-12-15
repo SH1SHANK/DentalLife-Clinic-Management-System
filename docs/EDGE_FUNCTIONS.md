@@ -1,6 +1,6 @@
 # Edge Functions
 
-Five live functions share one envelope (`_shared/clinic-edge.ts`): allowlist
+Six live functions share one envelope (`_shared/clinic-edge.ts`): allowlist
 CORS, request IDs, auth-before-parse, redacted structured logs, and generic
 500s. Authenticated handlers verify the caller JWT, confirmed email, and
 active `staff` row under caller RLS **before** parsing bodies or using the
@@ -9,7 +9,8 @@ so SQL role checks apply. `posthog-tunnel` is the exception: it is
 JWT-exempt (browser payloads carry the public PostHog project token,
 not a user JWT) and validates that token against
 `POSTHOG_PROJECT_TOKEN` plus the shared CORS allowlist before
-forwarding.
+forwarding. `support-notify` is likewise JWT-exempt but validates a
+shared webhook secret header instead (database-triggered delivery).
 
 | Endpoint | JWT | Purpose |
 | --- | --- | --- |
@@ -17,7 +18,8 @@ forwarding.
 | `google-calendar` | required (member) | Connection status; appointment invitation dispatch |
 | `patient-files-r2` | required (member) | Presigned upload/preview/download, promote, archive/delete; avatar actions |
 | `submit-access-request` | **none** (`verify_jwt: false`) | Public password-free access requests via service-role RPC |
-| `posthog-tunnel` | **none** (`verify_jwt: false`) | Forwards browser PostHog payloads to ingestion (token-validated, path-allowlisted, ≤1 MiB) |
+| `posthog-tunnel` | **none** (`verify_jwt: false`) | Forwards browser PostHog payloads to ingestion incl. logs (`POST /i/v1/logs`); token-validated (body or `?token=`), path-allowlisted, ≤1 MiB |
+| `support-notify` | **none** (`verify_jwt: false`) | pg_net webhook target for support requests: header-secret validated, emails the developer via Resend, emits structured outcome events; fail-closed, never blocks persistence |
 
 `manage-staff` is **retired and undeployed**: the legacy provisioning
 actions returned `410` during the transition window and the function was

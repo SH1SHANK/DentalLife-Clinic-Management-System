@@ -13,6 +13,15 @@ Symptom → first move. Account-compromise steps live in
    [release procedure](../RELEASE_PROCEDURE.md) rollback rules — including
    the `authorize_staff` forward-recovery caveat).
 
+## Production errors / spikes (PostHog)
+
+Start in PostHog Error Tracking (or the GitHub alert issue / weekly
+digest): check `source`, `release`, route template, and diagnostic
+id; correlate with Logs by operation/outcome around first-seen; match
+the release to the deploy before theorizing. Full procedure:
+[POSTHOG.md](../POSTHOG.md#phase-7--logs-tracing-alerts--automated-operations).
+Clinic Super Admins have no role in this loop (developer-only).
+
 ## Service worker wedged (`ERR_FAILED`, stale app, MIME module errors)
 
 Reproduce the state first (registration + cache counts), then:

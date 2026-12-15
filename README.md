@@ -58,10 +58,12 @@ deferred items are listed as such in the guides, not here.
   clinic administration, and an installable offline-capable static
   shell (no clinical data cached) with prompt-based updates. See
   [settings & PWA](docs/features/settings-pwa.md).
-- **Observability** — PostHog error capture for frontend and Edge
-  Functions, sanitized and forwarded through a token-validated Edge
-  tunnel; diagnostics (status + generic test event) for admins. See
-  [security model](docs/SECURITY.md) and [PostHog](docs/POSTHOG.md).
+- **Observability** — PostHog error capture, structured operational
+  logs, alerting, a weekly digest, and an uptime tripwire for
+  frontend and Edge Functions, sanitized and forwarded through a
+  token-validated Edge tunnel; diagnostics (status + generic test
+  event) for admins. See [security model](docs/SECURITY.md) and
+  [PostHog](docs/POSTHOG.md).
 
 ## Technology stack
 
@@ -90,7 +92,7 @@ flowchart LR
   Browser -->|identity| Auth["Supabase Auth"]
   Browser -->|reads: Data API + RLS| PG[("PostgreSQL<br/>public + internal")]
   Browser -->|writes: transactional RPCs| PG
-  Browser -->|invites, files, calendar| Edge["Supabase Edge Functions<br/>(5, incl. posthog-tunnel)"]
+  Browser -->|invites, files, calendar| Edge["Supabase Edge Functions<br/>(6, incl. posthog-tunnel)"]
   Edge -->|service role, after re-authz| PG
   Edge -->|presign / promote| R2[("Cloudflare R2<br/>private bucket")]
   Browser -->|direct, short-lived| R2

@@ -596,6 +596,169 @@ fires once per row change and never re-enters PostHog alerting).
    PostHog/Supabase access); staff-visible surface stays the
    in-app diagnostic report + support inbox.
 
+## Phase 8 — advanced capabilities, privacy hardening & final release
+
+Consolidated verification against project **819325 "Default
+project"** (US, `app_urls` = production origin, timezone UTC),
+repository `main` at release `f1832f3`+, and the live deployment.
+Capability availability was inventoried via the CLI (list calls), not
+assumed: warehouse schemas 0, batch exports 0, experiments 0, early
+access features 0.
+
+### Capability matrix
+
+| Capability | Status | Rationale |
+| --- | --- | --- |
+| Product analytics (events) | **Enabled** | Registry-sanitized manual events; 5 dashboards |
+| Error tracking | **Enabled (primary)** | Manual sanitized capture; Sentry retired Phase 2 |
+| Logs | **Enabled** | Browser `captureLog` (Phase 7); EF via REST adapter |
+| APM / tracing | Not adopted | Vitals-only performance capture; no spans at this scale |
+| Web analytics | Via manual pageviews | No autocapture; normalized route templates only |
+| Feature flags | **Enabled** | One binary kill switch (`guided-discovery-tips`); percentage rollouts unsafe under rotating anonymous identity |
+| Experiments | Not used | No reliable bucketing identity; would be underpowered |
+| Early access | Not used | No use case (no public beta surface) |
+| Surveys | **Enabled** | One rating-only survey, manual one-time display |
+| Session replay / heatmaps | **Disabled** | Project opt-outs + SDK `disable_session_recording`; never without owner approval |
+| Data Warehouse | **Not connected** | Would need separate explicit approval + minimization review; clinical DB stays out |
+| Batch exports | Not configured | No destination need; exports would widen data surface |
+| CDP functions / destinations | Built-in alert functions only | GitHub error-tracking alerts; no custom destinations |
+| Workflows | Not adopted | Evaluated Phase 7; DB-trigger → Edge path retained (no loop risk, no sensitive payloads) |
+| Customer analytics | Not enabled | Requires identified persons — incompatible with the anonymous model |
+| AI analytics (in-product) | Not used | Project flag `is_ai_data_processing_approved=true` is the org default; we enable no in-product AI feature |
+| MCP / CLI | **Enabled (dev-side)** | `hog` 1.3.1 OAuth in OS keychain; MCP registered at user level; nothing credential-bearing in the repo |
+| LLM observability | Not enabled | No LLM feature exists in DentalLife |
+
+### Hardening checklist (verified Phase 8)
+
+1. **SDK config** — audited `client.ts`: lazy single-flight init,
+   `autocapture/capture_pageview/capture_exceptions` off,
+   `capture_pageleave` on, performance = vitals only
+   (LCP/INP/CLS, no attribution, no network timing),
+   `person_profiles: "never"`, `persistence: "memory"`,
+   `disable_session_recording: true`, console-log capture pinned
+   off, `before_send` strips URL/referrer/`$raw_user_agent` and
+   normalizes pathnames.
+2. **Project settings** — read back live: `anonymize_ips=true`,
+   `autocapture_opt_out=true`, session recording / heatmaps /
+   console capture / performance timing / dead clicks all opt-out.
+   `autocapture_web_vitals_opt_in=true` matches the deliberate
+   client-side vitals config (metrics allowlisted there).
+3. **Identity isolation** — memory-only persistence (live check:
+   zero PostHog keys in local/session storage), identity reset on
+   sign-out/block/account switch, `identify()` never called.
+   `$device_id` on events equals the rotating `distinct_id`
+   (verified by query) — no cross-session device linker.
+4. **Consent signals** — DNT/GPC disables telemetry entirely in
+   code; no persistent identifiers are stored, so no consent
+   banner surface exists. Clinic approval posture is the
+   owner-approved Phases 0–6 model documented above.
+5. **Event allowlists** — typed registry + sanitizer drops any
+   non-approved property (unit-tested); live property audit
+   confirms only allowlisted custom keys.
+6. **Error sanitization** — sanitized error copies (message
+   scrubbed, URLs collapsed, stack origins stripped, `cause`
+   never attached); shared scrubber for browser and Edge.
+7. **Backend log sanitization** — Edge structured logs redact
+   credential/clinical fields (unit-tested); tunnel validates
+   token/path/size and logs nothing about payloads.
+8. **Source maps** — processed at deploy (`hog error-tracking
+   process --delete-after`), never deployed; release = short git
+   SHA stamped into the bundle.
+9. **API key scopes** — the only credential is the owner's
+   personal OAuth grant (OS keychain, never in repo). Its scopes
+   are broad by CLI/MCP design; there is no shared service key to
+   leak. The browser project token is public by design and
+   tunnel-validated.
+10. **MCP permissions** — registered in the user-level OpenCode
+    config only; inherits the same keychain OAuth. No MCP
+    credential exists in the repository.
+11. **CI credentials** — CI runs tests/deno checks with no PostHog
+    credentials; the uptime workflow uses only `GITHUB_TOKEN`;
+    source-map upload happens operator-side at deploy time.
+12. **CSP** — `connect-src` allows only Supabase/R2 origins
+    (PostHog is reachable solely via the tunnel); `script-src`
+    adds the Supabase origin for SDK extension scripts.
+13. **Retention** — plan default 12 months (`events-retention-get`
+    verified; first cleanup 2027-01-03). No custom period set.
+14. **Deletion/access** — single-developer project access;
+    deletion via PostHog UI/API per project procedures; retention
+    purges automatically. A test-account filter cohort exists but
+    excludes nothing clinical.
+15. **Alert routing** — GitHub issues (delivery verified), insight
+    threshold alerts + weekly digest to the owner inbox. No
+    Telegram destination exists natively and none was built.
+16. **Usage/billing** — `billing-usage-get` empty; 30-day volume
+    was 38 events (verification traffic only). No ingestion caps
+    configured; the digest is the monitoring surface.
+17. **SDK failure/offline** — every capture path is try/catch
+    swallowed; pre-ready queue is capped (50) and memory-only;
+    SDK chunk is excluded from the PWA precache, so offline shell
+    behaviour is unaffected by telemetry.
+18. **Flag defaults** — unknown/unavailable flags fall back to
+    status-quo behaviour in code (`false`); the one live flag is
+    binary by design.
+19. **Dependency cleanup** — `posthog-js` is the only telemetry
+    dependency. Sentry remnants are historical changelog/docs
+    mentions only (grep-verified).
+20. **Documentation** — this file is the operations record;
+    README/ARCHITECTURE/EDGE_FUNCTIONS/incident-response cross-link
+    it and were corrected for the six-function Edge set.
+
+### Privacy verification evidence (Phase 8, live)
+
+- **Property audit** (30-day sample): custom keys are exactly the
+  allowlisted set (`source`, `environment`, `release`,
+  `route_template`, `route_class`, `device_category`, `category`,
+  …); `$pathname` carries templates only (`/patients/:id`).
+- **`$geoip_*` enrichment**: server-side geo fields (country →
+  city/postal, approximate coordinates) are added upstream on
+  every event. Raw IPs are anonymized (`anonymize_ips=true`).
+  A client `property_denylist` experiment (release `f1832f3`)
+  confirmed the denylist cannot remove server enrichment, so it
+  was reverted rather than kept as dead config. The enrichment
+  describes the staff member's connection geography, never
+  patient data; accepted residual until PostHog offers a toggle.
+- **Storage**: zero PostHog keys in local/session storage on the
+  production origin (live browser check).
+- **Logs**: enrichment overrides verified live in Phase 7
+  (`url.full` = route template; timestamps/flags blanked).
+
+### Performance / dependency impact
+
+- `posthog-js` loads lazily: wrapper chunk ≈13.7 KB, SDK chunk
+  ≈348.8 KB, both excluded from the service-worker precache
+  (62 entries, 2584 KiB of the 3072 KiB budget).
+- No clinical workflow depends on telemetry: failures are
+  swallowed, flags fail to status quo, and the tunnel is bypassed
+  harmlessly if PostHog is unreachable.
+- Phase 8 dependency changes: none (denylist experiment reverted).
+
+### Inventories
+
+- **Dashboards**: Production Health 2511165, Product Adoption
+  2511168, Onboarding & Activation 2511171, Performance 2511175,
+  Support & Feedback 2511179.
+- **Alerts**: 6 GitHub error-tracking alerts (created/reopened/
+  spiking + source-scoped); 3 insight threshold alerts
+  (Google ≥1/day, appointments ≥3/day, files ≥3/day); weekly
+  digest subscription 298438.
+- **Survey**: onboarding rating survey
+  `01a27ad8-fc0f-0000-fda7-e2ad7fac856c` (manual, once per user).
+- **Flags**: `guided-discovery-tips` (id 1237877, binary, 100%).
+- **Logs**: operations `appointment.save`,
+  `appointment.status_transition`, `google.invitation`,
+  `file.finalize`, `auth.session`, `support.notify` (Edge event).
+
+### Outstanding external approvals / limitations
+
+- Log alerts by operation: owner runs `hog auth add logs:write`.
+- Support email delivery: Vault/Edge secrets (Phase 6 section).
+- Email alert destinations: PostHog UI creation (Phase 2 section).
+- `$geoip_*` server enrichment: upstream limitation, documented
+  above; revisit if a project toggle appears.
+- Authenticated-flow events are code-verified; first real clinic
+  traffic completes live confirmation.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,

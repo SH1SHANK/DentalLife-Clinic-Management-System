@@ -3,7 +3,11 @@ import {
   sanitizeTelemetryProperties,
   type TelemetryEventName,
 } from "./events.ts"
-import { rewritePosthogTunnelUrl } from "./client.ts"
+import {
+  durationBucket,
+  rewritePosthogTunnelUrl,
+  sanitizeLogAttributes,
+} from "./client.ts"
 import {
   normalizeTelemetryRoute,
   telemetryDeviceCategory,
@@ -174,5 +178,69 @@ describe("telemetryDeviceCategory", () => {
       matchMedia: () => ({ matches: false }),
     })
     expect(telemetryDeviceCategory()).toBe("desktop")
+  })
+})
+
+describe("sanitizeLogAttributes", () => {
+  it("keeps standardized fields and anonymous correlation ids", () => {
+    expect(
+      sanitizeLogAttributes({
+        service: "dentallife-web",
+        environment: "production",
+        release: "cf687c1",
+        operation: "appointment.save",
+        outcome: "conflict",
+        duration_bucket: "250-1000ms",
+        source: "appointments",
+        sessionId: "01a27b17-66c8-74b2-8ddb-3391232ebc69",
+      }),
+    ).toEqual({
+      service: "dentallife-web",
+      environment: "production",
+      release: "cf687c1",
+      operation: "appointment.save",
+      outcome: "conflict",
+      duration_bucket: "250-1000ms",
+      source: "appointments",
+      sessionId: "01a27b17-66c8-74b2-8ddb-3391232ebc69",
+    })
+  })
+
+  it("drops SDK enrichment: URLs, raw timestamps, flags and unknown keys", () => {
+    expect(
+      sanitizeLogAttributes({
+        operation: "appointment.save",
+        "url.full": "https://clinic.example/patients/123e4567?x=1",
+        sessionStartTimestamp: "1797361460935",
+        lastActivityTimestamp: 1797361462514,
+        feature_flags: ["guided-discovery-tips"],
+        patientId: "123e4567-e89b-12d3-a456-426614174000",
+      }),
+    ).toEqual({ operation: "appointment.save" })
+  })
+
+  it("scrubs and bounds string values, drops non-scalars", () => {
+    const out = sanitizeLogAttributes({
+      outcome: "ok https://clinic.example/patients/1 ".repeat(30),
+      error_class: { nested: true },
+      diagnostic_id: null,
+    })
+    expect(out.outcome.length).toBeLessThanOrEqual(200)
+    expect(out).not.toHaveProperty("error_class")
+    expect(out).not.toHaveProperty("diagnostic_id")
+  })
+})
+
+describe("durationBucket", () => {
+  it("buckets durations coarsely", () => {
+    expect(durationBucket(0)).toBe("<250ms")
+    expect(durationBucket(249)).toBe("<250ms")
+    expect(durationBucket(250)).toBe("250-1000ms")
+    expect(durationBucket(999)).toBe("250-1000ms")
+    expect(durationBucket(1000)).toBe("1-3s")
+    expect(durationBucket(2999)).toBe("1-3s")
+    expect(durationBucket(3000)).toBe(">3s")
+    expect(durationBucket(Number.NaN)).toBe("unknown")
+    expect(durationBucket(-5)).toBe("unknown")
   })
 })

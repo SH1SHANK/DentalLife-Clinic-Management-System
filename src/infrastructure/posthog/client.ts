@@ -143,18 +143,14 @@ function ensureClient(): Promise<PostHogInterface | null> {
           web_vitals_attribution: false,
           network_timing: false,
         },
-        // Operational logs: scrubbed again at the SDK boundary.
+        // Operational logs: allowlist-scrubbed at the SDK boundary
+        // (drops SDK enrichment such as url.full and raw timestamps).
         logs: {
           captureConsoleLogs: false,
           beforeSend: (record) => ({
             ...record,
             body: scrubText(record.body).slice(0, 200),
-            attributes: Object.fromEntries(
-              Object.entries(record.attributes ?? {}).map(([key, value]) => [
-                key,
-                typeof value === "string" ? scrubText(value).slice(0, 200) : value,
-              ]),
-            ),
+            attributes: sanitizeLogAttributes(record.attributes ?? {}),
           }),
         },
         property_denylist: [
@@ -530,6 +526,45 @@ const LOG_SOURCES: readonly string[] = [
   "edge",
   "global",
 ]
+
+/**
+ * Log record attributes the SDK may enrich before `beforeSend`
+ * (current URL, session timestamps, active flags, …) are dropped;
+ * only the standardized operational fields and anonymous identity
+ * correlation ids survive.
+ */
+const LOG_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([
+  "service",
+  "environment",
+  "release",
+  "operation",
+  "outcome",
+  "error_class",
+  "diagnostic_id",
+  "duration_bucket",
+  "source",
+  "posthogDistinctId",
+  "sessionId",
+  "window.id",
+])
+
+/** Keep allowlisted log attributes only; scrub string values. */
+export function sanitizeLogAttributes(
+  attributes: Record<string, unknown>,
+): Record<string, string> {
+  const sanitized: Record<string, string> = {}
+  for (const [key, value] of Object.entries(attributes)) {
+    if (!LOG_ATTRIBUTE_ALLOWLIST.has(key)) continue
+    if (typeof value === "string") {
+      sanitized[key] = scrubText(value).slice(0, 200)
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      sanitized[key] = String(value)
+    } else if (typeof value === "boolean") {
+      sanitized[key] = String(value)
+    }
+  }
+  return sanitized
+}
 
 /** Coarse duration bucket for log attributes (never raw timings). */
 export function durationBucket(ms: number): string {

@@ -69,6 +69,16 @@ Deno.test("tunnel rejects unknown paths, wrong methods, oversize and bad tokens"
     "forward",
   )
   assertEquals(
+    decideTunnelForward({
+      method: "GET",
+      pathname: "/static/1.461.0/web-vitals.js",
+      bodyBytes: 0,
+      token: null,
+      expectedToken: TOKEN,
+    }).action,
+    "forward",
+  )
+  assertEquals(
     decideTunnelForward({ ...base, bodyBytes: 2 * 1024 * 1024 }).action,
     "reject",
   )

@@ -126,6 +126,7 @@ const PUBLIC_ROUTE_TEMPLATES: ReadonlySet<string> = new Set([
   "/privacy",
   "/terms",
   "/invite/accept",
+  "/login",
   "/reset-password",
 ])
 

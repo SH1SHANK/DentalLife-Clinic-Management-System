@@ -172,7 +172,8 @@ export function decideTunnelForward(input: {
     // through the tunnel instead of degrading to defaults.
     if (
       input.pathname.startsWith("/flags") ||
-      input.pathname.startsWith("/array/")
+      input.pathname.startsWith("/array/") ||
+      input.pathname.startsWith("/static/")
     ) {
       return { action: "forward", upstreamPath: input.pathname, method: "GET" }
     }

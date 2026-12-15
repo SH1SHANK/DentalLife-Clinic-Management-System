@@ -5,6 +5,7 @@ import {
   PREFERENCE_CHANGED_EVENT,
   ROUTE_VIEW_EVENT,
   TELEMETRY_EVENT,
+  TELEMETRY_READY_EVENT,
   UI_ERROR_EVENT,
   type TelemetryEventDetail,
   type UiErrorEventDetail,
@@ -411,6 +412,14 @@ function installGlobalErrorHandlers(): void {
     if (!detail) return
     void capturePageview(detail.pathname)
   })
+  // Flush anything the UI layer queued before the client was ready
+  // (mount-time pageviews/telemetry race the lazy SDK import).
+  try {
+    window.dispatchEvent(new CustomEvent(TELEMETRY_READY_EVENT))
+  } catch {
+    // Queue stays pending in the emitter; a later ready signal
+    // flushes it. Reporting must never break the app.
+  }
 }
 
 let lastPageview: PageviewState | null = null

@@ -13,6 +13,7 @@
  */
 
 export const UI_ERROR_EVENT = "dentallife:ui-error"
+export const TELEMETRY_READY_EVENT = "dentallife:telemetry-ready"
 
 export interface UiErrorEventDetail {
   error: unknown
@@ -32,6 +33,57 @@ function newDiagnosticId(): string {
   return `diag-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
 }
 
+type QueuedTelemetryEvent =
+  | { kind: "ui-error"; detail: UiErrorEventDetail }
+  | { kind: "telemetry"; detail: TelemetryEventDetail }
+  | { kind: "route-view"; detail: { pathname: string } }
+
+const MAX_QUEUED_EVENTS = 50
+const pendingEvents: QueuedTelemetryEvent[] = []
+let telemetryReady = false
+
+function dispatchQueued(event: QueuedTelemetryEvent): void {
+  try {
+    if (event.kind === "ui-error") {
+      window.dispatchEvent(
+        new CustomEvent<UiErrorEventDetail>(UI_ERROR_EVENT, {
+          detail: event.detail,
+        }),
+      )
+    } else if (event.kind === "telemetry") {
+      window.dispatchEvent(
+        new CustomEvent<TelemetryEventDetail>(TELEMETRY_EVENT, {
+          detail: event.detail,
+        }),
+      )
+    } else {
+      window.dispatchEvent(
+        new CustomEvent<{ pathname: string }>(ROUTE_VIEW_EVENT, {
+          detail: event.detail,
+        }),
+      )
+    }
+  } catch {
+    // Reporting must never break the calling workflow.
+  }
+}
+
+function enqueueOrDispatch(event: QueuedTelemetryEvent): void {
+  if (telemetryReady) {
+    dispatchQueued(event)
+    return
+  }
+  if (pendingEvents.length < MAX_QUEUED_EVENTS) pendingEvents.push(event)
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener(TELEMETRY_READY_EVENT, () => {
+    telemetryReady = true
+    const queued = pendingEvents.splice(0, pendingEvents.length)
+    for (const event of queued) dispatchQueued(event)
+  })
+}
+
 /**
  * Report a UI/render error to observability clients. Returns the
  * diagnostic id (stable per error object) or "" when there is no
@@ -46,15 +98,7 @@ export function reportUiError(error: unknown): string {
   if (isObject) reportedErrors.add(error as object)
   const diagnosticId = newDiagnosticId()
   lastDiagnosticId = diagnosticId
-  try {
-    window.dispatchEvent(
-      new CustomEvent<UiErrorEventDetail>(UI_ERROR_EVENT, {
-        detail: { error, diagnosticId },
-      }),
-    )
-  } catch {
-    // Reporting must never break the error screen itself.
-  }
+  enqueueOrDispatch({ kind: "ui-error", detail: { error, diagnosticId } })
   return diagnosticId
 }
 
@@ -78,29 +122,13 @@ export function reportTelemetryEvent(
   name: string,
   props: Record<string, unknown>,
 ): void {
-  try {
-    window.dispatchEvent(
-      new CustomEvent<TelemetryEventDetail>(TELEMETRY_EVENT, {
-        detail: { name, props },
-      }),
-    )
-  } catch {
-    // Reporting must never break the calling workflow.
-  }
+  enqueueOrDispatch({ kind: "telemetry", detail: { name, props } })
 }
 
 /** Report a route view for web analytics (normalized downstream). */
 export function reportRouteView(pathname?: string): void {
-  try {
-    const path =
-      pathname ??
-      (typeof window !== "undefined" ? window.location.pathname : "/")
-    window.dispatchEvent(
-      new CustomEvent<{ pathname: string }>(ROUTE_VIEW_EVENT, {
-        detail: { pathname: path },
-      }),
-    )
-  } catch {
-    // Reporting must never break navigation.
-  }
+  const path =
+    pathname ??
+    (typeof window !== "undefined" ? window.location.pathname : "/")
+  enqueueOrDispatch({ kind: "route-view", detail: { pathname: path } })
 }

@@ -84,6 +84,9 @@ deployments are prohibited.
    production origin — including a patient-file preview (PDF iframe) and
    an upload (R2 presigned PUT) — and that a public access request still
    succeeds after the PR-14 change.
+   Before tagging: review the flag registry in
+   [POSTHOG.md](POSTHOG.md) — archive stale flags and confirm
+   every live flag's default matches the intended release state.
 7. **Record:** deployment id/URL + commit SHA in the phase report; keep the
    previous deployment as the rollback target until the new release is
    accepted.

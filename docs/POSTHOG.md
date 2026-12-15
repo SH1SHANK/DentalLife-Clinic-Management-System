@@ -383,6 +383,67 @@ introduces identified analytics under a new privacy review.
 The pre-existing wizard dashboards/insights (generic templates
 from project setup) were left untouched.
 
+## Phase 5 — feature flags, early access & release control
+
+One live flag exists, deliberately boring: a binary kill switch.
+Percentage rollouts are **unsafe under the anonymous identity
+model** (distinct ids rotate per session; there is no stable
+bucketing key and no `identify()` by design since Phase 1), so
+rollout here is all-or-nothing until/unless a future privacy
+review approves identified analytics. PostHog early-access
+enrollment is likewise identity-based and not used.
+
+### Flag registry
+
+| Flag | Status | Owner | Purpose | Default | Rollout | Rollback | Removal |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `guided-discovery-tips` | **live** (id 1237877) | DentalLife maintainers | Instantly hide all contextual tips without a redeploy if they annoy staff or misbehave | ON (100% everyone) | Binary only (see above) | Set rollout to 0% (or disable the flag) in PostHog — takes effect on next flag load; code revert also works | After 2 consecutive releases at 100% with no incidents, remove the gate in ContextualTip and archive the flag in the same change |
+| `web-vitals` | defined, not created | DentalLife maintainers | Kill switch for web-vitals capture if metrics ever misbehave | (would default ON, matching current behavior) | Binary only | Create only if needed; pivot capture_performance on the flag at init | Remove with the check after 2 stable releases |
+| `onboarding-v2` | defined, not created | DentalLife maintainers | Future onboarding variant experiment | (would default OFF) | **Blocked** on an identified-analytics privacy amendment — percentage/variant assignment is meaningless under rotating anonymous ids | n/a until created | n/a |
+
+Fall-backs are status-quo everywhere: unknown/unloaded/offline
+evaluation returns today's behavior (tips on), never a throw and
+never a block. The evaluation boundary is
+`isTelemetryFlagEnabled(key, fallback)` in
+`src/infrastructure/posthog/client.ts`; UI consumers read the
+published snapshot via `telemetry-emit.ts`. No flag check may
+throw or stall clinical work.
+
+### Hard rules
+
+- A feature flag is **never** the sole control for database
+  authorization, patient access, role permissions, clinical data
+  visibility, storage authorization, or protected backend
+  mutations. Server-side authorization (RLS/RPC/`staff_role()`)
+  stays authoritative; flags only show/hide optional frontend
+  enhancements.
+- No A/B testing of clinically critical interactions to optimize
+  engagement. With a handful of staff, variant tests would be
+  noise anyway.
+- Flags cannot expose unfinished or clinically unsafe
+  functionality: unfinished work stays unmerged, not flagged-off
+  in production code paths.
+
+### Rollback matrix
+
+- Tips misbehaving → set `guided-discovery-tips` to 0% (no
+  redeploy). 
+- Vitals misbehaving → flip the (future) `web-vitals` flag; until
+  it exists, disable via `VITE_POSTHOG_HOST` derouting is NOT a
+  rollback path — redeploy without the config change instead.
+- SDK defects, schema violations, authorization or clinical
+  behavior → code rollback (previous Pages deployment / EF
+  redeploy) regardless of flags.
+
+### Stale-flag cleanup
+
+Review this registry at every release (see
+[RELEASE_PROCEDURE.md](RELEASE_PROCEDURE.md)): archive flags
+with no evaluations in 90 days, and remove gate code + archive
+the flag in the same change once a flag has been fully rolled
+out for 2+ releases. One live flag at a time is the norm for
+this clinic's scale.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,

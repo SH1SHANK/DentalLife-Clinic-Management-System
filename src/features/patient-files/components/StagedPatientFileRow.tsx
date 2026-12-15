@@ -10,13 +10,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/primitives/select"
-import type { VisitSummary } from "@/features/clinical-records"
+import type { VisitSummaryRef } from "../model/patient-file"
 import { categoryLabel, formatBytes, formatVisitDate } from "../model/patient-file"
 import type { StagedPatientFile } from "../model/staged-file"
 
 interface StagedPatientFileRowProps {
   item: StagedPatientFile
-  visits: VisitSummary[]
+  visits: VisitSummaryRef[]
   previewIndex: number
   canRetry: boolean
   onOpen: (item: StagedPatientFile) => void

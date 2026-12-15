@@ -20,6 +20,13 @@
  */
 
 type SentryDeno = typeof import("@sentry/deno")
+type SentryInitOptions = NonNullable<Parameters<SentryDeno["init"]>[0]>
+type BeforeSendEvent = Parameters<
+  NonNullable<SentryInitOptions["beforeSend"]>
+>[0]
+type BeforeSendLog = Parameters<
+  NonNullable<SentryInitOptions["beforeSendLog"]>
+>[0]
 
 let sdk: SentryDeno | null = null
 let loadPromise: Promise<SentryDeno | null> | null = null
@@ -57,7 +64,7 @@ export function initSentry(): void {
         release: Deno.env.get("SENTRY_RELEASE")?.trim() || undefined,
         tracesSampleRate: parseTracesSampleRate(),
         maxBreadcrumbs: 50,
-        beforeSend(event) {
+        beforeSend(event: BeforeSendEvent) {
           delete event.user
           if (event.request) {
             delete event.request.headers
@@ -75,7 +82,40 @@ export function initSentry(): void {
           for (const value of event.exception?.values ?? []) {
             if (typeof value.value === "string") value.value = scrub(value.value)
           }
+          if (event.extra) {
+            const scrubUnknown = (value: unknown, depth = 0): unknown => {
+              if (typeof value === "string") return scrub(value)
+              if (depth > 3 || value === null || typeof value !== "object") return value
+              if (Array.isArray(value)) return value.map((v) => scrubUnknown(v, depth + 1))
+              const out: Record<string, unknown> = {}
+              for (const [k, v] of Object.entries(value)) out[k] = scrubUnknown(v, depth + 1)
+              return out
+            }
+            event.extra = scrubUnknown(event.extra) as typeof event.extra
+          }
           return event
+        },
+        beforeSendLog(log: BeforeSendLog) {
+          if (log.attributes) {
+            const attrs = Object.values(log.attributes) as unknown as Array<{
+              value?: unknown
+            }>
+            for (const attr of attrs) {
+              if (attr && typeof attr.value === "string") {
+                attr.value = attr.value
+                  .replace(/\+?\d[\d\s-]{8,}\d/g, "[phone]")
+                  .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+                  .replace(/\b\d{4}-\d{4}\b/g, "[op]")
+              }
+            }
+          }
+          if (typeof log.message === "string") {
+            log.message = log.message
+              .replace(/\+?\d[\d\s-]{8,}\d/g, "[phone]")
+              .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+              .replace(/\b\d{4}-\d{4}\b/g, "[op]")
+          }
+          return log
         },
         dataCollection: {
           userInfo: false,

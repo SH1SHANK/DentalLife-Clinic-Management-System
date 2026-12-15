@@ -12,7 +12,11 @@ import {
  * the scroll container, column elements and preview rendering.
  *
  * Month view pills are intentionally not draggable (grid only) — see the
- * note on MonthCalendar in CalendarViews.tsx.
+ * note on MonthCalendar in CalendarViews.tsx. The pointer lifecycle,
+ * column hit-testing ([data-date] columns), ghost preview and live
+ * announcements live inside TimeGrid, so pill dragging would need a
+ * second drag system rather than reusing the move machinery; deferred
+ * until that hook is extracted.
  */
 
 export const DRAG_ACTIVATION_PX = 4
@@ -73,6 +77,58 @@ export function isCalendarAppointmentDraggable(
   if (appointment.visit_id) return false
   const endMs = new Date(appointment.end_at).getTime()
   return Number.isFinite(endMs) && endMs > nowMs
+}
+
+/**
+ * True when a (fresh) row already occupies exactly the target range.
+ * Used for the fresh-vs-target no-op guard: if the row already sits at
+ * the drop target, the save must be skipped entirely (no invitation
+ * reset, no updated_at bump) and treated as a confirmed landing.
+ */
+export function appointmentMatchesRange(
+  row: { start_at: string; end_at: string },
+  targetStartIso: string,
+  targetEndIso: string,
+): boolean {
+  return row.start_at === targetStartIso && row.end_at === targetEndIso
+}
+
+export type DragSaveReconcileOutcome =
+  | "at-target"
+  | "at-origin"
+  | "fetch-failed"
+  | "changed-elsewhere"
+
+/**
+ * Classifies an uncertain save outcome after a throw. A failed
+ * reconcile fetch is reported as "fetch-failed" (outcome unknown),
+ * never as "changed-elsewhere": only a successfully fetched row with
+ * different fields proves the appointment changed elsewhere. When a
+ * row was found, an earlier failed day-fetch no longer matters.
+ */
+export function classifyDragSaveReconcile(params: {
+  reconciled: { start_at: string; end_at: string } | null
+  targetStartIso: string
+  targetEndIso: string
+  originStartIso: string
+  originEndIso: string
+  fetchFailed: boolean
+}): DragSaveReconcileOutcome {
+  const { reconciled } = params
+  if (
+    reconciled &&
+    appointmentMatchesRange(reconciled, params.targetStartIso, params.targetEndIso)
+  ) {
+    return "at-target"
+  }
+  if (
+    reconciled &&
+    appointmentMatchesRange(reconciled, params.originStartIso, params.originEndIso)
+  ) {
+    return "at-origin"
+  }
+  if (!reconciled && params.fetchFailed) return "fetch-failed"
+  return "changed-elsewhere"
 }
 
 /** Minimal structural shape needed for overlap checks. */

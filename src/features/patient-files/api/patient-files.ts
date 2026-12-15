@@ -172,17 +172,23 @@ function putFile(url: string, item: StagedPatientFile, progress: (percent: numbe
       return
     }
     const xhr = new XMLHttpRequest()
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true })
+    const onAbort = () => xhr.abort()
+    signal?.addEventListener("abort", onAbort, { once: true })
+    const cleanup = () => signal?.removeEventListener("abort", onAbort)
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.floor(100 * event.loaded / event.total))
     }
     xhr.onload = () => {
+      cleanup()
       // A previous PUT may have succeeded without its response reaching us.
       // Only confirmation against the reservation can declare the file saved.
       if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 412) resolve()
       else reject(new FileRequestError("Upload failed. Try again.", xhr.status))
     }
-    xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new FileRequestError("Upload interrupted. Check your connection and try again.", 503))
+    xhr.onerror = xhr.ontimeout = xhr.onabort = () => {
+      cleanup()
+      reject(new FileRequestError("Upload interrupted. Check your connection and try again.", 503))
+    }
     xhr.open("PUT", url)
     // Scale the timeout with size (assumes ~200 KB/s worst-case clinic link).
     xhr.timeout = Math.min(
@@ -221,10 +227,18 @@ export async function uploadPatientFileBatch(
     report(phase === "uploaded" ? 100 : 0)
     return limitUpload(async () => {
       const signal = signalFor?.(item.localId)
+      // Abort is only wired into the XHR PUT; re-check it at every phase
+      // boundary so a cancel during hashing, reservation, retry backoff
+      // or confirmation cannot keep writing after the user cancelled.
+      const throwIfAborted = () => {
+        if (signal?.aborted) throw new FileRequestError("Upload cancelled.", 0)
+      }
       for (let attempt = 0; ; attempt++) {
         try {
+          throwIfAborted()
           if (phase !== "uploaded" || !fileId) {
             const checksumHex = await sha256Hex(item.processedBlob)
+            throwIfAborted()
             const reservation = await fileRequest<Reservation>({
               action: "create_upload_url",
               operationId: item.operationId,
@@ -254,6 +268,7 @@ export async function uploadPatientFileBatch(
             }
           }
           if (phase === "uploaded") {
+            throwIfAborted()
             report(100)
             const confirmed = await fileRequest<{ status: string }>({ action: "confirm_upload", fileId })
             if (confirmed.status !== "finalized") throw new Error("Could not confirm the upload. Try again.")
@@ -271,7 +286,16 @@ export async function uploadPatientFileBatch(
           const missing = error instanceof FileRequestError && error.code === "missing"
           if (missing) phase = "reserved"
           if ((missing && attempt < 2) || shouldRetry(attempt, error)) {
-            await new Promise((resolve) => window.setTimeout(resolve, retryDelay(attempt, error)))
+            await new Promise<void>((resolve) => {
+              const finish = () => {
+                window.clearTimeout(timer)
+                signal?.removeEventListener("abort", onAbort)
+                resolve()
+              }
+              const onAbort = () => finish()
+              const timer = window.setTimeout(finish, retryDelay(attempt, error))
+              signal?.addEventListener("abort", onAbort, { once: true })
+            })
             continue
           }
           failed++

@@ -145,7 +145,13 @@ export function initSentry(supabaseClient?: unknown): void {
       if (breadcrumb.category === "console") return null
       const data = breadcrumb.data
       if (data && typeof data.url === "string") {
-        return { ...breadcrumb, data: { ...data, url: data.url.split("?")[0] } }
+        return {
+          ...breadcrumb,
+          data: { ...data, url: data.url.split("?")[0] },
+          ...(typeof breadcrumb.message === "string"
+            ? { message: scrubText(breadcrumb.message) }
+            : {}),
+        }
       }
       if (typeof breadcrumb.message === "string") {
         return { ...breadcrumb, message: scrubText(breadcrumb.message) }

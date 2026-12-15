@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Archive, Check, Download, FileText, Image as ImageIcon, Trash2 } from "lucide-react"
-import type { VisitSummary } from "@/features/clinical-records"
+import type { VisitSummaryRef } from "../model/patient-file"
 import { notifyError } from "@/shared/lib/toast"
 import { Button } from "@/shared/ui/primitives/button"
 import { formatDateIN } from "@/shared/lib/date"
@@ -22,7 +22,7 @@ function Thumbnail({ fileId }: { fileId: string }) {
 
 interface SavedPatientFileRowProps {
   file: SavedPatientFile
-  visits: VisitSummary[]
+  visits: VisitSummaryRef[]
   previewIndex: number
   canRemove: boolean
   busy: boolean

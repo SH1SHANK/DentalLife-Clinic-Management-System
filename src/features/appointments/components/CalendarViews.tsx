@@ -56,6 +56,7 @@ import {
   type CalendarDragMode,
   type DragDropRequest,
   type DragInvalidReason,
+  type DragRangeAppointment,
 } from "./calendar-drag"
 import {
   AppointmentEventActions,
@@ -189,7 +190,7 @@ export function MonthCalendar({
                 type="button"
                 onClick={() => onCreate(key)}
                 aria-label={`New appointment on ${format(day, "MMMM d")}`}
-                className="mt-1 hidden text-kicker text-primary opacity-0 hover:underline focus-visible:opacity-100 group-hover:opacity-100 sm:block"
+                className="mt-1 hidden text-kicker text-primary opacity-0 hover:underline focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 sm:block"
               >
                 + Add
               </button>
@@ -410,6 +411,7 @@ export function TimeGrid({
   canDragAppointments = false,
   onMoveAppointment,
   onResizeAppointment,
+  onUnchangedAppointmentDrop,
   appointmentActions,
 }: {
   days: Date[]
@@ -433,6 +435,12 @@ export function TimeGrid({
   /** CTA callbacks: resolve true when the drop was applied, false to snap back. */
   onMoveAppointment?: (request: DragDropRequest) => Promise<boolean>
   onResizeAppointment?: (request: DragDropRequest) => Promise<boolean>
+  /**
+   * Fired when a move/resize drop lands back on the origin slot (a silent
+   * snapback), so the parent can refresh — the underlying row may have
+   * changed concurrently and the stale snapshot must not stay on screen.
+   */
+  onUnchangedAppointmentDrop?: () => void
   /**
    * Existing CalendarPage handlers/permissions for the hover card,
    * overflow menu and context menu (see AppointmentActions). When
@@ -481,6 +489,18 @@ export function TimeGrid({
       updateNowLineVisibility()
     })
   }, [updateNowLineVisibility])
+
+  // Native passive scroll listener (instead of a synthetic onScroll):
+  // the handler never prevents default, schedules one rAF, and must
+  // never block the scroll it observes.
+  React.useEffect(() => {
+    const container = scrollContainerRef.current
+    if (!container) return
+    container.addEventListener("scroll", handleGridScroll, {
+      passive: true,
+    })
+    return () => container.removeEventListener("scroll", handleGridScroll)
+  }, [handleGridScroll])
 
   React.useEffect(() => {
     updateNowLineVisibility()
@@ -533,22 +553,60 @@ export function TimeGrid({
   const holdTimerRef = React.useRef<number | null>(null)
   const autoScrollRafRef = React.useRef<number | null>(null)
   const autoScrollLastTsRef = React.useRef<number | null>(null)
+  // Container rect cached per drag: internal scrollTop changes do not
+  // move the container's own top/bottom, so the per-frame tick avoids
+  // a getBoundingClientRect layout read against its own scroll writes.
+  // Cleared on stop and on window resize (see drag effect below).
+  const autoScrollRectRef = React.useRef<{
+    top: number
+    bottom: number
+  } | null>(null)
   const snapbackTimerRef = React.useRef<number | null>(null)
   const suppressTimerRef = React.useRef<number | null>(null)
   const suppressClickRef = React.useRef<
     { kind: "appointment"; id: string } | { kind: "slot" } | null
   >(null)
+  // Reauth suspension marker element, cached for the lifetime of one
+  // drag (see isReauthSuspendedDuringDrag).
+  const reauthMarkerRef = React.useRef<Element | null>(null)
   const [announcement, setAnnouncement] = React.useState("")
+  const announcementAltRef = React.useRef(false)
+  // Column rects + per-day appointment ranges are cached for the lifetime
+  // of one drag (see getColumnRects/computeDragTarget): pointermove runs
+  // at up to display rate, and neither geometry nor the day's ranges
+  // change while a pointer is down except for container scroll, which
+  // the rect cache adjusts for analytically.
+  const columnRectCacheRef = React.useRef<{
+    rects: Array<{ date: string; left: number; right: number; top: number }>
+    scrollTop: number
+    scrollLeft: number
+  } | null>(null)
+  const dayRangeCacheRef = React.useRef<{
+    source: Map<string, CalendarAppointment[]>
+    rangesByDate: Map<string, DragRangeAppointment[]>
+  } | null>(null)
   const appointmentsByDateRef = React.useRef(appointmentsByDate)
   const dragCallbacksRef = React.useRef({
     onCreate,
     onMoveAppointment,
     onResizeAppointment,
+    onUnchangedAppointmentDrop,
   })
   React.useEffect(() => {
     appointmentsByDateRef.current = appointmentsByDate
-    dragCallbacksRef.current = { onCreate, onMoveAppointment, onResizeAppointment }
-  }, [appointmentsByDate, onCreate, onMoveAppointment, onResizeAppointment])
+    dragCallbacksRef.current = {
+      onCreate,
+      onMoveAppointment,
+      onResizeAppointment,
+      onUnchangedAppointmentDrop,
+    }
+  }, [
+    appointmentsByDate,
+    onCreate,
+    onMoveAppointment,
+    onResizeAppointment,
+    onUnchangedAppointmentDrop,
+  ])
 
   const prefersReducedMotion = () =>
     typeof window !== "undefined" &&
@@ -566,6 +624,7 @@ export function TimeGrid({
       autoScrollRafRef.current = null
     }
     autoScrollLastTsRef.current = null
+    autoScrollRectRef.current = null
   }
   const releaseDragCapture = (state: TimeGridDragState) => {
     try {
@@ -586,7 +645,13 @@ export function TimeGrid({
   const scheduleDragClearAfterSnapback = (state: TimeGridDragState) => {
     const next: TimeGridDragState = { ...state, phase: "snapback" }
     setDragBoth(next)
-    const delay = prefersReducedMotion() ? 0 : 190
+    if (snapbackTimerRef.current !== null) {
+      window.clearTimeout(snapbackTimerRef.current)
+    }
+    // 150ms matches the event button's transform transition (the
+    // snapback travel), so the clear lands as the animation ends and
+    // the exit is never slower than the 150ms settling entrance.
+    const delay = prefersReducedMotion() ? 0 : 150
     snapbackTimerRef.current = window.setTimeout(() => {
       snapbackTimerRef.current = null
       if (dragRef.current?.pointerId === state.pointerId) setDragBoth(null)
@@ -599,13 +664,63 @@ export function TimeGrid({
         ? "Move cancelled"
         : "Resize cancelled"
 
+  // Re-announcing the identical string twice in a row (two cancelled
+  // drags, two moves to the same slot) does not re-fire a polite live
+  // region. Alternate a trailing no-break space so the text node always
+  // changes while the spoken text stays the same.
+  const announceDrag = (message: string) => {
+    announcementAltRef.current = !announcementAltRef.current
+    setAnnouncement(
+      announcementAltRef.current ? `${message}\u00A0` : message,
+    )
+  }
+
+  const suppressNextClick = (state: TimeGridDragState) => {
+    suppressClickRef.current = state.appointment
+      ? { kind: "appointment", id: state.appointment.id }
+      : { kind: "slot" }
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current)
+    }
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = null
+      suppressTimerRef.current = null
+    }, 700)
+  }
+
+  // Session-expiry hardening: while the route guard suspends the
+  // workspace for reauthentication it marks the wrapper with
+  // [data-reauth-suspended] and makes it inert, but pointer capture and
+  // the window-level pointerup fallback live outside that wrapper, so a
+  // drag could otherwise commit behind the overlay. The marker element
+  // is cached per drag: the guard toggles the attribute on the same
+  // wrapper element, so a cached hit re-checks hasAttribute (cheap)
+  // instead of re-querying. Presence aborts via cancelActiveDrag — the
+  // exact Escape-cancel path (snap-back, click suppressed, no commit).
+  const isReauthSuspendedDuringDrag = () => {
+    if (typeof document === "undefined") return false
+    const cached = reauthMarkerRef.current
+    if (cached) {
+      if (document.contains(cached)) {
+        return cached.hasAttribute("data-reauth-suspended")
+      }
+      reauthMarkerRef.current = null
+    }
+    const marker = document.querySelector("[data-reauth-suspended]")
+    if (marker) reauthMarkerRef.current = marker
+    return marker !== null
+  }
+
   const cancelActiveDrag = () => {
     const state = dragRef.current
     if (!state) return
     clearHoldTimer()
     stopAutoScroll()
     releaseDragCapture(state)
-    setAnnouncement(dragCancelAnnouncement(state.mode))
+    // An activated drag cancelled by Escape/pointercancel must not turn
+    // into a click (details/create dialog) when the pointer later lifts.
+    if (state.activated) suppressNextClick(state)
+    announceDrag(dragCancelAnnouncement(state.mode))
     if (state.activated && state.mode !== "create-select") {
       scheduleDragClearAfterSnapback(state)
     } else {
@@ -619,28 +734,22 @@ export function TimeGrid({
       stopAutoScroll()
       if (snapbackTimerRef.current !== null) {
         window.clearTimeout(snapbackTimerRef.current)
+        snapbackTimerRef.current = null
       }
       if (suppressTimerRef.current !== null) {
         window.clearTimeout(suppressTimerRef.current)
+        suppressTimerRef.current = null
       }
+      // A settling drop's async continuation checks dragRef by pointerId;
+      // nulling it here stops it touching state after unmount.
+      dragRef.current = null
+      suppressClickRef.current = null
+      columnRectCacheRef.current = null
+      autoScrollRectRef.current = null
+      dayRangeCacheRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  const dragPhase = drag?.phase
-  React.useEffect(() => {
-    if (dragPhase !== "pending" && dragPhase !== "active") return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      const state = dragRef.current
-      if (!state || (state.phase !== "pending" && state.phase !== "active")) return
-      event.preventDefault()
-      cancelActiveDrag()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dragPhase])
 
   interface ColumnRect {
     date: string
@@ -651,12 +760,34 @@ export function TimeGrid({
   const getColumnRects = (): ColumnRect[] => {
     const root = gridContentRef.current
     if (!root) return []
-    return Array.from(
+    const container = scrollContainerRef.current
+    const cache = columnRectCacheRef.current
+    if (cache && dragRef.current) {
+      const deltaTop =
+        (container?.scrollTop ?? cache.scrollTop) - cache.scrollTop
+      const deltaLeft =
+        (container?.scrollLeft ?? cache.scrollLeft) - cache.scrollLeft
+      return cache.rects.map((rect) => ({
+        ...rect,
+        top: rect.top - deltaTop,
+        left: rect.left - deltaLeft,
+        right: rect.right - deltaLeft,
+      }))
+    }
+    const rects = Array.from(
       root.querySelectorAll<HTMLElement>("[data-date]"),
     ).map((el) => {
       const rect = el.getBoundingClientRect()
       return { date: el.dataset.date ?? "", left: rect.left, right: rect.right, top: rect.top }
     })
+    if (dragRef.current) {
+      columnRectCacheRef.current = {
+        rects,
+        scrollTop: container?.scrollTop ?? 0,
+        scrollLeft: container?.scrollLeft ?? 0,
+      }
+    }
+    return rects
   }
 
   const computeDragTarget = (clientX: number, clientY: number) => {
@@ -706,18 +837,34 @@ export function TimeGrid({
         closingMinutes,
       })
     }
-    const dayAppointments = (
-      appointmentsByDateRef.current.get(column.date) ?? []
-    ).map((appointment) => {
-      const rangeMinutes = appointmentRangeMinutes(appointment)
-      return {
-        id: appointment.id,
-        startMinutes: rangeMinutes.startMinutes,
-        endMinutes: rangeMinutes.endMinutes,
-        status: appointment.status,
-        label: appointment.patient_name,
+    const sourceByDate = appointmentsByDateRef.current
+    if (
+      !dayRangeCacheRef.current ||
+      dayRangeCacheRef.current.source !== sourceByDate
+    ) {
+      dayRangeCacheRef.current = {
+        source: sourceByDate,
+        rangesByDate: new Map(),
       }
-    })
+    }
+    let dayAppointments = dayRangeCacheRef.current.rangesByDate.get(
+      column.date,
+    )
+    if (!dayAppointments) {
+      dayAppointments = (sourceByDate.get(column.date) ?? []).map(
+        (appointment) => {
+          const rangeMinutes = appointmentRangeMinutes(appointment)
+          return {
+            id: appointment.id,
+            startMinutes: rangeMinutes.startMinutes,
+            endMinutes: rangeMinutes.endMinutes,
+            status: appointment.status,
+            label: appointment.patient_name,
+          }
+        },
+      )
+      dayRangeCacheRef.current.rangesByDate.set(column.date, dayAppointments)
+    }
     const validation = validateDragRange({
       date: column.date,
       startMinutes: range.startMinutes,
@@ -788,12 +935,21 @@ export function TimeGrid({
       autoScrollRafRef.current = null
       return
     }
+    if (isReauthSuspendedDuringDrag()) {
+      cancelActiveDrag()
+      autoScrollRafRef.current = null
+      return
+    }
     const lastTs = autoScrollLastTsRef.current
     autoScrollLastTsRef.current = timestamp
     const dtMs = lastTs === null ? 16 : Math.min(100, timestamp - lastTs)
     const container = scrollContainerRef.current
     if (container) {
-      const rect = container.getBoundingClientRect()
+      if (!autoScrollRectRef.current) {
+        const rect = container.getBoundingClientRect()
+        autoScrollRectRef.current = { top: rect.top, bottom: rect.bottom }
+      }
+      const rect = autoScrollRectRef.current
       const delta = autoScrollDeltaPx({
         pointerY: state.lastY,
         containerTop: rect.top,
@@ -818,6 +974,10 @@ export function TimeGrid({
   const activateDrag = () => {
     const state = dragRef.current
     if (!state || state.activated) return
+    if (isReauthSuspendedDuringDrag()) {
+      cancelActiveDrag()
+      return
+    }
     try {
       state.captureEl?.setPointerCapture(state.pointerId)
     } catch {
@@ -889,6 +1049,8 @@ export function TimeGrid({
       snapDy: 0,
     }
     pointerDeltaRef.current = { dx: 0, dy: 0 }
+    columnRectCacheRef.current = null
+    reauthMarkerRef.current = null
     setDragBoth(state)
     if (event.pointerType === "touch") startHoldTimer(event.pointerId)
   }
@@ -931,6 +1093,8 @@ export function TimeGrid({
       snapDx: 0,
       snapDy: 0,
     }
+    columnRectCacheRef.current = null
+    reauthMarkerRef.current = null
     setDragBoth(state)
     if (event.pointerType === "touch") startHoldTimer(event.pointerId)
   }
@@ -938,6 +1102,10 @@ export function TimeGrid({
   const handleDragPointerMove = (event: React.PointerEvent<HTMLElement>) => {
     const state = dragRef.current
     if (!state || event.pointerId !== state.pointerId) return
+    if (isReauthSuspendedDuringDrag()) {
+      cancelActiveDrag()
+      return
+    }
     state.lastX = event.clientX
     state.lastY = event.clientY
     if (!state.activated) {
@@ -972,22 +1140,19 @@ export function TimeGrid({
     applyDragSnap(event.clientX, event.clientY)
   }
 
-  const suppressNextClick = (state: TimeGridDragState) => {
-    suppressClickRef.current = state.appointment
-      ? { kind: "appointment", id: state.appointment.id }
-      : { kind: "slot" }
-    if (suppressTimerRef.current !== null) {
-      window.clearTimeout(suppressTimerRef.current)
-    }
-    suppressTimerRef.current = window.setTimeout(() => {
-      suppressClickRef.current = null
-      suppressTimerRef.current = null
-    }, 700)
-  }
-
   const handleDragPointerUp = (event: React.PointerEvent<HTMLElement>) => {
     const state = dragRef.current
     if (!state || event.pointerId !== state.pointerId) return
+    // Already cancelled (Escape/pointercancel put us in snapback, which
+    // also suppresses the trailing click) or settling on the server:
+    // a late pointerup for this pointer must not turn into a drop.
+    if (state.phase === "snapback" || state.phase === "settling") return
+    // Drop/commit re-check: suspension may have begun after the last
+    // move (pointer held still, then lifted behind the overlay).
+    if (isReauthSuspendedDuringDrag()) {
+      cancelActiveDrag()
+      return
+    }
     clearHoldTimer()
     stopAutoScroll()
     if (!state.activated) {
@@ -1001,11 +1166,11 @@ export function TimeGrid({
       const { targetDate, targetStart, targetEnd, valid, invalidMessage } = state
       setDragBoth(null)
       if (!valid || targetEnd <= targetStart) {
-        setAnnouncement("Selection cancelled")
+        announceDrag("Selection cancelled")
         notifyWarning(invalidMessage ?? "That slot isn't available. Choose another time.")
         return
       }
-      setAnnouncement(
+      announceDrag(
         `New appointment ${format(localDate(targetDate), "EEEE")} ${minutesToTime24(targetStart)} to ${minutesToTime24(targetEnd)}`,
       )
       dragCallbacksRef.current.onCreate(
@@ -1027,8 +1192,14 @@ export function TimeGrid({
       state.targetEnd === state.originEnd
     if (!state.valid || unchanged) {
       if (!unchanged && !state.valid) {
-        setAnnouncement(dragCancelAnnouncement(state.mode))
+        announceDrag(dragCancelAnnouncement(state.mode))
         notifyWarning(state.invalidMessage ?? "That slot isn't available. Choose another time.")
+      }
+      if (unchanged) {
+        // Reconcile the grid against the server: the row may have
+        // changed concurrently, and snapping back to this snapshot
+        // alone would leave stale data on screen.
+        dragCallbacksRef.current.onUnchangedAppointmentDrop?.()
       }
       scheduleDragClearAfterSnapback(state)
       return
@@ -1067,13 +1238,13 @@ export function TimeGrid({
       if (!current || current.pointerId !== state.pointerId) return
       if (applied) {
         setDragBoth(null)
-        setAnnouncement(
+        announceDrag(
           state.mode === "move"
             ? `Appointment moved to ${format(localDate(target.date), "EEE")} ${target.startTime24}`
             : `Appointment resized to ${target.startTime24} to ${target.endTime24}`,
         )
       } else {
-        setAnnouncement(dragCancelAnnouncement(state.mode))
+        announceDrag(dragCancelAnnouncement(state.mode))
         scheduleDragClearAfterSnapback(current)
       }
     })()
@@ -1082,6 +1253,7 @@ export function TimeGrid({
   const handleDragPointerCancel = (event: React.PointerEvent<HTMLElement>) => {
     const state = dragRef.current
     if (!state || event.pointerId !== state.pointerId) return
+    if (state.phase === "snapback" || state.phase === "settling") return
     if (!state.activated) {
       clearHoldTimer()
       setDragBoth(null)
@@ -1089,6 +1261,62 @@ export function TimeGrid({
     }
     cancelActiveDrag()
   }
+
+  const dragPhase = drag?.phase
+  React.useEffect(() => {
+    if (dragPhase !== "pending" && dragPhase !== "active") return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      const state = dragRef.current
+      if (!state || (state.phase !== "pending" && state.phase !== "active")) return
+      event.preventDefault()
+      cancelActiveDrag()
+    }
+    // Fallbacks for endings the element handlers can miss: a mouse
+    // release outside the grid before capture is taken (pending), or a
+    // window blur (Alt-Tab) mid-drag. The element handlers run first in
+    // bubble order and update dragRef synchronously, so these only act
+    // when the drag is still pending/active for the same pointer.
+    const onWindowPointerUp = (event: PointerEvent) => {
+      const state = dragRef.current
+      if (!state || event.pointerId !== state.pointerId) return
+      if (state.phase !== "pending" && state.phase !== "active") return
+      handleDragPointerUp(
+        event as unknown as React.PointerEvent<HTMLElement>,
+      )
+    }
+    const onWindowPointerCancel = (event: PointerEvent) => {
+      const state = dragRef.current
+      if (!state || event.pointerId !== state.pointerId) return
+      if (state.phase !== "pending" && state.phase !== "active") return
+      handleDragPointerCancel(
+        event as unknown as React.PointerEvent<HTMLElement>,
+      )
+    }
+    const onWindowBlur = () => {
+      const state = dragRef.current
+      if (!state || (state.phase !== "pending" && state.phase !== "active")) return
+      cancelActiveDrag()
+    }
+    const onWindowResize = () => {
+      columnRectCacheRef.current = null
+      autoScrollRectRef.current = null
+    }
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("pointerup", onWindowPointerUp)
+    window.addEventListener("pointercancel", onWindowPointerCancel)
+    window.addEventListener("blur", onWindowBlur)
+    window.addEventListener("resize", onWindowResize)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("pointerup", onWindowPointerUp)
+      window.removeEventListener("pointercancel", onWindowPointerCancel)
+      window.removeEventListener("blur", onWindowBlur)
+      window.removeEventListener("resize", onWindowResize)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragPhase])
+
 
   const handleAppointmentClick = (
     appointment: CalendarAppointment,
@@ -1160,7 +1388,6 @@ export function TimeGrid({
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <div
         ref={scrollContainerRef}
-        onScroll={handleGridScroll}
         className="calendar-time-scroll min-h-0 flex-1 overflow-auto"
       >
         <div
@@ -1241,7 +1468,7 @@ export function TimeGrid({
                 ))}
               </div>
             </div>
-            {(view === "day" ? [days[0]] : days).map((day) => {
+            {(view === "day" ? [days[0]] : days).map((day, columnIndex) => {
               const key = dateKey(day)
               const dayAppointments = appointmentsByDate.get(key) ?? []
               const showNow =
@@ -1292,11 +1519,17 @@ export function TimeGrid({
                           onClick={() => handleSlotClick(key, time)}
                           aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(slotMinutes)}`}
                           className={cn(
-                            "absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
+                            "absolute inset-x-0 z-0 select-none border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
                             drag?.mode === "create-select" &&
                               drag.phase === "active"
                               ? "touch-none"
-                              : "touch-pan-y",
+                              : view === "day"
+                                ? "touch-pan-y"
+                                : // Week view scrolls horizontally inside the
+                                  // overflow container; pan-y alone would
+                                  // block touch horizontal scrolling from
+                                  // the grid surface.
+                                  "touch-auto",
                           )}
                           style={{
                             top: offset * PIXELS_PER_MINUTE,
@@ -1435,10 +1668,33 @@ export function TimeGrid({
                           if (drag.phase === "active") {
                             dragTransform = `translate(${pointerDeltaRef.current.dx}px, ${pointerDeltaRef.current.dy}px)`
                             dragTransition = "none"
-                          } else if (drag.phase === "settling") {
-                            dragTransform = `translate(${drag.snapDx}px, ${drag.snapDy}px)`
-                          } else if (drag.phase === "snapback") {
-                            dragTransform = "translate(0px, 0px)"
+                          } else if (drag.phase === "settling" || drag.phase === "snapback") {
+                            // The drop handler now resolves only after
+                            // the refreshed range settles, so the
+                            // refetched row may already render at the
+                            // target while this drag is still settling.
+                            // Applying the snap offset on top of the
+                            // true position would overshoot; render at
+                            // the row's own position with no transition.
+                            const rowRange = appointmentRangeMinutes(appointment)
+                            const rowAtDragTarget =
+                              appointment.date === drag.targetDate &&
+                              rowRange.startMinutes === drag.targetStart &&
+                              rowRange.endMinutes === drag.targetEnd
+                            if (rowAtDragTarget && drag.phase === "settling") {
+                              dragTransition = "none"
+                            } else if (drag.phase === "settling") {
+                              dragTransform = `translate(${drag.snapDx}px, ${drag.snapDy}px)`
+                              // JS-driven spatial settle: no travel at all
+                              // under reduced motion (the global guard only
+                              // shortens CSS transitions to 60ms).
+                              if (prefersReducedMotion())
+                                dragTransition = "none"
+                            } else {
+                              dragTransform = "translate(0px, 0px)"
+                              if (prefersReducedMotion() || rowAtDragTarget)
+                                dragTransition = "none"
+                            }
                           }
                         }
                       }
@@ -1450,6 +1706,9 @@ export function TimeGrid({
                           nowMs={dragEligibilityNowMs}
                           hideChrome={isDragged || !appointmentActions}
                           showHoverCard={Boolean(appointmentActions)}
+                          hoverCardAlignEnd={
+                            view === "week" && columnIndex === days.length - 1
+                          }
                           className={cn("absolute z-10", isDragged && "z-30")}
                           style={{
                             top: dragTop,
@@ -1478,15 +1737,22 @@ export function TimeGrid({
                               "ring-2 ring-primary ring-offset-1",
                             appointment.id === highlightedAppointmentId &&
                               "bg-primary/15 ring-2 ring-primary ring-offset-1",
-                            eligible && "cursor-grab touch-pan-y",
+                            eligible &&
+                              (view === "day"
+                                ? "cursor-grab touch-pan-y select-none"
+                                : "cursor-grab touch-auto select-none"),
                             isDragged && "z-30 shadow-elev-3 select-none",
+                            // Hover must never move the dragged element
+                            // (ux-motion #9); the 1px hover lift is
+                            // neutralised for every drag mode/phase.
+                            isDragged && "hover:translate-y-0",
                             isDragged &&
                               drag?.phase === "active" &&
                               "touch-none",
                             isDragged &&
                               drag?.phase === "active" &&
                               drag.mode === "move" &&
-                              "cursor-grabbing hover:translate-y-0",
+                              "cursor-grabbing",
                             isDragged &&
                               drag &&
                               !drag.valid &&
@@ -1522,6 +1788,16 @@ export function TimeGrid({
                                 : appointment.reason || status.label}
                             </span>
                           )}
+                          {/*
+                            Resize handles are pointer-only aria-hidden
+                            spans (not nested interactives/focusables
+                            inside the event button). Keyboard and
+                            switch users change times via the same edit
+                            dialog: focus the event, then Reschedule/Edit
+                            (overflow menu) or View details → Reschedule /
+                            edit. Touch users get the same dialog path
+                            from the always-visible overflow button.
+                          */}
                           {eligible && height >= 28 && (
                             <>
                               <span
@@ -1536,7 +1812,25 @@ export function TimeGrid({
                                   )
                                 }}
                                 className={cn(
-                                  "absolute inset-x-0 top-0 z-20 flex h-3 cursor-ns-resize touch-pan-y items-start justify-center opacity-40 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
+                                  "absolute inset-x-0 top-0 z-20 flex h-3 cursor-ns-resize items-start justify-center opacity-40 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
+                                  // Match the event/slot touch-action per
+                                  // view: pan-y in day view, free pan
+                                  // (incl. horizontal container scroll)
+                                  // in week view; touch-none once active.
+                                  view === "day" ? "touch-pan-y" : "touch-auto",
+                                  // Coarse pointers get a taller grab
+                                  // strip once the event is tall enough
+                                  // that a >=24px move strip remains
+                                  // (24px strip on >=72px events, 16px
+                                  // on >=56px); at the 44px minimum
+                                  // event height the 12px strips are the
+                                  // accepted trade-off vs. move area —
+                                  // duration stays editable in the dialog.
+                                  height >= 72
+                                    ? "pointer-coarse:h-6"
+                                    : height >= 56
+                                      ? "pointer-coarse:h-4"
+                                      : undefined,
                                   isDragged &&
                                     drag?.mode === "resize-start" &&
                                     drag.phase === "active" &&
@@ -1557,7 +1851,13 @@ export function TimeGrid({
                                   )
                                 }}
                                 className={cn(
-                                  "absolute inset-x-0 bottom-0 z-20 flex h-3 cursor-ns-resize touch-pan-y items-end justify-center opacity-40 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
+                                  "absolute inset-x-0 bottom-0 z-20 flex h-3 cursor-ns-resize items-end justify-center opacity-40 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
+                                  view === "day" ? "touch-pan-y" : "touch-auto",
+                                  height >= 72
+                                    ? "pointer-coarse:h-6"
+                                    : height >= 56
+                                      ? "pointer-coarse:h-4"
+                                      : undefined,
                                   isDragged &&
                                     drag?.mode === "resize-end" &&
                                     drag.phase === "active" &&

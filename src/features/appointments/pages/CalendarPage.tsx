@@ -32,6 +32,8 @@ import {
   X,
 } from "lucide-react"
 import { notifyError, notifySuccess, notifyWarning } from "@/shared/lib/toast"
+import { useCriticalOperationState } from "@/shared/lib/critical-operations"
+import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
 import { useSearchParams } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { Dialog, DialogContent } from "@/shared/ui/primitives/dialog"
@@ -77,7 +79,12 @@ import {
   type AppointmentStatus,
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
-import type { DragDropRequest } from "@/features/appointments/components/calendar-drag"
+import {
+  appointmentMatchesRange,
+  classifyDragSaveReconcile,
+  isCalendarAppointmentDraggable,
+  type DragDropRequest,
+} from "@/features/appointments/components/calendar-drag"
 import {
   AppointmentEventActions,
   type AppointmentActionCaps,
@@ -638,6 +645,21 @@ function CalendarSkeleton({
   )
 }
 
+/**
+ * True while the route guard has suspended the workspace for
+ * reauthentication ([data-reauth-suspended] on the wrapper). Drag-drop
+ * completions that land mid-suspension must not navigate the cursor or
+ * resolve a landing behind the overlay; the fresh-row recheck and
+ * result.ok branching already cover server-side rejection, and the
+ * shared toast layer suppresses announcements while this marker exists.
+ */
+function isReauthSuspended(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.querySelector("[data-reauth-suspended]") !== null
+  )
+}
+
 export function CalendarPage() {
   const todayStr = getTodayInKolkata()
   const today = React.useMemo(() => localDate(todayStr), [todayStr])
@@ -700,12 +722,14 @@ export function CalendarPage() {
     React.useState<string | null>(null)
   const [highlightedAppointmentId, setHighlightedAppointmentId] =
     React.useState<string | null>(null)
+  const [highlightFromDrag, setHighlightFromDrag] = React.useState(false)
   const [pendingLanding, setPendingLanding] = React.useState<{
     appointmentId: string | null
     date: string
     invitationFailed: boolean
     wasEditing: boolean
     suppressToast?: boolean
+    fromDrag?: boolean
   } | null>(null)
   const [consultationAppt, setConsultationAppt] =
     React.useState<CalendarAppointment | null>(null)
@@ -716,6 +740,7 @@ export function CalendarPage() {
   const [savingStatus, setSavingStatus] = React.useState(false)
   const [retryingInvitation, setRetryingInvitation] = React.useState(false)
   const [retryingFailed, setRetryingFailed] = React.useState(false)
+  const criticalOps = useCriticalOperationState()
   const [search, setSearch] = React.useState("")
   const [hiddenStatuses, setHiddenStatuses] = React.useState<Set<string>>(
     () => new Set(),
@@ -975,8 +1000,34 @@ export function CalendarPage() {
         a.patient_id === b.patient_id &&
         a.start_at === b.start_at &&
         a.end_at === b.end_at
-      const landOnMoved = (appointmentId: string, invitationFailed: boolean) => {
-        refreshCalendar()
+      const targetStartIso = kolkataDateTimeToIso(date, startTime24)
+      const targetEndIso = kolkataDateTimeToIso(date, endTime24)
+      const changedMessage =
+        "This appointment changed. The calendar has been refreshed — reopen it before moving."
+      const changedElsewhereMessage =
+        "This appointment changed elsewhere. The calendar has been refreshed — check the latest details before retrying."
+      // Resolves only after the refreshed range settles, so the TimeGrid
+      // settling transform is held through the refetch instead of
+      // flashing back to the origin slot once the save lands. The
+      // invalidation (and its refetch) starts before the landing state
+      // is queued, so the landing effect still waits out isFetching.
+      const landOnMoved = async (appointmentId: string, invitationFailed: boolean) => {
+        const refetchSettled = queryClient.invalidateQueries({
+          queryKey: appointmentsKeys.all(identity),
+        })
+        // Suspended mid-flight (auth flipped during the
+        // refetch-before-mutate await): the outcome is already settled
+        // server-side and toasts are suppressed, but do not move the
+        // cursor or queue a landing behind the reauth overlay. The
+        // invalidation above reconciles the data on resume.
+        if (isReauthSuspended()) {
+          try {
+            await refetchSettled
+          } catch {
+            // Suspended-query failure surfaces via query state on resume.
+          }
+          return
+        }
         const target = localDate(date)
         setCursorDate(target)
         setMiniMonth(target)
@@ -988,25 +1039,99 @@ export function CalendarPage() {
           invitationFailed,
           wasEditing: true,
           suppressToast: true,
+          fromDrag: true,
         })
+        try {
+          await refetchSettled
+        } catch {
+          // A failed refetch surfaces via the query error state; the
+          // save itself is already confirmed, so it must not turn into
+          // a snapback here.
+        }
       }
       const retryMovedInvitation = (appointment: CalendarAppointment) => {
         void retryInvitation(appointment)
-          .then(() => refreshCalendar())
+          .then((status) => {
+            refreshCalendar()
+            // Mirror the details-dialog outcome mapping: busy/stale
+            // must be visible, never silent.
+            if (status === "sent")
+              notifySuccess("Google accepted the invitation request. Delivery is unconfirmed.")
+            else if (status === "cancelled")
+              notifySuccess("The Google Calendar event is cancelled.")
+            else if (status === "busy")
+              notifyError("A request is already in progress. Retry in a minute.")
+            else if (status === "stale")
+              notifyError("Appointment changed. Reopen it to see the latest details.")
+            else if (status === "not_sent")
+              notifyError("No invitation was sent. Check the patient's email address.")
+            else
+              notifyError("Request failed. Check the Google Calendar connection and retry.")
+          })
           .catch(() =>
             notifyError(
               "Google did not confirm the request. Reopen the appointment to retry.",
             ),
           )
       }
+      // The single user-visible outcome message for a landed drag save;
+      // the landing effect suppresses its own toast for these landings
+      // (suppressToast), so exactly one message fires per save.
+      const notifyMovedSaved = (outcome: {
+        invitationFailed: boolean
+        invitationStatus?: string
+        retryAppointment?: CalendarAppointment
+      }) => {
+        if (outcome.invitationFailed || outcome.invitationStatus === "failed") {
+          const retryAppointment = outcome.retryAppointment
+          notifyError(
+            "Appointment saved. Open it in Calendar to retry the invitation.",
+            retryAppointment
+              ? {
+                  action: {
+                    label: "Retry invitation",
+                    onClick: () => retryMovedInvitation(retryAppointment),
+                  },
+                }
+              : undefined,
+          )
+          return
+        }
+        if (outcome.invitationStatus === "pending" && outcome.retryAppointment) {
+          const retryAppointment = outcome.retryAppointment
+          notifyWarning(
+            "Appointment saved. Its invitation is still sending.",
+            {
+              action: {
+                label: "Retry invitation",
+                onClick: () => retryMovedInvitation(retryAppointment),
+              },
+            },
+          )
+          return
+        }
+        notifySuccess("Appointment rescheduled.", { duration: 2500 })
+      }
       try {
         let fresh: CalendarAppointment
         try {
           const found = await fetchFreshOnDay(snapshot.date)
           if (!found) {
-            notifyError(
-              "This appointment could not be found. The calendar has been refreshed.",
-            )
+            // Not on the origin day: a concurrent cross-day move may
+            // still be visible in the current range with different
+            // times — that is changed-elsewhere, not "not found".
+            const current = appointments.find((row) => row.id === snapshot.id)
+            if (
+              current &&
+              (current.start_at !== snapshot.start_at ||
+                current.end_at !== snapshot.end_at)
+            ) {
+              notifyError(changedElsewhereMessage)
+            } else {
+              notifyError(
+                "This appointment could not be found. The calendar has been refreshed.",
+              )
+            }
             refreshCalendar()
             return false
           }
@@ -1017,10 +1142,29 @@ export function CalendarPage() {
           )
           return false
         }
-        if (!sameSchedulingFields(fresh, snapshot) || fresh.visit_id) {
-          notifyError(
-            "This appointment changed. The calendar has been refreshed — reopen it before moving.",
-          )
+        // Full eligibility re-asserted on the fresh row at commit time
+        // (scheduled, no linked visit, end still in the future) — the
+        // snapshot's fields alone are not enough.
+        if (!isCalendarAppointmentDraggable(fresh, currentEpochMs())) {
+          notifyError(changedMessage)
+          refreshCalendar()
+          return false
+        }
+        // Fresh-vs-target no-op: the row already sits at the drop
+        // target (moved there elsewhere, or the clock aligned). Skip
+        // the save entirely — no invitation reset, no updated_at bump —
+        // and treat it as a confirmed landing.
+        if (appointmentMatchesRange(fresh, targetStartIso, targetEndIso)) {
+          await landOnMoved(fresh.id, fresh.invitation_status === "failed")
+          notifyMovedSaved({
+            invitationFailed: fresh.invitation_status === "failed",
+            invitationStatus: fresh.invitation_status,
+            retryAppointment: fresh,
+          })
+          return true
+        }
+        if (!sameSchedulingFields(fresh, snapshot)) {
+          notifyError(changedMessage)
           refreshCalendar()
           return false
         }
@@ -1072,12 +1216,23 @@ export function CalendarPage() {
             const refetched = await fetchFreshOnDay(snapshot.date)
             if (
               !refetched ||
-              !sameSchedulingFields(refetched, fresh) ||
-              refetched.visit_id
+              !isCalendarAppointmentDraggable(refetched, currentEpochMs())
             ) {
-              notifyError(
-                "This appointment changed. The calendar has been refreshed — reopen it before moving.",
-              )
+              notifyError(changedMessage)
+              refreshCalendar()
+              return false
+            }
+            if (appointmentMatchesRange(refetched, targetStartIso, targetEndIso)) {
+              await landOnMoved(refetched.id, refetched.invitation_status === "failed")
+              notifyMovedSaved({
+                invitationFailed: refetched.invitation_status === "failed",
+                invitationStatus: refetched.invitation_status,
+                retryAppointment: refetched,
+              })
+              return true
+            }
+            if (!sameSchedulingFields(refetched, fresh)) {
+              notifyError(changedMessage)
               refreshCalendar()
               return false
             }
@@ -1105,61 +1260,54 @@ export function CalendarPage() {
           // Uncertain outcome: never auto-retry — refetch and reconcile.
           refreshCalendar()
           let reconciled: CalendarAppointment | null = null
-          try {
-            reconciled = await fetchFreshOnDay(date)
-            if (!reconciled && date !== snapshot.date) {
-              reconciled = await fetchFreshOnDay(snapshot.date)
+          let reconcileFetchFailed = false
+          const reconcileDays =
+            date === snapshot.date ? [date] : [date, snapshot.date]
+          for (const day of reconcileDays) {
+            try {
+              const found = await fetchFreshOnDay(day)
+              if (found) {
+                reconciled = found
+                break
+              }
+            } catch {
+              reconcileFetchFailed = true
             }
-          } catch {
-            reconciled = null
           }
-          const targetStartIso = kolkataDateTimeToIso(date, startTime24)
-          const targetEndIso = kolkataDateTimeToIso(date, endTime24)
-          if (
-            reconciled &&
-            reconciled.start_at === targetStartIso &&
-            reconciled.end_at === targetEndIso
-          ) {
+          const outcome = classifyDragSaveReconcile({
+            reconciled,
+            targetStartIso,
+            targetEndIso,
+            originStartIso: fresh.start_at,
+            originEndIso: fresh.end_at,
+            fetchFailed: reconcileFetchFailed,
+          })
+          if (outcome === "at-target" && reconciled) {
             const matched = reconciled
-            landOnMoved(matched.id, false)
-            if (matched.invitation_status === "failed") {
-              notifyError(
-                "Appointment saved. Open it in Calendar to retry the invitation.",
-                {
-                  action: {
-                    label: "Retry invitation",
-                    onClick: () => retryMovedInvitation(matched),
-                  },
-                },
-              )
-            } else if (matched.invitation_status === "pending") {
-              notifyWarning(
-                "Appointment saved. Its invitation is still sending.",
-                {
-                  action: {
-                    label: "Retry invitation",
-                    onClick: () => retryMovedInvitation(matched),
-                  },
-                },
-              )
-            } else {
-              notifySuccess("Appointment rescheduled.", { duration: 2500 })
-            }
+            await landOnMoved(matched.id, matched.invitation_status === "failed")
+            notifyMovedSaved({
+              invitationFailed: matched.invitation_status === "failed",
+              invitationStatus: matched.invitation_status,
+              retryAppointment: matched,
+            })
             return true
           }
-          if (
-            reconciled &&
-            reconciled.start_at === fresh.start_at &&
-            reconciled.end_at === fresh.end_at
-          ) {
+          if (outcome === "at-origin") {
             notifyWarning(
               "That move may not have applied. Drag the appointment again to retry.",
             )
             return false
           }
-          notifyError(
-            "This appointment changed elsewhere. The calendar has been refreshed — check the latest details before retrying.",
-          )
+          if (outcome === "fetch-failed") {
+            // The reconcile fetch itself failed: the outcome is
+            // unknown. Do not claim the appointment changed elsewhere,
+            // and do not auto-retry.
+            notifyError(
+              "Couldn't confirm whether that move was saved — check the calendar before retrying.",
+            )
+            return false
+          }
+          notifyError(changedElsewhereMessage)
           return false
         }
 
@@ -1169,20 +1317,14 @@ export function CalendarPage() {
           notifyError(result.message)
           return false
         }
-        landOnMoved(result.appointmentId, result.invitationFailed)
-        if (result.invitationFailed) {
-          notifyError(
-            "Appointment saved. Open it in Calendar to retry the invitation.",
-          )
-        } else {
-          notifySuccess("Appointment rescheduled.", { duration: 2500 })
-        }
+        await landOnMoved(result.appointmentId, result.invitationFailed)
+        notifyMovedSaved({ invitationFailed: result.invitationFailed })
         return true
       } finally {
         savingDragRef.current = false
       }
     },
-    [clinicSettings, refreshCalendar],
+    [clinicSettings, refreshCalendar, queryClient, identity, appointments],
   )
 
   const filteredAppointments = React.useMemo(() => {
@@ -1296,6 +1438,10 @@ export function CalendarPage() {
     if (appointmentsQuery.isFetching) return
     // Never conclude "not visible" from an errored/suspended query.
     if (appointmentsQuery.isError || authState.status !== "ready") return
+    // While suspended for reauthentication, defer resolution entirely:
+    // highlighting now would scroll behind the overlay. The effect
+    // re-runs on resume via the authState.status dependency.
+    if (isReauthSuspended()) return
     const targetId = pendingLanding.appointmentId
     const isVisible =
       targetId !== null &&
@@ -1303,7 +1449,10 @@ export function CalendarPage() {
     setPendingLanding(null)
     if (isVisible && targetId) {
       setHighlightedAppointmentId(targetId)
-      if (pendingLanding.invitationFailed) {
+      setHighlightFromDrag(Boolean(pendingLanding.fromDrag))
+      // Drag landings already fired their single outcome toast in the
+      // drop handler (suppressToast); never fire a second one here.
+      if (pendingLanding.invitationFailed && !pendingLanding.suppressToast) {
         notifyError("Appointment saved. Open it in Calendar to retry the invitation.")
       }
       return
@@ -1343,18 +1492,46 @@ export function CalendarPage() {
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches
-    const element = document.querySelector<HTMLElement>(
-      `[data-appointment-id="${CSS.escape(highlightedAppointmentId)}"]`,
+    // Prefer the time-grid instance when the same appointment also
+    // renders in an agenda row; scroll only its container so the page
+    // itself never jumps on cross-day landings.
+    const selector = `[data-appointment-id="${CSS.escape(highlightedAppointmentId)}"]`
+    const gridElement = document.querySelector<HTMLElement>(
+      `.calendar-time-scroll ${selector}`,
     )
-    element?.scrollIntoView({
-      block: "center",
-      behavior: reducedMotion ? "auto" : "smooth",
-    })
+    const element =
+      gridElement ?? document.querySelector<HTMLElement>(selector)
+    if (element) {
+      const container = element.closest<HTMLElement>(".calendar-time-scroll")
+      if (container) {
+        const elRect = element.getBoundingClientRect()
+        const cRect = container.getBoundingClientRect()
+        const top =
+          container.scrollTop +
+          (elRect.top - cRect.top) -
+          (container.clientHeight - elRect.height) / 2
+        container.scrollTo({
+          top: Math.max(0, top),
+          behavior: reducedMotion ? "auto" : "smooth",
+        })
+      } else {
+        element.scrollIntoView({
+          block: "center",
+          behavior: reducedMotion ? "auto" : "smooth",
+        })
+      }
+    }
+    // Cross-column/cross-day drops restore focus to the landed event;
+    // preventScroll keeps the smooth scroll above authoritative.
+    if (highlightFromDrag && element) {
+      element.focus({ preventScroll: true })
+    }
     const timer = window.setTimeout(() => {
       setHighlightedAppointmentId(null)
+      setHighlightFromDrag(false)
     }, 2500)
     return () => window.clearTimeout(timer)
-  }, [highlightedAppointmentId])
+  }, [highlightedAppointmentId, highlightFromDrag])
 
   const [searchParams, setSearchParams] = useSearchParams()
   const handledNewAppointmentRef = React.useRef(false)
@@ -1919,6 +2096,19 @@ export function CalendarPage() {
         </div>
       )}
 
+      <div className="px-3 pt-3 sm:px-4">
+        <ContextualTip
+          surface="calendar"
+          permission="appointments.view"
+          dismissScopeId={identity.userId}
+          paused={
+            criticalOps.localCount > 0 ||
+            dialogOpen ||
+            selectedAppointmentId !== null
+          }
+        />
+      </div>
+
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           className={cn(
@@ -2193,6 +2383,7 @@ export function CalendarPage() {
                   canDragAppointments={canBookAppointments}
                   onMoveAppointment={handleAppointmentDragDrop}
                   onResizeAppointment={handleAppointmentDragDrop}
+                  onUnchangedAppointmentDrop={refreshCalendar}
                   appointmentActions={appointmentActionCaps}
                 />
               </div>
@@ -2212,6 +2403,7 @@ export function CalendarPage() {
                 canDragAppointments={canBookAppointments}
                 onMoveAppointment={handleAppointmentDragDrop}
                 onResizeAppointment={handleAppointmentDragDrop}
+                onUnchangedAppointmentDrop={refreshCalendar}
                   appointmentActions={appointmentActionCaps}
               />
             )}

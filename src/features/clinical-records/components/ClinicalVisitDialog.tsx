@@ -89,6 +89,18 @@ function isRetrospectiveAppointment(
   return isoToKolkataParts(appointment.start_at).date < getTodayInKolkata()
 }
 
+interface VisitFormSnapshot {
+  chiefComplaint: string
+  diagnosis: string
+  findings: string
+  procedures: string
+  notes: string
+  consent: string
+  visitedAt: string
+  finalize: boolean
+  associateUnresolved: boolean
+}
+
 function mapSaveError(error: unknown): string {
   const message = error instanceof Error ? error.message : ""
   if (/only scheduled/i.test(message)) {
@@ -136,31 +148,105 @@ export function ClinicalVisitDialog({
   const [error, setError] = React.useState<string | null>(null)
   const [associateUnresolved, setAssociateUnresolved] = React.useState(false)
   const retrospective = isRetrospectiveAppointment(appointment)
+  // Dirty-protection (mirrors AppointmentDialog): snapshot the initialized
+  // fields on open and intercept closes (Escape / X / Cancel) while dirty.
+  // Staged-but-unsaved files count as dirty work — closing would lose them.
+  const [initialSnapshot, setInitialSnapshot] = React.useState<VisitFormSnapshot | null>(null)
+  const [showDiscardConfirm, setShowDiscardConfirm] = React.useState(false)
+  // Render-time mirror of savedVisitRef for the discard copy below.
+  const [visitSaved, setVisitSaved] = React.useState(false)
+  const savingRef = React.useRef(false)
+  const justSavedRef = React.useRef(false)
+  const allowCloseRef = React.useRef(false)
+  const keepEditingRef = React.useRef<HTMLButtonElement>(null)
 
   // Dialog mount initialization from props (controlled dialog; keyed remount avoided).
   React.useEffect(() => {
     if (!open) return
-    setChiefComplaint(appointment?.reason ?? "")
+    const nextChiefComplaint = appointment?.reason ?? ""
+    // Appointment-based visits today default the encounter to now;
+    // retrospective documentation defaults to the scheduled encounter
+    // time (still explicitly editable below) — never silently today.
+    const nextVisitedAt =
+      appointment && isRetrospectiveAppointment(appointment)
+        ? toLocalInputValue(appointment.start_at)
+        : nowLocalInputValue()
+    setChiefComplaint(nextChiefComplaint)
     setDiagnosis("")
     setFindings("")
     setProcedures("")
     setNotes("")
     setConsent("")
-    // Appointment-based visits today default the encounter to now;
-    // retrospective documentation defaults to the scheduled encounter
-    // time (still explicitly editable below) — never silently today.
-    setVisitedAt(
-      appointment && isRetrospectiveAppointment(appointment)
-        ? toLocalInputValue(appointment.start_at)
-        : nowLocalInputValue(),
-    )
+    setVisitedAt(nextVisitedAt)
     setFinalize(true)
     staged.reset()
     savedVisitRef.current = null
+    setVisitSaved(false)
     setError(null)
     setSaving(null)
+    savingRef.current = false
+    justSavedRef.current = false
+    allowCloseRef.current = false
+    setShowDiscardConfirm(false)
     setAssociateUnresolved(false)
+    setInitialSnapshot({
+      chiefComplaint: nextChiefComplaint,
+      diagnosis: "",
+      findings: "",
+      procedures: "",
+      notes: "",
+      consent: "",
+      visitedAt: nextVisitedAt,
+      finalize: true,
+      associateUnresolved: false,
+    })
   }, [open, appointment?.id, patient.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fieldsDirty =
+    initialSnapshot !== null &&
+    (initialSnapshot.chiefComplaint.trim() !== chiefComplaint.trim() ||
+      initialSnapshot.diagnosis.trim() !== diagnosis.trim() ||
+      initialSnapshot.findings.trim() !== findings.trim() ||
+      initialSnapshot.procedures.trim() !== procedures.trim() ||
+      initialSnapshot.notes.trim() !== notes.trim() ||
+      initialSnapshot.consent.trim() !== consent.trim() ||
+      initialSnapshot.visitedAt !== visitedAt ||
+      initialSnapshot.finalize !== finalize ||
+      initialSnapshot.associateUnresolved !== associateUnresolved)
+  const isDirty = fieldsDirty || staged.hasFiles
+
+  React.useEffect(() => {
+    if (showDiscardConfirm) keepEditingRef.current?.focus()
+  }, [showDiscardConfirm])
+
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      onOpenChange(true)
+      return
+    }
+    if (savingRef.current) return
+    if (justSavedRef.current || allowCloseRef.current) {
+      setShowDiscardConfirm(false)
+      onOpenChange(false)
+      return
+    }
+    // Escape while the confirmation is showing returns to editing.
+    if (showDiscardConfirm) {
+      setShowDiscardConfirm(false)
+      return
+    }
+    if (isDirty) {
+      setShowDiscardConfirm(true)
+      return
+    }
+    onOpenChange(false)
+  }
+
+  const confirmDiscard = () => {
+    allowCloseRef.current = true
+    setShowDiscardConfirm(false)
+    onOpenChange(false)
+  }
 
   const title = appointment
     ? retrospective
@@ -169,7 +255,8 @@ export function ClinicalVisitDialog({
     : "New visit"
 
   const save = async (mode: "save" | "followup") => {
-    if (saving) return
+    if (savingRef.current) return
+    savingRef.current = true
     setSaving(mode)
     setError(null)
     const payload = {
@@ -207,6 +294,7 @@ export function ClinicalVisitDialog({
             : // Independent visit: no appointment is read or modified.
               await createVisitRecord({ patientId: patient.id, ...payload })
         savedVisitRef.current = visit
+        setVisitSaved(true)
       }
       // Attach staged clinical files now that the visit exists. Partial
       // failures keep the dialog open: the visit is saved, remaining
@@ -237,6 +325,7 @@ export function ClinicalVisitDialog({
         }
       }
       onSaved?.(visit)
+      justSavedRef.current = true
       onOpenChange(false)
       if (mode === "followup" && onBookFollowUp) {
         notifySuccess("Visit saved. Now book the follow-up appointment.")
@@ -247,6 +336,7 @@ export function ClinicalVisitDialog({
     } catch (err) {
       setError(mapSaveError(err))
     } finally {
+      savingRef.current = false
       setSaving(null)
     }
   }
@@ -256,7 +346,7 @@ export function ClinicalVisitDialog({
   useModEnterSubmit(open && !saving, () => void save("save"))
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent mobileSheet className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -423,12 +513,51 @@ export function ClinicalVisitDialog({
           />
         </div>
 
+        {showDiscardConfirm && (
+          <div
+            role="alertdialog"
+            aria-labelledby="visit-discard-title"
+            aria-describedby="visit-discard-desc"
+            className="rounded-md border border-warning/50 bg-warning-soft/60 px-3 py-3"
+          >
+            <p id="visit-discard-title" className="text-sm font-semibold">
+              Discard changes?
+            </p>
+            <p id="visit-discard-desc" className="mt-1 text-sm text-text-muted">
+              {fieldsDirty
+                ? "You have unsaved changes in this visit. Closing now will lose them."
+                : "Staged files haven't been uploaded yet. Closing now will lose them."}
+              {visitSaved ? " The visit itself is saved." : ""}
+            </p>
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              <Button
+                ref={keepEditingRef}
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setShowDiscardConfirm(false)}
+              >
+                Keep editing
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="text-danger"
+                onClick={confirmDiscard}
+              >
+                Discard
+              </Button>
+            </div>
+          </div>
+        )}
+
         <DialogFooter>
           <Button
             type="button"
             variant="ghost"
             disabled={Boolean(saving)}
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
           >
             Cancel
           </Button>

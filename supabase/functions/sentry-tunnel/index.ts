@@ -33,8 +33,13 @@ Deno.serve((request) =>
       return json(request, { error: "Origin not allowed." }, 403, requestId)
     }
 
+    const declared = Number(request.headers.get("content-length") ?? "")
+    if (Number.isFinite(declared) && declared > MAX_ENVELOPE_BYTES) {
+      return json(request, { error: "Envelope too large." }, 413, requestId)
+    }
     const body = await request.text()
-    if (body.length > MAX_ENVELOPE_BYTES) {
+    // body.length counts UTF-16 code units, not bytes — measure bytes.
+    if (new TextEncoder().encode(body).byteLength > MAX_ENVELOPE_BYTES) {
       return json(request, { error: "Envelope too large." }, 413, requestId)
     }
 

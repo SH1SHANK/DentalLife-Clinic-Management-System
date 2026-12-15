@@ -103,6 +103,40 @@ describe("useStagedPatientFiles", () => {
     expect(result.current.hasPending).toBe(true)
   })
 
+  test("restore clears the revoked thumbUrl so rows fall back to the recreated preview", () => {
+    const { result } = renderHook(() => useStagedPatientFiles())
+    const item = makeStagedFile({ thumbUrl: "blob:thumb-1" })
+
+    act(() => result.current.add([item]))
+    act(() => result.current.remove(item))
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumb-1")
+
+    act(() => result.current.restore(item))
+    expect(result.current.files[0]?.previewUrl).toBe("blob:recreated")
+    expect(result.current.files[0]?.thumbUrl).toBeNull()
+  })
+
+  test("remove, reset and unmount abort in-flight upload controllers", () => {
+    const { result, unmount } = renderHook(() => useStagedPatientFiles())
+    const item = makeStagedFile()
+    act(() => result.current.add([item]))
+
+    const removedSignal = result.current.signalFor(item.localId)
+    act(() => result.current.remove(item))
+    expect(removedSignal.aborted).toBe(true)
+
+    act(() => result.current.add([item]))
+    const resetSignal = result.current.signalFor(item.localId)
+    act(() => result.current.reset())
+    expect(resetSignal.aborted).toBe(true)
+    expect(result.current.files).toHaveLength(0)
+
+    act(() => result.current.add([item]))
+    const unmountSignal = result.current.signalFor(item.localId)
+    unmount()
+    expect(unmountSignal.aborted).toBe(true)
+  })
+
   test("revokes previews on unmount", () => {
     const { result, unmount } = renderHook(() => useStagedPatientFiles())
     act(() => result.current.add([makeStagedFile()]))

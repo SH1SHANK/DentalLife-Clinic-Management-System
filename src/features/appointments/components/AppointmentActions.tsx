@@ -301,7 +301,7 @@ function AppointmentActionMenuItems({
       {actions.map((action, index) => {
         const Icon = action.icon
         const item = action.href ? (
-          <MenuItem asChild className="min-h-10">
+          <MenuItem asChild className="min-h-10 pointer-coarse:min-h-11">
             <Link to={action.href}>
               <Icon aria-hidden="true" />
               {action.label}
@@ -310,7 +310,7 @@ function AppointmentActionMenuItems({
         ) : (
           <MenuItem
             className={cn(
-              "min-h-10",
+              "min-h-10 pointer-coarse:min-h-11",
               action.tone === "danger" &&
                 "text-destructive data-[highlighted]:text-destructive",
             )}
@@ -391,18 +391,27 @@ export function AppointmentOverflowMenu({
  * driven by the surrounding `group` wrapper: ~300ms delay on hover-in
  * only (never on leave), immediate on focus-within, hidden when focus
  * leaves. The container is pointer-events-none except footer buttons
- * (and the pb bridge strip) so the card never blocks the grid/slots.
+ * (and the bridge strip) so the card never blocks the grid/slots.
+ * Hidden state uses visibility:hidden, which also removes the card's
+ * buttons from the tab order until the group gains focus/hover.
  */
 export function AppointmentHoverCard({
   appointment,
   caps,
   nowMs,
   onRequestCancel,
+  alignEnd = false,
 }: {
   appointment: CalendarAppointment
   caps: AppointmentActionCaps
   nowMs?: number
   onRequestCancel: () => void
+  /**
+   * Anchor the card's right edge to the event instead of its left.
+   * Used for the last week column, where a left-anchored fixed-width
+   * card would be clipped by the scroll container's right edge.
+   */
+  alignEnd?: boolean
 }) {
   const resolvedNow = nowMs ?? currentEpochMs()
   const status = getStatusMeta(appointment.status)
@@ -427,7 +436,12 @@ export function AppointmentHoverCard({
   const PrimaryIcon = primary?.icon
 
   return (
-    <div className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 w-56 pb-2 invisible opacity-0 transition-[opacity,visibility] duration-150 ease-[var(--ease-out)] group-hover:visible group-hover:opacity-100 group-hover:delay-300 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 motion-reduce:transition-none">
+    <div
+      className={cn(
+        "pointer-events-none absolute bottom-full left-0 z-30 w-56 max-w-[calc(100vw-2rem)] invisible opacity-0 transition-[opacity,visibility] duration-150 ease-[var(--ease-out)] group-hover:visible group-hover:opacity-100 group-hover:delay-300 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 motion-reduce:transition-none",
+        alignEnd && "right-0 left-auto",
+      )}
+    >
       <div className="rounded-lg border border-border bg-surface p-3 shadow-elev-3">
         <p className="truncate text-sm font-semibold">{appointment.patient_name}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
@@ -464,10 +478,15 @@ export function AppointmentHoverCard({
             </span>
           )}
         </p>
-        <div className="mt-2.5 flex items-center gap-1 border-t border-border pt-2.5">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-border pt-2.5">
           {primary &&
             (primary.href ? (
-              <Button asChild variant="primary" size="sm" className="pointer-events-auto">
+              <Button
+                asChild
+                variant="primary"
+                size="sm"
+                className="pointer-events-auto min-w-0 whitespace-normal"
+              >
                 <Link
                   to={primary.href}
                   onPointerDown={stopPointerDown}
@@ -482,7 +501,7 @@ export function AppointmentHoverCard({
                 type="button"
                 variant="primary"
                 size="sm"
-                className="pointer-events-auto"
+                className="pointer-events-auto min-w-0 whitespace-normal"
                 disabled={primary.disabled}
                 onPointerDown={stopPointerDown}
                 onClick={(event) => {
@@ -538,16 +557,18 @@ export function AppointmentHoverCard({
             nowMs={resolvedNow}
             onRequestCancel={onRequestCancel}
             triggerClassName={cn(
-              "pointer-events-auto size-8 shrink-0",
+              "pointer-events-auto size-8 shrink-0 pointer-coarse:size-11",
               !editAction && !patientAction && !primary && "ml-auto",
               !editAction && !patientAction && primary && "ml-auto",
             )}
           />
         </div>
       </div>
-      {/* Hover bridge: keeps group-hover alive across the pb-2 gap while
-          moving from the event up into the card footer. */}
-      <div aria-hidden="true" className="pointer-events-auto -mb-2 h-2 w-full" />
+      {/* Hover bridge: the full 16px gap between card and event is
+          pointer-events-auto so group-hover survives the whole pointer
+          trip (a pointer-events-none padding strip here would drop
+          hover mid-travel and re-trigger the 300ms hover-in delay). */}
+      <div aria-hidden="true" className="pointer-events-auto h-4 w-full" />
     </div>
   )
 }
@@ -568,6 +589,7 @@ export function AppointmentEventActions({
   showHoverCard = true,
   hideChrome = false,
   overflowClassName,
+  hoverCardAlignEnd = false,
   nowMs,
 }: {
   appointment: CalendarAppointment
@@ -579,6 +601,8 @@ export function AppointmentEventActions({
   /** Hides card + overflow while the event itself is being dragged. */
   hideChrome?: boolean
   overflowClassName?: string
+  /** Right-aligns the hover card (last week column; see AppointmentHoverCard). */
+  hoverCardAlignEnd?: boolean
   nowMs?: number
 }) {
   const [contextAnchor, setContextAnchor] = React.useState<{
@@ -586,6 +610,18 @@ export function AppointmentEventActions({
     y: number
   } | null>(null)
   const [cancelRequested, setCancelRequested] = React.useState(false)
+  // A touch/pen pointer still down on the event is a hold-to-drag (or a
+  // scroll attempt), not a context-menu request: browsers fire
+  // `contextmenu` on long-press while the pointer is down, and opening the
+  // menu then would steal the drag. Track the active non-mouse pointer
+  // (capture phase, so resize handles that stop propagation are seen too)
+  // and suppress the custom menu until it lifts. Mouse right-click and
+  // keyboard Shift+F10/ContextMenu have no active touch pointer, so they
+  // still open it. Touch users keep the always-visible overflow button.
+  const activeTouchPointerRef = React.useRef<{
+    id: number
+    startedAt: number
+  } | null>(null)
   const resolvedNow = nowMs ?? currentEpochMs()
   const requestCancel = React.useCallback(() => setCancelRequested(true), [])
   const hasVisibleActions = getAppointmentActions(
@@ -602,10 +638,47 @@ export function AppointmentEventActions({
     <div
       className={cn("group relative", className)}
       style={style}
+      onPointerDownCapture={(event) => {
+        if (event.pointerType !== "mouse") {
+          activeTouchPointerRef.current = {
+            id: event.pointerId,
+            startedAt: Date.now(),
+          }
+        }
+      }}
+      onPointerUpCapture={(event) => {
+        if (activeTouchPointerRef.current?.id === event.pointerId) {
+          activeTouchPointerRef.current = null
+        }
+      }}
+      onPointerCancelCapture={(event) => {
+        if (activeTouchPointerRef.current?.id === event.pointerId) {
+          activeTouchPointerRef.current = null
+        }
+      }}
       onContextMenu={
         hasVisibleActions
           ? (event) => {
               event.preventDefault()
+              const activePointer = activeTouchPointerRef.current
+              // While a touch/pen pointer is down (long-press), suppress
+              // the native callout/menu without opening ours so the
+              // hold-to-drag gesture keeps the pointer. The timestamp
+              // bounds staleness if a pointerup was ever missed.
+              if (
+                activePointer &&
+                Date.now() - activePointer.startedAt < 5000
+              ) {
+                return
+              }
+              // Keyboard contextmenu (Shift+F10) reports 0,0 in Chromium;
+              // anchor to the event like the ContextMenu-key path below
+              // instead of opening the menu in the viewport corner.
+              if (event.clientX === 0 && event.clientY === 0) {
+                const rect = event.currentTarget.getBoundingClientRect()
+                openContextMenu(rect.left + 12, rect.top + 12)
+                return
+              }
               openContextMenu(event.clientX, event.clientY)
             }
           : undefined
@@ -628,6 +701,7 @@ export function AppointmentEventActions({
           caps={caps}
           nowMs={resolvedNow}
           onRequestCancel={requestCancel}
+          alignEnd={hoverCardAlignEnd}
         />
       )}
       {!hideChrome && (
@@ -637,7 +711,7 @@ export function AppointmentEventActions({
           nowMs={resolvedNow}
           onRequestCancel={requestCancel}
           triggerClassName={cn(
-            "absolute top-1 right-1 z-20 size-8 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100 motion-reduce:transition-none",
+            "pointer-events-none absolute top-1 right-1 z-20 size-8 opacity-0 transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:size-11 pointer-coarse:opacity-100 motion-reduce:transition-none",
             overflowClassName,
           )}
         />

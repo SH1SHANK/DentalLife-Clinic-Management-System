@@ -28,20 +28,39 @@ function AuthCacheFence() {
     state.status === "ready" ? `${state.userId}:${state.access.role}` : null
   const previousRef = React.useRef(readyIdentity ?? "signed-out")
   const suspendedIdentityRef = React.useRef<string | null>(null)
+  const suspendedExpiryTimerRef = React.useRef<number | null>(null)
+
+  React.useEffect(
+    () => () => {
+      if (suspendedExpiryTimerRef.current !== null) {
+        window.clearTimeout(suspendedExpiryTimerRef.current)
+        suspendedExpiryTimerRef.current = null
+      }
+    },
+    [],
+  )
 
   React.useEffect(() => {
+    const clearSuspendedRetention = () => {
+      if (suspendedExpiryTimerRef.current !== null) {
+        window.clearTimeout(suspendedExpiryTimerRef.current)
+        suspendedExpiryTimerRef.current = null
+      }
+    }
     const clearFence = () => {
       void client.cancelQueries()
       client.clear()
       resetConnectivity()
       previousRef.current = "signed-out"
       suspendedIdentityRef.current = null
+      clearSuspendedRetention()
     }
 
     if (state.status === "ready" && readyIdentity) {
       const suspended = suspendedIdentityRef.current
       if (suspended !== null) {
         suspendedIdentityRef.current = null
+        clearSuspendedRetention()
         if (suspended === readyIdentity) {
           // Same user and role resumed: the retained cache is still
           // legitimately this identity's. No clear.
@@ -66,11 +85,20 @@ function AuthCacheFence() {
         getCriticalOperationState().localCount > 0
       ) {
         suspendedIdentityRef.current = previousRef.current
+        // Bound cache retention to the route guard's 30-minute suspension
+        // TTL: after it, the retained cache clears even though the auth
+        // state is still signed_out("expired") (the guard has already
+        // destroyed the workspace DOM). Keep in sync with guards.tsx.
+        suspendedExpiryTimerRef.current = window.setTimeout(() => {
+          suspendedExpiryTimerRef.current = null
+          if (suspendedIdentityRef.current !== null) clearFence()
+        }, 30 * 60_000)
         return
       }
     }
 
     suspendedIdentityRef.current = null
+    clearSuspendedRetention()
     if (previousRef.current !== "signed-out") clearFence()
   }, [state, readyIdentity, client])
 

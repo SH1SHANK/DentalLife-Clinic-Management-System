@@ -1,6 +1,6 @@
 import * as React from "react"
 import { AlertCircle } from "lucide-react"
-import type { VisitSummary } from "@/features/clinical-records"
+import type { VisitSummaryRef } from "../model/patient-file"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { cn } from "@/shared/lib/utils"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -26,7 +26,7 @@ import { UploadChoiceDialog } from "./UploadChoiceDialog"
 interface PhotosDocumentsSectionProps {
   patientId?: string
   isNew: boolean
-  visits: VisitSummary[]
+  visits: VisitSummaryRef[]
   savedFiles: SavedPatientFile[]
   staged: StagedFilesController
   canDeleteSavedFile: (file: SavedPatientFile) => boolean

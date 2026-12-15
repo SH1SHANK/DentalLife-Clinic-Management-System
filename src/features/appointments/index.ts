@@ -25,3 +25,20 @@ export {
   type SavedAppointmentInfo,
 } from "./components/AppointmentDialog"
 export { appointmentsKeys, appointmentsPolicy } from "./api/query-keys"
+
+// Pure drag geometry/validation helpers (no mutation surface) —
+// exported for the onboarding demonstration's presentation-only reuse.
+export {
+  DRAG_ACTIVATION_PX,
+  TOUCH_HOLD_MS,
+  clampMinutes,
+  formatDragDuration,
+  hasPassedThreshold,
+  minutesToTime24,
+  resolveMoveRange,
+  slotStartMinutes,
+  snapMinutesToInterval,
+  validateDragRange,
+  type DragInvalidReason,
+  type DragRangeAppointment,
+} from "./components/calendar-drag.ts"

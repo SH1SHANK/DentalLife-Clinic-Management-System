@@ -18,7 +18,7 @@ export async function downscaleImage(
         /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)
       if (isHeic) {
         throw new Error(
-          "This photo format is not supported. Change Camera settings to 'Most Compatible' or choose a different photo",
+          "This photo format is not supported. Change Camera settings to 'Most Compatible' or choose a different photo.",
         )
       }
       throw new Error(`Could not read image "${file.name}".`)

@@ -13,6 +13,18 @@ import { haptic } from "./haptics"
  * Field-level and persistent problems belong inline in the UI, not here.
  */
 
+// While the route guard suspends the workspace for reauthentication
+// (data-reauth-suspended marker), toasts stay suppressed: background
+// completions behind the overlay must not flash transient feedback the
+// returning user never sees. State changes themselves remain visible
+// on resume; only the transient announcement is skipped.
+function isSuspended(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.querySelector("[data-reauth-suspended]") !== null
+  )
+}
+
 type NotifyOptions = {
   id?: string | number
   description?: string
@@ -40,6 +52,7 @@ function resolveId(kind: string, message: string, explicitId?: string | number) 
 }
 
 export function notifySuccess(message: string, options?: NotifyOptions) {
+  if (isSuspended()) return undefined
   haptic("confirm")
   return toast.success(message, {
     id: resolveId("success", message, options?.id),
@@ -53,6 +66,7 @@ export function notifySuccess(message: string, options?: NotifyOptions) {
 }
 
 export function notifyError(message: string, options?: NotifyOptions) {
+  if (isSuspended()) return undefined
   haptic("error")
   return toast.error(message, {
     id: resolveId("error", message, options?.id),
@@ -67,6 +81,7 @@ export function notifyError(message: string, options?: NotifyOptions) {
 
 /** For outcomes that completed but left recoverable cleanup behind. */
 export function notifyWarning(message: string, options?: NotifyOptions) {
+  if (isSuspended()) return undefined
   haptic("warning")
   return toast.warning(message, {
     id: resolveId("warning", message, options?.id),
@@ -80,6 +95,7 @@ export function notifyWarning(message: string, options?: NotifyOptions) {
 }
 
 export function notifyInfo(message: string, options?: NotifyOptions) {
+  if (isSuspended()) return undefined
   return toast.info(message, {
     id: resolveId("info", message, options?.id),
     duration: 5000,

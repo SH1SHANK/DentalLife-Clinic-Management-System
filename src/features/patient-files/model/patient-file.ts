@@ -4,6 +4,16 @@ export type PatientFileCategory =
   | "document"
   | "other"
 
+/** Structural subset of the clinical-records visit summary this
+ * feature renders (id + visited_at for visit date labels). Declared
+ * locally so patient-files never imports clinical-records — the two
+ * features reference each other and a barrel import either way forms
+ * a cycle (arch:check). */
+export interface VisitSummaryRef {
+  id: string
+  visited_at: string
+}
+
 export interface SavedPatientFile {
   id: string
   category: string

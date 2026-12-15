@@ -47,7 +47,12 @@ export function useStagedPatientFiles(): StagedFilesController {
   }, [files])
 
   React.useEffect(() => {
+    const controllers = controllersRef.current
     return () => {
+      for (const controller of controllers.values()) {
+        controller.abort()
+      }
+      controllers.clear()
       for (const item of filesRef.current) revokeStagedPreview(item)
     }
   }, [])
@@ -58,6 +63,10 @@ export function useStagedPatientFiles(): StagedFilesController {
   }, [])
 
   const remove = React.useCallback((item: StagedPatientFile) => {
+    // Abort first: deleting the controller alone would orphan an
+    // in-flight XHR that could still reserve/finalize the file after
+    // the user removed it.
+    controllersRef.current.get(item.localId)?.abort()
     controllersRef.current.delete(item.localId)
     revokeStagedPreview(item)
     setFiles((prev) => prev.filter((f) => f.localId !== item.localId))
@@ -67,7 +76,17 @@ export function useStagedPatientFiles(): StagedFilesController {
     setFiles((prev) =>
       prev.some((f) => f.localId === item.localId)
         ? prev
-        : [...prev, { ...item, previewUrl: createStagedPreview(item) }],
+        : [
+            ...prev,
+            // remove() revoked thumbUrl too, and the thumb blob is not
+            // retained — clear it so rows fall back to the recreated
+            // previewUrl instead of a dead blob URL.
+            {
+              ...item,
+              previewUrl: createStagedPreview(item),
+              thumbUrl: null,
+            },
+          ],
     )
   }, [])
 
@@ -110,6 +129,12 @@ export function useStagedPatientFiles(): StagedFilesController {
   )
 
   const reset = React.useCallback(() => {
+    // Discarding staged state (e.g. the visit dialog reopening) must
+    // also cancel in-flight uploads, not just revoke previews.
+    for (const controller of controllersRef.current.values()) {
+      controller.abort()
+    }
+    controllersRef.current.clear()
     setFiles((prev) => {
       for (const item of prev) revokeStagedPreview(item)
       return []

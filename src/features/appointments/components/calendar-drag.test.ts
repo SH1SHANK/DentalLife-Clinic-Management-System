@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "vitest"
 import {
+  appointmentMatchesRange,
   appointmentRangeMinutes,
   autoScrollDeltaPx,
+  classifyDragSaveReconcile,
   columnIndexAtX,
   formatDragDuration,
   isCalendarAppointmentDraggable,
@@ -278,6 +280,71 @@ test("isCalendarAppointmentDraggable requires scheduled, no visit, and not past 
       now,
     ),
     false,
+  )
+})
+
+test("appointmentMatchesRange requires the exact target start and end", () => {
+  const row = {
+    start_at: "2026-12-16T10:00:00+05:30",
+    end_at: "2026-12-16T10:30:00+05:30",
+  }
+  assert.equal(
+    appointmentMatchesRange(row, row.start_at, row.end_at),
+    true,
+  )
+  assert.equal(
+    appointmentMatchesRange(row, "2026-12-16T11:00:00+05:30", row.end_at),
+    false,
+  )
+  assert.equal(
+    appointmentMatchesRange(row, row.start_at, "2026-12-16T11:00:00+05:30"),
+    false,
+  )
+})
+
+test("classifyDragSaveReconcile separates fetch-failed from changed-elsewhere", () => {
+  const target = {
+    start_at: "2026-12-16T10:00:00+05:30",
+    end_at: "2026-12-16T10:30:00+05:30",
+  }
+  const origin = {
+    start_at: "2026-12-15T10:00:00+05:30",
+    end_at: "2026-12-15T10:30:00+05:30",
+  }
+  const elsewhere = {
+    start_at: "2026-12-17T12:00:00+05:30",
+    end_at: "2026-12-17T12:30:00+05:30",
+  }
+  const base = {
+    targetStartIso: target.start_at,
+    targetEndIso: target.end_at,
+    originStartIso: origin.start_at,
+    originEndIso: origin.end_at,
+  }
+  assert.equal(
+    classifyDragSaveReconcile({ ...base, reconciled: target, fetchFailed: false }),
+    "at-target",
+  )
+  assert.equal(
+    classifyDragSaveReconcile({ ...base, reconciled: origin, fetchFailed: false }),
+    "at-origin",
+  )
+  // Reconcile fetch itself failed and no row was found: outcome unknown,
+  // must not be mislabelled as changed elsewhere.
+  assert.equal(
+    classifyDragSaveReconcile({ ...base, reconciled: null, fetchFailed: true }),
+    "fetch-failed",
+  )
+  // A fetched row with different fields proves a change elsewhere, even
+  // if another reconcile day-fetch failed first.
+  assert.equal(
+    classifyDragSaveReconcile({ ...base, reconciled: elsewhere, fetchFailed: true }),
+    "changed-elsewhere",
+  )
+  // Both days fetched successfully and the row is simply gone there.
+  assert.equal(
+    classifyDragSaveReconcile({ ...base, reconciled: null, fetchFailed: false }),
+    "changed-elsewhere",
   )
 })
 

@@ -24,6 +24,7 @@ function makeStagedFile(
     progress: 0,
     operationId: "op-1",
     phase: "pending",
+    inputSource: "files",
     ...overrides,
   }
 }

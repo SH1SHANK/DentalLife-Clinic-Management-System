@@ -9,6 +9,9 @@ import { downscaleImage } from "./image-processing"
 
 export type StagedFileStatus = "queued" | "uploading" | "uploaded" | "failed"
 
+/** How the user chose this file (analytics enum only — no file data). */
+export type FileInputSource = "camera" | "gallery" | "files" | "drop"
+
 export type StagedUploadPhase =
   | "pending"
   | "reserved"
@@ -34,6 +37,7 @@ export interface StagedPatientFile {
   operationId: string
   fileId?: string
   phase: StagedUploadPhase
+  inputSource: FileInputSource
 }
 
 export function createStagedPreview(item: StagedPatientFile): string | null {
@@ -54,6 +58,7 @@ export function revokeStagedPreview(item: StagedPatientFile): void {
 export async function prepareStagedFiles(
   rawFiles: File[],
   imageCategory: PatientFileCategory = "clinical_photo",
+  inputSource: FileInputSource = "files",
 ): Promise<{ prepared: StagedPatientFile[]; errors: string[] }> {
   const errors: string[] = []
   if (rawFiles.length === 0) return { prepared: [], errors }
@@ -96,6 +101,7 @@ export async function prepareStagedFiles(
         progress: 0,
         operationId: crypto.randomUUID(),
         phase: "pending",
+        inputSource,
       })
       continue
     }
@@ -130,6 +136,7 @@ export async function prepareStagedFiles(
         progress: 0,
         operationId: crypto.randomUUID(),
         phase: "pending",
+        inputSource,
       })
     } catch (err) {
       const msg =

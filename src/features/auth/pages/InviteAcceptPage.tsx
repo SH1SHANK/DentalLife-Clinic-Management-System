@@ -28,6 +28,7 @@ import { useSpringValue } from "@/shared/lib/spring"
 import { GoogleSignInButton } from "../components/GoogleSignInButton"
 import { AuthDiscoveryMessage } from "@/shared/ui/composites/contextual-tip"
 import { markOnboardingJustAccepted } from "@/features/onboarding"
+import { reportRouteView } from "@/shared/lib/telemetry-emit"
 import { preloadPasswordStrength } from "@/shared/lib/password-strength"
 
 const TOKEN_STORAGE_KEY = "dentallife:invite-token"
@@ -233,6 +234,9 @@ function ModeSwitch({ mode, onModeChange }: { mode: "create" | "signin"; onModeC
  * verified identity, inside one database transaction.
  */
 export function InviteAcceptPage() {
+  React.useEffect(() => {
+    reportRouteView()
+  }, [])
   const navigate = useNavigate()
   const location = useLocation()
   const auth = useAuth()

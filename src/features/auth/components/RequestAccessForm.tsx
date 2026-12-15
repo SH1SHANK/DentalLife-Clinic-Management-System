@@ -8,6 +8,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitive
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { submitAccessRequest } from "@/features/team"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { requestAccessSchema, type RequestAccessValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
 import { AuthFeedback } from "./AuthFeedback"
@@ -43,6 +44,9 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
         email: values.email,
         designation: values.designation,
         message: values.message,
+      })
+      reportTelemetryEvent("support_request_submitted", {
+        source: "access_request",
       })
       setSubmitted(true)
     } catch (err) {

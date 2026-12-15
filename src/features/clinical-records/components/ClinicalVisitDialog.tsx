@@ -15,6 +15,7 @@ import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { notifySuccess } from "@/shared/lib/toast"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import {
   PhotosDocumentsSection,
@@ -295,6 +296,9 @@ export function ClinicalVisitDialog({
               await createVisitRecord({ patientId: patient.id, ...payload })
         savedVisitRef.current = visit
         setVisitSaved(true)
+        reportTelemetryEvent("visit_workflow_completed", {
+          origin: appointment ? "appointment" : "new_visit",
+        })
       }
       // Attach staged clinical files now that the visit exists. Partial
       // failures keep the dialog open: the visit is saved, remaining

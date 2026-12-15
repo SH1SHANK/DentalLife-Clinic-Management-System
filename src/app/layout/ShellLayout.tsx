@@ -58,6 +58,10 @@ import { cn } from "@/shared/lib/utils"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { PatientCommandPalette } from "@/features/patients"
+import {
+  reportRouteView,
+  reportTelemetryEvent,
+} from "@/shared/lib/telemetry-emit"
 import { prefetchRouteChunk } from "../RoutePages"
 import {
   canNativePrompt,
@@ -579,6 +583,23 @@ export function ShellLayout({
   })
 
   const [commandOpen, setCommandOpen] = React.useState(false)
+  const commandOpenRef = React.useRef(false)
+  React.useEffect(() => {
+    commandOpenRef.current = commandOpen
+  }, [commandOpen])
+  const openCommandPalette = React.useCallback(
+    (trigger: "shortcut" | "button") => {
+      if (!commandOpenRef.current) {
+        reportTelemetryEvent("command_palette_used", { trigger })
+      }
+      setCommandOpen(true)
+    },
+    [],
+  )
+  // Web analytics: one normalized pageview per route change.
+  React.useEffect(() => {
+    reportRouteView(location.pathname)
+  }, [location.pathname])
   const [moreOpen, setMoreOpen] = React.useState(false)
   const [, forceInstallCheck] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => onInstallAvailabilityChange(forceInstallCheck), [])
@@ -622,6 +643,9 @@ export function ShellLayout({
       "$mod+k": (e) => {
         if (e.repeat) return
         e.preventDefault()
+        if (!commandOpenRef.current) {
+          reportTelemetryEvent("command_palette_used", { trigger: "shortcut" })
+        }
         setCommandOpen((prev) => !prev)
       },
       "$mod+\\": (e) => {
@@ -631,7 +655,7 @@ export function ShellLayout({
       },
     })
     const onToggleEvent = () => toggleSidebar()
-    const onOpenPaletteEvent = () => setCommandOpen(true)
+    const onOpenPaletteEvent = () => openCommandPalette("button")
     window.addEventListener("dentallife:toggle-sidebar", onToggleEvent)
     window.addEventListener("dentallife:open-command-palette", onOpenPaletteEvent)
     return () => {
@@ -675,7 +699,10 @@ export function ShellLayout({
     }
   }, [location.pathname, navigationType])
 
-  const openPatientSearch = React.useCallback(() => setCommandOpen(true), [])
+  const openPatientSearch = React.useCallback(
+    () => openCommandPalette("button"),
+    [openCommandPalette],
+  )
   const contextValue = React.useMemo(
     () => ({ setConfig: setHeaderConfig, openPatientSearch }),
     [openPatientSearch],
@@ -793,7 +820,7 @@ export function ShellLayout({
               canViewTeam={canViewTeam}
               canManageSettings={canManageSettings}
               onMore={() => setMoreOpen(true)}
-              onSearch={() => setCommandOpen(true)}
+              onSearch={openPatientSearch}
             />
           </div>
         )}

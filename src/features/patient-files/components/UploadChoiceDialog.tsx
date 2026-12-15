@@ -1,6 +1,8 @@
 import * as React from "react"
 import { Camera, FolderOpen, Images, Upload } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
+import type { FileInputSource } from "../model/staged-file"
 import {
   Dialog,
   DialogContent,
@@ -15,8 +17,8 @@ interface UploadChoiceDialogProps {
   /** Registers the close-on-picker-return focus listener (parent-owned
    *  dialog state). Called synchronously before each picker launch. */
   onLaunch: () => void
-  /** Fired with the chosen files; the parent stages them and closes. */
-  onFilesSelected: (files: File[]) => void
+  /** Fired with the chosen files + chosen source; parent stages them. */
+  onFilesSelected: (files: File[], source: FileInputSource) => void
 }
 
 /**
@@ -32,6 +34,12 @@ interface UploadChoiceDialogProps {
  * inputs outside the Radix portal — was cancelled by some browsers
  * (notably Safari), presenting as "nothing happens" on tap.
  */
+const INPUT_SOURCE_BY_ID: Record<string, FileInputSource> = {
+  "clinical-files-camera-input": "camera",
+  "clinical-files-gallery-input": "gallery",
+  "clinical-files-files-input": "files",
+}
+
 export function UploadChoiceDialog({
   open,
   onOpenChange,
@@ -49,8 +57,12 @@ export function UploadChoiceDialog({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
+    const source = INPUT_SOURCE_BY_ID[e.target.id] ?? "files"
     e.target.value = ""
-    if (files.length > 0) onFilesSelected(files)
+    if (files.length > 0) {
+      reportTelemetryEvent("file_input_source_selected", { input_source: source })
+      onFilesSelected(files, source)
+    }
   }
 
   return (

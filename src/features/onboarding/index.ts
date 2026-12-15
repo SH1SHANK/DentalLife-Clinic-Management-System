@@ -20,3 +20,7 @@ export type {
   OnboardingState,
   OnboardingStatus,
 } from "./model/onboarding.ts"
+export {
+  fireFirstWorkspaceAction,
+  type FirstWorkspaceAction,
+} from "./api/first-workspace-action.ts"

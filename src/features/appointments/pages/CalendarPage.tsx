@@ -33,6 +33,8 @@ import {
 } from "lucide-react"
 import { notifyError, notifySuccess, notifyWarning } from "@/shared/lib/toast"
 import { useCriticalOperationState } from "@/shared/lib/critical-operations"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
+import { fireFirstWorkspaceAction } from "@/features/onboarding"
 import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
 import { useSearchParams } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
@@ -692,6 +694,14 @@ export function CalendarPage() {
   React.useEffect(() => {
     setWorkspacePreference("calendarView", view)
   }, [view])
+  const viewTelemetryInitRef = React.useRef(false)
+  React.useEffect(() => {
+    if (!viewTelemetryInitRef.current) {
+      viewTelemetryInitRef.current = true
+      return
+    }
+    reportTelemetryEvent("calendar_view_changed", { view })
+  }, [view])
   React.useEffect(() => {
     try {
       window.sessionStorage.setItem(
@@ -954,6 +964,12 @@ export function CalendarPage() {
       setDialogEndTime(undefined)
       refreshCalendar()
       if (saved.kind === "cancel") return
+      if (saved.timeChanged) {
+        reportTelemetryEvent("appointment_reschedule_completed", { via: "dialog" })
+        fireFirstWorkspaceAction(identity.userId, "reschedule")
+      } else if (!saved.wasEditing) {
+        fireFirstWorkspaceAction(identity.userId, "book")
+      }
       const target = localDate(saved.date)
       setCursorDate(target)
       setMiniMonth(target)
@@ -990,7 +1006,10 @@ export function CalendarPage() {
   }
 
   const handleAppointmentDragDrop = React.useCallback(
-    async (request: DragDropRequest): Promise<boolean> => {
+    async (
+      request: DragDropRequest,
+      dragMode: "move" | "resize" = "move",
+    ): Promise<boolean> => {
       const { appointment: snapshot, date, startTime24, endTime24 } = request
       if (!isSupabaseConfigured || savingDragRef.current) return false
       savingDragRef.current = true
@@ -1020,7 +1039,11 @@ export function CalendarPage() {
       // flashing back to the origin slot once the save lands. The
       // invalidation (and its refetch) starts before the landing state
       // is queued, so the landing effect still waits out isFetching.
-      const landOnMoved = async (appointmentId: string, invitationFailed: boolean) => {
+      const landOnMoved = async (
+        appointmentId: string,
+        invitationFailed: boolean,
+        opts?: { persisted?: boolean },
+      ) => {
         const refetchSettled = queryClient.invalidateQueries({
           queryKey: appointmentsKeys.all(identity),
         })
@@ -1036,6 +1059,14 @@ export function CalendarPage() {
             // Suspended-query failure surfaces via query state on resume.
           }
           return
+        }
+        if (opts?.persisted !== false) {
+          if (dragMode === "resize") {
+            reportTelemetryEvent("appointment_resize_completed", { via: "drag" })
+          } else {
+            reportTelemetryEvent("appointment_reschedule_completed", { via: "drag" })
+          }
+          fireFirstWorkspaceAction(identity.userId, "reschedule")
         }
         const target = localDate(date)
         setCursorDate(target)
@@ -1164,7 +1195,7 @@ export function CalendarPage() {
         // the save entirely — no invitation reset, no updated_at bump —
         // and treat it as a confirmed landing.
         if (appointmentMatchesRange(fresh, targetStartIso, targetEndIso)) {
-          await landOnMoved(fresh.id, fresh.invitation_status === "failed")
+          await landOnMoved(fresh.id, fresh.invitation_status === "failed", { persisted: false })
           notifyMovedSaved({
             invitationFailed: fresh.invitation_status === "failed",
             invitationStatus: fresh.invitation_status,
@@ -1232,7 +1263,7 @@ export function CalendarPage() {
               return false
             }
             if (appointmentMatchesRange(refetched, targetStartIso, targetEndIso)) {
-              await landOnMoved(refetched.id, refetched.invitation_status === "failed")
+              await landOnMoved(refetched.id, refetched.invitation_status === "failed", { persisted: false })
               notifyMovedSaved({
                 invitationFailed: refetched.invitation_status === "failed",
                 invitationStatus: refetched.invitation_status,
@@ -1555,6 +1586,11 @@ export function CalendarPage() {
     // create-only initialEndTime prefill.
     endTime?: string,
   ) => {
+    if (endTime) {
+      reportTelemetryEvent("appointment_range_selected", {
+        view: view === "day" ? "day" : "week",
+      })
+    }
     setEditingAppointment(null)
     setPrefillPatient(null)
     setDialogDate(dateStr)
@@ -1576,6 +1612,7 @@ export function CalendarPage() {
   }, [])
 
   const openEdit = (appointment: CalendarAppointment) => {
+    reportTelemetryEvent("calendar_quick_action_used", { action: "reschedule" })
     setSelectedAppointmentId(null)
     setPrefillPatient(null)
     setEditingAppointment(appointment)
@@ -1586,11 +1623,13 @@ export function CalendarPage() {
   }
 
   const openStartVisit = (appointment: CalendarAppointment) => {
+    reportTelemetryEvent("calendar_quick_action_used", { action: "start_visit" })
     setSelectedAppointmentId(null)
     setConsultationAppt(appointment)
   }
 
   const openBookFollowUp = (appointment: CalendarAppointment) => {
+    reportTelemetryEvent("calendar_quick_action_used", { action: "book_followup" })
     setSelectedAppointmentId(null)
     setEditingAppointment(null)
     setPrefillPatient({
@@ -1743,6 +1782,7 @@ export function CalendarPage() {
 
   const retryInvitationFor = async (appointment: CalendarAppointment) => {
     if (!isSupabaseConfigured || !appointment || retryingInvitation || savingStatusRef.current) return
+    reportTelemetryEvent("calendar_quick_action_used", { action: "send_invitation" })
     setRetryingInvitation(true)
     try {
       const status = await retryInvitation(appointment)
@@ -1819,10 +1859,16 @@ export function CalendarPage() {
   // Shared hover-card / overflow-menu / context-menu actions: every entry
   // delegates to an existing handler above (no new mutation paths).
   const appointmentActionCaps: AppointmentActionCaps = {
-    onSelect: (appointment) => setSelectedAppointmentId(appointment.id),
+    onSelect: (appointment) => {
+      reportTelemetryEvent("calendar_quick_action_used", { action: "view_details" })
+      setSelectedAppointmentId(appointment.id)
+    },
     onEdit: openEdit,
     onStartVisit: openStartVisit,
-    onResolve: setResolveAppt,
+    onResolve: (appointment) => {
+      reportTelemetryEvent("calendar_quick_action_used", { action: "resolve" })
+      setResolveAppt(appointment)
+    },
     onStatusChange: (appointment, status) =>
       void changeStatusFor(appointment, status),
     onRetryInvitation: (appointment) => void retryInvitationFor(appointment),
@@ -2395,8 +2441,8 @@ export function CalendarPage() {
                   openingMinutes={clinicSettings.openingMinutes}
                   closingMinutes={clinicSettings.closingMinutes}
                   canDragAppointments={canBookAppointments}
-                  onMoveAppointment={handleAppointmentDragDrop}
-                  onResizeAppointment={handleAppointmentDragDrop}
+                  onMoveAppointment={(request) => handleAppointmentDragDrop(request, "move")}
+                  onResizeAppointment={(request) => handleAppointmentDragDrop(request, "resize")}
                   onUnchangedAppointmentDrop={refreshCalendar}
                   appointmentActions={appointmentActionCaps}
                 />
@@ -2415,8 +2461,8 @@ export function CalendarPage() {
                 openingMinutes={clinicSettings.openingMinutes}
                 closingMinutes={clinicSettings.closingMinutes}
                 canDragAppointments={canBookAppointments}
-                onMoveAppointment={handleAppointmentDragDrop}
-                onResizeAppointment={handleAppointmentDragDrop}
+                onMoveAppointment={(request) => handleAppointmentDragDrop(request, "move")}
+                onResizeAppointment={(request) => handleAppointmentDragDrop(request, "resize")}
                 onUnchangedAppointmentDrop={refreshCalendar}
                   appointmentActions={appointmentActionCaps}
               />

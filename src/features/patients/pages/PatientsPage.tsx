@@ -109,6 +109,7 @@ import {
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
 import { useCriticalOperationState } from "@/shared/lib/critical-operations"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 
 export interface PatientListRow {
   id: string
@@ -554,6 +555,25 @@ export function PatientsPage() {
   })
 
   const patients = patientsQuery.data?.rows ?? []
+
+  // Analytics: one search-performed event per settled directory
+  // search, bucketed by result count (never the term itself).
+  const lastSearchEventRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    const q = dir.debouncedQuery
+    const data = patientsQuery.data
+    if (!q || !data) return
+    const total = data.totalCount ?? 0
+    const bucket =
+      total <= 0 ? "zero" : total <= 10 ? "1_to_10" : "11_plus"
+    const key = `${q}|${bucket}`
+    if (lastSearchEventRef.current === key) return
+    lastSearchEventRef.current = key
+    reportTelemetryEvent("patient_search_performed", {
+      result_bucket: bucket,
+      source: "directory",
+    })
+  }, [dir.debouncedQuery, patientsQuery.data])
   // Rows that unmount mid-dwell (filter/page change) never fire pointer-leave
   // or blur, so cancel their dwell timers here instead of letting them fire
   // prefetches for patients no longer on screen.
@@ -630,7 +650,12 @@ export function PatientsPage() {
     [],
   )
 
-  const setQuick = (value: QuickFilter) => updateDir({ quickFilter: value }, true)
+  const setQuick = (value: QuickFilter) => {
+    if (value !== dir.quickFilter) {
+      reportTelemetryEvent("patient_filter_applied", { filter: value })
+    }
+    updateDir({ quickFilter: value }, true)
+  }
 
   const toggleSort = (column: SortColumn) => {
     if (dir.sortColumn === column) {

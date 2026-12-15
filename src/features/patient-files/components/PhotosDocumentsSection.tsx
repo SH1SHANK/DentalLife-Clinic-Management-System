@@ -2,6 +2,7 @@ import * as React from "react"
 import { AlertCircle } from "lucide-react"
 import type { VisitSummaryRef } from "../model/patient-file"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { cn } from "@/shared/lib/utils"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { ConfirmDialog } from "@/shared/ui/composites"
@@ -17,6 +18,7 @@ import {
   prepareStagedFiles,
   revokeStagedPreview,
   type StagedPatientFile,
+  type FileInputSource,
 } from "../model/staged-file"
 import { FilePreviewDialog } from "./FilePreviewDialog"
 import { SavedPatientFileRow } from "./SavedPatientFileRow"
@@ -73,11 +75,16 @@ function PhotosDocumentsSectionContent({
   )
 
   const ingest = React.useCallback(
-    async (rawFiles: File[], imageCategory?: "clinical_photo") => {
+    async (
+      rawFiles: File[],
+      inputSource: FileInputSource = "files",
+      imageCategory?: "clinical_photo",
+    ) => {
       if (rawFiles.length === 0) return
       const { prepared, errors } = await prepareStagedFiles(
         rawFiles,
         imageCategory,
+        inputSource,
       )
       if (!mountedRef.current) {
         for (const item of prepared) revokeStagedPreview(item)
@@ -184,7 +191,10 @@ function PhotosDocumentsSectionContent({
         onDrop={(e) => {
           e.preventDefault()
           setDragActive(false)
-          void ingest(Array.from(e.dataTransfer.files ?? []))
+          reportTelemetryEvent("file_input_source_selected", {
+            input_source: "drop",
+          })
+          void ingest(Array.from(e.dataTransfer.files ?? []), "drop")
         }}
         className={cn(
           "max-h-64 min-h-20 overflow-y-auto rounded-md border border-dashed bg-surface-low/60 transition-colors",
@@ -251,9 +261,9 @@ function PhotosDocumentsSectionContent({
           }
           window.addEventListener("focus", onFocus)
         }}
-        onFilesSelected={(files) => {
+        onFilesSelected={(files, source) => {
           setUploadChoiceOpen(false)
-          void ingest(files, "clinical_photo")
+          void ingest(files, source)
         }}
       />
 

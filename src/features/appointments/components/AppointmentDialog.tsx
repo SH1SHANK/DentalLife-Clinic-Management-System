@@ -88,6 +88,8 @@ export interface SavedAppointmentInfo {
   date: string
   invitationFailed: boolean
   wasEditing: boolean
+  /** True when an edit actually changed the scheduled date/times. */
+  timeChanged: boolean
   kind: "save" | "cancel"
 }
 
@@ -394,6 +396,11 @@ export function AppointmentDialog({
         date,
         invitationFailed: result.invitationFailed,
         wasEditing: Boolean(editingAppointment),
+        timeChanged: editingAppointment
+          ? date !== isoToKolkataParts(editingAppointment.start_at).date ||
+            time24 !== isoToKolkataParts(editingAppointment.start_at).time24 ||
+            endTime24 !== isoToKolkataParts(editingAppointment.end_at).time24
+          : false,
         kind: "save",
       })
       onOpenChange(false)
@@ -437,6 +444,7 @@ export function AppointmentDialog({
         date: isoToKolkataParts(editingAppointment.start_at).date,
         invitationFailed: result.invitationFailed,
         wasEditing: true,
+        timeChanged: false,
         kind: "cancel",
       })
       onOpenChange(false)

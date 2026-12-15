@@ -96,6 +96,7 @@ import {
 import { loadUserProfile, removeUserAvatar, setDicebearAvatar, updateUserProfile, uploadUserAvatar, type UserProfileRecord } from "../api/profile.ts"
 import { profileKeys, profilePolicy } from "../api/query-keys.ts"
 import { useAuth } from "@/features/auth"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation, useCriticalOperationState } from "@/shared/lib/critical-operations"
@@ -465,6 +466,11 @@ export function ProfilePage() {
   const [passwordOpen, setPasswordOpen] = React.useState(false)
   const [emailOpen, setEmailOpen] = React.useState(false)
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (shortcutsOpen) {
+      reportTelemetryEvent("help_surface_opened", { surface: "shortcuts" })
+    }
+  }, [shortcutsOpen])
   const [resetOpen, setResetOpen] = React.useState(false)
   const [hapticsOn, setHapticsOn] = React.useState(isHapticsEnabled)
   const [pickerSeeds, setPickerSeeds] = React.useState<string[]>([])
@@ -700,6 +706,11 @@ export function ProfilePage() {
   // dismissals are untouched.
   const handleReplayOnboarding = () => {
     if (!userId) return
+    try {
+      window.sessionStorage.setItem("dentallife:onboarding-replay", "1")
+    } catch {
+      // Storage unavailable: replay attribution falls back to first_run.
+    }
     resetOnboarding(userId)
     navigate("/welcome")
   }

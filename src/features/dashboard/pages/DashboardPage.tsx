@@ -14,6 +14,7 @@ import { Spinner } from "@/shared/ui/primitives/spinner"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { useShellHeader } from "@/shared/ui/shell"
 import { useAuth } from "@/features/auth"
+import { fireFirstWorkspaceAction } from "@/features/onboarding"
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/primitives/alert"
 import { AlertCircle } from "lucide-react"
 import { getTodayInKolkata , currentDate} from "@/shared/lib/date"
@@ -286,6 +287,10 @@ export function DashboardPage() {
   }
 
   const openStartVisit = (appt: NormalizedAppointment) => {
+    fireFirstWorkspaceAction(
+      authState.status === "ready" ? authState.userId : null,
+      "visit",
+    )
     setDetailsAppt(null)
     setConsultationAppt(appt)
   }

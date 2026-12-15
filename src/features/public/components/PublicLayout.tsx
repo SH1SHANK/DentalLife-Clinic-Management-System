@@ -1,7 +1,9 @@
+import * as React from "react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { currentYear } from "@/shared/lib/date"
 import { Button } from "@/shared/ui/primitives/button"
+import { reportRouteView } from "@/shared/lib/telemetry-emit"
 
 const CURRENT_YEAR = currentYear()
 
@@ -10,6 +12,9 @@ interface PublicLayoutProps {
 }
 
 export function PublicLayout({ children }: PublicLayoutProps) {
+  React.useEffect(() => {
+    reportRouteView()
+  }, [])
   return (
     <div className="flex min-h-dvh flex-col bg-background text-text">
       <header className="sticky top-0 z-10 border-b border-border bg-surface/95 backdrop-blur-xs">

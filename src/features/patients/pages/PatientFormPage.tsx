@@ -30,6 +30,7 @@ import {
   formatCurrentTime12hInKolkata,
   getTodayInKolkata,
 } from "@/shared/lib/date"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { getPhoneForForm } from "@/shared/lib/phone"
 import { classifyError } from "@/shared/lib/error-kind"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
@@ -515,6 +516,11 @@ export function PatientFormPage() {
       // the transaction's returned revision is sufficient (Phase 11.9 §5).
       patchPatient({ revision: outcome.revision })
       draftSavedRef.current = true
+      if (treatments.length > 0) {
+        reportTelemetryEvent("treatment_workflow_completed", {
+          count_bucket: treatments.length > 1 ? "multiple" : "one",
+        })
+      }
       try {
         sessionStorage.removeItem(draftKey)
       } catch {

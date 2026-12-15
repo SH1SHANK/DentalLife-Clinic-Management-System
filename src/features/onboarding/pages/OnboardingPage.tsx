@@ -1,5 +1,6 @@
 import * as React from "react"
 import { useNavigate } from "react-router"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { useAuth } from "@/features/auth"
 import { getWorkspacePreferences } from "@/shared/lib/preferences"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
@@ -64,6 +65,8 @@ function ChapterFallback() {
   )
 }
 
+const ONBOARDING_REPLAY_FLAG = "dentallife:onboarding-replay"
+
 export function OnboardingPage() {
   const navigate = useNavigate()
   const { userId, can } = useAuth()
@@ -83,6 +86,24 @@ export function OnboardingPage() {
     setOnboardingState(userId, { step })
   }, [userId, step])
 
+  // Analytics: tour started once per mount (replay is flagged by the
+  // Profile replay entry via session storage; see onboarding-state).
+  const startedRef = React.useRef(false)
+  React.useEffect(() => {
+    if (startedRef.current) return
+    startedRef.current = true
+    let source: "first_run" | "replay" = "first_run"
+    try {
+      if (window.sessionStorage.getItem(ONBOARDING_REPLAY_FLAG) === "1") {
+        source = "replay"
+        window.sessionStorage.removeItem(ONBOARDING_REPLAY_FLAG)
+      }
+    } catch {
+      // Storage unavailable: first_run attribution still applies.
+    }
+    reportTelemetryEvent("onboarding_started", { source })
+  }, [])
+
   const landingPath = () => {
     const prefs = getWorkspacePreferences()
     if (prefs.landingPage === "patients" && can("patients.view")) return "/patients"
@@ -95,8 +116,21 @@ export function OnboardingPage() {
     navigate(path, { replace: true })
   }
 
-  const handleSkip = () => finishTour(landingPath())
-  const handleFinish = () => finishTour(landingPath())
+  const handleSkip = () => {
+    reportTelemetryEvent("onboarding_skipped", { at_step: step })
+    finishTour(landingPath())
+  }
+  const handleFinish = () => {
+    reportTelemetryEvent("onboarding_completed", {
+      landing:
+        finishPath === "/patients"
+          ? "patients"
+          : finishPath === "/calendar"
+            ? "calendar"
+            : "today",
+    })
+    finishTour(landingPath())
+  }
   const finishPath = landingPath()
   const finishLabel =
     finishPath === "/patients"
@@ -105,7 +139,14 @@ export function OnboardingPage() {
         ? "Go to Calendar"
         : "Go to Today"
   const handleOpenTeam = () => finishTour("/team")
-  const goNext = () => setStep((current) => Math.min(5, current + 1))
+  const CHAPTER_NAMES = ["welcome", "connected_day", "role", "personalize", "drag"] as const
+  const goNext = () => {
+    const chapter = CHAPTER_NAMES[step]
+    if (chapter) {
+      reportTelemetryEvent("onboarding_step_completed", { step, chapter })
+    }
+    setStep((current) => Math.min(5, current + 1))
+  }
   const goBack = () => setStep((current) => Math.max(0, current - 1))
 
   const chapter = (() => {

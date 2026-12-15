@@ -290,7 +290,8 @@ function PhotosDocumentsSectionContent({
           if (changingFileId || !deleteTarget || !canDeleteSavedFile(deleteTarget)) return
           setChangingFileId(deleteTarget.id)
           try {
-            await onDeleteSavedFile(deleteTarget)
+            const ok = await onDeleteSavedFile(deleteTarget)
+            if (!ok) throw new Error("File action failed")
           } finally {
             setChangingFileId(null)
           }

@@ -45,11 +45,43 @@ function toDateKey(date: Date): string {
 }
 
 /**
- * Editable date field: type DD/MM/YYYY (or YYYY-MM-DD) directly, or pick from
- * the calendar popover with month/year selects. Typing commits on blur/Enter
- * and only within min/max bounds; invalid text reverts with aria-invalid.
- * Matches standard input dimensions (40px). Disabled fields render as a
- * refined read-only surface with the actual value.
+ * Parses a complete pasted/typed date — DDMMYYYY (8 digits), DD-MM-YYYY,
+ * DD/MM/YYYY, or YYYY-MM-DD — to a YYYY-MM-DD key, else null. Calendar
+ * validity (leap years, month lengths, 1900–2100 window) is delegated to
+ * parseDateDDMMYYYY / isValidDateKey.
+ */
+function parseCompleteDateKey(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (/^\d{8}$/.test(trimmed)) {
+    const reformatted = `${trimmed.slice(0, 2)}/${trimmed.slice(2, 4)}/${trimmed.slice(4)}`
+    return parseDateDDMMYYYY(reformatted)
+  }
+  if (isValidDateKey(trimmed)) return trimmed
+  return parseDateDDMMYYYY(trimmed)
+}
+
+/** True when the text is shaped like a complete date (valid or not). */
+function isCompleteDateShape(raw: string): boolean {
+  const trimmed = raw.trim()
+  return (
+    /^\d{8}$/.test(trimmed) ||
+    /^\d{1,2}-\d{1,2}-\d{4}$/.test(trimmed) ||
+    /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(trimmed) ||
+    /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+  )
+}
+
+/**
+ * Editable date field: type DD/MM/YYYY (or YYYY-MM-DD) directly, paste a
+ * complete date (DDMMYYYY, DD-MM-YYYY or DD/MM/YYYY — normalized to the
+ * displayed format with the caret left at the end), or pick from the
+ * calendar popover with month/year selects. Typing commits on blur/Enter
+ * and only within min/max bounds; invalid or out-of-range text reverts to
+ * the previous valid value with aria-invalid. Partial paste fragments are
+ * inserted natively and validated on commit, so typing is never reformatted
+ * mid-edit. Matches standard input dimensions (40px). Disabled fields render
+ * as a refined read-only surface with the actual value.
  */
 export function DateInputWithPicker({
   id,
@@ -89,6 +121,26 @@ export function DateInputWithPicker({
     return { from: Math.min(from, to), to: Math.max(from, to) }
   }, [min, max])
 
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  // Set only by paste normalization so the caret lands at the end of the
+  // rewritten text (after the controlled value commits) without ever
+  // reformatting or moving the caret during ordinary typing.
+  const caretAtEndPendingRef = React.useRef(false)
+  const placeCaretAtEnd = React.useCallback(() => {
+    const node = inputRef.current
+    if (!node) return
+    try {
+      node.setSelectionRange(node.value.length, node.value.length)
+    } catch {
+      // Text inputs always support selection; ignore exotic test doubles.
+    }
+  }, [])
+  React.useEffect(() => {
+    if (!caretAtEndPendingRef.current) return
+    caretAtEndPendingRef.current = false
+    placeCaretAtEnd()
+  }, [text, placeCaretAtEnd])
+
   if (disabled) {
     return (
       <div
@@ -111,7 +163,7 @@ export function DateInputWithPicker({
       setInvalid(false)
       return
     }
-    const key = isValidDateKey(trimmed) ? trimmed : parseDateDDMMYYYY(trimmed)
+    const key = parseCompleteDateKey(trimmed)
     if (!key || (min && key < min) || (max && key > max)) {
       setInvalid(true)
       setText(value ? formatDateDDMMYYYY(value) : "")
@@ -120,6 +172,39 @@ export function DateInputWithPicker({
     setInvalid(false)
     if (key !== value) onChange(key)
     setText(formatDateDDMMYYYY(key))
+  }
+
+  const moveCaretToEnd = () => {
+    caretAtEndPendingRef.current = true
+    // Fallback for pastes whose normalized text equals the current text (no
+    // state change, so the effect above never runs): rAF fires after the
+    // controlled value has committed.
+    window.requestAnimationFrame(() => {
+      caretAtEndPendingRef.current = false
+      placeCaretAtEnd()
+    })
+  }
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData?.getData("text/plain") || e.clipboardData?.getData("text") || ""
+    if (!pasted.trim()) return
+    const parsed = parseCompleteDateKey(pasted)
+    // Partial fragments (e.g. pasting just a day) insert natively and are
+    // validated on blur/Enter like typed text — never fought mid-edit.
+    if (!parsed && !isCompleteDateShape(pasted)) return
+    e.preventDefault()
+    if (!parsed || (min && parsed < min) || (max && parsed > max)) {
+      // Impossible or out-of-range complete date: keep the previous valid
+      // value and surface the existing accessible validation feedback.
+      setInvalid(true)
+      setText(value ? formatDateDDMMYYYY(value) : "")
+      moveCaretToEnd()
+      return
+    }
+    setInvalid(false)
+    if (parsed !== value) onChange(parsed)
+    setText(formatDateDDMMYYYY(parsed))
+    moveCaretToEnd()
   }
 
   const handleSelect = (date: Date | undefined) => {
@@ -135,6 +220,7 @@ export function DateInputWithPicker({
   return (
     <div className={cn("relative w-full min-w-0", className)}>
       <Input
+        ref={inputRef}
         id={id}
         name={name}
         type="text"
@@ -145,7 +231,9 @@ export function DateInputWithPicker({
         aria-label={selected ? `Date ${formatDateIN(value)}` : placeholder}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? `${id}-error` : undefined}
+        onPaste={handlePaste}
         onChange={(e) => {
+          caretAtEndPendingRef.current = false
           setText(e.target.value)
           if (invalid) setInvalid(false)
         }}

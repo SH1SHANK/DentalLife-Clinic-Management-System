@@ -95,7 +95,8 @@ import { DateInputWithPicker } from "../components/DateInputWithPicker"
 import { AppointmentDialog, type AppointmentPatientOption } from "@/features/appointments"
 import { patientsKeys, patientsListPolicy, patientRecordPolicy } from "@/features/patients/api/query-keys"
 import { useAuth } from "@/features/auth"
-import { useQuery } from "@tanstack/react-query"
+import { loadPatientVisitRecords, visitsKeys, visitsPolicy } from "@/features/clinical-records"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { patientSearchContext, type PatientDirectoryState } from "../model/search-context"
 import {
@@ -246,6 +247,7 @@ const QUICK_VIEW_TITLES: Record<QuickFilter, string> = {
 
 export function PatientsPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { state: authState, can } = useAuth()
   const identity = React.useMemo(
     () =>
@@ -253,6 +255,61 @@ export function PatientsPage() {
         ? { userId: authState.userId, role: authState.access.role }
         : ANONYMOUS_IDENTITY,
     [authState],
+  )
+  // Prefetch-on-intent: hovering a row for ~120ms (or tabbing focus onto it)
+  // warms only the patient record + visits queries the record page opens
+  // with, under the same identity-fenced keys and policies. Files,
+  // amendments, appointments and treatments stay lazy on the record page.
+  // No scroll prefetching, no storage.
+  const prefetchTimersRef = React.useRef(new Map<string, number>())
+  const authStatusRef = React.useRef(authState.status)
+  React.useEffect(() => {
+    authStatusRef.current = authState.status
+    if (authState.status !== "ready") {
+      prefetchTimersRef.current.forEach((timer) => window.clearTimeout(timer))
+      prefetchTimersRef.current.clear()
+    }
+  }, [authState.status])
+  const prefetchPatientRecord = React.useCallback(
+    (patientId: string) => {
+      if (authStatusRef.current !== "ready") return
+      void queryClient.prefetchQuery({
+        queryKey: patientsKeys.record(identity, patientId),
+        queryFn: () => loadPatient(patientId),
+        ...patientRecordPolicy,
+      })
+      void queryClient.prefetchQuery({
+        queryKey: visitsKeys.patient(identity, patientId),
+        queryFn: () => loadPatientVisitRecords(patientId),
+        ...visitsPolicy,
+      })
+    },
+    [identity, queryClient],
+  )
+  const schedulePatientPrefetch = React.useCallback(
+    (patientId: string) => {
+      if (authState.status !== "ready" || prefetchTimersRef.current.has(patientId)) return
+      const timer = window.setTimeout(() => {
+        prefetchTimersRef.current.delete(patientId)
+        prefetchPatientRecord(patientId)
+      }, 120)
+      prefetchTimersRef.current.set(patientId, timer)
+    },
+    [authState.status, prefetchPatientRecord],
+  )
+  const cancelPatientPrefetch = React.useCallback((patientId: string) => {
+    const timer = prefetchTimersRef.current.get(patientId)
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      prefetchTimersRef.current.delete(patientId)
+    }
+  }, [])
+  React.useEffect(
+    () => () => {
+      prefetchTimersRef.current.forEach((timer) => window.clearTimeout(timer))
+      prefetchTimersRef.current.clear()
+    },
+    [],
   )
   const searchRef = React.useRef<HTMLInputElement>(null)
   const previewReturnRef = React.useRef<HTMLButtonElement | null>(null)
@@ -577,6 +634,9 @@ export function PatientsPage() {
     )
   }
 
+  // "Clear all" on the filter chips resets advanced filters only. Search
+  // text, quick view and sort are unrelated directory state with their own
+  // controls (search-input clear, overview cards, Sort menu) and are kept.
   const clearAdvanced = () => updateDir({ ...EMPTY_ADVANCED }, true)
 
   const clearSearchAndFilters = () => {
@@ -1195,7 +1255,7 @@ export function PatientsPage() {
                   type="button"
                   aria-label={`Remove filter ${chip.label}`}
                   onClick={chip.clear}
-                  className="rounded-full p-0.5 text-text-muted transition-colors hover:bg-hover-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-full p-0.5 text-text-muted transition-colors hover:bg-hover-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
                   <X aria-hidden="true" className="size-3" />
                 </button>
@@ -1204,7 +1264,7 @@ export function PatientsPage() {
             <button
               type="button"
               onClick={clearAdvanced}
-              className="text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
             >
               Clear all
             </button>
@@ -1340,6 +1400,10 @@ export function PatientsPage() {
                       return (
                         <TableRow
                           key={row.id}
+                          onPointerEnter={() => schedulePatientPrefetch(row.id)}
+                          onPointerLeave={() => cancelPatientPrefetch(row.id)}
+                          onFocus={() => schedulePatientPrefetch(row.id)}
+                          onBlur={() => cancelPatientPrefetch(row.id)}
                           onClick={(e) => {
                             // Menu/dialog clicks bubble through the React tree
                             // via portals — never treat them as row navigation.
@@ -1589,6 +1653,10 @@ export function PatientsPage() {
                       key={row.id}
                       to={`/patients/${row.id}`}
                       data-patient-link=""
+                      onPointerEnter={() => schedulePatientPrefetch(row.id)}
+                      onPointerLeave={() => cancelPatientPrefetch(row.id)}
+                      onFocus={() => schedulePatientPrefetch(row.id)}
+                          onBlur={() => cancelPatientPrefetch(row.id)}
                       className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     >
                       <div className="flex items-center gap-3 px-4 py-3 transition-colors group-hover:bg-hover-subtle">

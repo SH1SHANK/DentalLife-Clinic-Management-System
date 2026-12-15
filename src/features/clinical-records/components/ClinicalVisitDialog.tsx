@@ -15,6 +15,7 @@ import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { notifySuccess } from "@/shared/lib/toast"
+import { useModEnterSubmit } from "@/shared/lib/keyboard"
 import {
   formatKolkataDateTime,
   getTodayInKolkata,
@@ -205,6 +206,10 @@ export function ClinicalVisitDialog({
       setSaving(null)
     }
   }
+
+  // Cmd/Ctrl+Enter saves from anywhere in the dialog; plain Enter keeps its
+  // native meaning (notably newlines in the textareas).
+  useModEnterSubmit(open && !saving, () => void save("save"))
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>

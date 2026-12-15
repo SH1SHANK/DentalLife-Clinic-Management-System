@@ -73,6 +73,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@sentry/vite-plugin": "^11.27.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

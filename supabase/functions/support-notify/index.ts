@@ -118,7 +118,15 @@ Deno.serve(async (request) => {
   }
 
   if (payload.type === "INSERT") {
-    const notified = await notifyByEmail(record, category)
+    const configured = Boolean(
+      Deno.env.get("RESEND_API_KEY")?.trim() &&
+        Deno.env.get("SUPPORT_NOTIFY_EMAIL")?.trim(),
+    )
+    const notified = configured ? await notifyByEmail(record, category) : false
+    await captureEdgeCustomEvent("support_notification", {
+      operation: "support.notify",
+      outcome: !configured ? "not_configured" : notified ? "notified" : "failed",
+    })
     return json({ ok: true, notified })
   }
   if (payload.type === "UPDATE") {

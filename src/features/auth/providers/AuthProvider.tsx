@@ -1,4 +1,5 @@
 import * as React from "react"
+import { reportLogEvent } from "@/shared/lib/telemetry-emit"
 import { isSupabaseConfigured } from "../../../shared/config/env.ts"
 import {
   resolveClinicAccess,
@@ -65,6 +66,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const FOCUS_RESOLVE_STALE_MS = 60_000
 
     function publish(next: AuthState) {
+      const previous = current
+      if (previous.status === "ready" && next.status === "signed_out" && next.reason === "expired") {
+        reportLogEvent({
+          level: "warn",
+          operation: "auth.session",
+          outcome: "expired",
+          extra: { source: "auth" },
+        })
+      }
+      if (previous.status !== "blocked" && next.status === "blocked") {
+        reportLogEvent({
+          level: "warn",
+          operation: "auth.session",
+          outcome: "blocked",
+          extra: { source: "auth", error_class: next.reason },
+        })
+      }
       if (next.status === "ready") {
         lastReadyUserId = next.userId
       } else if (

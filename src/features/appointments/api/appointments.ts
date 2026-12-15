@@ -1,3 +1,4 @@
+import { logTelemetry } from "@/infrastructure/posthog"
 import { invokeFunction } from "@/infrastructure/supabase/functions"
 import type { TablesInsert, TablesUpdate } from "../../../infrastructure/supabase/database.types.ts"
 import { isValidEmail } from "../../../shared/lib/email.ts"
@@ -465,11 +466,20 @@ export async function saveAppointment(
   draft: AppointmentSaveDraft,
   adapter: AppointmentAdapter = supabaseAppointmentAdapter
 ): Promise<SaveAppointmentResult> {
+  const startedAt = performance.now()
+  const logSave = (outcome: string, level: "info" | "warn" | "error", errorClass?: string) => {
+    void logTelemetry(level, "appointment.save", outcome, {
+      duration_ms: performance.now() - startedAt,
+      source: "appointments",
+      ...(errorClass ? { error_class: errorClass } : {}),
+    })
+  }
   const startIso = kolkataDateTimeToIso(draft.date, draft.time24)
   const endIso = kolkataDateTimeToIso(draft.date, draft.endTime24)
 
   const conflicts = await adapter.findOverlaps(startIso, endIso, draft.editing?.id)
   if (conflicts.length > 0) {
+    logSave("conflict", "warn")
     const first = conflicts[0]
     const pName = Array.isArray(first.patients)
       ? first.patients[0]?.full_name
@@ -495,6 +505,7 @@ export async function saveAppointment(
     : await adapter.insertAppointment(payload)
 
   if (result.error) {
+    logSave("failure", "error", result.error.code)
     if (result.error.code === "23P01") {
       return {
         ok: false,
@@ -505,6 +516,7 @@ export async function saveAppointment(
   }
 
   if (!result.data) {
+    logSave("stale", "warn")
     return {
       ok: false,
       stale: true,
@@ -512,6 +524,7 @@ export async function saveAppointment(
     }
   }
 
+  logSave("success", "info")
   return {
     ok: true,
     invitationFailed: await invitationFailed(result.data, adapter),
@@ -524,17 +537,28 @@ export async function transitionAppointmentStatus(
   status: AppointmentStatus,
   adapter: AppointmentAdapter = supabaseAppointmentAdapter
 ): Promise<SaveAppointmentResult> {
+  const startedAt = performance.now()
+  const logTransition = (outcome: string, level: "info" | "warn" | "error", errorClass?: string) => {
+    void logTelemetry(level, "appointment.status_transition", outcome, {
+      duration_ms: performance.now() - startedAt,
+      source: "appointments",
+      ...(errorClass ? { error_class: errorClass } : {}),
+    })
+  }
   const { data, error } = await adapter.updateScheduledAppointment(appointment, { status })
   if (error) {
+    logTransition("failure", "error", error.code)
     return { ok: false, message: error.message }
   }
   if (!data) {
+    logTransition("stale", "warn")
     return {
       ok: false,
       stale: true,
       message: STALE_APPOINTMENT_MSG,
     }
   }
+  logTransition("success", "info")
   return {
     ok: true,
     invitationFailed: status === "cancelled" && await invitationFailed(data, adapter),
@@ -542,6 +566,34 @@ export async function transitionAppointmentStatus(
   }
 }
 
-export function retryInvitation(appointment: AppointmentVersion) {
-  return supabaseAppointmentAdapter.invokeCalendarRetry(appointment)
+export async function retryInvitation(appointment: AppointmentVersion) {
+  const startedAt = performance.now()
+  try {
+    const status = await supabaseAppointmentAdapter.invokeCalendarRetry(appointment)
+    const outcome =
+      status === "sent" || status === "cancelled"
+        ? "success"
+        : status === "busy"
+          ? "busy"
+          : status === "stale"
+            ? "stale"
+            : status
+    void logTelemetry(
+      outcome === "success" ? "info" : "warn",
+      "google.invitation",
+      outcome,
+      {
+        duration_ms: performance.now() - startedAt,
+        source: "google",
+      },
+    )
+    return status
+  } catch (error) {
+    void logTelemetry("error", "google.invitation", "failure", {
+      duration_ms: performance.now() - startedAt,
+      source: "google",
+      error_class: error instanceof Error ? error.name : undefined,
+    })
+    throw error
+  }
 }

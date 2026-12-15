@@ -1,6 +1,6 @@
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js"
 import pLimit from "p-limit"
-import { captureTelemetry } from "@/infrastructure/posthog"
+import { captureTelemetry, logTelemetry } from "@/infrastructure/posthog"
 import { supabase } from "@/infrastructure/supabase/client"
 import { invokeFunction } from "@/infrastructure/supabase/functions"
 import { retryDelay, shouldRetry } from "@/shared/lib/query-client"
@@ -312,6 +312,10 @@ export async function uploadPatientFileBatch(
             error.status === 0 ||
             error.status >= 500
           ) {
+            void logTelemetry("warn", "file.finalize", "failed", {
+              source: "files",
+              error_class: error instanceof Error ? error.name : undefined,
+            })
             void captureTelemetry("file_upload_completed", {
               input_source: item.inputSource,
               outcome: "failed",

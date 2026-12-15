@@ -73,7 +73,7 @@ export async function prepareStagedFiles(
     if (isPdfFile(file.name, file.type)) {
       if (file.size > MAX_FILE_BYTES) {
         errors.push(
-          `${file.name}: File is too large (${formatBytes(file.size)}). Maximum size is 15 MB.`,
+          `${file.name}: File is too large (${formatBytes(file.size)}). Maximum size is ${formatBytes(MAX_FILE_BYTES)}.`,
         )
         continue
       }
@@ -106,7 +106,7 @@ export async function prepareStagedFiles(
       const { blob, ext, mimeType } = await downscaleImage(file, 1600, 0.8)
       if (blob.size > MAX_FILE_BYTES) {
         errors.push(
-          `${file.name}: File is still over 15 MB after resizing (${formatBytes(blob.size)}).`,
+          `${file.name}: File is still over ${formatBytes(MAX_FILE_BYTES)} after resizing (${formatBytes(blob.size)}).`,
         )
         continue
       }

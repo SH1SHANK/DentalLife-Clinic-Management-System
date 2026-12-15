@@ -14,6 +14,19 @@ interface Upload {
   key: string
   mimeType: string
   size: number
+  /** Hex SHA-256 of the intended object bytes; when set, the presigned
+   *  PUT carries a signed x-amz-checksum-sha256 header and R2 rejects
+   *  any object whose bytes do not match. */
+  checksumSha256Hex?: string
+}
+
+function hexToBase64(hex: string): string {
+  const bytes = Uint8Array.from(
+    hex.match(/.{2}/g)?.map((h) => parseInt(h, 16)) ?? [],
+  )
+  let binary = ""
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
 }
 
 let client: S3Client | undefined
@@ -37,15 +50,24 @@ function object(Key: string) {
 }
 
 export function createR2UploadUrl(upload: Upload) {
+  const signableHeaders = new Set([
+    "content-type",
+    "content-length",
+    "if-none-match",
+  ])
+  if (upload.checksumSha256Hex) signableHeaders.add("x-amz-checksum-sha256")
   return getSignedUrl(r2(), new PutObjectCommand({
     ...object(`staging/${upload.key}`),
     ContentType: upload.mimeType,
     ContentLength: upload.size,
+    ...(upload.checksumSha256Hex
+      ? { ChecksumSHA256: hexToBase64(upload.checksumSha256Hex) }
+      : {}),
     IfNoneMatch: "*",
     StorageClass: "STANDARD",
   }), {
     expiresIn: 300,
-    signableHeaders: new Set(["content-type", "content-length", "if-none-match"]),
+    signableHeaders,
   })
 }
 

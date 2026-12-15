@@ -40,8 +40,12 @@ describe("PhotosDocumentsSection staging & deletion", () => {
     const user = userEvent.setup()
     render(<Harness />, { wrapper: TestProviders })
 
-    const fileInput = document.querySelector(
-      'input[type="file"]',
+    // Inputs live inside the choice dialog; open it before using one.
+    await user.click(
+      screen.getByRole("button", { name: /click to add clinical files/i }),
+    )
+    const fileInput = document.getElementById(
+      "clinical-files-files-input",
     ) as HTMLInputElement
     expect(fileInput).not.toBeNull()
 
@@ -57,25 +61,46 @@ describe("PhotosDocumentsSection staging & deletion", () => {
     })
   })
 
-  test("device choice synchronously clicks the hidden file input", async () => {
+  test("each source choice synchronously clicks its own hidden input", async () => {
     const user = userEvent.setup()
     render(<Harness />, { wrapper: TestProviders })
-
-    const input = document.getElementById(
-      "clinical-files-device-input",
-    ) as HTMLInputElement
-    expect(input).not.toBeNull()
-    const clickSpy = vi.spyOn(input, "click")
 
     await user.click(
       screen.getByRole("button", { name: /click to add clinical files/i }),
     )
-    await user.click(
-      await screen.findByRole("button", { name: /upload from device/i }),
-    )
+    const byId = (id: string) =>
+      document.getElementById(id) as HTMLInputElement
+    const galleryInput = byId("clinical-files-gallery-input")
+    const cameraInput = byId("clinical-files-camera-input")
+    const filesInput = byId("clinical-files-files-input")
+    expect(galleryInput).not.toBeNull()
+    expect(cameraInput).not.toBeNull()
+    expect(filesInput).not.toBeNull()
+    // Inputs live inside the dialog subtree (mounted on open) and use
+    // sr-only visibility with source-appropriate accept/capture.
+    expect(galleryInput.accept).toBe("image/*")
+    expect(galleryInput.getAttribute("capture")).toBeNull()
+    expect(cameraInput.getAttribute("capture")).toBe("environment")
+    expect(filesInput.accept).toBe("image/*,application/pdf")
 
-    expect(clickSpy).toHaveBeenCalledTimes(1)
-    // The dialog stays open while the native picker is presented; it
+    const gallerySpy = vi.spyOn(galleryInput, "click")
+    const cameraSpy = vi.spyOn(cameraInput, "click")
+    const filesSpy = vi.spyOn(filesInput, "click")
+
+    await user.click(
+      await screen.findByRole("button", { name: /photo gallery/i }),
+    )
+    expect(gallerySpy).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole("button", { name: /take a photo/i }))
+    expect(cameraSpy).toHaveBeenCalledTimes(1)
+
+    await user.click(
+      screen.getByRole("button", { name: /files & documents/i }),
+    )
+    expect(filesSpy).toHaveBeenCalledTimes(1)
+
+    // The dialog stays open while a native picker is presented; it
     // closes on picker return (window focus / input change).
     expect(screen.getByRole("dialog")).toBeInTheDocument()
   })

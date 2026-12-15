@@ -46,8 +46,6 @@ function PhotosDocumentsSectionContent({
   onDeleteSavedFile,
   onUploadStagedFiles,
 }: PhotosDocumentsSectionProps) {
-  const deviceInputRef = React.useRef<HTMLInputElement>(null)
-  const cameraInputRef = React.useRef<HTMLInputElement>(null)
   const mountedRef = React.useRef(true)
 
   React.useEffect(() => {
@@ -164,39 +162,6 @@ function PhotosDocumentsSectionContent({
         {liveAnnouncement}
       </div>
 
-      <input
-        ref={deviceInputRef}
-        id="clinical-files-device-input"
-        type="file"
-        accept="image/*,application/pdf"
-        multiple
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? [])
-          e.target.value = ""
-          setUploadChoiceOpen(false)
-          void ingest(files, "clinical_photo")
-        }}
-      />
-      <input
-        ref={cameraInputRef}
-        id="clinical-files-camera-input"
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? [])
-          e.target.value = ""
-          setUploadChoiceOpen(false)
-          void ingest(files, "clinical_photo")
-        }}
-      />
-
       {batchErrors.length > 0 && (
         <Alert variant="destructive" className="py-2">
           <AlertCircle className="size-4" aria-hidden="true" />
@@ -276,24 +241,19 @@ function PhotosDocumentsSectionContent({
       <UploadChoiceDialog
         open={uploadChoiceOpen}
         onOpenChange={setUploadChoiceOpen}
-        onPickDevice={() => {
-          // Synchronous in-gesture activation while the dialog stays
-          // open; close it when the picker returns focus (dismissed or
-          // chosen — input onChange also closes it directly).
+        onLaunch={() => {
+          // The native picker takes focus; close the choice dialog when
+          // the window regains it (picker dismissed — a chosen file goes
+          // through onFilesSelected, which closes it directly).
           const onFocus = () => {
             setUploadChoiceOpen(false)
             window.removeEventListener("focus", onFocus)
           }
           window.addEventListener("focus", onFocus)
-          deviceInputRef.current?.click()
         }}
-        onPickCamera={() => {
-          const onFocus = () => {
-            setUploadChoiceOpen(false)
-            window.removeEventListener("focus", onFocus)
-          }
-          window.addEventListener("focus", onFocus)
-          cameraInputRef.current?.click()
+        onFilesSelected={(files) => {
+          setUploadChoiceOpen(false)
+          void ingest(files, "clinical_photo")
         }}
       />
 

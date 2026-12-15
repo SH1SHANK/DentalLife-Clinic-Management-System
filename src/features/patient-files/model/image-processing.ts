@@ -26,11 +26,9 @@ export async function downscaleImage(
   }
   const { width, height } = bitmap
   const scale = Math.min(1, maxDimension / Math.max(width, height))
-  // Already-small JPEGs upload as-is: skips a lossy re-encode entirely.
-  if (scale === 1 && file.type === "image/jpeg") {
-    bitmap.close()
-    return { blob: file, ext: "jpg", mimeType: "image/jpeg" }
-  }
+  // Always re-encode via canvas (even when already small): the copy
+  // drops EXIF metadata — including GPS coordinates from phone photos —
+  // which must never leave the device with a clinical upload.
   const targetW = Math.max(1, Math.round(width * scale))
   const targetH = Math.max(1, Math.round(height * scale))
 

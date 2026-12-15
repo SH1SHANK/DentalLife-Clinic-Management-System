@@ -145,7 +145,27 @@ export async function downloadAllPatientFiles(
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-function putFile(url: string, item: StagedPatientFile, progress: (percent: number) => void, signal?: AbortSignal) {
+async function sha256Hex(blob: Blob): Promise<string | null> {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())
+    return [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("")
+  } catch {
+    return null
+  }
+}
+
+function hexToBase64(hex: string): string {
+  const bytes = Uint8Array.from(
+    hex.match(/.{2}/g)?.map((h) => parseInt(h, 16)) ?? [],
+  )
+  let binary = ""
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
+function putFile(url: string, item: StagedPatientFile, progress: (percent: number) => void, signal?: AbortSignal, checksumBase64?: string | null) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new FileRequestError("Upload cancelled.", 0))
@@ -170,6 +190,7 @@ function putFile(url: string, item: StagedPatientFile, progress: (percent: numbe
       Math.max(120_000, Math.ceil(item.processedBlob.size / (200 * 1024)) * 1000),
     )
     xhr.setRequestHeader("Content-Type", item.processedMime)
+    if (checksumBase64) xhr.setRequestHeader("x-amz-checksum-sha256", checksumBase64)
     xhr.setRequestHeader("If-None-Match", "*")
     xhr.send(item.processedBlob)
   })
@@ -203,6 +224,7 @@ export async function uploadPatientFileBatch(
       for (let attempt = 0; ; attempt++) {
         try {
           if (phase !== "uploaded" || !fileId) {
+            const checksumHex = await sha256Hex(item.processedBlob)
             const reservation = await fileRequest<Reservation>({
               action: "create_upload_url",
               operationId: item.operationId,
@@ -213,12 +235,19 @@ export async function uploadPatientFileBatch(
               fileSize: item.processedBlob.size,
               description: item.description.trim() || null,
               visitId: item.visitId || null,
+              ...(checksumHex ? { sha256: checksumHex } : {}),
             })
             fileId = reservation.fileId
             if (reservation.status === "reserved") {
               phase = "reserved"
               report(0)
-              await putFile(reservation.uploadUrl, item, report, signal)
+              await putFile(
+                reservation.uploadUrl,
+                item,
+                report,
+                signal,
+                checksumHex ? hexToBase64(checksumHex) : null,
+              )
               phase = "uploaded"
             } else {
               phase = "finalized"
@@ -246,6 +275,18 @@ export async function uploadPatientFileBatch(
             continue
           }
           failed++
+          // Report genuine upload failures (network/server), not
+          // user-correctable validation responses, under one grouped
+          // "upload" issue fingerprint.
+          if (
+            !(error instanceof FileRequestError) ||
+            error.status === 0 ||
+            error.status >= 500
+          ) {
+            void import("@/infrastructure/sentry")
+              .then((m) => m.captureHandledError(error, "upload"))
+              .catch(() => undefined)
+          }
           report(progress, "failed", error instanceof Error ? error.message : "Upload failed. Try again.")
           return
         }

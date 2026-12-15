@@ -1,4 +1,5 @@
-import { Camera, Upload } from "lucide-react"
+import * as React from "react"
+import { Camera, FolderOpen, Images, Upload } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import {
   Dialog,
@@ -11,32 +12,47 @@ import {
 interface UploadChoiceDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Synchronously click the hidden file inputs (parent-owned) from the
-   *  click gesture; the parent closes this dialog when the native picker
-   *  returns focus or a file is chosen. */
-  onPickDevice: () => void
-  onPickCamera: () => void
+  /** Registers the close-on-picker-return focus listener (parent-owned
+   *  dialog state). Called synchronously before each picker launch. */
+  onLaunch: () => void
+  /** Fired with the chosen files; the parent stages them and closes. */
+  onFilesSelected: (files: File[]) => void
 }
 
 /**
- * Choice between device files and camera.
+ * Choice between camera, photo gallery, and files.
  *
- * The pick handlers call `input.click()` synchronously in the click
- * gesture while this dialog stays open. The previous pattern — native
- * `<label htmlFor>` activation of sr-only inputs rendered *outside*
- * the Radix dialog portal — presented as "nothing happens" on some
- * browsers (notably Safari): the activation click targets an element
- * outside the dialog's focus-trapped subtree, Radix treats the
- * resulting focus move as an outside interaction, and the browser
- * cancels the file picker. A direct in-gesture `ref.click()` with the
- * dialog open until the picker returns is reliable everywhere.
+ * The hidden file inputs live INSIDE this dialog's DOM subtree
+ * (sr-only, never display:none) and each source has its own input:
+ * camera (`accept="image/*" capture="environment"`), gallery
+ * (`accept="image/*"` — no capture, which would force camera-only),
+ * and files (`accept="image/*,application/pdf"`). Activation is a
+ * synchronous `input.click()` in the click gesture while the dialog
+ * stays open. The previous layout — label activation targeting
+ * inputs outside the Radix portal — was cancelled by some browsers
+ * (notably Safari), presenting as "nothing happens" on tap.
  */
 export function UploadChoiceDialog({
   open,
   onOpenChange,
-  onPickDevice,
-  onPickCamera,
+  onLaunch,
+  onFilesSelected,
 }: UploadChoiceDialogProps) {
+  const cameraInputRef = React.useRef<HTMLInputElement>(null)
+  const galleryInputRef = React.useRef<HTMLInputElement>(null)
+  const filesInputRef = React.useRef<HTMLInputElement>(null)
+
+  const pick = (input: HTMLInputElement | null) => {
+    onLaunch()
+    input?.click()
+  }
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    if (files.length > 0) onFilesSelected(files)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -47,24 +63,71 @@ export function UploadChoiceDialog({
             device. Images (JPEG, PNG, WebP) or PDF, up to 50 MB each.
           </DialogDescription>
         </DialogHeader>
+
+        <input
+          ref={cameraInputRef}
+          id="clinical-files-camera-input"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={handleChange}
+        />
+        <input
+          ref={galleryInputRef}
+          id="clinical-files-gallery-input"
+          type="file"
+          accept="image/*"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={handleChange}
+        />
+        <input
+          ref={filesInputRef}
+          id="clinical-files-files-input"
+          type="file"
+          accept="image/*,application/pdf"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={handleChange}
+        />
+
         <div className="flex flex-col gap-2.5">
           <Button
             type="button"
             variant="primary"
-            onClick={onPickDevice}
-            className="h-12 min-h-12 w-full justify-start gap-2.5 px-4 text-base whitespace-normal"
-          >
-            <Upload className="size-5 shrink-0" aria-hidden="true" />
-            Upload from device
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onPickCamera}
+            onClick={() => pick(cameraInputRef.current)}
             className="h-12 min-h-12 w-full justify-start gap-2.5 px-4 text-base whitespace-normal"
           >
             <Camera className="size-5 shrink-0" aria-hidden="true" />
             Take a photo
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => pick(galleryInputRef.current)}
+            className="h-12 min-h-12 w-full justify-start gap-2.5 px-4 text-base whitespace-normal"
+          >
+            <Images className="size-5 shrink-0" aria-hidden="true" />
+            Photo gallery
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => pick(filesInputRef.current)}
+            className="h-12 min-h-12 w-full justify-start gap-2.5 px-4 text-base whitespace-normal"
+          >
+            <FolderOpen className="size-5 shrink-0" aria-hidden="true" />
+            <span className="flex items-center gap-1.5">
+              Files &amp; documents
+              <Upload className="size-4 shrink-0" aria-hidden="true" />
+            </span>
           </Button>
         </div>
       </DialogContent>

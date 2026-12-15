@@ -27,6 +27,7 @@ const input = z.discriminatedUnion("action", [
     description: z.string().trim().max(500).nullable(),
     mimeType: fileMime,
     fileSize,
+    sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   }),
   z.object({
     action: z.enum(["confirm_upload", "archive_file", "delete_file"]),
@@ -124,7 +125,14 @@ Deno.serve((request) => withEdgeHandler(request, {
     if (file instanceof Response) return file
     const { fileId, status } = file
     if (status === "finalized") return reply({ fileId, status })
-    return reply({ fileId, status, uploadUrl: await createR2UploadUrl(file) })
+    return reply({
+      fileId,
+      status,
+      uploadUrl: await createR2UploadUrl({
+        ...file,
+        checksumSha256Hex: body.sha256,
+      }),
+    })
   }
   if (body.action === "confirm_upload") {
     const file = await transition("confirm")

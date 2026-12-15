@@ -72,8 +72,9 @@ deployments are prohibited.
    The release version must be the same short git SHA stamped into
    the bundle as the build id, so stacks resolve to this release.
    Edge Functions deploy via `scripts/deploy-edge-functions.sh`
-   (includes `posthog-tunnel`); set `POSTHOG_PROJECT_TOKEN` and
-   `POSTHOG_RELEASE=<short-sha>` Edge secrets in the same window.
+   (all six, incl. `posthog-tunnel` and `support-notify`); the
+   script sets `POSTHOG_RELEASE=<short-sha>` itself and reads it
+   back. Ensure `POSTHOG_PROJECT_TOKEN` is set in the same window.
 6. **Inspect production** via Ardia on
    `https://dentallife-hospital-management-system.pages.dev`: deep links
    (`/today`, `/patients/:id`), palette search, New visit (independent),
@@ -119,15 +120,19 @@ deployments are prohibited.
   Pages deployment list is authoritative for the active id).
   Previous deployment `2a615fcb` retained as rollback target, subject
   to the forward-recovery note in Rollback for the RPC drop.
-- Applied remotely: through `20261215120000_clinical_text_search`
-  — i.e. PR-14 (`161912`), clinic hours (`163023`), invitations
-  (`164409`), retirement drop (`180250`, applied last per step 4e;
-  `authorize_staff` verified absent), and the validate-email
-  refinement. Data preserved (verified by counts); pgTAP 79/79.
-- Edge Functions deployed: clinic-invitations v1, submit-access-request
-  v2 (no-verify-jwt), google-calendar v7, patient-files-r2 v6,
-  manage-staff undeployed 2026-12-15 (410 stub live-verified, then
-  deleted from the project; `functions list` shows four remaining).
+- Applied remotely: through `20261215182905` (support-request
+  grants) — earlier entries include PR-14 (`161912`), clinic hours
+  (`163023`), invitations (`164409`), retirement drop (`180250`,
+  applied last per step 4e; `authorize_staff` verified absent),
+  validate-email refinement, and the three support-request
+  migrations (`20261215175644`, `20261215182658`, `20261215182905`).
+  Data preserved (verified by counts); pgTAP 79/79 at last run.
+- Edge Functions deployed: six live functions via
+  `scripts/deploy-edge-functions.sh` (clinic-invitations,
+  google-calendar, patient-files-r2, submit-access-request,
+  posthog-tunnel, support-notify — the latter three
+  `--no-verify-jwt`); manage-staff undeployed 2026-12-15 (410 stub
+  live-verified, then deleted; `functions list` shows six).
 - Auth configuration applied over the Management API: signup enabled,
   email confirmation ON (`mailer_autoconfirm=false`, was true),
   redirect allowlist += `/invite/accept`, `/reset-password`,

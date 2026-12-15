@@ -83,13 +83,26 @@ valid until expiry (≤60s for reads) — the documented residual window.
 
 ## submit-access-request
 
-The only JWT-exempt endpoint. Validates a strict password-free payload
+One of three JWT-exempt endpoints (see table above). Validates a strict password-free payload
 (full name, email, optional phone/designation/message), then calls the
 service-role-only `submit_access_request` RPC, which enforces a global
 quota under an advisory lock and answers non-enumeratingly (existing
 members and duplicate pending emails receive the same confirmation).
 Approval issues an invitation; credentials are created only during
 onboarding. See [the retention decision](decisions/access-request-retention.md).
+
+## support-notify
+
+Database-webhook receiver for `support_requests` (pg_net trigger on
+insert/status change). JWT-exempt with shared-header auth
+(`x-webhook-secret` vs `SUPPORT_WEBHOOK_SECRET`, timing-safe,
+fail-closed 401). INSERT emails the developer via Resend when
+`RESEND_API_KEY` + `SUPPORT_NOTIFY_EMAIL` are configured; UPDATE
+captures a structured `support_status_changed` event (category +
+to-status enums only). Message text goes only to the developer
+email — never to PostHog or GitHub. Notification failure never
+blocks or loses the persisted request. See
+[POSTHOG.md](POSTHOG.md) Phase 6.
 
 ## posthog-tunnel
 
@@ -101,8 +114,10 @@ failures). The handler enforces the shared CORS origin allowlist,
 caps bodies at 1 MiB, validates the payload's project token
 against the `POSTHOG_PROJECT_TOKEN` secret, allows only SDK
 ingestion/config paths (`/i/v0/e/`, `/batch/`, `/e/`, `/decide/`,
-`/flags/`, `/array/...`), forwards the body unchanged, and logs
-nothing. It is deployed with `--no-verify-jwt`; the browser URL
+`/flags/`, `/array/...`, `/i/v1/logs`, `/static/...`,
+`/api/surveys`), forwards accepted POST bodies byte-identical,
+boundary-checks GET prefixes and rejects dot-segment paths,
+forwards only an allowlisted header set, and logs nothing. It is deployed with `--no-verify-jwt`; the browser URL
 carries the public anon/publishable key as `apikey`, which satisfies
 the gateway and is safe in client code. See the observability
 section of [SECURITY.md](SECURITY.md#observability-existing-infrastructure-only)
@@ -130,13 +145,16 @@ Edge secrets (Supabase project secrets, never frontend env):
 `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`,
 `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
 `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ACCOUNT_EMAIL (+
-GOOGLE_TOKEN_ENCRYPTION_KEY legacy)`, `SENTRY_DSN` /
-`SENTRY_PROJECT_ID` (plus optional `SENTRY_ENVIRONMENT`,
-`SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_RELEASE`), plus platform-managed
-`SUPABASE_*`. Locally, variables belong in `supabase/functions/.env`
-(gitignored; see `supabase/functions/.env.example`).
+GOOGLE_TOKEN_ENCRYPTION_KEY legacy)`, `POSTHOG_PROJECT_TOKEN`,
+`POSTHOG_HOST` (optional), `POSTHOG_RELEASE` (set automatically by
+the deploy script to the short git SHA), `SUPPORT_WEBHOOK_SECRET`,
+`RESEND_API_KEY`, `SUPPORT_NOTIFY_EMAIL` (+ optional
+`SUPPORT_FROM_EMAIL`; support mail stays inactive until these are
+set), plus platform-managed `SUPABASE_*`. Locally, variables belong
+in `supabase/functions/.env` (gitignored; see
+`supabase/functions/.env.example`).
 
-`scripts/deploy-edge-functions.sh` deploys the five live endpoints and
+`scripts/deploy-edge-functions.sh` deploys the six live endpoints and
 requires an explicit `SUPABASE_PROJECT_REF` — it never defaults to the
 linked project. Redeploy only functions whose source or shared helpers
 changed; verify versions with `supabase functions list`.

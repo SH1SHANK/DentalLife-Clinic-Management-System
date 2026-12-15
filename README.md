@@ -12,8 +12,9 @@ This README is the definitive entry point. For depth, follow the
 [documentation index](docs/README.md); every claim here is backed by
 the linked guide.
 
-**Current release:** `v1.1.0` (see [CHANGELOG.md](CHANGELOG.md)),
-tagged on the exact deployed commit. Previous release: `v1.0.0`.
+**Current release:** `v1.6.0`, tagged on the exact deployed commit
+(see [CHANGELOG.md](CHANGELOG.md) for the v1.1.0-era history and
+GitHub releases for later versions). Previous release: `v1.5.0`.
 
 ## Shipped capabilities
 
@@ -59,8 +60,8 @@ deferred items are listed as such in the guides, not here.
   shell (no clinical data cached) with prompt-based updates. See
   [settings & PWA](docs/features/settings-pwa.md).
 - **Observability** — PostHog error capture, structured operational
-  logs, alerting, a weekly digest, and an uptime tripwire for
-  frontend and Edge Functions, sanitized and forwarded through a
+  logs, alerting, a weekly digest, and an uptime tripwire (frontend
+  + tunnel reachability), sanitized and forwarded through a
   token-validated Edge tunnel; diagnostics (status + generic test
   event) for admins. See [security model](docs/SECURITY.md) and
   [PostHog](docs/POSTHOG.md).
@@ -73,7 +74,7 @@ deferred items are listed as such in the guides, not here.
 | Vite + Tailwind CSS 4 | Build, bundling, and CSS-first design tokens |
 | Radix primitives + custom shell | Accessible dialogs/menus/controls without a component-library lock-in |
 | TanStack Query | Server state (queries, mutations, cache isolation per identity) |
-| Supabase (PostgreSQL, Auth, Edge) | Database, RLS-enforced authorization, transactional RPCs, five Deno Edge Functions |
+| Supabase (PostgreSQL, Auth, Edge) | Database, RLS-enforced authorization, transactional RPCs, six Deno Edge Functions |
 | Cloudflare Pages + R2 | Static hosting with enforced CSP; private clinical-file storage |
 | MiniSearch / pg_trgm | Client-side patient index + server-side clinical-text similarity |
 | PostHog (browser SDK lazy; REST adapter on Edge) | Sanitized error reporting; no-op when the project key is unset |
@@ -118,7 +119,7 @@ Details: [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md),
 | `src/infrastructure/` | Typed Supabase client, generated DB types, PostHog bootstrap — with feature `api/` layers, the only code allowed to import Supabase |
 | `src/main.tsx`, `src/sw.ts` | App entry; service worker (static shell only) |
 | `supabase/migrations/` | Append-only PostgreSQL migrations (source of schema truth) |
-| `supabase/functions/` | Five Edge Functions + `_shared/` envelope (see [Edge Functions](docs/EDGE_FUNCTIONS.md)) |
+| `supabase/functions/` | Six Edge Functions + `_shared/` envelope (see [Edge Functions](docs/EDGE_FUNCTIONS.md)) |
 | `supabase/tests/` | pgTAP database suites |
 | `docs/` | All product/architecture/operations documentation ([index](docs/README.md)) |
 | `scripts/` | Architecture/boundary checks, precache validation, Edge deploy |
@@ -239,11 +240,10 @@ and [privacy policy](https://dentallife-hospital-management-system.pages.dev/pri
 ## Project status
 
 DentalLife is in production at
-`dentallife-hospital-management-system.pages.dev`. `v1.0.0` is the last
-tagged release; `v1.1.0` (interactive calendar, onboarding, files and
-observability improvements — see [CHANGELOG.md](CHANGELOG.md)) is in
-preparation and will be tagged on the exact deployed commit at
-release. The findings register in
+`dentallife-hospital-management-system.pages.dev`, currently at
+`v1.6.0` (tagged on the exact deployed commit; see
+[CHANGELOG.md](CHANGELOG.md) for history through v1.1.0 and GitHub
+releases thereafter). The findings register in
 [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) is the
 single tracking record for limitations and remaining owner decisions
 (legal review, privileged-action risk acceptance, Super Admin recovery

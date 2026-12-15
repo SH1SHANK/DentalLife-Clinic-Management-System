@@ -1,10 +1,14 @@
-# PostHog integration — Phase 0 preparation
+# PostHog integration — operations record
 
-Status: **preparation only.** No PostHog SDK is installed, no code
-sends events, and production ingestion must stay at zero until the
-privacy review described here is completed and a later phase is
-explicitly authorized. This document is the contract for those
-phases.
+> **Superseded-banner (Phase 9):** the phase sections below are
+> historical narratives recording state at their time; several
+> describe a pre-launch world (e.g. "no SDK installed" in Phase 0).
+> For current facts, trust the **Phase 8** and **Phase 9** sections,
+> the code, and live project read-backs (project 819325).
+
+Status: **live since Phase 1** (`posthog-js` lazy-loaded via the
+Supabase-origin tunnel; see Phase 8 for the consolidated current
+state and Phase 9 for operational intelligence).
 
 ## Project identity (verified 2026-12-15)
 
@@ -758,6 +762,199 @@ access features 0.
   above; revisit if a project toggle appears.
 - Authenticated-flow events are code-verified; first real clinic
   traffic completes live confirmation.
+
+## Phase 9 — operational intelligence & continuous improvement
+
+Multi-agent audit (Platform, Analytics, Observability, Privacy,
+Release/Quality) against the live project, then minimal fixes.
+Headline: **every event ever ingested is verification traffic from
+2026-12-15** (38 events, 6 log rows, 0 `$web_vitals`) — the system is
+instrumented and configured correctly, but almost everything below is
+*configured awaiting real clinic data*, not yet proven by usage. No
+metric below should be read as a person rate: identity is anonymous
+and rotates per session (`person_profiles: "never"`, memory
+persistence), so the honest unit is the **session**, and small
+cohorts must show absolute counts (percentages only with n/N, and
+suppressed when the denominator is < 20).
+
+### Baseline classification (live read-back)
+
+- **Operational**: Production Health dashboard + `$exception`
+  insights (9 events); digest subscription 298438 (first delivery
+  completed); retention (plan default 12 mo, cleanup 2027-01-03);
+  privacy opt-outs (replay/heatmaps/console/perf-timing/dead-clicks
+  off at both layers; `anonymize_ips=true`).
+- **Configured but awaiting data**: Product Adoption, Onboarding &
+  Activation, Performance (0 `$web_vitals` ever — background-tab/
+  blocker environment, not a code defect), survey (0 shown), all
+  custom-event insights (0 firings of calendar/clinical/onboarding
+  auth events in verification traffic).
+- **Partially operational**: Support & Feedback (1 synthetic
+  submission); insight threshold alerts (state read "Firing" at
+  value 0 on creation — initial-state artifact; delivery on first
+  real breach still to be evidenced); GitHub alert functions
+  (generic created verified in Phase 7; scoped functions had no
+  post-fix delivery sample).
+- **Redundant (removed in Phase 9)**: starter dashboard 2509449 and
+  wizard dashboard 2509464 with 14 insights referencing never-emitted
+  events (`user_signed_in`, `patient_registered`, `$autocapture`, …)
+  and impossible person metrics (DAU/WAU/retention on rotating ids).
+- **Intentionally disabled / not applicable**: experiments, early
+  access, warehouse (0 schemas), batch exports (0), workflows (0),
+  customer analytics, APM/tracing, LLM observability — unchanged
+  from Phase 8.
+
+### Governed metrics (definitions; catalog proposals pending)
+
+Registered definitions live in `docs/POSTHOG.md` (this section) and,
+where created, as *proposed* data-catalog metrics (never canonical
+until a human approves). Denominators are sessions unless stated.
+
+| Metric | Definition | Denominator / notes | Status |
+| --- | --- | --- | --- |
+| Active workspace sessions | distinct `$session_id` with ≥1 workspace `$pageview` per day/week | absolute only (person DAU/WAU cannot exist by design) | Ready (insight 15536852 family), awaiting data |
+| Meaningful workspace activity | sessions with ≥1 registry event beyond preference/view-change alone | active sessions (also absolute) | Query-ready |
+| Calendar adoption | counts + per-session rates by `action`/`via`/`view` | active sessions | Ready; breakdowns added Phase 9 |
+| Command-palette adoption | `command_palette_used` opens by `trigger` | active sessions | Ready (opened ≠ used successfully) |
+| File management | `file_upload_completed` with `outcome=completed` only, by `input_source` | active sessions | Fixed Phase 9 (was counting failures as uploads) |
+| Onboarding completion | completions ÷ (completions + skips) — **count ratio, not person rate**; drop-off by `chapter`; skip by `at_step` | completions+skips | Ready with caveat (started re-fires on resume) |
+| First meaningful action | distribution by `action` (book/reschedule/visit/palette) | absolute only | Ready (palette/visit parity fixed Phase 9) |
+| Time-to-first-action | **Not computable** across identities by design | proxy requires a coarse `elapsed_bucket` prop — deferred, not fabricated | Blocked |
+| Exception rate | `$exception` ÷ active sessions; affected sessions = share with ≥1 | active sessions | Unblocked Phase 9 (env/release now attached to browser exceptions) |
+| Critical-operation failure rate | log outcomes `failure ÷ attempts` for `appointment.save` + `appointment.status_transition` | attempts (retries counted, labeled) | Logs insight added Phase 9 |
+| Google sync failures | `google.invitation` failure outcomes + edge `google-calendar` exceptions, absolute | no rate (retry subset is pre-failed) | Source attribution fixed Phase 9 |
+| File failures | `outcome=failed ÷ (completed+failed)` | genuine network/server failures only (validation/cancel silent by design) | Ready, labeled subset |
+| Uncertain/stale outcomes | `stale` (appointments) + `patient.save/uncertain` log absolutes | absolute only | Patient path instrumented Phase 9 |
+| LCP/INP/CLS | p75 by `release` | — | Awaiting data (0 events ever) |
+| Support volume/categories | `support_request_submitted` by `source`+`category` (access requests carry no category — report separately) | absolute | Ready; unresolved/resolution-time computed in Supabase, not PostHog (no correlation key) |
+| Survey satisfaction | rating distribution + response rate from survey stats | shown | 0 responses — awaiting data |
+
+### Tracking-coverage fixes applied (Phase 9)
+
+Code: browser exceptions now attach `environment`/`release`/
+`route_template`/`device_category`; Google retry failures map to
+`source=google` (was misattributed to appointments, blinding the
+Google alert); initial-booking invitation failures log
+`google.invitation/invitation_failed`; unknown Google statuses
+bucket to `other_failure`; `/welcome` fires a route-view pageview;
+`palette`/`visit` first-action parity; `patient.save/uncertain`
+log; scrubber now redacts UUIDs/JWTs/bearers (browser + Edge
+parity) and `before_send` scrubs `$exception_values`/`list`/stack
+and drops `$pageview` enrichment (`title`, device model,
+prev-pathname, referring domains); survey marker is a constant
+device key set only after confirmed display; tunnel GET prefixes
+boundary-checked with dot-segments rejected and headers
+allowlisted. PostHog: file-upload insight filters
+`outcome=completed`; breakdowns added to calendar/directory/
+productivity/onboarding insights; redundant wizard dashboards
+removed; synthetic verification issues resolved where tooling
+allows.
+
+### Release monitoring procedure (per release)
+
+1. After deploy, open Production Health: **Errors by release** —
+   confirm the new release bucket appears and the null bucket does
+   not grow (null = unstamped Edge/browser exceptions).
+2. Check for **new issues since deploy** (Error Tracking, first-seen
+   after deploy time) and reopened issues; correlate with the
+   release diff before theorizing.
+3. Compare **error volume + affected sessions** new-release vs
+   previous-release window (same metric definitions, absolute
+   counts first at this scale).
+4. Performance tiles by release stay empty until real browsers
+   report vitals — empty is expected, not a regression signal.
+5. Watch **support submissions** in the 48h after release
+   (Supabase table + `support_request_submitted`).
+6. Record the outcome in the GitHub release notes (new issues?
+   regressions? none observed?) — one line is enough.
+
+### Alerts & notification posture (after Phase 9 dedup)
+
+- GitHub: generic created/reopened/spiking remain; the three
+  source-scoped created alerts were **disabled** (a scoped failure
+  matched both generic and scoped functions → guaranteed double
+  GitHub issues). Per-source volume is covered by insight alerts.
+- Insight thresholds (daily, owner inbox): google ≥1, appointments
+  ≥3, files ≥3, edge ≥3 (added Phase 9). First-breach delivery is
+  evidenced by the synthetic verification in the Phase 9 handoff.
+- Log alerts: still blocked on the `logs:write` OAuth scope (owner
+  step). Recommended set when created — error-level only:
+  `appointment.save/failure`, `appointment.status_transition/failure`,
+  `google.invitation/failure`, `auth.session/blocked`,
+  `file.finalize/failed` (≥3/day). Warn outcomes
+  (conflict/stale/busy/expired) must never alert.
+- Weekly digest (subscription 298438) remains the routine summary;
+  urgent signals ride the instant alerts above. No Workflows-based
+  glue was added (Phase 7 evaluation stands; no loop risk).
+- Email error-tracking alerts (Phase 2 todo) are **closed as
+  superseded**: GitHub + insight emails + digest already notify;
+  six more email alerts would triple-notify.
+
+### Feedback loop (support → fix → verify)
+
+1. Detect via alerts/digest/support inbox (`support_requests` in
+   Supabase is the system of record; analytics sees enums only).
+2. Investigate in PostHog (issue → release/source/route/diagnostic
+   id → logs around first-seen).
+3. Decide: sanitized GitHub issue (no clinical content, no raw
+   payloads) only when engineering action is required — never
+   auto-created from survey/support free text.
+4. Fix forward through the normal branch/release procedure.
+5. Verify the metric/issue in PostHog, then update the support
+   request status in Supabase.
+Known limitation: submitters cannot yet see request status in-app
+(the select-own RLS exists; no UI reads it) — confirmation copy
+promises email follow-up. Tracked as a future small UI addition,
+not silently claimed as done.
+
+### Feature-flag lifecycle
+
+`guided-discovery-tips` (1237877) stays **active at 100%** for now:
+it is the kill switch for the tips surfaces, fails open (tips on)
+when PostHog is unreachable, and is not used for authorization.
+Its removal is scheduled with the complete Good to Know removal in
+the passkey/onboarding release (code first, flag archived in the
+same change, per the no-stranded-flag rule). No other flags exist.
+
+### Privacy & cost disposition (Phase 9 review)
+
+- No patient identifiers, emails, search terms, or clinical values
+  found in sampled payloads (keys + shapes audited; values not
+  inspected beyond enums).
+- Pre-hardening records (1 dev event with raw URL/referrer keys,
+  4 log rows with raw `url.full` + timestamps, all benign values):
+  deletion attempted Phase 9 — outcome recorded in the handoff;
+  if the API cannot delete logs, they expire with retention.
+- `$geoip_*` enrichment precision corrected: server-side fields
+  include **4-decimal-place coordinates** (~11 m), city and postal
+  code on every event; raw IP anonymized. No client-side removal
+  exists (Phase 8 experiment). Accepted residual; revisit if
+  PostHog adds a toggle or if retention is shortened.
+- Web-vitals policy reconciled: vitals-only capture (LCP/INP/CLS,
+  no attribution, no network timing) is the approved Phase 3
+  design; AGENTS.md + project opt-in now say so consistently.
+  Broader performance capture remains opted out.
+- `is_ai_data_processing_approved` set to **false** (Phase 9):
+  no in-product AI feature is used; error-text AI summaries stay
+  off unless the owner explicitly approves.
+- `hog` OAuth breadth (~64 scopes incl. unused writes) flagged
+  HIGH: remedy is owner re-authentication with narrower scopes —
+  an owner step, not agent-actionable. Credentials remain
+  keychain-only; CI carries none (secret guard now also covers
+  PostHog/Supabase key shapes).
+- Usage/billing: free plan, usage API empty, no paid features
+  enabled, no limits raised. Retention stays plan-default 12 mo
+  (owner may shorten to 3 mo if preferred — decision recorded,
+  not changed unilaterally).
+
+### Maintenance cadence
+
+- **Weekly**: read the digest; resolve new actionable issues.
+- **Per release**: run the release-monitoring procedure above.
+- **Monthly**: check billing-usage + retention; sweep synthetic/
+  test issues; confirm digest delivery landed.
+- **Per flag**: `guided-discovery-tips` removal rides the Good to
+  Know removal release; no new flag without a lifecycle note here.
 
 ## Owner-only remaining steps
 

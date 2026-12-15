@@ -285,7 +285,10 @@ describe("wiring", () => {
     expect(regularConfig).toContain("createConfig([")
     expect(regularConfig).toContain("regularBuildGuard(),")
     // Source-map upload is production-build-only and token-gated.
-    expect(regularConfig).toContain("command === 'build' ? sentryPlugins(")
+    // Sentry retired (Phase 2): no Sentry plugin wiring may return;
+    // the PostHog SDK chunk stays named + precache-excluded.
+    expect(regularConfig).not.toContain("sentryPlugins(")
+    expect(regularConfig).toContain('name: "posthog-sdk"')
   })
 
   test("the isolated environment directory holds no environment file", () => {

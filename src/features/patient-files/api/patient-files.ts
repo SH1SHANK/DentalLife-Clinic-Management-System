@@ -307,7 +307,7 @@ export async function uploadPatientFileBatch(
             error.status === 0 ||
             error.status >= 500
           ) {
-            void import("@/infrastructure/sentry")
+            void import("@/infrastructure/posthog")
               .then((m) => m.captureHandledError(error, "upload"))
               .catch(() => undefined)
           }

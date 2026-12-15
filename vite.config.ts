@@ -1,8 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
-import { sentryVitePlugin } from '@sentry/vite-plugin'
-import { defineConfig, loadEnv, type Plugin, type UserConfig } from 'vite'
+import { defineConfig, type Plugin, type UserConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { assertRegularBuildOutput } from './tests/guard/test-environment.ts'
 import { execSync } from 'node:child_process'
@@ -42,8 +41,9 @@ function pwaPlugin(): Plugin[] {
     registerType: 'prompt',
     injectRegister: false,
     injectManifest: {
-      // The Sentry Vite plugin owns JS source maps (hidden + uploaded);
-      // the service worker must never ship its own map into dist.
+      // Source maps are uploaded to PostHog at deploy time
+      // (hog error-tracking process --delete-after); the service
+      // worker must never ship its own map into dist.
       sourcemap: false,
       globPatterns: [
         // All hashed JS/CSS (entry + route chunks): bounded by the build,
@@ -120,27 +120,6 @@ function pwaPlugin(): Plugin[] {
   }) as Plugin[]
 }
 
-/**
- * Sentry source-map upload (production builds only). Included only when
- * SENTRY_AUTH_TOKEN is present in the environment (.env.local locally;
- * a CI secret in pipelines) — the plugin then enables hidden source
- * maps, uploads them, and removes them from dist. Without a token the
- * build is byte-identical to before, so tokenless CI stays green.
- * The token itself is a backend/CI secret: never commit it.
- */
-function sentryPlugins(env: Record<string, string>): Plugin[] {
-  const authToken = env.SENTRY_AUTH_TOKEN?.trim()
-  if (!authToken) return []
-  return [
-    sentryVitePlugin({
-      org: 'dental-life-hospital',
-      project: 'dentallife-frontend',
-      authToken,
-      telemetry: false,
-    }) as unknown as Plugin,
-  ]
-}
-
 // Each build composes the shared base with its own guard, so the test build
 // never inherits the regular-build guard and vice versa.
 export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
@@ -167,7 +146,7 @@ export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
               // PostHog SDK (~350KB): lazy telemetry, dynamically imported
               // from the infrastructure bootstrap and excluded from the
               // PWA precache below (analytics is never needed offline;
-              // the small wrapper chunk stays precached like Sentry's).
+              // the small wrapper chunk stays precached).
               { name: "posthog-sdk", test: /node_modules[\\/]posthog-js[\\/]/ },
             ],
           },
@@ -184,10 +163,8 @@ export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode, command }) =>
+export default defineConfig(() =>
   createConfig([
     regularBuildGuard(),
-    // Sentry last: after all other plugins, per Sentry's setup docs.
-    ...(command === 'build' ? sentryPlugins(loadEnv(mode, process.cwd(), '')) : []),
   ]),
 )

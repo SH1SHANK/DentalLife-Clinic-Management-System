@@ -7,7 +7,7 @@
     "jsr:@supabase/supabase-js@2.120.0": "2.120.0",
     "npm:@aws-sdk/client-s3@3.1189.0": "3.1189.0",
     "npm:@aws-sdk/s3-request-presigner@3.1189.0": "3.1189.0",
-    "npm:@sentry/deno@11.27.0": "11.27.0",
+    "npm:@opentelemetry/api@1": "1.10.0",
     "npm:@supabase/auth-js@2.120.0": "2.120.0",
     "npm:@supabase/functions-js@2.120.0": "2.120.0",
     "npm:@supabase/postgrest-js@2.120.0": "2.120.0",
@@ -28,6 +28,7 @@
     "@supabase/supabase-js@2.120.0": {
       "integrity": "1da3485958948434b3a8c2df417ce6ee5dbc0a79fd31bc78b5595a739dc48979",
       "dependencies": [
+        "npm:@opentelemetry/api",
         "npm:@supabase/auth-js",
         "npm:@supabase/functions-js",
         "npm:@supabase/postgrest-js",
@@ -251,40 +252,6 @@
     "@opentelemetry/api@1.10.0": {
       "integrity": "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="
     },
-    "@sentry/conventions@0.38.0": {
-      "integrity": "sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw=="
-    },
-    "@sentry/core@11.27.0": {
-      "integrity": "sha512-XOWLFj4ffYQTlLTSggrXW4dUgRv8FGvnGgQ2M9NoVw0frdpiXvuugmp3zWzVh3vq2qzE06kPlvFTr9lU2i/K2Q==",
-      "dependencies": [
-        "@sentry/conventions"
-      ]
-    },
-    "@sentry/deno@11.27.0": {
-      "integrity": "sha512-woXCPpZ9rHzVqLLAKjTm6Su51mH2LhhsVLbW7w9QhvuA/lPeg6nU+iqiTJs9wCwC+JtqkuJYHNO8IrGFpnkfAA==",
-      "dependencies": [
-        "@opentelemetry/api",
-        "@sentry/conventions",
-        "@sentry/core",
-        "@sentry/server-runtime-injection",
-        "@sentry/server-utils"
-      ]
-    },
-    "@sentry/server-runtime-injection@11.27.0": {
-      "integrity": "sha512-iPLJTsidZ6J95VSHtCWgPRZIf7Yt8czZ/SZlLH3SZBfMfAB+MkT/zCzq3NAPVYa1+1G3ROEslovoVmS45xrVwg==",
-      "dependencies": [
-        "@sentry/core",
-        "@sentry/server-utils"
-      ]
-    },
-    "@sentry/server-utils@11.27.0": {
-      "integrity": "sha512-FEEO30qQ9LmlJyVEuiLBsVAW59/KNBprnS8WZ12BuAr6LFpm1CrNPCl0PYR2cqnu4RL2esQ9tbKoCDQIPDfhIQ==",
-      "dependencies": [
-        "@opentelemetry/api",
-        "@sentry/conventions",
-        "@sentry/core"
-      ]
-    },
     "@smithy/core@3.42.1": {
       "integrity": "sha512-j+w0qglaXu1XIrNyhKS/rPr4nMghZ0/xmiVMJnNiWMvAV8JYSLaht8xGMUPMM6FMjfb952H8kuGBvfhwm/t4FQ==",
       "dependencies": [
@@ -384,7 +351,6 @@
       "jsr:@supabase/supabase-js@2.120.0",
       "npm:@aws-sdk/client-s3@3.1189.0",
       "npm:@aws-sdk/s3-request-presigner@3.1189.0",
-      "npm:@sentry/deno@11.27.0",
       "npm:zod@4.6.7"
     ]
   }

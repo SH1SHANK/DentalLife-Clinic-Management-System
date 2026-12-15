@@ -18,4 +18,4 @@ deploy clinic-invitations
 deploy google-calendar
 deploy patient-files-r2
 deploy submit-access-request --no-verify-jwt
-deploy sentry-tunnel --no-verify-jwt
+deploy posthog-tunnel --no-verify-jwt

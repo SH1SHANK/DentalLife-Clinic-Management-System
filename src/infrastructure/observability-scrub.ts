@@ -1,10 +1,9 @@
 /**
  * Shared free-text scrubbers for observability payloads (error
- * messages, log attributes, stack strings). Extracted from the
- * Sentry client so the PostHog pipeline applies the identical
- * redaction: phone numbers, email addresses and OP numbers never
- * leave the device inside diagnostics. Pure functions, no SDK
- * imports — safe for either pipeline to depend on.
+ * messages, log attributes, stack strings). Used by the PostHog
+ * pipeline (browser capture normalization and error sanitization):
+ * phone numbers, email addresses and OP numbers never leave the
+ * device inside diagnostics. Pure functions, no SDK imports.
  */
 
 const PHONE_PATTERN = /\+?\d[\d\s-]{8,}\d/g

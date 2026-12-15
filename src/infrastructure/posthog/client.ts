@@ -212,8 +212,8 @@ export interface TelemetryErrorExtra {
 }
 
 /**
- * Manual exception capture into PostHog (secondary to Sentry during
- * the Phase 2 migration, then primary). Automatic exception capture
+ * Manual exception capture into PostHog (primary error pipeline).
+ * Automatic exception capture
  * stays off; callers opt in per call site with an approved source
  * tag. Only the sanitized copy above leaves the device.
  */
@@ -250,9 +250,9 @@ const FEATURE_SOURCE_MAP: Record<string, TelemetryErrorSource> = {
 }
 
 /**
- * Bridge with the same signature the Sentry client exposed
- * (`captureHandledError(error, feature)`), so feature API layers
- * keep one call site across the provider migration.
+ * Handled-error bridge for feature API layers
+ * (`captureHandledError(error, feature)`), mapping the caller's
+ * feature tag to an approved telemetry source.
  */
 export function captureHandledError(error: unknown, feature: string): void {
   const source = FEATURE_SOURCE_MAP[feature] ?? "global"

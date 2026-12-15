@@ -1,5 +1,16 @@
 {
   "$schema": "https://raw.githubusercontent.com/PostHog/hog/main/posthog.schema.json",
   "host": "https://us.posthog.com",
-  "projectId": 819325
+  "projectId": 819325,
+  "errorTracking": {
+    "releaseMode": "event",
+    "release": {
+      "name": "DentalLife-Clinic-Management-System"
+    },
+    "sources": [
+      {
+        "path": "dist/assets"
+      }
+    ]
+  }
 }

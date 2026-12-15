@@ -2,7 +2,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import type { Database } from "./database.types.ts"
 import {
   isSupabaseConfigured,
-  sentryConfig,
   supabaseConfig,
 } from "../../shared/config/env.ts"
 
@@ -42,22 +41,15 @@ export const supabase: SupabaseClient<Database> | null =
 
 export { isSupabaseConfigured }
 
-// Observability bootstrap: Sentry is loaded lazily from here — the
+// Observability bootstrap: PostHog is loaded lazily from here — the
 // first infrastructure module every feature API touches — so the SDK
 // stays out of the entry chunk and app-layer files never import
 // infrastructure directly (arch:check). A load failure is non-fatal.
-// Test mode stays hermetic: .env.local carries a real DSN, and SDK
-// instrumentation must not wrap the doubles the auth suites drive.
-if (sentryConfig.dsn && import.meta.env.MODE !== "test") {
-  void import("../sentry.ts")
-    .then((m) => m.initSentry(supabase))
-    .catch(() => undefined)
-}
-
-// PostHog telemetry follows the same lazy bootstrap path (privacy
-// contract in infrastructure/posthog/client.ts). Unlike Sentry it
-// runs even with no key configured so development builds surface
-// the missing-key error loudly; production no-ops silently.
+// Test mode stays hermetic: SDK instrumentation must not wrap the
+// doubles the auth suites drive.
+// Runs even with no key configured so development builds surface
+// the missing-key error loudly; production no-ops silently
+// (privacy contract in infrastructure/posthog/client.ts).
 if (import.meta.env.MODE !== "test") {
   void import("../posthog/index.ts")
     .then((m) => m.initTelemetry())

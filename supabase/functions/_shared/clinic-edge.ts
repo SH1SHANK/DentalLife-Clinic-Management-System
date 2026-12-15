@@ -1,10 +1,6 @@
 import { createClient, type User } from "@supabase/supabase-js"
-import { captureEdgeError, initSentry, instrumentSupabase } from "./sentry.ts"
 import { captureEdgeException } from "./posthog.ts"
 
-// Single Sentry init point: every Edge Function imports this shared
-// envelope. No-op until the SENTRY_DSN secret is configured.
-initSentry()
 
 export function configuredClinicGoogleEmail(): string {
   return requiredEnv("GOOGLE_CALENDAR_ACCOUNT_EMAIL").trim().toLowerCase()
@@ -19,13 +15,13 @@ export function requiredEnv(name: string): string {
 }
 
 export function serviceClient() {
-  return instrumentSupabase(createClient(
+  return createClient(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
     {
       auth: { persistSession: false, autoRefreshToken: false },
     },
-  ))
+  )
 }
 
 export function appUrl(path: string): string {
@@ -98,7 +94,7 @@ export function corsHeaders(request: Request): HeadersInit {
         ? origin
         : (allowed[0] ?? ""),
     // Includes tracing propagation headers (traceparent, baggage,
-    // sentry-trace) so instrumented clients can propagate traces to
+    // trace propagation) so clients can propagate traces to
     // these functions without failing CORS preflight.
     "Access-Control-Allow-Headers":
       "authorization, x-client-info, apikey, content-type, x-request-id, x-retry-count, traceparent, tracestate, baggage, sentry-trace",
@@ -217,14 +213,14 @@ export async function requireClinicMember(
     throw new ClinicAuthError("Authentication required", 401)
   }
   const token = authorization.slice(7)
-  const client = instrumentSupabase(createClient(
+  const client = createClient(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_ANON_KEY"),
     {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     },
-  ))
+  )
   const { data, error } = await client.auth.getUser(token)
   if (error || !data.user?.email_confirmed_at) {
     throw new ClinicAuthError("Authentication required", 401)
@@ -264,14 +260,14 @@ export async function requireClinicMember(
  * Pair with requireClinicAdmin/Member for the role gate first.
  */
 export function userClient(request: Request) {
-  return instrumentSupabase(createClient(
+  return createClient(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_ANON_KEY"),
     {
       global: { headers: { Authorization: request.headers.get("authorization") ?? "" } },
       auth: { persistSession: false, autoRefreshToken: false },
     },
-  ))
+  )
 }
 
 export function requireClinicAdmin(request: Request) {
@@ -307,12 +303,10 @@ export async function withEdgeHandler(
     return await handler({ request, requestId, startedAt })
   } catch (error) {
     // Expected auth/authorization failures are domain responses, not
-    // exceptions worth reporting. Everything else is captured and
-    // flushed before responding (the runtime may freeze afterwards).
+    // exceptions worth reporting. Everything else is captured
+    // (scheduled via waitUntil in the adapter; never throws and
+    // never masks the error response).
     if (!(error instanceof ClinicAuthError)) {
-      await captureEdgeError(error)
-      // PostHog dual-report during the Phase 2 migration (scheduled
-      // via waitUntil inside the adapter; never throws).
       void captureEdgeException(error, request)
     }
     return options.onError

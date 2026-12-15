@@ -212,7 +212,7 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
       })
       return status
     } catch (error) {
-      void import("@/infrastructure/sentry")
+      void import("@/infrastructure/posthog")
         .then((m) => m.captureHandledError(error, "calendar"))
         .catch(() => undefined)
       throw error

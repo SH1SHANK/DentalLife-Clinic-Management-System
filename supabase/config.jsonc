@@ -421,7 +421,7 @@
     "clinic-invitations": { "verify_jwt": true },
     "google-calendar": { "verify_jwt": true },
     "patient-files-r2": { "verify_jwt": true },
-    "sentry-tunnel": { "verify_jwt": false }
+    "posthog-tunnel": { "verify_jwt": false }
   },
 
   "analytics": {

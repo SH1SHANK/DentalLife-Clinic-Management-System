@@ -142,6 +142,49 @@ function schedule(promise: Promise<unknown>): Promise<void> {
 }
 
 /**
+ * Capture a structured custom event (e.g. support status
+ * transitions) via the ingestion REST API. Properties are the
+ * caller's responsibility — only enum/bucket strings belong here.
+ * Never throws; no-ops without a token.
+ */
+export async function captureEdgeCustomEvent(
+  event: string,
+  properties: Record<string, string>,
+  distinctId = "support-system",
+): Promise<void> {
+  try {
+    const token = Deno.env.get("POSTHOG_PROJECT_TOKEN")?.trim()
+    if (!token) return
+    const host =
+      Deno.env.get("POSTHOG_HOST")?.trim() || "https://us.i.posthog.com"
+    const release = Deno.env.get("POSTHOG_RELEASE")?.trim() || undefined
+    const send = fetch(`${host.replace(/\/$/, "")}/i/v0/e/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: token,
+        batch: [
+          {
+            event,
+            distinct_id: distinctId,
+            properties: {
+              ...properties,
+              source: "edge",
+              token,
+              ...(release ? { release } : {}),
+            },
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => undefined)
+    await schedule(send)
+  } catch {
+    // Reporting must never mask the real error response.
+  }
+}
+
+/**
  * Capture an Edge exception to PostHog. Never throws. No-ops when
  * `POSTHOG_PROJECT_TOKEN` is unset.
  */

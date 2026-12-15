@@ -19,3 +19,4 @@ deploy google-calendar
 deploy patient-files-r2
 deploy submit-access-request --no-verify-jwt
 deploy posthog-tunnel --no-verify-jwt
+deploy support-notify --no-verify-jwt

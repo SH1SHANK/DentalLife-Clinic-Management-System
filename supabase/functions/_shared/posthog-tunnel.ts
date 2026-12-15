@@ -175,7 +175,8 @@ export function decideTunnelForward(input: {
     if (
       input.pathname.startsWith("/flags") ||
       input.pathname.startsWith("/array/") ||
-      input.pathname.startsWith("/static/")
+      input.pathname.startsWith("/static/") ||
+      input.pathname.startsWith("/api/surveys")
     ) {
       return { action: "forward", upstreamPath: input.pathname, method: "GET" }
     }

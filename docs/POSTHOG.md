@@ -240,15 +240,26 @@ and `SENTRY_*` secrets removed at cutover. Intentional
 non-parity: tracing/performance capture and session replay remain
 OFF by owner policy (Phase 0).
 
-Verified during Phase 2: synthetic window error captured through
-the tunnel formed a correctly grouped issue with sanitized
-payload; the REST adapter payload shape matches SDK
-`captureException` metadata ($exception_list/types/values) and
-its errors landed as issues via the tunnel. GitHub alert delivery
-was enabled but no issue had been created by the new deployment
-within the verification window — first real issue confirms
-end-to-end delivery; check the function runs in PostHog if it
-does not arrive.
+Verified during Phase 2: synthetic window errors captured
+through the tunnel formed correctly grouped, sanitized issues
+with release association (production smoke: issue
+`synthetic-prod-smoke-error-8`, `environment=production`,
+`release=<build sha>`); the REST adapter payload shape matches
+SDK `captureException` metadata ($exception_list/types/values)
+and its errors landed as issues via the tunnel. Two transport
+defects were found and fixed in verification: client blockers
+drop the SDK's `/i/v0/e/` path (fetch shim rewrites it), and SDK
+capture bodies are raw gzipped bytes (tunnel extracts the token
+from compressed bodies, forwards byte-identical). Stack
+symbolication is wired (chunk IDs injected, 52 symbol sets
+uploaded for the cutover release) and server-side stack
+processing resolved the synthetic frames; the synthetic error
+originated outside app bundles, so bundle-frame resolution will
+be confirmed by the first real production error. GitHub alert
+delivery was enabled but no GitHub issue had been created within
+the verification window — first real issue confirms end-to-end
+delivery; check the function runs in PostHog if it does not
+arrive (audit logs are paid-plan-only here).
 
 ## Owner-only remaining steps
 

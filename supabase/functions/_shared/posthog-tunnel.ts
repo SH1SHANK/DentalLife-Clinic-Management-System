@@ -27,6 +27,8 @@ const ALLOWED_PATHS: ReadonlySet<string> = new Set([
   "/batch",
   "/decide/",
   "/decide",
+  "/flags/",
+  "/flags",
   "/e/",
   "/e",
 ])

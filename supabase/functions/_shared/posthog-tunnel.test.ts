@@ -92,6 +92,17 @@ Deno.test("tunnel rejects unknown paths, wrong methods, oversize and bad tokens"
   )
 })
 
+Deno.test("tunnel forwards POST flags evaluation", () => {
+  const decision = decideTunnelForward({
+    method: "POST",
+    pathname: "/flags/",
+    bodyBytes: 128,
+    token: TOKEN,
+    expectedToken: TOKEN,
+  })
+  assertEquals(decision.action, "forward")
+})
+
 Deno.test("extractPayloadToken reads plain and gzipped SDK envelopes", async () => {
   assertEquals(
     await extractPayloadToken(JSON.stringify({ api_key: TOKEN, batch: [] })),

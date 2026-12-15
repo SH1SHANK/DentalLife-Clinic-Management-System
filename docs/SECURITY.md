@@ -126,7 +126,10 @@ organization-owner credentials in the password manager):
   `src/infrastructure/sentry.ts` (project `dentallife-frontend`,
   `VITE_SENTRY_DSN` build-time public ingest key); Edge Function
   errors via `@sentry/deno` initialized in the shared envelope
-  (project `dentallife-edge`, `SENTRY_DSN` backend secret). Privacy
+  (project `dentallife-edge`, `SENTRY_DSN` backend secret). Browser
+  envelopes are forwarded through the project-validated,
+  origin-locked `sentry-tunnel` Edge Function rather than contacting
+  Sentry ingest directly. Privacy
   is locked down in init: `dataCollection` disables user info,
   cookies, headers, bodies, query params, GraphQL documents and
   database operation data; console logging captures warn/error only;

@@ -64,6 +64,17 @@ export function initSentry(): void {
             delete event.request.data
             delete event.request.query_string
           }
+          const scrub = (s: string) =>
+            s
+              .replace(/\+?\d[\d\s-]{8,}\d/g, "[phone]")
+              .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+              .replace(/\b\d{4}-\d{4}\b/g, "[op]")
+          if (typeof event.message === "string") {
+            event.message = scrub(event.message)
+          }
+          for (const value of event.exception?.values ?? []) {
+            if (typeof value.value === "string") value.value = scrub(value.value)
+          }
           return event
         },
         dataCollection: {

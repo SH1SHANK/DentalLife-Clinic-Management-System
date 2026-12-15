@@ -204,10 +204,17 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
   },
 
   async invokeCalendarRetry({ id, updated_at }) {
-    const { status } = await invokeFunction<{ status: InvitationOutcome }>("google-calendar", {
-      body: { action: "invite", appointmentId: id, updatedAt: updated_at },
-    })
-    return status
+    try {
+      const { status } = await invokeFunction<{ status: InvitationOutcome }>("google-calendar", {
+        body: { action: "invite", appointmentId: id, updatedAt: updated_at },
+      })
+      return status
+    } catch (error) {
+      void import("@/infrastructure/sentry")
+        .then((m) => m.captureHandledError(error, "calendar"))
+        .catch(() => undefined)
+      throw error
+    }
   },
 }
 

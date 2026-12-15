@@ -25,10 +25,11 @@ import { CompletionChapter } from "../components/chapters/CompletionChapter.tsx"
  * both complete the marker before navigating away.
  */
 
-// Lazy chapters owned by parallel agents (B2 demo, B3 personalize).
-// Agreed contracts: `ConnectedDayDemo` / `AppointmentDragDemo` from
-// ../demo/*, `PersonalizeChapter` from ../personalize/*, each
-// accepting an optional `onReady` callback.
+// Lazy chapters: `ConnectedDayDemo` / `AppointmentDragDemo` from
+// ../demo/*, `PersonalizeChapter` from ../personalize/*. All three
+// take zero props (their former advisory onReady wiring was dead —
+// the page never passed it) and each renders its own chapter
+// heading, from which the layout derives the step announcement.
 const ConnectedDayDemo = React.lazy(() =>
   import("../demo/ConnectedDayDemo").then((module) => ({
     default: module.ConnectedDayDemo,
@@ -44,8 +45,6 @@ const AppointmentDragDemo = React.lazy(() =>
     default: module.AppointmentDragDemo,
   })),
 )
-
-const DEMO_STEPS: ReadonlySet<number> = new Set([1, 4])
 
 /** Headlines known to this page; lazy chapters announce their own. */
 const ANNOUNCEMENT_TITLES: Readonly<Record<number, string>> = {
@@ -69,21 +68,14 @@ export function OnboardingPage() {
   const navigate = useNavigate()
   const { userId, can } = useAuth()
 
-  // Restore-on-mount: arm an explicit in-progress marker at step 0 only
-  // when this device has none yet (resume never resets progress).
-  const [restoredStep] = React.useState(() =>
+  // Restore-on-mount (resume never resets progress). Arming a missing
+  // marker is left to the persist effect below — setOnboardingState
+  // defaults a missing marker to in_progress/step 0 and merges the
+  // step — so the marker is written exactly once per step (the former
+  // separate mount-arm effect duplicated that write on mount).
+  const [step, setStep] = React.useState(() =>
     userId ? (getOnboardingState(userId)?.step ?? 0) : 0,
   )
-  React.useEffect(() => {
-    if (!userId) return
-    if (!getOnboardingState(userId)) {
-      setOnboardingState(userId, { status: "in_progress", step: 0 })
-    }
-    // Mount-once restore; userId is stable for this route's mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const [step, setStep] = React.useState(restoredStep)
 
   // Persist every step change (status preserved by the state API).
   React.useEffect(() => {
@@ -148,7 +140,6 @@ export function OnboardingPage() {
       onContinue={step < 5 ? goNext : undefined}
       continueLabel={step === 0 ? "Let's get started" : "Continue"}
       onSkip={handleSkip}
-      skipOnEscape={!DEMO_STEPS.has(step)}
     >
       {chapter}
     </OnboardingLayout>

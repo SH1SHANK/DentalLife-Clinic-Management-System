@@ -22,7 +22,7 @@ import {
 export const DRAG_ACTIVATION_PX = 4
 export const TOUCH_HOLD_MS = 220
 export const AUTO_SCROLL_EDGE_PX = 48
-export const AUTO_SCROLL_MAX_SPEED_PX_PER_SECOND = 720
+const AUTO_SCROLL_MAX_SPEED_PX_PER_SECOND = 720
 
 export type CalendarDragMode =
   | "move"
@@ -174,10 +174,6 @@ export function appointmentRangeMinutes(appointment: {
 export function minutesToTime24(totalMinutes: number): string {
   const clamped = Math.min(1440, Math.max(0, Math.round(totalMinutes)))
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`
-}
-
-export function time24ToMinutes(time24: string): number {
-  return parseTimeToMinutes(time24)
 }
 
 /** Round to the nearest interval boundary, anchored at `originMinutes`. */
@@ -349,7 +345,7 @@ export function resolveCreateRange(params: {
   return { startMinutes: start, endMinutes: end }
 }
 
-export function findOverlappingAppointment(
+function findOverlappingAppointment(
   dayAppointments: readonly DragRangeAppointment[],
   startMinutes: number,
   endMinutes: number,

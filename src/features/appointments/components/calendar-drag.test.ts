@@ -142,6 +142,49 @@ test("resolveCreateRange selects anchor-to-pointer slots in both directions", ()
   )
 })
 
+test("resolvers and validation accept ranges that end exactly on the bounds", () => {
+  // Create-select anchored in the last slot, dragged past closing:
+  // clamps to end exactly at closing (1200), never beyond.
+  assert.deepEqual(
+    resolveCreateRange({
+      anchorMinutes: 1170,
+      pointerMinutes: 1199,
+      intervalMinutes: 30,
+      openingMinutes: OPENING,
+      closingMinutes: CLOSING,
+    }),
+    { startMinutes: 1170, endMinutes: 1200 },
+  )
+  // Create-select dragged before opening clamps to start at opening.
+  assert.deepEqual(
+    resolveCreateRange({
+      anchorMinutes: 540,
+      pointerMinutes: 500,
+      intervalMinutes: 30,
+      openingMinutes: OPENING,
+      closingMinutes: CLOSING,
+    }),
+    { startMinutes: 540, endMinutes: 570 },
+  )
+  const base = {
+    openingMinutes: OPENING,
+    closingMinutes: CLOSING,
+    minDurationMinutes: 30,
+    todayStr: "2026-12-15",
+    nowMinutes: 0,
+    dayAppointments: [],
+  }
+  // Exactly at opening / exactly at closing are inside hours.
+  assert.equal(
+    validateDragRange({ ...base, date: "2026-12-16", startMinutes: 540, endMinutes: 570 }).valid,
+    true,
+  )
+  assert.equal(
+    validateDragRange({ ...base, date: "2026-12-16", startMinutes: 1170, endMinutes: 1200 }).valid,
+    true,
+  )
+})
+
 test("validateDragRange rejects cross-midnight, outside hours, too-short and past slots", () => {
   const base = {
     openingMinutes: OPENING,

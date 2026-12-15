@@ -129,11 +129,17 @@ export function resetOnboarding(
  * clinic invitation. Set by InviteAcceptPage at its navigate-to-Today
  * point; consumed (and cleared) by the onboarding gate on read.
  */
+/** Login-shared-tab flag lifetime: reads after this age clear + fail. */
+export const JUST_ACCEPTED_TTL_MS = 10 * 60 * 1000
+
 export function markOnboardingJustAccepted(userId: string | null | undefined): void {
   const id = normalizeUserId(userId)
   if (!id) return
   try {
-    window.sessionStorage.setItem(JUST_ACCEPTED_STORAGE_KEY, id)
+    window.sessionStorage.setItem(
+      JUST_ACCEPTED_STORAGE_KEY,
+      JSON.stringify({ userId: id, at: Date.now() }),
+    )
   } catch {
     // Storage unavailable: joined_at eligibility still applies.
   }
@@ -141,21 +147,70 @@ export function markOnboardingJustAccepted(userId: string | null | undefined): v
 
 /**
  * Read-and-clear the just-accepted flag: true only when it names this
- * user. The flag is removed on every read so it can fire at most once
- * per tab session, even when the marker turns out to be `done`.
+ * user and is at most JUST_ACCEPTED_TTL_MS old. A read for a DIFFERENT
+ * user returns false WITHOUT clearing, so user B's gate evaluation on a
+ * shared tab cannot destroy user A's pending flag; the matching user's
+ * own read still consumes it (fires at most once, even when the marker
+ * turns out to be `done`). Expired or unparseable values are cleared.
+ * Legacy plain-userId values (pre-TTL builds, same tab) keep working:
+ * a match consumes, a mismatch is left in place.
  */
 export function consumeOnboardingJustAccepted(
   userId: string | null | undefined,
 ): boolean {
   const id = normalizeUserId(userId)
-  let value: string | null = null
+  if (!id) return false
+  let raw: string | null = null
   try {
-    value = window.sessionStorage.getItem(JUST_ACCEPTED_STORAGE_KEY)
-    window.sessionStorage.removeItem(JUST_ACCEPTED_STORAGE_KEY)
+    raw = window.sessionStorage.getItem(JUST_ACCEPTED_STORAGE_KEY)
   } catch {
     return false
   }
-  return id !== null && value === id
+  if (raw === null) return false
+  const clear = () => {
+    try {
+      window.sessionStorage.removeItem(JUST_ACCEPTED_STORAGE_KEY)
+    } catch {
+      // Best effort; a stale flag also expires by timestamp.
+    }
+  }
+  type JustAcceptedFlag = { userId?: unknown; at?: unknown }
+  let parsed: JustAcceptedFlag | null = null
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (value && typeof value === "object") parsed = value as JustAcceptedFlag
+  } catch {
+    // Legacy plain-userId format below.
+  }
+  if (!parsed) {
+    // Legacy plain-userId value (or a JSON string of one). A mismatch
+    // is left in place: it may belong to another user on this tab.
+    let legacyId = raw
+    try {
+      const value: unknown = JSON.parse(raw)
+      if (typeof value === "string") legacyId = value
+    } catch {
+      // Plain (non-JSON) legacy text: compare as-is.
+    }
+    if (legacyId === id) {
+      clear()
+      return true
+    }
+    return false
+  }
+  const flaggedUserId = typeof parsed.userId === "string" ? parsed.userId : null
+  const flaggedAt = typeof parsed.at === "number" && Number.isFinite(parsed.at) ? parsed.at : null
+  if (!flaggedUserId || flaggedAt === null) {
+    clear()
+    return false
+  }
+  if (Date.now() - flaggedAt > JUST_ACCEPTED_TTL_MS) {
+    clear()
+    return false
+  }
+  if (flaggedUserId !== id) return false
+  clear()
+  return true
 }
 
 // joined_at is immutable for a membership, so a resolved value may be

@@ -130,12 +130,7 @@ interface DemoDragState {
   invalidMessage: string | null
 }
 
-export function AppointmentDragDemo({
-  onReady,
-}: {
-  /** Advisory: fired once on the first successful demo move. Never gates Continue. */
-  onReady?: () => void
-}) {
+export function AppointmentDragDemo() {
   const uid = React.useId().replace(/:/g, "")
   const statusMeta = getStatusMeta("scheduled")
 
@@ -155,8 +150,6 @@ export function AppointmentDragDemo({
   const movedStartRef = React.useRef(INITIAL_START)
   const dragRef = React.useRef<DemoDragState | null>(null)
   const ppmRef = React.useRef(ppm)
-  const onReadyRef = React.useRef(onReady)
-  const readyRef = React.useRef(false)
   const announcementAltRef = React.useRef(false)
   const columnRef = React.useRef<HTMLDivElement | null>(null)
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
@@ -166,10 +159,6 @@ export function AppointmentDragDemo({
   const settleTimerRef = React.useRef<number | null>(null)
   const suppressTimerRef = React.useRef<number | null>(null)
   const suppressClickRef = React.useRef(false)
-
-  React.useEffect(() => {
-    onReadyRef.current = onReady
-  })
 
   const announce = React.useCallback((message: string) => {
     announcementAltRef.current = !announcementAltRef.current
@@ -316,7 +305,7 @@ export function AppointmentDragDemo({
     [pointerMinutesAt, validateCandidate],
   )
 
-  /** Local-only commit: updates demo state, fires onReady once. No mutation. */
+  /** Local-only commit: updates demo state. No mutation, no callbacks. */
   const finalizeMove = React.useCallback(
     (startMinutes: number) => {
       movedStartRef.current = startMinutes
@@ -326,10 +315,6 @@ export function AppointmentDragDemo({
       setPickerOpen(false)
       setSuccess(true)
       setCheckScaleTarget(1)
-      if (!readyRef.current) {
-        readyRef.current = true
-        onReadyRef.current?.()
-      }
       announce(
         `Moved to ${rangeLabel(startMinutes)}. In Calendar, this keeps the same length and checks that the new time is free.`,
       )
@@ -780,7 +765,22 @@ export function AppointmentDragDemo({
   const fixedMeta = statusMeta
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className="flex flex-col gap-3"
+      // While a drag is actually active, Escape belongs to this demo
+      // (it cancels the drag); the layout checks this marker and
+      // defers instead of skipping the tour. Idle Escape skips.
+      data-onboarding-drag-active={
+        drag?.activated && drag.phase === "active" ? "true" : undefined
+      }
+    >
+      <h1
+        data-onboarding-heading
+        tabIndex={-1}
+        className="font-heading text-xl leading-tight font-semibold tracking-[-0.01em] text-foreground focus:outline-none sm:text-2xl"
+      >
+        Drag to reschedule
+      </h1>
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
           {DEMO_EXAMPLE_DAY_LABEL}

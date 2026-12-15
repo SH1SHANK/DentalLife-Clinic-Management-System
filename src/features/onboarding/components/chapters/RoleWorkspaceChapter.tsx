@@ -85,6 +85,18 @@ function ShortcutHint() {
 export function RoleWorkspaceChapter() {
   const { role, can } = useAuth()
   const [selectedOverride, setSelectedOverride] = React.useState<ClinicRole | null>(null)
+  const [announcement, setAnnouncement] = React.useState("")
+  const announcementAltRef = React.useRef(false)
+  const announcePreview = (candidate: ClinicRole) => {
+    // Alternate a trailing no-break space so re-selecting the same
+    // role still re-announces (polite regions swallow repeats).
+    announcementAltRef.current = !announcementAltRef.current
+    setAnnouncement(
+      announcementAltRef.current
+        ? `Showing ${formatRoleLabel(candidate)} capabilities\u00A0`
+        : `Showing ${formatRoleLabel(candidate)} capabilities`,
+    )
+  }
   const selectedRole: ClinicRole = selectedOverride ?? role ?? "staff"
   const isCurrentRole = role !== null && selectedRole === role
 
@@ -144,7 +156,10 @@ export function RoleWorkspaceChapter() {
                 key={candidate}
                 type="button"
                 aria-pressed={selected}
-                onClick={() => setSelectedOverride(candidate)}
+                onClick={() => {
+                  setSelectedOverride(candidate)
+                  announcePreview(candidate)
+                }}
                 className={cn(
                   "flex min-h-11 w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors duration-[var(--motion-hover)] ease-[var(--ease-out)] pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1",
                   selected
@@ -173,6 +188,9 @@ export function RoleWorkspaceChapter() {
         <div className="mt-4">
           <ShortcutHint />
         </div>
+        <span aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </span>
       </div>
 
       <div className="min-w-0">

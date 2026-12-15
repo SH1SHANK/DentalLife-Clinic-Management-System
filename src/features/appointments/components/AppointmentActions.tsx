@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import {
   Ban,
   CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   Ellipsis,
   Eye,
@@ -50,8 +51,13 @@ import {
  * - recordVisit: completed, no linked visit, canStartVisit.
  * - resolve: scheduled and past-due.
  * - complete / markNoShow / cancel: scheduled and not past-due.
+ * - bookFollowUp: the details dialog's follow-up booking (completed →
+ *   "Book follow-up", cancelled → "Book again", no_show →
+ *   "Reschedule"), via the same prefilled-dialog handler.
  * - retryInvitation: invitation failed/pending for a scheduled/cancelled
- *   appointment with a valid email (the details-dialog gate).
+ *   appointment with a valid email, plus the details dialog's
+ *   send-invitation case (scheduled, not_sent, valid email) — same
+ *   handler, labelled "Send invitation".
  * Backend verdicts are honoured: completed is terminal and cancelled /
  * no_show reinstatement is unsupported, so no reinstate actions exist.
  */
@@ -68,6 +74,7 @@ export type AppointmentActionId =
   | "cancel"
   | "retryInvitation"
   | "openPatient"
+  | "bookFollowUp"
 
 export interface AppointmentAction {
   id: AppointmentActionId
@@ -94,6 +101,8 @@ export interface AppointmentActionCaps {
   onStatusChange?: (appointment: CalendarAppointment, status: AppointmentStatus) => void
   /** Retries/sends the calendar invitation for a specific appointment. */
   onRetryInvitation?: (appointment: CalendarAppointment) => void
+  /** Opens the prefilled follow-up/rebooking dialog (details-dialog parity). */
+  onBookFollowUp?: (appointment: CalendarAppointment) => void
   canStartVisit?: boolean
   canViewPatients?: boolean
   /** A status transition is in flight; status actions render disabled. */
@@ -123,6 +132,13 @@ export function getAppointmentActions(
     (appointment.status === "scheduled" || appointment.status === "cancelled") &&
     (appointment.invitation_status === "failed" ||
       appointment.invitation_status === "pending")
+  // Details-dialog parity: a scheduled appointment whose invitation
+  // was never sent offers "Send invitation" there; the overflow menu
+  // must not come up short against the dialog it duplicates.
+  const canSendInvitation =
+    validEmail &&
+    scheduled &&
+    appointment.invitation_status === "not_sent"
   const saving = Boolean(caps.saving)
 
   return [
@@ -196,9 +212,13 @@ export function getAppointmentActions(
       label:
         appointment.status === "cancelled"
           ? "Retry cancellation"
-          : "Retry invitation",
+          : appointment.invitation_status === "not_sent"
+            ? "Send invitation"
+            : "Retry invitation",
       icon: RotateCcw,
-      visible: canRetryInvitation && Boolean(caps.onRetryInvitation),
+      visible:
+        (canRetryInvitation || canSendInvitation) &&
+        Boolean(caps.onRetryInvitation),
       disabled: Boolean(caps.retryingInvitation) || saving,
       run: () => {
         if (!caps.retryingInvitation && !saving)
@@ -221,6 +241,26 @@ export function getAppointmentActions(
       icon: UserRound,
       visible: Boolean(caps.canViewPatients) && Boolean(appointment.patient_id),
       href: `/patients/${appointment.patient_id}`,
+    },
+    {
+      // Details-dialog parity (labels mirror AppointmentDetailsContent):
+      // completed → Book follow-up, cancelled → Book again,
+      // no_show → Reschedule. Deliberately absent from the hover-card
+      // PRIMARY priority — in the dialog it is never the primary verb.
+      id: "bookFollowUp",
+      label:
+        appointment.status === "cancelled"
+          ? "Book again"
+          : appointment.status === "no_show"
+            ? "Reschedule"
+            : "Book follow-up",
+      icon: CalendarPlus,
+      visible:
+        (appointment.status === "completed" ||
+          appointment.status === "cancelled" ||
+          appointment.status === "no_show") &&
+        Boolean(caps.onBookFollowUp),
+      run: () => caps.onBookFollowUp?.(appointment),
     },
     {
       id: "cancel",
@@ -401,6 +441,7 @@ export function AppointmentHoverCard({
   nowMs,
   onRequestCancel,
   alignEnd = false,
+  placement = "above",
 }: {
   appointment: CalendarAppointment
   caps: AppointmentActionCaps
@@ -408,10 +449,17 @@ export function AppointmentHoverCard({
   onRequestCancel: () => void
   /**
    * Anchor the card's right edge to the event instead of its left.
-   * Used for the last week column, where a left-anchored fixed-width
+   * Used for the last week columns, where a left-anchored fixed-width
    * card would be clipped by the scroll container's right edge.
    */
   alignEnd?: boolean
+  /**
+   * "above" (default) hangs the card over the event's top edge;
+   * "below" hangs it under the bottom edge. Used for events near the
+   * grid's opening edge, where the above-placement would extend past
+   * the scroll content's top and be clipped away entirely.
+   */
+  placement?: "above" | "below"
 }) {
   const resolvedNow = nowMs ?? currentEpochMs()
   const status = getStatusMeta(appointment.status)
@@ -435,13 +483,23 @@ export function AppointmentHoverCard({
   }
   const PrimaryIcon = primary?.icon
 
+  const bridge = (
+    // Hover bridge: the full 16px gap between card and event is
+    // pointer-events-auto so group-hover survives the whole pointer
+    // trip (a pointer-events-none padding strip here would drop
+    // hover mid-travel and re-trigger the 300ms hover-in delay).
+    <div aria-hidden="true" className="pointer-events-auto h-4 w-full" />
+  )
+
   return (
     <div
       className={cn(
-        "pointer-events-none absolute bottom-full left-0 z-30 w-56 max-w-[calc(100vw-2rem)] invisible opacity-0 transition-[opacity,visibility] duration-150 ease-[var(--ease-out)] group-hover:visible group-hover:opacity-100 group-hover:delay-300 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 motion-reduce:transition-none",
+        "pointer-events-none absolute left-0 z-30 w-56 max-w-[calc(100vw-2rem)] invisible opacity-0 transition-[opacity,visibility] duration-150 ease-[var(--ease-out)] group-hover:visible group-hover:opacity-100 group-hover:delay-300 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 motion-reduce:transition-none",
+        placement === "below" ? "top-full" : "bottom-full",
         alignEnd && "right-0 left-auto",
       )}
     >
+      {placement === "below" && bridge}
       <div className="rounded-lg border border-border bg-surface p-3 shadow-elev-3">
         <p className="truncate text-sm font-semibold">{appointment.patient_name}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
@@ -564,11 +622,7 @@ export function AppointmentHoverCard({
           />
         </div>
       </div>
-      {/* Hover bridge: the full 16px gap between card and event is
-          pointer-events-auto so group-hover survives the whole pointer
-          trip (a pointer-events-none padding strip here would drop
-          hover mid-travel and re-trigger the 300ms hover-in delay). */}
-      <div aria-hidden="true" className="pointer-events-auto h-4 w-full" />
+      {placement !== "below" && bridge}
     </div>
   )
 }
@@ -590,6 +644,7 @@ export function AppointmentEventActions({
   hideChrome = false,
   overflowClassName,
   hoverCardAlignEnd = false,
+  hoverCardPlacement = "above",
   nowMs,
 }: {
   appointment: CalendarAppointment
@@ -601,8 +656,10 @@ export function AppointmentEventActions({
   /** Hides card + overflow while the event itself is being dragged. */
   hideChrome?: boolean
   overflowClassName?: string
-  /** Right-aligns the hover card (last week column; see AppointmentHoverCard). */
+  /** Right-aligns the hover card (last week columns; see AppointmentHoverCard). */
   hoverCardAlignEnd?: boolean
+  /** Above (default) or below the event (grid-top events; see AppointmentHoverCard). */
+  hoverCardPlacement?: "above" | "below"
   nowMs?: number
 }) {
   const [contextAnchor, setContextAnchor] = React.useState<{
@@ -702,6 +759,7 @@ export function AppointmentEventActions({
           nowMs={resolvedNow}
           onRequestCancel={requestCancel}
           alignEnd={hoverCardAlignEnd}
+          placement={hoverCardPlacement}
         />
       )}
       {!hideChrome && (

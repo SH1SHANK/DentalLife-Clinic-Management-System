@@ -448,7 +448,7 @@ export function InviteAcceptPage() {
             Enter workspace
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>
-          <Button type="button" variant="ghost" className="h-10 w-full text-muted-foreground" onClick={() => navigate("/profile?tab=security", { replace: true })}>
+          <Button type="button" variant="ghost" className="h-10 w-full text-muted-foreground" onClick={() => { markOnboardingJustAccepted(auth.userId); navigate("/profile?tab=security", { replace: true }) }}>
             <KeyRound data-icon="inline-start" aria-hidden="true" />
             Add a passkey (optional)
           </Button>

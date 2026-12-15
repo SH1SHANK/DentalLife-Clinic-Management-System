@@ -111,7 +111,7 @@ export function PersonalizePreview({
         dark && "dark",
       )}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3 py-2">
         <p className="text-sm font-semibold">Today</p>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary-hover tabular-nums transition-colors duration-[var(--motion-press)] ease-[var(--ease-out)]">
           <CalendarDays aria-hidden="true" className="size-3" />

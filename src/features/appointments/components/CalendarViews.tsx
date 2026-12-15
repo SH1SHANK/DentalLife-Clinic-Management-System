@@ -63,7 +63,24 @@ import {
   type AppointmentActionCaps,
 } from "./AppointmentActions"
 
-const PIXELS_PER_MINUTE = 1.6
+const BASE_PIXELS_PER_MINUTE = 1.6
+
+/**
+ * Root font-size scale (1 at the 16px standard). Text-size prefs scale
+ * rem type/padding (15px small … 20px xlarge) while the time grid is
+ * px geometry, so pill heights must scale with the root font or the
+ * second text line clips inside a fixed 48px 30-minute pill at large
+ * text. Browser zoom scales px and rem together and needs no help.
+ */
+function rootFontScale(): number {
+  if (typeof window === "undefined" || typeof document === "undefined") return 1
+  const px = Number.parseFloat(
+    window.getComputedStyle(document.documentElement).fontSize,
+  )
+  if (!Number.isFinite(px) || px <= 0) return 1
+  return Math.min(1.5, Math.max(0.9, px / 16))
+}
+
 const SLOT_MINUTES = 30
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -74,6 +91,68 @@ export function localDate(dateStr: string) {
 
 export function dateKey(date: Date) {
   return format(date, "yyyy-MM-dd")
+}
+
+/**
+ * "+N more" overflow for a month cell. Controlled so selecting an
+ * appointment closes the popover (an uncontrolled Radix popover
+ * stayed open over the details it just opened).
+ */
+function MonthMorePopover({
+  day,
+  dayAppointments,
+  highlightedAppointmentId,
+  onSelect,
+}: {
+  day: Date
+  dayAppointments: CalendarAppointment[]
+  highlightedAppointmentId?: string | null
+  onSelect: (appointment: CalendarAppointment) => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="px-1 text-left text-kicker font-medium text-muted-foreground hover:text-foreground"
+        >
+          +{dayAppointments.length - 3} more
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-2" align="start">
+        <p className="mb-2 text-xs font-semibold text-foreground">
+          {format(day, "EEEE, MMM d")}
+        </p>
+        <div className="flex flex-col gap-1">
+          {dayAppointments.map((appointment) => (
+            <button
+              key={appointment.id}
+              type="button"
+              data-appointment-id={appointment.id}
+              aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${getStatusMeta(appointment.status).label}`}
+              onClick={() => {
+                setOpen(false)
+                onSelect(appointment)
+              }}
+              className={cn(
+                "flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted",
+                appointment.id === highlightedAppointmentId &&
+                  "bg-primary/15 ring-2 ring-primary ring-inset",
+              )}
+            >
+              <span className="tabular-nums text-muted-foreground">
+                {appointment.timeLabel}
+              </span>
+              <span className="truncate font-medium">
+                {appointment.patient_name}
+              </span>
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 export function MonthCalendar({
@@ -146,44 +225,12 @@ export function MonthCalendar({
                   />
                 ))}
                 {dayAppointments.length > 3 && (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <button
-                        type="button"
-                        className="px-1 text-left text-kicker font-medium text-muted-foreground hover:text-foreground"
-                      >
-                        +{dayAppointments.length - 3} more
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-64 p-2" align="start">
-                      <p className="mb-2 text-xs font-semibold text-foreground">
-                        {format(day, "EEEE, MMM d")}
-                      </p>
-                      <div className="flex flex-col gap-1">
-                        {dayAppointments.map((appointment) => (
-                          <button
-                            key={appointment.id}
-                            type="button"
-                            data-appointment-id={appointment.id}
-                            aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${getStatusMeta(appointment.status).label}`}
-                            onClick={() => onSelect(appointment)}
-                            className={cn(
-                              "flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted",
-                              appointment.id === highlightedAppointmentId &&
-                                "bg-primary/15 ring-2 ring-primary ring-inset",
-                            )}
-                          >
-                            <span className="tabular-nums text-muted-foreground">
-                              {appointment.timeLabel}
-                            </span>
-                            <span className="truncate font-medium">
-                              {appointment.patient_name}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                  <MonthMorePopover
+                    day={day}
+                    dayAppointments={dayAppointments}
+                    highlightedAppointmentId={highlightedAppointmentId}
+                    onSelect={onSelect}
+                  />
                 )}
               </div>
               <button
@@ -448,6 +495,11 @@ export function TimeGrid({
    */
   appointmentActions?: AppointmentActionCaps
 }) {
+  // Scaled grid geometry (see rootFontScale): every PIXELS_PER_MINUTE
+  // use below — pointer conversion, snap offsets, pill/slot/hour
+  // heights, positionAppointments — resolves to this local value.
+  const PIXELS_PER_MINUTE = BASE_PIXELS_PER_MINUTE * rootFontScale()
+  const pixelsPerMinuteScale = PIXELS_PER_MINUTE / BASE_PIXELS_PER_MINUTE
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
   const scrollContainerRef = React.useRef<HTMLDivElement>(null)
   const headerRef = React.useRef<HTMLDivElement>(null)
@@ -873,7 +925,10 @@ export function TimeGrid({
       closingMinutes,
       minDurationMinutes: SLOT_MINUTES,
       todayStr,
-      nowMinutes,
+      // Fresh clock at validation time, not the render-time snapshot:
+      // a pointer held still across a minute boundary must not keep
+      // validating against the minute the drag started in.
+      nowMinutes: parseTimeToMinutes(getCurrentTimeInKolkata()),
       dayAppointments,
       excludeAppointmentId:
         state.mode === "create-select" ? null : state.appointment?.id,
@@ -916,6 +971,40 @@ export function TimeGrid({
       lastY: clientY,
     })
   }
+
+  // Background-refetch hardening: placeholderData swaps
+  // appointmentsByDate mid-drag. (1) If the DRAGGED appointment's
+  // fresh row changed scheduling fields (or vanished from the
+  // visible/filtered data), the snapshot's origin/grab offset no
+  // longer describe it — cancel via the Escape path instead of
+  // dragging a stale ghost over fresh data. (2) Otherwise recompute
+  // the snap at the held pointer position so overlap/past validity
+  // reflects fresh neighbours, not the pre-refetch cache. The
+  // day-range cache invalidates on source identity, so the recompute
+  // reads fresh ranges. Settling drops are excluded (save in flight).
+  React.useEffect(() => {
+    const state = dragRef.current
+    if (!state || state.phase !== "active") return
+    if (state.mode !== "create-select" && state.appointment) {
+      const fresh = Array.from(appointmentsByDate.values())
+        .flat()
+        .find((row) => row.id === state.appointment?.id)
+      const snapshot = state.appointment
+      if (
+        !fresh ||
+        fresh.date !== snapshot.date ||
+        fresh.start_at !== snapshot.start_at ||
+        fresh.end_at !== snapshot.end_at ||
+        fresh.status !== snapshot.status ||
+        fresh.visit_id !== snapshot.visit_id
+      ) {
+        cancelActiveDrag()
+        return
+      }
+    }
+    applyDragSnap(state.lastX, state.lastY)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appointmentsByDate])
 
   const updateMoveTransform = (clientX: number, clientY: number) => {
     const state = dragRef.current
@@ -1141,7 +1230,7 @@ export function TimeGrid({
   }
 
   const handleDragPointerUp = (event: React.PointerEvent<HTMLElement>) => {
-    const state = dragRef.current
+    let state = dragRef.current
     if (!state || event.pointerId !== state.pointerId) return
     // Already cancelled (Escape/pointercancel put us in snapback, which
     // also suppresses the trailing click) or settling on the server:
@@ -1158,6 +1247,25 @@ export function TimeGrid({
     if (!state.activated) {
       setDragBoth(null)
       return
+    }
+    // Recompute the target at the held pointer position before any
+    // commit decision: data may have refetched (or the clock crossed
+    // a slot boundary) since the last pointermove while the pointer
+    // was held still, and the move-time valid/target snapshot must
+    // not be trusted for the drop. The settling/create branches
+    // below all read this refreshed state.
+    const freshTarget = computeDragTarget(state.lastX, state.lastY)
+    if (freshTarget) {
+      state = {
+        ...state,
+        targetDate: freshTarget.date,
+        targetStart: freshTarget.startMinutes,
+        targetEnd: freshTarget.endMinutes,
+        valid: freshTarget.valid,
+        invalidReason: freshTarget.reason,
+        invalidMessage: freshTarget.message,
+      }
+      setDragBoth(state)
     }
     suppressNextClick(state)
     releaseDragCapture(state)
@@ -1382,7 +1490,7 @@ export function TimeGrid({
       el.scrollTop = targetTop
     }
     didInitialScrollRef.current = true
-  }, [days, nowMinutes, openingMinutes, todayStr])
+  }, [days, nowMinutes, openingMinutes, todayStr, PIXELS_PER_MINUTE])
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
@@ -1707,7 +1815,16 @@ export function TimeGrid({
                           hideChrome={isDragged || !appointmentActions}
                           showHoverCard={Boolean(appointmentActions)}
                           hoverCardAlignEnd={
-                            view === "week" && columnIndex === days.length - 1
+                            // Last TWO week columns: at the grid's
+                            // minimum width the second-to-last column's
+                            // left-anchored 224px card also overruns
+                            // the content's right edge.
+                            view === "week" && columnIndex >= days.length - 2
+                          }
+                          hoverCardPlacement={
+                            // Near the opening edge the above-card
+                            // would clip past the scroll content top.
+                            top < 180 * pixelsPerMinuteScale ? "below" : "above"
                           }
                           className={cn("absolute z-10", isDragged && "z-30")}
                           style={{

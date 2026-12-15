@@ -32,11 +32,6 @@ import { PersonalizePreview } from "./PersonalizePreview"
  * focus come from the browser) styled as segmented pills / swatches.
  */
 
-export interface PersonalizeChapterProps {
-  /** Advisory: fired once, on the first preference change. */
-  onReady?: () => void
-}
-
 const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "system", label: "System" },
@@ -117,9 +112,9 @@ function RadioGroup<T extends string>({
   const headingId = `${idPrefix}-heading`
   return (
     <div>
-      <h3 id={headingId} className="text-sm font-medium text-text">
+      <h2 id={headingId} className="text-sm font-medium text-text">
         {heading}
-      </h3>
+      </h2>
       {hint && <p className="mt-0.5 text-[13px] leading-relaxed text-text-muted">{hint}</p>}
       <div
         role="radiogroup"
@@ -156,25 +151,33 @@ function RadioGroup<T extends string>({
   )
 }
 
-export function PersonalizeChapter({ onReady }: PersonalizeChapterProps) {
+export function PersonalizeChapter() {
   const prefs = useWorkspacePreferences()
   const [announcement, setAnnouncement] = React.useState("")
-  const readyRef = React.useRef(false)
-  const onReadyRef = React.useRef(onReady)
+  // Trailing debounce: arrow-key traversal fires a change per radio
+  // passed; only the settled choice should be announced (~600ms).
+  const announceTimerRef = React.useRef<number | null>(null)
   React.useEffect(() => {
-    onReadyRef.current = onReady
-  }, [onReady])
+    return () => {
+      if (announceTimerRef.current !== null) {
+        window.clearTimeout(announceTimerRef.current)
+        announceTimerRef.current = null
+      }
+    }
+  }, [])
 
   const idPrefix = React.useId().replace(/[^a-zA-Z0-9]/g, "")
   const dark = isDarkTheme(prefs.theme)
   const accentLabel = ACCENTS.find((a) => a.id === prefs.accent)?.label ?? "DentalLife Blue"
 
   function commit(message: string) {
-    setAnnouncement(message)
-    if (!readyRef.current) {
-      readyRef.current = true
-      onReadyRef.current?.()
+    if (announceTimerRef.current !== null) {
+      window.clearTimeout(announceTimerRef.current)
     }
+    announceTimerRef.current = window.setTimeout(() => {
+      announceTimerRef.current = null
+      setAnnouncement(message)
+    }, 600)
   }
 
   function labelOf(options: readonly RadioOption[], value: string): string {
@@ -183,12 +186,14 @@ export function PersonalizeChapter({ onReady }: PersonalizeChapterProps) {
 
   return (
     <section aria-labelledby={`${idPrefix}-title`} className="w-full">
-      <h2
+      <h1
         id={`${idPrefix}-title`}
-        className="font-heading text-xl font-semibold tracking-[-0.01em] sm:text-2xl"
+        data-onboarding-heading
+        tabIndex={-1}
+        className="font-heading text-xl font-semibold tracking-[-0.01em] focus:outline-none sm:text-2xl"
       >
         Make it yours
-      </h2>
+      </h1>
       <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-text-muted">
         These choices apply right away, and you can change any of them later in Profile.
       </p>
@@ -215,9 +220,9 @@ export function PersonalizeChapter({ onReady }: PersonalizeChapterProps) {
           />
 
           <div>
-            <h3 id={`${idPrefix}-accent-heading`} className="text-sm font-medium text-text">
+            <h2 id={`${idPrefix}-accent-heading`} className="text-sm font-medium text-text">
               Accent colour
-            </h3>
+            </h2>
             <p className="mt-0.5 text-[13px] leading-relaxed text-text-muted">
               {accentLabel} now. Personalises controls, navigation and focus — status colours stay
               the same.
@@ -257,7 +262,9 @@ export function PersonalizeChapter({ onReady }: PersonalizeChapterProps) {
                     </span>
                     <span
                       className={cn(
-                        "mt-1 block truncate px-0.5 text-center text-xs leading-tight",
+                        // Wrap, don't truncate: at enlarged text sizes
+                        // "DentalLife Blue" must stay fully readable.
+                        "mt-1 block px-0.5 text-center text-xs leading-tight break-words",
                         selected ? "font-semibold text-text" : "text-text-muted",
                       )}
                     >

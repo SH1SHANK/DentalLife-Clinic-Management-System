@@ -58,6 +58,11 @@ const peers = new Map<
   { count: number; byKind: Partial<Record<CriticalOperationKind, number>>; lastSeen: number }
 >()
 const listeners = new Set<Listener>()
+// Last computed snapshot and last snapshot actually notified: heartbeat
+// emits whose fields are unchanged reuse the cached snapshot identity so
+// subscribers (React state) bail out instead of re-rendering at 0.5 Hz.
+let lastSnapshot: CriticalOperationState | null = null
+let lastEmitted: CriticalOperationState | null = null
 let channel: BroadcastChannel | null = null
 let readinessWaiters: {
   requestId: string
@@ -95,6 +100,15 @@ function prunePeers() {
   return changed
 }
 
+function sameByKind(
+  a: Partial<Record<CriticalOperationKind, number>>,
+  b: Partial<Record<CriticalOperationKind, number>>,
+): boolean {
+  const kinds = Object.keys(a) as CriticalOperationKind[]
+  if (kinds.length !== Object.keys(b).length) return false
+  return kinds.every((kind) => a[kind] === b[kind])
+}
+
 export function getCriticalOperationState(): CriticalOperationState {
   prunePeers()
   let peerCount = 0
@@ -110,7 +124,7 @@ export function getCriticalOperationState(): CriticalOperationState {
   for (const op of operations.values()) {
     oldest = oldest === null ? op.startedAt : Math.min(oldest, op.startedAt)
   }
-  return {
+  const candidate: CriticalOperationState = {
     localCount: operations.size,
     localByKind: byKind(),
     peerCount,
@@ -118,10 +132,25 @@ export function getCriticalOperationState(): CriticalOperationState {
     knownPeers: peers.size,
     oldestLocalStartedAt: oldest,
   }
+  if (
+    lastSnapshot &&
+    lastSnapshot.localCount === candidate.localCount &&
+    lastSnapshot.peerCount === candidate.peerCount &&
+    lastSnapshot.knownPeers === candidate.knownPeers &&
+    lastSnapshot.oldestLocalStartedAt === candidate.oldestLocalStartedAt &&
+    sameByKind(lastSnapshot.localByKind, candidate.localByKind) &&
+    sameByKind(lastSnapshot.peerByKind, candidate.peerByKind)
+  ) {
+    return lastSnapshot
+  }
+  lastSnapshot = candidate
+  return candidate
 }
 
 function emit() {
   const snapshot = getCriticalOperationState()
+  if (snapshot === lastEmitted) return
+  lastEmitted = snapshot
   for (const listener of listeners) listener(snapshot)
 }
 

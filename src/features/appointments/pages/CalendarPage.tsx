@@ -720,9 +720,18 @@ export function CalendarPage() {
     React.useState<CalendarAppointment | null>(null)
   const [selectedAppointmentId, setSelectedAppointmentId] =
     React.useState<string | null>(null)
-  const [highlightedAppointmentId, setHighlightedAppointmentId] =
-    React.useState<string | null>(null)
-  const [highlightFromDrag, setHighlightFromDrag] = React.useState(false)
+  // Highlight carries a nonce: two landings on the SAME appointment
+  // inside one 2.5s window must re-arm the scroll/focus/timer effect
+  // instead of letting the first landing's timer clear the second
+  // highlight early (an id-only dep would not re-run).
+  const [highlight, setHighlight] = React.useState<{
+    id: string
+    nonce: number
+    fromDrag: boolean
+  } | null>(null)
+  const highlightNonceRef = React.useRef(0)
+  const highlightedAppointmentId = highlight?.id ?? null
+  const highlightFromDrag = highlight?.fromDrag ?? false
   const [pendingLanding, setPendingLanding] = React.useState<{
     appointmentId: string | null
     date: string
@@ -1448,8 +1457,11 @@ export function CalendarPage() {
       filteredAppointments.some((appointment) => appointment.id === targetId)
     setPendingLanding(null)
     if (isVisible && targetId) {
-      setHighlightedAppointmentId(targetId)
-      setHighlightFromDrag(Boolean(pendingLanding.fromDrag))
+      setHighlight({
+        id: targetId,
+        nonce: ++highlightNonceRef.current,
+        fromDrag: Boolean(pendingLanding.fromDrag),
+      })
       // Drag landings already fired their single outcome toast in the
       // drop handler (suppressToast); never fire a second one here.
       if (pendingLanding.invitationFailed && !pendingLanding.suppressToast) {
@@ -1527,11 +1539,12 @@ export function CalendarPage() {
       element.focus({ preventScroll: true })
     }
     const timer = window.setTimeout(() => {
-      setHighlightedAppointmentId(null)
-      setHighlightFromDrag(false)
+      setHighlight(null)
     }, 2500)
     return () => window.clearTimeout(timer)
-  }, [highlightedAppointmentId, highlightFromDrag])
+    // highlight (nonce) is the trigger; the derived id/fromDrag are
+    // listed for the hooks lint and change together with it.
+  }, [highlight, highlightedAppointmentId, highlightFromDrag])
 
   const [searchParams, setSearchParams] = useSearchParams()
   const handledNewAppointmentRef = React.useRef(false)
@@ -1813,6 +1826,7 @@ export function CalendarPage() {
     onStatusChange: (appointment, status) =>
       void changeStatusFor(appointment, status),
     onRetryInvitation: (appointment) => void retryInvitationFor(appointment),
+    onBookFollowUp: openBookFollowUp,
     canStartVisit,
     canViewPatients,
     saving: savingStatus,
@@ -1848,7 +1862,7 @@ export function CalendarPage() {
             <Button
               variant="outline"
               size="sm"
-              className="hidden h-9 shrink-0 gap-1.5 rounded-md px-2.5 shadow-none transition-all duration-150 hover:border-border-strong active:scale-95 lg:inline-flex"
+              className="hidden h-9 shrink-0 gap-1.5 rounded-md px-2.5 shadow-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 hover:border-border-strong active:scale-95 lg:inline-flex"
               aria-label="Show calendar navigation"
               title="Show calendar navigation"
               onClick={() => setDesktopSidebarCollapsed(false)}
@@ -2126,7 +2140,7 @@ export function CalendarPage() {
             <Button
               variant="outline"
               size="icon-sm"
-              className="hidden size-8 shrink-0 rounded-md shadow-none transition-all duration-150 hover:border-border-strong active:scale-95 lg:inline-flex"
+              className="hidden size-8 shrink-0 rounded-md shadow-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 hover:border-border-strong active:scale-95 lg:inline-flex"
               aria-label="Hide calendar navigation"
               title="Hide calendar navigation"
               onClick={() => {
@@ -2568,8 +2582,15 @@ export function CalendarPage() {
           openEdit(appt)
         }}
         onStatusChange={(status) => {
+          // Act on the RESOLVE target, not the selected appointment:
+          // Resolve can be opened from the overflow/context menu on
+          // an appointment that was never selected (or while a
+          // different one is selected), and the details-dialog
+          // changeStatus() would silently no-op — or worse, mutate
+          // the selected appointment instead.
+          const target = resolveAppt
           setResolveAppt(null)
-          void changeStatus(status)
+          if (target) void changeStatusFor(target, status)
         }}
       />
 

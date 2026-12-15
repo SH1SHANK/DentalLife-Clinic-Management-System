@@ -90,17 +90,28 @@ describe("onboarding marker sanitization", () => {
 })
 
 describe("just-accepted session flag", () => {
-  test("matches only the flagged user and is cleared on read", () => {
+  test("mismatched read returns false WITHOUT clearing the flagged user", () => {
     markOnboardingJustAccepted(USER_A)
     expect(consumeOnboardingJustAccepted(USER_B)).toBe(false)
-    // The mismatched read still cleared the one-shot flag.
+    // User B's gate evaluation must not destroy user A's pending flag
+    // on a shared tab; A's own read still consumes it exactly once.
+    expect(consumeOnboardingJustAccepted(USER_A)).toBe(true)
     expect(consumeOnboardingJustAccepted(USER_A)).toBe(false)
   })
 
-  test("consumes exactly once for the flagged user", () => {
-    markOnboardingJustAccepted(USER_A)
-    expect(consumeOnboardingJustAccepted(USER_A)).toBe(true)
+  test("expired just-accepted flags are cleared and fail closed", () => {
+    window.sessionStorage.setItem(
+      "dentallife:onboarding-just-accepted",
+      JSON.stringify({ userId: USER_A, at: Date.now() - 11 * 60 * 1000 }),
+    )
     expect(consumeOnboardingJustAccepted(USER_A)).toBe(false)
+    expect(window.sessionStorage.getItem("dentallife:onboarding-just-accepted")).toBeNull()
+  })
+
+  test("legacy plain userId values still consume for their owner only", () => {
+    window.sessionStorage.setItem("dentallife:onboarding-just-accepted", USER_A)
+    expect(consumeOnboardingJustAccepted(USER_B)).toBe(false)
+    expect(consumeOnboardingJustAccepted(USER_A)).toBe(true)
   })
 })
 

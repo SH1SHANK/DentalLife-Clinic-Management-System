@@ -19,7 +19,10 @@ const LANDING_PATHS: ReadonlySet<string> = new Set(ONBOARDING_LANDING_PATHS)
  *
  * Redirects an auto-eligible, not-done user to `/welcome` — but only
  * from exact landing surfaces, so deep links never redirect and
- * `/welcome` itself cannot loop. Evaluation is deferred while any
+ * `/welcome` itself cannot loop. A browser back/forward (popstate)
+ * arrival at a landing surface latches suppression for this mount so
+ * Back from /welcome is not instantly re-trapped. Evaluation is
+ * deferred while any
  * critical operation is active in this tab, and skipped for the whole
  * sign-in episode (`skipThisMount`, latched by the guard) when a
  * post-sign-in return-to navigation was pending, so the tour never
@@ -38,6 +41,24 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
     setSkipLatched(true)
   }
 
+  // Browser back/forward arrival latch (A4): a popstate landing on a
+  // landing surface is the user navigating history, not a fresh sign-in
+  // landing — redirecting would replace-trap them on /welcome. The
+  // latch lives for this gate mount only (the gate is keyed by userId
+  // in RequireAuthentication, so a new tab, a reload, or a user switch
+  // mounts a fresh gate with no latch and resume works again). Link
+  // (pushState) navigations never fire popstate and are unaffected.
+  const [popstateLatched, setPopstateLatched] = React.useState(false)
+  const popstateLatchedRef = React.useRef(false)
+  React.useEffect(() => {
+    const onPopState = () => {
+      popstateLatchedRef.current = true
+      setPopstateLatched(true)
+    }
+    window.addEventListener("popstate", onPopState)
+    return () => window.removeEventListener("popstate", onPopState)
+  }, [])
+
   const [decision, setDecision] = React.useState<"pending" | "redirect" | "none">("pending")
   // One eligibility decision per user per landing visit; reset when the
   // user leaves the landing surfaces (e.g. into /welcome and back) so a
@@ -52,7 +73,7 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
   }, [isLandingSurface, decision])
 
   React.useEffect(() => {
-    if (!userId || skipLatched || !isLandingSurface) return
+    if (!userId || skipLatched || popstateLatched || !isLandingSurface) return
     if (evaluatedForRef.current === userId) return
     // Deferred while critical work is active; re-runs when the count
     // drops to zero via the subscription above.
@@ -64,17 +85,22 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
       const state = getOnboardingState(userId)
       // Consumed on read (also when `done`): the flag fires at most once.
       const justAccepted = consumeOnboardingJustAccepted(userId)
-      const joinedAt = justAccepted ? null : await getJoinedAt(userId).catch(() => null)
-      if (cancelled) return
+      // M1: a `done` marker can never be eligible again — skip the
+      // joined_at fetch entirely (the flag above is still consumed).
+      const joinedAt =
+        justAccepted || state?.status === "done"
+          ? null
+          : await getJoinedAt(userId).catch(() => null)
+      if (cancelled || popstateLatchedRef.current) return
       const eligible = isAutoEligibleForOnboarding({ state, justAccepted, joinedAt })
       setDecision(eligible ? "redirect" : "none")
     })()
     return () => {
       cancelled = true
     }
-  }, [userId, skipLatched, isLandingSurface, criticalOps.localCount])
+  }, [userId, skipLatched, popstateLatched, isLandingSurface, criticalOps.localCount])
 
-  if (decision !== "redirect" || !isLandingSurface || skipLatched) return null
+  if (decision !== "redirect" || !isLandingSurface || skipLatched || popstateLatched) return null
   // Re-read synchronously: a tour completed since the decision (Skip on
   // /welcome writes `done` before navigating back) must not bounce.
   if (userId && getOnboardingState(userId)?.status === "done") return null

@@ -9,8 +9,8 @@ import { cn } from "@/shared/lib/utils"
  * border bg-surface p-6 shadow-elev-5, bottom-sheet behaviour below sm)
  * with a brand/progress header and Back / primary footer. This is a
  * page, not a modal, so there is no focus trap; focus moves to the
- * chapter heading on every step change and the header live region
- * announces "Step X of 6: <headline>".
+ * chapter heading on every step change, whose aria-label announces
+ * "Step X of 6: <headline>" (single channel — no live region).
  */
 export interface OnboardingLayoutProps {
   /** Zero-based chapter index, 0..5. */
@@ -26,14 +26,17 @@ export interface OnboardingLayoutProps {
   continueLabel?: string
   onSkip?: () => void
   /**
-   * Escape = Skip tour. Page disables this on interactive demo
-   * chapters (they handle Escape themselves and always show Skip).
+   * Escape = Skip tour on every chapter — including demo chapters —
+   * EXCEPT while a demo drag is actually active: the drag demo marks
+   * its root with data-onboarding-drag-active="true" then, and that
+   * Escape belongs to the demo (it cancels the drag). The header
+   * Skip button always remains as a backstop.
    */
   skipOnEscape?: boolean
   children: React.ReactNode
 }
 
-const HEADING_FOCUS_RETRY_MS = [0, 50, 120, 250, 400, 650, 1000] as const
+const HEADING_FOCUS_RETRY_MS = [0, 50, 120, 250, 400, 650, 1000, 1600, 2400, 3400] as const
 
 function userAlreadyInteracted(): boolean {
   const active = document.activeElement
@@ -60,18 +63,19 @@ export function OnboardingLayout({
   const showSkip = !isCompletion && Boolean(onSkip)
   const showBack = step > 0 && Boolean(onBack)
 
-  // Polite announcement: "Step X of 6: <headline>". Known titles are
-  // announced in the same commit as the step change; unknown titles
-  // (lazy chapters) are read from the mounted heading so the copy
-  // stays owned by the chapter component.
-  const [domAnnouncement, setDomAnnouncement] = React.useState("")
-  const announcement = announcementTitle
-    ? `Step ${stepNumber} of 6: ${announcementTitle}`
-    : domAnnouncement
-
+  // Single announcement channel (A2): focus moves to the chapter
+  // heading and the heading's aria-label carries "Step X of 6:
+  // <title>", set imperatively before focus. There is deliberately
+  // NO separate live region — announcing via role="status" in the
+  // same commit made screen readers speak the step twice. Known
+  // titles come from the page; lazy chapters are read from their
+  // mounted heading so the copy stays owned by the chapter.
+  //
   // Move focus to the chapter heading on step change. Lazy chapters
-  // may mount a beat later, so retry briefly — but never steal focus
-  // from a control the user has already reached.
+  // may mount a beat later (slow chunk), so retry for a few seconds
+  // — but never steal focus from a control the user has already
+  // reached (Back/Skip/Continue and chapter controls are unaffected:
+  // the guard returns before touching focus or the aria-label).
   React.useEffect(() => {
     let cancelled = false
     const timers: number[] = []
@@ -83,45 +87,39 @@ export function OnboardingLayout({
         root.querySelector<HTMLElement>("[data-onboarding-heading]") ??
         root.querySelector<HTMLElement>("h1, h2")
       if (!heading) return false
+      const text =
+        announcementTitle ??
+        heading.textContent?.replace(/\s+/g, " ").trim()
+      if (text) heading.setAttribute("aria-label", `Step ${stepNumber} of 6: ${text}`)
       // Lazy chapters may render a plain heading; make it a valid
       // programmatic focus target without requiring their edits.
       if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
       heading.focus({ preventScroll: false })
-      if (!announcementTitle) {
-        const text = heading.textContent?.replace(/\s+/g, " ").trim()
-        if (text) setDomAnnouncement(`Step ${stepNumber} of 6: ${text}`)
-      }
       return true
     }
     for (const delay of HEADING_FOCUS_RETRY_MS) {
       timers.push(window.setTimeout(() => { focusHeading() }, delay))
     }
-    // Fallback announcement if no heading ever appears.
-    timers.push(
-      window.setTimeout(() => {
-        if (!cancelled && !announcementTitle) {
-          setDomAnnouncement((current) =>
-            current.startsWith(`Step ${stepNumber} of 6`)
-              ? current
-              : `Step ${stepNumber} of 6`,
-          )
-        }
-      }, 1200),
-    )
     return () => {
       cancelled = true
       for (const timer of timers) window.clearTimeout(timer)
     }
   }, [step, stepNumber, announcementTitle])
 
-  // Escape skips the tour except on interactive demo chapters (the
-  // page disables it there) and never while editing a field.
+  // Escape skips the tour on ALL chapters (including demo chapters
+  // when idle). The one exception: while a demo drag is actually
+  // active the demo owns Escape (it cancels the drag) — its root
+  // carries data-onboarding-drag-active then. This listener runs on
+  // document (before the demo's window handler in bubble order), so
+  // it must defer without preventDefault and let the demo handle it.
+  // Never skips while editing a field. Header Skip is the backstop.
   React.useEffect(() => {
     if (!skipOnEscape || isCompletion || !onSkip) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
       const target = event.target as HTMLElement | null
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return
+      if (contentRef.current?.querySelector('[data-onboarding-drag-active="true"]')) return
       onSkip()
     }
     document.addEventListener("keydown", onKeyDown)
@@ -146,8 +144,9 @@ export function OnboardingLayout({
             </span>
           </span>
           <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-            {/* Visible progress; the full "Step X of 6: <headline>"
-                announcement is the sr-only live region below. */}
+            {/* Visible progress; the full "Step X of 6: <title>"
+                announcement rides on the focused chapter heading's
+                aria-label (see the focus effect — no live region). */}
             <span className="text-sm text-text-muted tabular-nums">
               Step {stepNumber} of 6
             </span>
@@ -161,9 +160,6 @@ export function OnboardingLayout({
                 Skip tour
               </Button>
             ) : null}
-          </span>
-          <span className="sr-only" role="status" aria-live="polite">
-            {announcement}
           </span>
         </header>
 

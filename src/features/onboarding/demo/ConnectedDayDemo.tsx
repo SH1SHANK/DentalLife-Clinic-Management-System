@@ -36,8 +36,8 @@ import {
  *   A. "New appointment" tile tap  → calendar pill highlights
  *   B. patient row tap             → mini patient card
  *   C. "See the day fill" tap      → segmented overview bar animates
- * `onReady` fires (advisory only, parent must not block Continue) once
- * all three steps have been tapped at least once.
+ * all three steps have been tapped at least once. (No onReady prop:
+ * the page never wired one — Continue is never gated on the demo.)
  *
  * Safety: imports no appointments api functions, hooks, supabase or
  * query client; visual grammar is copied from DashboardGreeting /
@@ -65,12 +65,7 @@ interface StageStep {
   done: boolean
 }
 
-export function ConnectedDayDemo({
-  onReady,
-}: {
-  /** Advisory: fired once all three stages have been tapped. Never gates Continue. */
-  onReady?: () => void
-}) {
+export function ConnectedDayDemo() {
   const uid = React.useId().replace(/:/g, "")
   const [stageAppointment, setStageAppointment] = React.useState(false)
   const [stagePatient, setStagePatient] = React.useState(false)
@@ -79,7 +74,7 @@ export function ConnectedDayDemo({
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [announcement, setAnnouncement] = React.useState("")
   const announcementAltRef = React.useRef(false)
-  const readyRef = React.useRef(false)
+  const completionAnnouncedRef = React.useRef(false)
 
   // Alternate an invisible suffix so repeating the same live-region text
   // re-announces (mirrors the production TimeGrid announceDrag pattern).
@@ -92,15 +87,14 @@ export function ConnectedDayDemo({
 
   const maybeReady = React.useCallback(
     (appointment: boolean, patient: boolean, overview: boolean) => {
-      if (appointment && patient && overview && !readyRef.current) {
-        readyRef.current = true
-        onReady?.()
+      if (appointment && patient && overview && !completionAnnouncedRef.current) {
+        completionAnnouncedRef.current = true
         announce(
           "Example day complete. That was a practice day — nothing was booked.",
         )
       }
     },
-    [announce, onReady],
+    [announce],
   )
 
   const handleNewAppointment = () => {
@@ -310,6 +304,13 @@ export function ConnectedDayDemo({
 
   return (
     <div className="@container flex flex-col gap-4">
+      <h1
+        data-onboarding-heading
+        tabIndex={-1}
+        className="font-heading text-xl leading-tight font-semibold tracking-[-0.01em] text-foreground focus:outline-none sm:text-2xl"
+      >
+        A connected day
+      </h1>
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
           {DEMO_EXAMPLE_DAY_LABEL}
@@ -498,9 +499,11 @@ export function ConnectedDayDemo({
               aria-expanded={selectedId === pillAppointment.id}
               aria-label={`${pillAppointment.timeLabel}, ${pillAppointment.patient_name}, ${getStatusMeta(pillAppointment.status).label}. Practice appointment — not a real booking. Show practice patient card.`}
               className={cn(
-                "mt-1.5 flex w-full max-w-[340px] min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-2 py-1.5 text-left shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0",
+                "mt-1.5 flex w-full max-w-[340px] min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-2 py-1.5 text-left shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0 pointer-coarse:min-h-11",
                 getStatusMeta(pillAppointment.status).tone,
-                !stageAppointment && "opacity-75",
+                // No opacity-75 here: compounded with the sub-line's
+                // opacity-80 it dropped text below 4.5:1 in the
+                // pill's default (pre-tap) state.
                 stageAppointment &&
                   "bg-primary/15 ring-2 ring-primary ring-offset-1",
               )}

@@ -1,7 +1,10 @@
 import {
   assertEquals,
 } from "jsr:@std/assert@1.0.19"
-import { decideTunnelForward } from "./posthog-tunnel.ts"
+import {
+  decideTunnelForward,
+  extractPayloadToken,
+} from "./posthog-tunnel.ts"
 
 const TOKEN = "phc_test-token-value"
 
@@ -10,7 +13,7 @@ Deno.test("tunnel forwards valid ingestion payloads", () => {
     method: "POST",
     pathname: "/i/v0/e/",
     bodyBytes: 128,
-    body: { api_key: TOKEN, batch: [{ event: "$exception" }] },
+    token: TOKEN,
     expectedToken: TOKEN,
   })
   assertEquals(decision.action, "forward")
@@ -21,7 +24,7 @@ Deno.test("tunnel accepts token-shaped batch payloads", () => {
     method: "POST",
     pathname: "/batch/",
     bodyBytes: 128,
-    body: { api_key: TOKEN, batch: [{ event: "x", properties: { token: TOKEN } }] },
+    token: TOKEN,
     expectedToken: TOKEN,
   })
   assertEquals(decision.action, "forward")
@@ -32,7 +35,7 @@ Deno.test("tunnel rejects unknown paths, wrong methods, oversize and bad tokens"
     method: "POST",
     pathname: "/i/v0/e/",
     bodyBytes: 128,
-    body: { api_key: TOKEN },
+    token: TOKEN,
     expectedToken: TOKEN,
   }
   assertEquals(
@@ -49,7 +52,7 @@ Deno.test("tunnel rejects unknown paths, wrong methods, oversize and bad tokens"
       method: "GET",
       pathname: "/flags/",
       bodyBytes: 0,
-      body: null,
+      token: null,
       expectedToken: TOKEN,
     }).action,
     "forward",
@@ -59,7 +62,7 @@ Deno.test("tunnel rejects unknown paths, wrong methods, oversize and bad tokens"
       method: "GET",
       pathname: "/array/phc_whatever/config",
       bodyBytes: 0,
-      body: null,
+      token: null,
       expectedToken: TOKEN,
     }).action,
     "forward",
@@ -69,11 +72,39 @@ Deno.test("tunnel rejects unknown paths, wrong methods, oversize and bad tokens"
     "reject",
   )
   assertEquals(
-    decideTunnelForward({ ...base, body: { api_key: "phc_other" } }).action,
+    decideTunnelForward({ ...base, token: "phc_other" }).action,
     "reject",
   )
   assertEquals(
     decideTunnelForward({ ...base, expectedToken: undefined }).action,
     "reject",
+  )
+})
+
+Deno.test("extractPayloadToken reads plain and gzipped SDK envelopes", async () => {
+  assertEquals(
+    await extractPayloadToken(JSON.stringify({ api_key: TOKEN, batch: [] })),
+    TOKEN,
+  )
+  const inner = JSON.stringify({
+    api_key: TOKEN,
+    batch: [{ event: "$exception", properties: { token: TOKEN } }],
+  })
+  const gzipped = await new Response(
+    new Blob([inner]).stream().pipeThrough(new CompressionStream("gzip")),
+  ).arrayBuffer()
+  let binary = ""
+  for (const byte of new Uint8Array(gzipped)) {
+    binary += String.fromCharCode(byte)
+  }
+  const envelope = JSON.stringify({
+    data: btoa(binary),
+    compression: "gzip",
+  })
+  assertEquals(await extractPayloadToken(envelope), TOKEN)
+  assertEquals(await extractPayloadToken("{not json"), null)
+  assertEquals(
+    await extractPayloadToken(JSON.stringify({ batch: [] })),
+    null,
   )
 })

@@ -5,6 +5,7 @@ import {
 } from "../_shared/clinic-edge.ts"
 import {
   decideTunnelForward,
+  extractPayloadToken,
   POSTHOG_INGESTION_HOST,
 } from "../_shared/posthog-tunnel.ts"
 
@@ -55,18 +56,13 @@ Deno.serve((request) =>
       return json(request, { error: "Payload too large." }, 413, requestId)
     }
 
-    let body: unknown = null
-    try {
-      body = JSON.parse(bodyText)
-    } catch {
-      body = null
-    }
-
     const decision = decideTunnelForward({
       method: request.method,
       pathname: upstreamPathFor(request),
       bodyBytes,
-      body,
+      token: request.method === "POST"
+        ? await extractPayloadToken(bodyText)
+        : null,
       expectedToken: Deno.env.get("POSTHOG_PROJECT_TOKEN")?.trim(),
     })
     if (decision.action === "reject") {

@@ -31,6 +31,57 @@ const ALLOWED_PATHS: ReadonlySet<string> = new Set([
   "/e",
 ])
 
+const MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024
+
+/**
+ * Extract the project token from a tunnel POST body. Handles both
+ * plain JSON envelopes and the SDK's compressed form
+ * (`{ data: "<base64-gzip>", compression: "gzip" }`). Returns null
+ * when no token can be established (caller rejects). Decompressed
+ * output is capped to bound zip-bomb risk; the original body is
+ * still forwarded byte-identical when accepted.
+ */
+export async function extractPayloadToken(
+  bodyText: string,
+): Promise<string | null> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(bodyText)
+  } catch {
+    return null
+  }
+  const direct = extractToken(parsed)
+  if (direct) return direct
+  const data = (parsed as Record<string, unknown> | null)?.data
+  if (typeof data !== "string") return null
+  try {
+    const gzipped = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    const stream = new Blob([gzipped]).stream().pipeThrough(
+      new DecompressionStream("gzip"),
+    )
+    const reader = stream.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > MAX_DECOMPRESSED_BYTES) return null
+      chunks.push(value)
+    }
+    const merged = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      merged.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    const inner: unknown = JSON.parse(new TextDecoder().decode(merged))
+    return extractToken(inner)
+  } catch {
+    return null
+  }
+}
+
 export type TunnelDecision =
   | { action: "forward"; upstreamPath: string; method: "GET" | "POST" }
   | { action: "reject"; status: number; error: string }
@@ -59,7 +110,8 @@ export function decideTunnelForward(input: {
   method: string
   pathname: string
   bodyBytes: number
-  body: unknown
+  /** Project token extracted from the payload (see extractPayloadToken). */
+  token: string | null
   expectedToken: string | undefined
 }): TunnelDecision {
   if (input.method === "GET") {
@@ -88,7 +140,7 @@ export function decideTunnelForward(input: {
   if (!expected) {
     return { action: "reject", status: 503, error: "Tunnel not configured." }
   }
-  if (extractToken(input.body) !== expected) {
+  if (input.token !== expected) {
     return { action: "reject", status: 401, error: "Invalid project token." }
   }
   return { action: "forward", upstreamPath: input.pathname, method: "POST" }

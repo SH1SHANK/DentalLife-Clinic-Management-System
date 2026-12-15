@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react"
 import { sentryConfig, supabaseConfig } from "../shared/config/env.ts"
+import { scrubText, scrubUnknown } from "./observability-scrub.ts"
 
 /**
  * Sentry initialization (frontend). Loaded lazily via dynamic import from
@@ -22,28 +23,8 @@ import { sentryConfig, supabaseConfig } from "../shared/config/env.ts"
 
 let initialized = false
 
-const PHONE_PATTERN = /\+?\d[\d\s-]{8,}\d/g
-const EMAIL_PATTERN = /[\w.+-]+@[\w-]+\.[\w.]+/g
-const OP_PATTERN = /\b\d{4}-\d{4}\b/g
 const UUID_SEGMENT_PATTERN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
-
-function scrubText(value: string): string {
-  return value
-    .replace(PHONE_PATTERN, "[phone]")
-    .replace(EMAIL_PATTERN, "[email]")
-    .replace(OP_PATTERN, "[op]")
-}
-
-/** Scrub strings inside plain event payloads (extra/log attributes). */
-function scrubUnknown(value: unknown, depth = 0): unknown {
-  if (typeof value === "string") return scrubText(value)
-  if (depth > 3 || value === null || typeof value !== "object") return value
-  if (Array.isArray(value)) return value.map((v) => scrubUnknown(v, depth + 1))
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(value)) out[k] = scrubUnknown(v, depth + 1)
-  return out
-}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -202,6 +183,12 @@ export function captureTestEvent(): boolean {
  * one per error message. Safe no-op before init / in tests.
  */
 export function captureHandledError(error: unknown, feature: string): void {
+  // PostHog dual-report during the Phase 2 migration: fire-and-forget
+  // dynamic import keeps both SDK graphs lazy and independent, and
+  // runs even when Sentry itself is unconfigured.
+  void import("./posthog/index.ts")
+    .then((m) => m.captureHandledError(error, feature))
+    .catch(() => undefined)
   if (!initialized) return
   Sentry.withScope((scope) => {
     scope.setTag("feature", feature)

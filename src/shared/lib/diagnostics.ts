@@ -17,6 +17,8 @@ export interface DiagnosticContext {
   message?: string
   requestId?: string
   route?: string
+  /** Correlation id shown to the user; matches the telemetry capture. */
+  diagnosticId?: string
 }
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
@@ -85,6 +87,7 @@ export function buildDiagnosticReport(ctx: DiagnosticContext, extras: { browser?
     ...(ctx.classified.status !== undefined ? [`HTTP status: ${ctx.classified.status}`] : []),
     ...(ctx.message ? [`Message: ${scrubDiagnosticText(ctx.message)}`] : []),
     ...(ctx.requestId ? [`Request ID: ${scrubDiagnosticText(ctx.requestId)}`] : []),
+    ...(ctx.diagnosticId ? [`Diagnostic ID: ${ctx.diagnosticId}`] : []),
     ...(ctx.route ? [`Route: ${sanitizeRoutePattern(ctx.route)}`] : []),
     `Timestamp: ${new Date().toISOString()}`,
     `Connectivity: ${extras.connectivity ?? (typeof navigator !== "undefined" && navigator.onLine === false ? "Offline" : "Online")}`,

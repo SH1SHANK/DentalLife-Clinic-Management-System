@@ -39,11 +39,11 @@ import { Spinner } from "@/shared/ui/primitives/spinner"
 import { CLINIC_TIMEZONE, formatKolkataDateTime } from "@/shared/lib/date"
 import { useSavedFlash } from "@/shared/lib/use-saved-flash"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
-import { isSupabaseConfigured, sentryConfig } from "@/shared/config/env"
+import { isSupabaseConfigured, posthogConfig } from "@/shared/config/env"
 import {
-  getSentryDiagnostics,
-  sendSentryTestEvent,
-} from "../api/sentry-diagnostics"
+  getTelemetryDiagnostics,
+  sendTelemetryTestEvent,
+} from "../api/telemetry-diagnostics"
 import { cn } from "@/shared/lib/utils"
 import {
   SettingsCard,
@@ -224,7 +224,7 @@ export function AdministrationTab() {
   }
 
   const connection = statusQuery.data ?? null
-  const [sentryStatus, setSentryStatus] = React.useState<{
+  const [telemetryStatus, setTelemetryStatus] = React.useState<{
     configured: boolean
     initialized: boolean
   } | null>(null)
@@ -233,9 +233,9 @@ export function AdministrationTab() {
 
   React.useEffect(() => {
     let cancelled = false
-    void getSentryDiagnostics()
+    void getTelemetryDiagnostics()
       .then((s) => {
-        if (!cancelled) setSentryStatus(s)
+        if (!cancelled) setTelemetryStatus(s)
       })
       .catch(() => undefined)
     return () => {
@@ -258,7 +258,7 @@ export function AdministrationTab() {
       `Environment: ${import.meta.env.MODE}`,
       `Platform: ${platform}`,
       `Google Calendar: ${statusQuery.isPending ? "checking" : connection?.connected ? "connected" : (connection?.state ?? "not connected")}`,
-      `Error reporting: ${sentryStatus === null ? "checking" : !sentryStatus.configured ? "not configured" : sentryStatus.initialized ? "active" : "configured, not initialised"} (release: ${sentryConfig.release ?? "not set"})`,
+      `Error reporting: ${telemetryStatus === null ? "checking" : !telemetryStatus.configured ? "not configured" : telemetryStatus.initialized ? "active" : "configured, not initialised"} (release: ${posthogConfig.release ?? "not set"})`,
       `File cleanup sweep: ${cleanupQuery.data ? `${cleanupQuery.data.active ? "active" : "paused"}${cleanupQuery.data.lastRunAt ? `, last ran ${cleanupQuery.data.lastRunAt}` : ""}` : "not scheduled"} (last status: ${cleanupQuery.data?.lastStatus ?? "unknown"})`,
       `Passkeys in this browser: ${typeof window !== "undefined" && "PublicKeyCredential" in window ? "supported" : "not supported"}`,
     ]
@@ -590,11 +590,11 @@ export function AdministrationTab() {
                       : "Not connected"}
             </ValueRow>
             <ValueRow label="Error reporting">
-              {sentryStatus === null
+              {telemetryStatus === null
                 ? "Checking…"
-                : !sentryStatus.configured
+                : !telemetryStatus.configured
                   ? "Not configured"
-                  : sentryStatus.initialized
+                  : telemetryStatus.initialized
                     ? "Active"
                     : "Configured (not initialised)"}
             </ValueRow>
@@ -610,7 +610,7 @@ export function AdministrationTab() {
                     }`}
             </ValueRow>
             <ValueRow label="Reporting release">
-              {sentryConfig.release ?? "Not set"}
+              {posthogConfig.release ?? "Not set"}
             </ValueRow>
             <ValueRow label="This browser">{platform}</ValueRow>
           </dl>
@@ -626,15 +626,15 @@ export function AdministrationTab() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!sentryStatus?.initialized || sendingTestEvent}
+                disabled={!telemetryStatus?.initialized || sendingTestEvent}
                 onClick={() => {
                   setSendingTestEvent(true)
                   setTestEventResult("")
-                  void sendSentryTestEvent()
+                  void sendTelemetryTestEvent()
                     .then((sent) =>
                       setTestEventResult(
                         sent
-                          ? "Test event sent — it should appear in Sentry within a minute. No patient or account data is included."
+                          ? "Test event sent — it should appear in PostHog error tracking within a minute. No patient or account data is included."
                           : "Reporting is not initialised on this device.",
                       ),
                     )

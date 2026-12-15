@@ -1,5 +1,10 @@
 import type { PostHogInterface } from "posthog-js"
 import { posthogConfig } from "../../shared/config/env.ts"
+import { scrubText } from "../observability-scrub.ts"
+import {
+  UI_ERROR_EVENT,
+  type UiErrorEventDetail,
+} from "../../shared/lib/telemetry-emit.ts"
 import {
   sanitizeTelemetryProperties,
   type TelemetryEventMap,
@@ -94,6 +99,11 @@ function ensureClient(): Promise<PostHogInterface | null> {
           for (const key of Object.keys(properties)) {
             if (key.startsWith("$geoip_")) delete properties[key]
           }
+          if (typeof properties.$exception_message === "string") {
+            properties.$exception_message = scrubText(
+              properties.$exception_message,
+            )
+          }
           if (typeof properties.$pathname === "string") {
             properties.$pathname = normalizeTelemetryRoute(properties.$pathname)
           }
@@ -107,6 +117,7 @@ function ensureClient(): Promise<PostHogInterface | null> {
       })
       posthog.register(superProperties())
       client = posthog
+      installGlobalErrorHandlers()
       if (import.meta.env.DEV) {
         // Development-only transmission proof for the foundation
         // verification; production builds never auto-fire this.
@@ -161,30 +172,152 @@ export async function captureTelemetry<E extends TelemetryEventName>(
   }
 }
 
-export type TelemetryErrorSource = "appointments" | "files" | "global"
+export type TelemetryErrorSource =
+  | "appointments"
+  | "files"
+  | "auth"
+  | "google"
+  | "global"
+
+const ERROR_NAME_PATTERN = /^[A-Za-z0-9_. -]{1,80}$/
+const DIAGNOSTIC_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i
+const URL_IN_TEXT_PATTERN = /https?:\/\/\S+/g
+const URL_ORIGIN_PATTERN = /https?:\/\/[^/\s]+/g
 
 /**
- * Manual exception capture into PostHog (secondary to Sentry, which
- * remains the primary error pipeline). Automatic exception capture
+ * Build a capture-safe copy of an error: message scrubbed for
+ * phone/email/OP patterns with full URLs collapsed, name allowlisted,
+ * stack scrubbed with only the URL origin stripped (frame paths must
+ * survive for source-map symbolication). The original error — and
+ * any `cause` chain hanging off it — is never attached.
+ */
+export function sanitizeTelemetryError(error: unknown): Error {
+  const rawMessage =
+    error instanceof Error ? error.message : String(error ?? "Unknown error")
+  const cleanMessage =
+    scrubText(rawMessage).replace(URL_IN_TEXT_PATTERN, "[url]").slice(0, 500) ||
+    "Unknown error"
+  const clean = new Error(cleanMessage)
+  const rawName = error instanceof Error ? error.name : "Error"
+  clean.name = ERROR_NAME_PATTERN.test(rawName) ? rawName : "Error"
+  if (error instanceof Error && typeof error.stack === "string") {
+    clean.stack = scrubText(error.stack).replace(URL_ORIGIN_PATTERN, "")
+  }
+  return clean
+}
+
+export interface TelemetryErrorExtra {
+  /** Correlation id also shown in the user-facing diagnostic report. */
+  diagnostic_id?: string
+}
+
+/**
+ * Manual exception capture into PostHog (secondary to Sentry during
+ * the Phase 2 migration, then primary). Automatic exception capture
  * stays off; callers opt in per call site with an approved source
- * tag. Error message/stack are PostHog's own capture fields — pass
- * only errors already known to be free of clinical payloads.
+ * tag. Only the sanitized copy above leaves the device.
  */
 export async function captureTelemetryError(
   error: unknown,
   source: TelemetryErrorSource,
+  extra?: TelemetryErrorExtra,
 ): Promise<void> {
   try {
     const posthog = await ensureClient()
     if (!posthog) return
-    const normalized =
-      error instanceof Error ? error : new Error(String(error))
-    posthog.captureException(normalized, { source })
+    const properties: Record<string, string> = { source }
+    if (
+      extra?.diagnostic_id &&
+      DIAGNOSTIC_ID_PATTERN.test(extra.diagnostic_id)
+    ) {
+      properties.diagnostic_id = extra.diagnostic_id
+    }
+    posthog.captureException(sanitizeTelemetryError(error), properties)
   } catch (parseError) {
     if (import.meta.env.DEV) {
       console.warn("[telemetry] exception capture failed", parseError)
     }
   }
+}
+
+const FEATURE_SOURCE_MAP: Record<string, TelemetryErrorSource> = {
+  calendar: "appointments",
+  appointments: "appointments",
+  upload: "files",
+  files: "files",
+  auth: "auth",
+  google: "google",
+}
+
+/**
+ * Bridge with the same signature the Sentry client exposed
+ * (`captureHandledError(error, feature)`), so feature API layers
+ * keep one call site across the provider migration.
+ */
+export function captureHandledError(error: unknown, feature: string): void {
+  const source = FEATURE_SOURCE_MAP[feature] ?? "global"
+  void captureTelemetryError(error, source)
+}
+
+/** Capability-only status for the admin diagnostics screen. */
+export function getTelemetryStatus(): {
+  configured: boolean
+  initialized: boolean
+} {
+  return { configured: Boolean(posthogConfig.key), initialized: client !== null }
+}
+
+/** Send one generic synthetic test event (no patient/account data). */
+export async function captureTestEvent(): Promise<boolean> {
+  const posthog = await ensureClient()
+  if (!posthog) return false
+  await captureTelemetryError(
+    new Error("Synthetic telemetry test event (no patient data)"),
+    "global",
+  )
+  return true
+}
+
+const IGNORED_ERROR_PATTERN =
+  /ResizeObserver loop|ChunkLoadError|Failed to fetch dynamically imported module|^AbortError/i
+
+let globalHandlersInstalled = false
+
+/**
+ * Controlled global capture (deliberately NOT the SDK's exception
+ * autocapture): our own window handlers feed the same sanitizer as
+ * manual captures, so nothing reaches PostHog unscrubbed. Deploy-
+ * skew chunk failures are ignored here too — the in-app update
+ * prompt owns that path.
+ */
+function installGlobalErrorHandlers(): void {
+  if (globalHandlersInstalled || typeof window === "undefined") return
+  globalHandlersInstalled = true
+  window.addEventListener("error", (event) => {
+    const message =
+      event.error instanceof Error
+        ? event.error.message
+        : String(event.message ?? "")
+    if (IGNORED_ERROR_PATTERN.test(message)) return
+    void captureTelemetryError(
+      event.error ?? new Error(message || "Unknown error"),
+      "global",
+    )
+  })
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason: unknown = event.reason
+    const message =
+      reason instanceof Error ? reason.message : String(reason ?? "")
+    if (IGNORED_ERROR_PATTERN.test(message)) return
+    void captureTelemetryError(reason, "global")
+  })
+  window.addEventListener(UI_ERROR_EVENT, (event) => {
+    const detail = (event as CustomEvent<UiErrorEventDetail>).detail
+    if (!detail) return
+    void captureTelemetryError(detail.error, "global", {
+      diagnostic_id: detail.diagnosticId,
+    })
+  })
 }
 
 /**

@@ -221,16 +221,26 @@ export function decideTunnelForward(input: {
   token: string | null
   expectedToken: string | undefined
 }): TunnelDecision {
+  // Reject dot segments outright: the upstream URL is built with
+  // the URL constructor, which would resolve "/flags/../x" past
+  // the allowlist prefixes below.
+  if (input.pathname.split("/").some((segment) => segment === "." || segment === "..")) {
+    return { action: "reject", status: 400, error: "Invalid path." }
+  }
   if (input.method === "GET") {
     // Read-only SDK config endpoints (remote config + feature flags).
     // These carry no body and no credentials beyond the public
     // project token; forwarding them keeps the SDK fully functional
-    // through the tunnel instead of degrading to defaults.
+    // through the tunnel instead of degrading to defaults. Prefixes
+    // require a path boundary ("/flags" alone or "/flags/…").
+    const { pathname } = input
     if (
-      input.pathname.startsWith("/flags") ||
-      input.pathname.startsWith("/array/") ||
-      input.pathname.startsWith("/static/") ||
-      input.pathname.startsWith("/api/surveys")
+      pathname === "/flags" ||
+      pathname.startsWith("/flags/") ||
+      pathname.startsWith("/array/") ||
+      pathname.startsWith("/static/") ||
+      pathname === "/api/surveys" ||
+      pathname.startsWith("/api/surveys/")
     ) {
       return { action: "forward", upstreamPath: input.pathname, method: "GET" }
     }

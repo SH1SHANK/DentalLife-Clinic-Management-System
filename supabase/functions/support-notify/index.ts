@@ -15,9 +15,10 @@ import { captureEdgeCustomEvent } from "../_shared/posthog.ts"
  * Auth: shared-secret header `x-webhook-secret` (vault-sourced in
  * the DB trigger, matched against the SUPPORT_WEBHOOK_SECRET Edge
  * secret). Deployed with verify_jwt=false because the caller is
- * Postgres, not a user session. Unconfigured (no secret / no mail
- * keys) is a safe no-op returning 200 {configured:false} — triage
- * continues in the Supabase dashboard.
+ * Postgres, not a user session. Fail-closed: an absent/mismatched
+ * secret returns 401; with valid auth but no mail keys configured
+ * it returns 200 {ok:true, notified:false} — triage continues in
+ * the Supabase dashboard either way.
  *
  * Private support content stays in Supabase: messages are emailed
  * only to the developer address, never to analytics or GitHub.

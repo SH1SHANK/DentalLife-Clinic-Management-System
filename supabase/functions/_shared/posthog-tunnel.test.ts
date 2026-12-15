@@ -114,6 +114,26 @@ Deno.test("tunnel forwards POST flags evaluation", () => {
   assertEquals(decision.action, "forward")
 })
 
+Deno.test("tunnel rejects dot-segment GET paths and non-boundary prefixes", () => {
+  const base = { method: "GET", bodyBytes: 0, token: null, expectedToken: TOKEN }
+  assertEquals(
+    decideTunnelForward({ ...base, pathname: "/flags/../i/v0/e" }).action,
+    "reject",
+  )
+  assertEquals(
+    decideTunnelForward({ ...base, pathname: "/static/../admin" }).action,
+    "reject",
+  )
+  assertEquals(
+    decideTunnelForward({ ...base, pathname: "/flagsfoo" }).action,
+    "reject",
+  )
+  assertEquals(
+    decideTunnelForward({ ...base, pathname: "/flags" }).action,
+    "forward",
+  )
+})
+
 Deno.test("tunnel forwards POST logs ingestion", () => {
   const decision = decideTunnelForward({
     method: "POST",

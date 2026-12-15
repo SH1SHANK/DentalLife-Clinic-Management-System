@@ -82,15 +82,26 @@ Deno.serve((request) =>
     )
     const query = new URL(request.url).search
     if (query) upstreamUrl.search = query
-    // Forward the SDK's headers ( notably its flags authorization)
-    // minus hop-by-hop/Host; the body is forwarded byte-identical.
+    // Forward only the headers the SDK ingestion/config calls
+    // need (flags authorization, gzip content-encoding, conditional
+    // revalidation); everything else (cookies, gateway apikey, …)
+    // stays at the tunnel. The body is forwarded byte-identical.
+    const FORWARDED_HEADERS: ReadonlySet<string> = new Set([
+      "accept",
+      "accept-language",
+      "authorization",
+      "cache-control",
+      "content-encoding",
+      "content-type",
+      "if-modified-since",
+      "if-none-match",
+      "user-agent",
+    ])
     const forwardHeaders = new Headers()
     for (const [key, value] of request.headers) {
-      const lower = key.toLowerCase()
-      if (lower === "host" || lower === "content-length" || lower === "connection") {
-        continue
+      if (FORWARDED_HEADERS.has(key.toLowerCase())) {
+        forwardHeaders.set(key, value)
       }
-      forwardHeaders.set(key, value)
     }
     if (!forwardHeaders.has("content-type")) {
       forwardHeaders.set("content-type", "application/json")

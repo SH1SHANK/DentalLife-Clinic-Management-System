@@ -20,6 +20,10 @@
 const PHONE_PATTERN = /\+?\d[\d\s-]{8,}\d/g
 const EMAIL_PATTERN = /[\w.+-]+@[\w-]+\.[\w.]+/g
 const OP_PATTERN = /\b\d{4}-\d{4}\b/g
+const UUID_PATTERN =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g
+const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._-]{10,}/gi
 const URL_PATTERN = /https?:\/\/\S+/g
 const FUNCTION_SLUG_PATTERN = /^\/functions\/v1\/([a-z0-9-]+)/i
 
@@ -29,9 +33,13 @@ const isolateDistinctId =
     : `edge-${Date.now()}`
 
 function scrub(value: string): string {
+  // Identifiers/tokens first (see browser scrubber parity note).
   return value
-    .replace(PHONE_PATTERN, "[phone]")
+    .replace(UUID_PATTERN, "[id]")
+    .replace(JWT_PATTERN, "[token]")
+    .replace(BEARER_PATTERN, "Bearer [token]")
     .replace(EMAIL_PATTERN, "[email]")
+    .replace(PHONE_PATTERN, "[phone]")
     .replace(OP_PATTERN, "[op]")
     .replace(URL_PATTERN, "[url]")
 }

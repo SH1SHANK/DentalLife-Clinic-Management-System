@@ -15,6 +15,7 @@ import {
 import { signInSchema, type SignInValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
 import { isEmbeddedBrowserNow } from "@/shared/lib/embedded-browser"
+import { captureEvent, logEvent } from "@/shared/lib/analytics"
 import { AuthFeedback } from "./AuthFeedback"
 import { GoogleSignInButton } from "./GoogleSignInButton"
 
@@ -47,13 +48,18 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
       try {
         const res = await signInWithEmail(values.email, values.password)
         if (!res.ok) {
+          logEvent("warn", "sign-in rejected", { method: "password" })
           setFormError(res.message)
           // Never retain a rejected password in the form; the email (not
           // sensitive) stays for correction.
           signInForm.setValue("password", "")
           signInForm.setFocus("password")
+        } else {
+          captureEvent("user_signed_in", { method: "password" })
+          logEvent("info", "sign-in succeeded", { method: "password" })
         }
       } catch {
+        logEvent("error", "sign-in failed: authentication service unreachable", { method: "password" })
         setFormError(
           "Unable to reach the authentication service. Check your connection and try again.",
         )
@@ -105,6 +111,9 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
       const res = await signInWithPasskey()
       if (!res.ok) {
         setFormError(res.message)
+      } else {
+        captureEvent("user_signed_in", { method: "passkey" })
+        logEvent("info", "sign-in succeeded", { method: "passkey" })
       }
     } catch {
       setFormError("Unable to sign in with passkey. Please try again.")

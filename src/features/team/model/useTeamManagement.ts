@@ -5,6 +5,7 @@ import type { MemberAction, UseAuthResult } from "@/features/auth"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { classifyError } from "@/shared/lib/errors"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
+import { captureEvent } from "@/shared/lib/analytics"
 import {
   loadTeamDirectory,
   manageStaffMember,
@@ -150,9 +151,11 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
             accessRequestId: request.id,
           })
           setShareInvitation({ result, recipientName: request.full_name })
+          captureEvent("access_request_reviewed", { decision: "approved", role: approveRole })
           return `Approved ${request.full_name} — share the onboarding invitation link to finish setup.`
         }
         await rejectAccessRequest(request.id)
+        captureEvent("access_request_reviewed", { decision: "rejected" })
         return `Rejected access request for ${request.full_name}.`
       }, "Could not confirm this request. Review its status, then retry if still pending.")
       return
@@ -166,6 +169,7 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
     }
     await mutate("action", async () => {
       await manageStaffMember(action.type, member.id)
+      captureEvent("team_member_action_taken", { action: action.type })
       const labels = {
         deactivate: `Deactivated ${member.full_name}.`,
         reactivate: `Reactivated ${member.full_name}.`,
@@ -182,6 +186,7 @@ export function useTeamManagement({ can, canManage, state: authState }: UseAuthR
     setBusy("invite")
     try {
       const result = await trackCriticalOperation("admin-operation", () => createInvitation(params))
+      captureEvent("team_invitation_created", { role: params.role })
       toast.success(`Invitation created — share the link with ${params.email}.`)
       await refreshInvitations()
       return result

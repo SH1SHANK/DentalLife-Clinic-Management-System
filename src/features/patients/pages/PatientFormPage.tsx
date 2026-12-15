@@ -33,6 +33,7 @@ import {
 import { getPhoneForForm } from "@/shared/lib/phone"
 import { classifyError } from "@/shared/lib/error-kind"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
+import { captureEvent } from "@/shared/lib/analytics"
 import { ConfirmDialog, FormSection } from "@/shared/ui/composites"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Badge } from "@/shared/ui/primitives/badge"
@@ -504,6 +505,11 @@ export function PatientFormPage() {
         // Non-critical cleanup.
       }
 
+      captureEvent(isNew ? "patient_registered" : "patient_updated", {
+        treatment_count: treatments.length,
+        staged_file_count: staged.files.length,
+      })
+
       let uploadFailed = 0
       const stagedSnapshot = staged.files
       if (stagedSnapshot.length > 0) {
@@ -512,6 +518,10 @@ export function PatientFormPage() {
           () => uploadPatientFileBatch(patientId, stagedSnapshot, applyProgress, (localId) => staged.signalFor(localId)),
         )
         uploadFailed = uploads.failed
+        captureEvent("patient_files_uploaded", {
+          succeeded: uploads.succeeded,
+          failed: uploads.failed,
+        })
       }
 
       if (uploadFailed > 0) {
@@ -646,6 +656,7 @@ export function PatientFormPage() {
         notifyError(outcome.message || "Could not archive the patient.")
         return
       }
+      captureEvent("patient_archived")
       allowLeave()
       setRevision(outcome.revision)
       setArchiveOpen(false)
@@ -743,6 +754,10 @@ export function PatientFormPage() {
       const result = await trackCriticalOperation("clinical-file-upload", () =>
         uploadPatientFileBatch(targetPatientId, items, applyProgress, signalFor),
       )
+      captureEvent("patient_files_uploaded", {
+        succeeded: result.succeeded,
+        failed: result.failed,
+      })
       if (result.succeeded > 0) await refreshFiles()
       return result
     },

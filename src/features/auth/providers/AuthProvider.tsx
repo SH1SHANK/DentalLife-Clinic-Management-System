@@ -1,4 +1,5 @@
 import * as React from "react"
+import posthog from "posthog-js"
 import { isSupabaseConfigured } from "../../../shared/config/env.ts"
 import {
   resolveClinicAccess,
@@ -39,6 +40,28 @@ function blockedReason(access: ClinicAccessState | null): BlockedAccessReason {
   return "unauthorized"
 }
 
+// PostHog is only initialized when a token is configured (see main.tsx), so
+// every call is guarded by `__loaded`. The distinct id is the Supabase user id;
+// email/name/role are person properties, never event properties.
+let identifiedUserId: string | null = null
+
+function identifyPostHogUser(userId: string, access: ActiveAccess) {
+  if (!posthog.__loaded || identifiedUserId === userId) return
+  if (identifiedUserId) posthog.reset()
+  posthog.identify(userId, {
+    ...(access.email ? { email: access.email } : {}),
+    ...(access.fullName ? { name: access.fullName } : {}),
+    role: access.role,
+  })
+  identifiedUserId = userId
+}
+
+function resetPostHogUser() {
+  if (!identifiedUserId) return
+  identifiedUserId = null
+  if (posthog.__loaded) posthog.reset()
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<AuthState>(() =>
     isSupabaseConfigured ? { status: "initializing" } : { status: "signed_out" }
@@ -67,12 +90,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     function publish(next: AuthState) {
       if (next.status === "ready") {
         lastReadyUserId = next.userId
+        identifyPostHogUser(next.userId, next.access)
       } else if (
         next.status === "blocked" ||
         next.status === "recovery" ||
         (next.status === "signed_out" && next.reason !== "expired")
       ) {
         lastReadyUserId = null
+        resetPostHogUser()
       }
       current = next
       setState(next)
@@ -350,6 +375,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         publish({ status: "initializing" })
         try {
           await signOutAuth()
+          // Captured before the signed_out publish below resets the PostHog identity.
+          if (previous.status === "ready" && posthog.__loaded) posthog.capture("user_signed_out")
           if (disposed || generation !== id) return
           session = null
           publish({ status: "signed_out" })

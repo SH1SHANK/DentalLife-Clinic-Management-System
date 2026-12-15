@@ -23,6 +23,20 @@ const sentryRelease =
     ? import.meta.env.VITE_SENTRY_RELEASE.trim()
     : undefined
 
+const posthogToken =
+  typeof import.meta.env?.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN === "string"
+    ? import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN.trim()
+    : undefined
+const posthogHost =
+  typeof import.meta.env?.VITE_PUBLIC_POSTHOG_HOST === "string"
+    ? import.meta.env.VITE_PUBLIC_POSTHOG_HOST.trim()
+    : undefined
+
+export const posthogConfig = {
+  token: posthogToken || undefined,
+  host: posthogHost || undefined,
+}
+
 const appBuildId =
   typeof import.meta.env?.VITE_APP_BUILD_ID === "string"
     ? import.meta.env.VITE_APP_BUILD_ID.trim()

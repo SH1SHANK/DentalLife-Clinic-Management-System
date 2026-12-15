@@ -11,6 +11,7 @@ import { submitAccessRequest } from "@/features/team"
 import { requestAccessSchema, type RequestAccessValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
 import { AuthFeedback } from "./AuthFeedback"
+import { captureEvent } from "@/shared/lib/analytics"
 
 /**
  * Password-free access request (Pass II overhaul). Credentials are created
@@ -45,6 +46,10 @@ export function RequestAccessForm({ email, onBack }: { email: string; onBack: (e
         message: values.message,
       })
       setSubmitted(true)
+      captureEvent("access_requested", {
+        has_designation: Boolean(values.designation?.trim()),
+        has_message: Boolean(values.message?.trim()),
+      })
     } catch (err) {
       // Rate-limit and validation outcomes carry user-safe messages from
       // the RPC contract; transport failures stay generic.

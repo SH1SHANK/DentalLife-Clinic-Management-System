@@ -14,6 +14,7 @@ import {
   parseTimeToMinutes,
 } from "../../../shared/lib/date.ts"
 import { supabase } from "../../../infrastructure/supabase/client.ts"
+import { captureEvent } from "../../../shared/lib/analytics.ts"
 
 export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show"
 export type InvitationStatus = "not_sent" | "pending" | "sent" | "failed" | "cancelled"
@@ -535,6 +536,7 @@ export async function transitionAppointmentStatus(
       message: STALE_APPOINTMENT_MSG,
     }
   }
+  captureEvent("appointment_status_changed", { to_status: status })
   return {
     ok: true,
     invitationFailed: status === "cancelled" && await invitationFailed(data, adapter),

@@ -20,6 +20,7 @@ import { Input } from "@/shared/ui/primitives/input"
 import { useAuth } from "../providers/auth-context.ts"
 import { signInWithEmail, signInWithGoogle } from "../api/auth.ts"
 import { acceptInvitation, signUpForInvitation, validateInvitation } from "../api/invitations.ts"
+import { captureEvent } from "@/shared/lib/analytics"
 import { AuthShell } from "../components/AuthShell"
 import { AuthFeedback } from "../components/AuthFeedback"
 import { PasswordStrengthMeter } from "../components/PasswordStrength"
@@ -315,6 +316,7 @@ export function InviteAcceptPage() {
     setFormError(null)
     try {
       const { role } = await acceptInvitation(token)
+      captureEvent("invitation_accepted", { role })
       clearInviteToken()
       setAcceptedRole(role)
       await auth.refreshAccess().catch(() => undefined)

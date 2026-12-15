@@ -60,6 +60,7 @@ import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { useModEnterSubmit } from "@/shared/lib/keyboard"
 import { cn } from "@/shared/lib/utils"
+import { captureEvent } from "@/shared/lib/analytics"
 
 export interface AppointmentPatientOption {
   id: string
@@ -379,6 +380,10 @@ export function AppointmentDialog({
           notifySuccess(editingAppointment ? "Appointment updated." : "Appointment added.")
         }
       }
+      captureEvent(editingAppointment ? "appointment_updated" : "appointment_booked", {
+        has_reason: Boolean(reason.trim()),
+        invitation_failed: result.invitationFailed,
+      })
       justSavedRef.current = true
       onSaved({
         appointmentId: result.appointmentId ?? editingAppointment?.id ?? null,

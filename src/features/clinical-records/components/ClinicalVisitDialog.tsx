@@ -15,6 +15,7 @@ import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { notifySuccess } from "@/shared/lib/toast"
+import { captureEvent } from "@/shared/lib/analytics"
 import { useModEnterSubmit } from "@/shared/lib/keyboard"
 import {
   formatKolkataDateTime,
@@ -192,6 +193,12 @@ export function ClinicalVisitDialog({
             })
           : // Independent visit: no appointment is read or modified.
             await createVisitRecord({ patientId: patient.id, ...payload })
+      captureEvent("clinical_visit_recorded", {
+        has_appointment: Boolean(appointment || (associateUnresolved && unresolvedAppointment)),
+        is_retrospective: retrospective,
+        finalized: finalize,
+        follow_up_requested: mode === "followup",
+      })
       onSaved?.(visit)
       onOpenChange(false)
       if (mode === "followup" && onBookFollowUp) {

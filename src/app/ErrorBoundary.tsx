@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/primitives/button"
 import { ErrorPage } from "@/shared/ui/composites/error-page"
 import { classifyError } from "@/shared/lib/error-kind"
 import { ErrorBoundary as ReactErrorBoundary } from "react-error-boundary"
+import { reportUnhandledError } from "@/shared/lib/analytics"
 
 /**
  * Classified recovery screen for unexpected UI or route rendering
@@ -59,13 +60,13 @@ interface ErrorBoundaryProps {
  * Application-level error boundary (react-error-boundary, adopted 11.9 —
  * replaces a hand-written class boundary). Errors are classified for
  * copy/diagnostics only; raw errors can carry clinical context, so the
- * diagnostic report passes through the allowlist scrubber and nothing
- * is sent anywhere.
+ * diagnostic report passes through the allowlist scrubber and is never
+ * sent anywhere (exceptions are reported separately by reportUnhandledError).
  */
 export function ErrorBoundary({ children, onReset, onReload }: ErrorBoundaryProps) {
   return (
     <ReactErrorBoundary
-      onError={() => {}}
+      onError={reportUnhandledError}
       fallbackRender={({ error, resetErrorBoundary }) => (
         <AppErrorFallback
           error={error}

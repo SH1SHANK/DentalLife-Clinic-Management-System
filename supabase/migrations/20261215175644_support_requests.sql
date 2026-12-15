@@ -31,13 +31,15 @@ alter table public.support_requests enable row level security;
 -- Insert-only for app clients: an active staff member filing as
 -- themselves. No select/update/delete policies for authenticated
 -- (dashboard/service-role access only).
+drop policy if exists support_requests_insert on public.support_requests;
 create policy support_requests_insert on public.support_requests
   for insert to authenticated
   with check (staff_id = auth.uid() and internal.staff_role() is not null);
 
-create index support_requests_created_at_idx
+create index if not exists support_requests_created_at_idx
   on public.support_requests (created_at desc);
 
+drop trigger if exists support_requests_set_updated_at on public.support_requests;
 create trigger support_requests_set_updated_at
   before update on public.support_requests
   for each row execute function public.set_updated_at();
@@ -82,10 +84,12 @@ $$;
 
 -- (TG_OP is only available inside the function body, so insert and
 -- status-update get separate triggers.)
+drop trigger if exists support_requests_notify_insert on public.support_requests;
 create trigger support_requests_notify_insert
   after insert on public.support_requests
   for each row execute function public.notify_support_request();
 
+drop trigger if exists support_requests_notify_update on public.support_requests;
 create trigger support_requests_notify_update
   after update of status on public.support_requests
   for each row

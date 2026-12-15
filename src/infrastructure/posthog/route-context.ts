@@ -99,3 +99,39 @@ export function telemetryDeviceCategory(): TelemetryDeviceCategory {
   if (width < 1180 && coarsePointer) return "tablet"
   return "desktop"
 }
+
+export interface PageviewState {
+  path: string
+  at: number
+}
+
+/**
+ * Suppress duplicate pageviews for the same path fired in quick
+ * succession (StrictMode double effects in development, router +
+ * manual dispatch overlap). A later genuine return to the same
+ * path fires normally.
+ */
+export function shouldFirePageview(
+  last: PageviewState | null,
+  path: string,
+  now: number,
+): boolean {
+  if (!last) return true
+  return !(last.path === path && now - last.at < 2000)
+}
+
+const PUBLIC_ROUTE_TEMPLATES: ReadonlySet<string> = new Set([
+  "/",
+  "/home",
+  "/privacy",
+  "/terms",
+  "/invite/accept",
+  "/reset-password",
+])
+
+export type TelemetryRouteClass = "public" | "workspace"
+
+/** Privacy classification for web analytics (docs/POSTHOG.md). */
+export function telemetryRouteClass(template: string): TelemetryRouteClass {
+  return PUBLIC_ROUTE_TEMPLATES.has(template) ? "public" : "workspace"
+}

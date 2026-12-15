@@ -57,3 +57,50 @@ export function reportUiError(error: unknown): string {
   }
   return diagnosticId
 }
+
+export const TELEMETRY_EVENT = "dentallife:telemetry-event"
+export const ROUTE_VIEW_EVENT = "dentallife:route-view"
+export const PREFERENCE_CHANGED_EVENT = "dentallife:preference-changed"
+
+export interface TelemetryEventDetail {
+  name: string
+  props: Record<string, unknown>
+}
+
+/**
+ * Report a typed product-analytics event (see the registry in
+ * infrastructure/posthog/events.ts). Props are validated by the
+ * client-side allowlist sanitizer before capture — callers must
+ * still only pass approved enum/bucket values, never identifiers
+ * or free-form text.
+ */
+export function reportTelemetryEvent(
+  name: string,
+  props: Record<string, unknown>,
+): void {
+  try {
+    window.dispatchEvent(
+      new CustomEvent<TelemetryEventDetail>(TELEMETRY_EVENT, {
+        detail: { name, props },
+      }),
+    )
+  } catch {
+    // Reporting must never break the calling workflow.
+  }
+}
+
+/** Report a route view for web analytics (normalized downstream). */
+export function reportRouteView(pathname?: string): void {
+  try {
+    const path =
+      pathname ??
+      (typeof window !== "undefined" ? window.location.pathname : "/")
+    window.dispatchEvent(
+      new CustomEvent<{ pathname: string }>(ROUTE_VIEW_EVENT, {
+        detail: { pathname: path },
+      }),
+    )
+  } catch {
+    // Reporting must never break navigation.
+  }
+}

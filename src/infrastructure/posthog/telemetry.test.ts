@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { sanitizeTelemetryProperties } from "./events.ts"
+import {
+  sanitizeTelemetryProperties,
+  type TelemetryEventName,
+} from "./events.ts"
 import { rewritePosthogTunnelUrl } from "./client.ts"
 import {
   normalizeTelemetryRoute,
@@ -46,6 +49,49 @@ describe("sanitizeTelemetryProperties", () => {
         source: long,
       } as Record<string, unknown>),
     ).toEqual({})
+  })
+})
+
+describe("Phase 3 registry poison resistance", () => {
+  const poison = {
+    patientId: "patient-uuid",
+    patientName: "Real Person",
+    appointmentId: "appt-uuid",
+    searchTerm: "9398-2910",
+    reason: "free-form clinical note",
+    url: "https://clinic.example/patients/550e8400-e29b-41d4-a716-446655440000?token=x",
+    startedAt: "2026-12-15T10:00:00Z",
+    value: "x".repeat(250),
+  }
+
+  it("strips identifiers and free text from every family", () => {
+    const cases: Array<[TelemetryEventName, Record<string, unknown>, Record<string, unknown>]> = [
+      ["onboarding_started", { source: "replay", ...poison }, { source: "replay" }],
+      ["onboarding_step_completed", { step: 2, chapter: "role", ...poison }, { step: 2, chapter: "role" }],
+      ["onboarding_step_completed", { step: 9, chapter: "role" }, { chapter: "role" }],
+      ["onboarding_skipped", { at_step: 3, ...poison }, { at_step: 3 }],
+      ["onboarding_completed", { landing: "calendar", ...poison }, { landing: "calendar" }],
+      ["first_workspace_action_completed", { action: "visit", ...poison }, { action: "visit" }],
+      ["calendar_view_changed", { view: "month", ...poison }, { view: "month" }],
+      ["appointment_reschedule_completed", { via: "drag", ...poison }, { via: "drag" }],
+      ["appointment_resize_completed", { via: "drag", ...poison }, { via: "drag" }],
+      ["appointment_range_selected", { view: "week", ...poison }, { view: "week" }],
+      ["calendar_quick_action_used", { action: "start_visit", ...poison }, { action: "start_visit" }],
+      ["patient_search_performed", { result_bucket: "1_to_10", source: "directory", ...poison }, { result_bucket: "1_to_10", source: "directory" }],
+      ["patient_filter_applied", { filter: "upcoming", ...poison }, { filter: "upcoming" }],
+      ["visit_workflow_completed", { origin: "appointment", ...poison }, { origin: "appointment" }],
+      ["treatment_workflow_completed", { count_bucket: "multiple", ...poison }, { count_bucket: "multiple" }],
+      ["command_palette_used", { trigger: "shortcut", ...poison }, { trigger: "shortcut" }],
+      ["workspace_preference_changed", { ...poison, key: "theme", value: "dark" }, { key: "theme", value: "dark" }],
+      ["workspace_preference_changed", { key: "theme", value: "x".repeat(30) }, { key: "theme" }],
+      ["file_upload_completed", { input_source: "camera", outcome: "completed", ...poison }, { input_source: "camera", outcome: "completed" }],
+      ["file_input_source_selected", { input_source: "drop", ...poison }, { input_source: "drop" }],
+      ["support_request_submitted", { source: "access_request", ...poison }, { source: "access_request" }],
+      ["help_surface_opened", { surface: "shortcuts", ...poison }, { surface: "shortcuts" }],
+    ]
+    for (const [event, props, expected] of cases) {
+      expect(sanitizeTelemetryProperties(event, props), event).toEqual(expected)
+    }
   })
 })
 

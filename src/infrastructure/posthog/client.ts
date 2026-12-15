@@ -2,17 +2,25 @@ import type { PostHogInterface } from "posthog-js"
 import { posthogConfig } from "../../shared/config/env.ts"
 import { scrubText } from "../observability-scrub.ts"
 import {
+  PREFERENCE_CHANGED_EVENT,
+  ROUTE_VIEW_EVENT,
+  TELEMETRY_EVENT,
   UI_ERROR_EVENT,
+  type TelemetryEventDetail,
   type UiErrorEventDetail,
 } from "../../shared/lib/telemetry-emit.ts"
 import {
+  isTelemetryEventName,
   sanitizeTelemetryProperties,
   type TelemetryEventMap,
   type TelemetryEventName,
 } from "./events.ts"
 import {
   normalizeTelemetryRoute,
+  shouldFirePageview,
   telemetryDeviceCategory,
+  telemetryRouteClass,
+  type PageviewState,
 } from "./route-context.ts"
 
 /**
@@ -91,6 +99,17 @@ function ensureClient(): Promise<PostHogInterface | null> {
   if (readyPromise) return readyPromise
   readyPromise = (async (): Promise<PostHogInterface | null> => {
     if (initAttempted || import.meta.env.MODE === "test") return null
+    // Honor browser privacy signals: DNT / global privacy control
+    // means no telemetry at all (silent in every environment).
+    const gpc = (
+      navigator as Navigator & { doGlobalPrivacyControl?: boolean }
+    ).doGlobalPrivacyControl
+    if (
+      typeof navigator !== "undefined" &&
+      (navigator.doNotTrack === "1" || gpc === true)
+    ) {
+      return null
+    }
     const key = posthogConfig.key
     if (!key) {
       if (import.meta.env.DEV) {
@@ -108,8 +127,27 @@ function ensureClient(): Promise<PostHogInterface | null> {
         api_host: posthogConfig.host,
         autocapture: false,
         capture_pageview: false,
-        capture_pageleave: false,
+        // Manual $pageview captures (route-view listener) + leaves
+        // give session duration without SDK pageview duplication.
+        capture_pageleave: true,
         capture_exceptions: false,
+        // Web vitals only: numeric LCP/INP/CLS, no attribution (can
+        // name interaction targets), no network-timing events.
+        capture_performance: {
+          web_vitals: true,
+          web_vitals_allowed_metrics: ["LCP", "INP", "CLS"],
+          web_vitals_attribution: false,
+          network_timing: false,
+        },
+        property_denylist: [
+          "$current_url",
+          "$initial_current_url",
+          "$session_entry_url",
+          "$referrer",
+          "$initial_referrer",
+          "$session_entry_referrer",
+          "$raw_user_agent",
+        ],
         disable_session_recording: true,
         disable_surveys: true,
         rageclick: false,
@@ -350,6 +388,56 @@ function installGlobalErrorHandlers(): void {
       diagnostic_id: detail.diagnosticId,
     })
   })
+  window.addEventListener(TELEMETRY_EVENT, (event) => {
+    const detail = (event as CustomEvent<TelemetryEventDetail>).detail
+    if (!detail || !isTelemetryEventName(detail.name)) return
+    void captureTelemetry(
+      detail.name,
+      detail.props as TelemetryEventMap[typeof detail.name],
+    )
+  })
+  window.addEventListener(PREFERENCE_CHANGED_EVENT, (event) => {
+    const detail = (
+      event as CustomEvent<{ key: string; value: string }>
+    ).detail
+    if (!detail) return
+    void captureTelemetry("workspace_preference_changed", {
+      key: detail.key as never,
+      value: detail.value,
+    })
+  })
+  window.addEventListener(ROUTE_VIEW_EVENT, (event) => {
+    const detail = (event as CustomEvent<{ pathname: string }>).detail
+    if (!detail) return
+    void capturePageview(detail.pathname)
+  })
+}
+
+let lastPageview: PageviewState | null = null
+
+/**
+ * Manual $pageview for web analytics: normalized route template +
+ * privacy class only. The SDK attaches $pathname (normalized again
+ * in before_send) and strips $current_url there; no query strings
+ * or raw paths ever leave the client.
+ */
+async function capturePageview(pathname: string): Promise<void> {
+  try {
+    const now = Date.now()
+    if (!shouldFirePageview(lastPageview, pathname, now)) return
+    lastPageview = { path: pathname, at: now }
+    const posthog = await ensureClient()
+    if (!posthog) return
+    const template = normalizeTelemetryRoute(pathname)
+    posthog.capture("$pageview", {
+      route_template: template,
+      route_class: telemetryRouteClass(template),
+    })
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      console.warn("[telemetry] pageview capture failed", error)
+    }
+  }
 }
 
 /**

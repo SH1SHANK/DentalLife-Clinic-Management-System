@@ -3,10 +3,15 @@
  *
  * Privacy contract (docs/POSTHOG.md): app code may only send events
  * declared here, with only the declared properties, validated by
- * type/enum/length. Unapproved keys and invalid values are dropped
- * before capture — arbitrary objects are never scrubbed after the
- * fact. Trusted context (route template, device category) is added
- * by the client wrapper, never by callers.
+ * type/enum/length/range. Unapproved keys and invalid values are
+ * dropped before capture — arbitrary objects are never scrubbed
+ * after the fact. Trusted context (route template, device
+ * category) is added by the client wrapper, never by callers.
+ *
+ * Phase 3 taxonomy: every property is a coarse enum, a small
+ * integer, or a capped enum-like string. No patient/appointment/
+ * treatment identifiers, no search terms, no free-form text, no
+ * clinical values, no exact timestamps, no raw URLs — by schema.
  */
 
 export interface FoundationSyntheticCheckProps {
@@ -18,30 +23,217 @@ export interface FoundationSyntheticCheckProps {
   source: "phase1-verification"
 }
 
-/** Add new events here as they are approved; Phase 1 ships only this one. */
+export type OnboardingChapterName =
+  | "welcome"
+  | "connected_day"
+  | "role"
+  | "personalize"
+  | "drag"
+
 export interface TelemetryEventMap {
   foundation_synthetic_check: FoundationSyntheticCheckProps
+  onboarding_started: { source: "first_run" | "replay" }
+  onboarding_step_completed: {
+    step: number
+    chapter: OnboardingChapterName
+  }
+  onboarding_skipped: { at_step: number }
+  onboarding_completed: { landing: "today" | "patients" | "calendar" }
+  first_workspace_action_completed: {
+    action: "book" | "reschedule" | "visit" | "palette"
+  }
+  calendar_view_changed: { view: "day" | "week" | "month" | "agenda" }
+  appointment_reschedule_completed: { via: "drag" | "dialog" }
+  appointment_resize_completed: { via: "drag" }
+  appointment_range_selected: { view: "day" | "week" }
+  calendar_quick_action_used: {
+    action:
+      | "start_visit"
+      | "resolve"
+      | "view_details"
+      | "send_invitation"
+      | "book_followup"
+      | "reschedule"
+  }
+  patient_search_performed: {
+    result_bucket: "zero" | "1_to_10" | "11_plus"
+    source: "directory"
+  }
+  patient_filter_applied: {
+    filter: "all" | "recent" | "upcoming" | "active"
+  }
+  visit_workflow_completed: { origin: "new_visit" | "appointment" }
+  treatment_workflow_completed: { count_bucket: "one" | "multiple" }
+  command_palette_used: { trigger: "shortcut" | "button" }
+  workspace_preference_changed: {
+    key:
+      | "theme"
+      | "accent"
+      | "landingPage"
+      | "textSize"
+      | "density"
+      | "motion"
+      | "calendarView"
+    value: string
+  }
+  file_upload_completed: {
+    input_source: "camera" | "gallery" | "files" | "drop"
+    outcome: "completed" | "failed"
+  }
+  file_input_source_selected: {
+    input_source: "camera" | "gallery" | "files" | "drop"
+  }
+  support_request_submitted: { source: "access_request" }
+  help_surface_opened: { surface: "shortcuts" }
 }
 
 export type TelemetryEventName = keyof TelemetryEventMap
 
 type TelemetryPropValue = string | number | boolean
 
+interface TelemetryNumberRule {
+  readonly min: number
+  readonly max: number
+}
+
 interface TelemetryEventSchema {
   /** Property keys allowed for this event. Everything else is dropped. */
   readonly keys: readonly string[]
   /** String properties restricted to fixed enum values. */
   readonly enums: Readonly<Record<string, readonly string[]>>
+  /** Per-key maximum string length (default 200). */
+  readonly maxLengths?: Readonly<Record<string, number>>
+  /** Per-key integer range rules (value must be an integer in range). */
+  readonly numbers?: Readonly<Record<string, TelemetryNumberRule>>
 }
+
+const CALENDAR_VIEWS = ["day", "week", "month", "agenda"] as const
+const FILE_INPUT_SOURCES = ["camera", "gallery", "files", "drop"] as const
 
 const TELEMETRY_EVENT_SCHEMAS: Record<TelemetryEventName, TelemetryEventSchema> = {
   foundation_synthetic_check: {
     keys: ["source"],
     enums: { source: ["phase1-verification"] },
   },
+  onboarding_started: {
+    keys: ["source"],
+    enums: { source: ["first_run", "replay"] },
+  },
+  onboarding_step_completed: {
+    keys: ["step", "chapter"],
+    enums: {
+      chapter: ["welcome", "connected_day", "role", "personalize", "drag"],
+    },
+    numbers: { step: { min: 0, max: 4 } },
+  },
+  onboarding_skipped: {
+    keys: ["at_step"],
+    enums: {},
+    numbers: { at_step: { min: 0, max: 5 } },
+  },
+  onboarding_completed: {
+    keys: ["landing"],
+    enums: { landing: ["today", "patients", "calendar"] },
+  },
+  first_workspace_action_completed: {
+    keys: ["action"],
+    enums: { action: ["book", "reschedule", "visit", "palette"] },
+  },
+  calendar_view_changed: {
+    keys: ["view"],
+    enums: { view: CALENDAR_VIEWS },
+  },
+  appointment_reschedule_completed: {
+    keys: ["via"],
+    enums: { via: ["drag", "dialog"] },
+  },
+  appointment_resize_completed: {
+    keys: ["via"],
+    enums: { via: ["drag"] },
+  },
+  appointment_range_selected: {
+    keys: ["view"],
+    enums: { view: ["day", "week"] },
+  },
+  calendar_quick_action_used: {
+    keys: ["action"],
+    enums: {
+      action: [
+        "start_visit",
+        "resolve",
+        "view_details",
+        "send_invitation",
+        "book_followup",
+        "reschedule",
+      ],
+    },
+  },
+  patient_search_performed: {
+    keys: ["result_bucket", "source"],
+    enums: {
+      result_bucket: ["zero", "1_to_10", "11_plus"],
+      source: ["directory"],
+    },
+  },
+  patient_filter_applied: {
+    keys: ["filter"],
+    enums: { filter: ["all", "recent", "upcoming", "active"] },
+  },
+  visit_workflow_completed: {
+    keys: ["origin"],
+    enums: { origin: ["new_visit", "appointment"] },
+  },
+  treatment_workflow_completed: {
+    keys: ["count_bucket"],
+    enums: { count_bucket: ["one", "multiple"] },
+  },
+  command_palette_used: {
+    keys: ["trigger"],
+    enums: { trigger: ["shortcut", "button"] },
+  },
+  workspace_preference_changed: {
+    keys: ["key", "value"],
+    enums: {
+      key: [
+        "theme",
+        "accent",
+        "landingPage",
+        "textSize",
+        "density",
+        "motion",
+        "calendarView",
+      ],
+    },
+    maxLengths: { value: 24 },
+  },
+  file_upload_completed: {
+    keys: ["input_source", "outcome"],
+    enums: {
+      input_source: FILE_INPUT_SOURCES,
+      outcome: ["completed", "failed"],
+    },
+  },
+  file_input_source_selected: {
+    keys: ["input_source"],
+    enums: { input_source: FILE_INPUT_SOURCES },
+  },
+  support_request_submitted: {
+    keys: ["source"],
+    enums: { source: ["access_request"] },
+  },
+  help_surface_opened: {
+    keys: ["surface"],
+    enums: { surface: ["shortcuts"] },
+  },
 }
 
 const MAX_STRING_LENGTH = 200
+
+export function isTelemetryEventName(
+  name: string,
+): name is TelemetryEventName {
+  return Object.prototype.hasOwnProperty.call(TELEMETRY_EVENT_SCHEMAS, name)
+}
 
 function isTelemetryPropValue(value: unknown): value is TelemetryPropValue {
   if (typeof value === "boolean") return true
@@ -76,6 +268,23 @@ export function sanitizeTelemetryProperties(
     if (enumValues && (typeof value !== "string" || !enumValues.includes(value))) {
       dropped.push(key)
       continue
+    }
+    const maxLength = schema.maxLengths?.[key]
+    if (typeof value === "string" && maxLength !== undefined && value.length > maxLength) {
+      dropped.push(key)
+      continue
+    }
+    const numberRule = schema.numbers?.[key]
+    if (numberRule) {
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < numberRule.min ||
+        value > numberRule.max
+      ) {
+        dropped.push(key)
+        continue
+      }
     }
     clean[key] = value
   }

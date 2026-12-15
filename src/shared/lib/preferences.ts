@@ -1,4 +1,5 @@
 import * as React from "react"
+import { PREFERENCE_CHANGED_EVENT } from "./telemetry-emit.ts"
 
 /**
  * Unified personal workspace preferences (single source of truth).
@@ -255,6 +256,31 @@ export function getWorkspacePreferences(): WorkspacePreferences {
   return current ?? initWorkspacePreferences()
 }
 
+/**
+ * Notify the telemetry pipeline that a preference changed. Only
+ * enum-like string values (and null = "automatic") are forwarded;
+ * arrays/numbers/booleans stay local. The registry sanitizer is
+ * the second gate (unknown keys never capture).
+ */
+function dispatchPreferenceChanged(
+  key: keyof WorkspacePreferences,
+  value: WorkspacePreferences[keyof WorkspacePreferences],
+): void {
+  if (typeof window === "undefined") return
+  const serialized =
+    value === null ? "automatic" : typeof value === "string" ? value : null
+  if (serialized === null) return
+  try {
+    window.dispatchEvent(
+      new CustomEvent(PREFERENCE_CHANGED_EVENT, {
+        detail: { key, value: serialized },
+      }),
+    )
+  } catch {
+    // Telemetry must never break preference persistence.
+  }
+}
+
 export function setWorkspacePreference<K extends keyof WorkspacePreferences>(
   key: K,
   value: WorkspacePreferences[K],
@@ -265,6 +291,7 @@ export function setWorkspacePreference<K extends keyof WorkspacePreferences>(
   persist(current)
   applyWorkspacePreferences(current)
   notify()
+  dispatchPreferenceChanged(key, value)
 }
 
 export function setWorkspacePreferences(patch: Partial<WorkspacePreferences>): void {
@@ -275,6 +302,11 @@ export function setWorkspacePreferences(patch: Partial<WorkspacePreferences>): v
   persist(current)
   applyWorkspacePreferences(current)
   notify()
+  for (const key of Object.keys(patch) as Array<keyof WorkspacePreferences>) {
+    if (!Object.is(previous[key], next[key])) {
+      dispatchPreferenceChanged(key, next[key])
+    }
+  }
 }
 
 export function resetWorkspacePreferences(): void {
@@ -283,6 +315,11 @@ export function resetWorkspacePreferences(): void {
   persist(current)
   applyWorkspacePreferences(current)
   if (previous !== current) notify()
+  for (const key of Object.keys(current) as Array<keyof WorkspacePreferences>) {
+    if (!Object.is(previous[key], current[key])) {
+      dispatchPreferenceChanged(key, current[key])
+    }
+  }
 }
 
 function subscribe(listener: () => void): () => void {

@@ -161,6 +161,21 @@ function ensureClient(): Promise<PostHogInterface | null> {
           "$initial_referrer",
           "$session_entry_referrer",
           "$raw_user_agent",
+          // Server-enriched geo fields (raw IP is anonymized
+          // upstream; denylist is the remaining lever — see
+          // docs/POSTHOG.md Phase 8 verification).
+          "$geoip_accuracy_radius",
+          "$geoip_city_name",
+          "$geoip_continent_code",
+          "$geoip_continent_name",
+          "$geoip_country_code",
+          "$geoip_country_name",
+          "$geoip_latitude",
+          "$geoip_longitude",
+          "$geoip_postal_code",
+          "$geoip_subdivision_1_code",
+          "$geoip_subdivision_1_name",
+          "$geoip_time_zone",
         ],
         disable_session_recording: true,
         disable_surveys: false,

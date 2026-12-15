@@ -1,13 +1,17 @@
-import * as Sentry from "@sentry/deno"
-
 /**
- * Sentry initialization for Supabase Edge Functions (Deno SDK).
+ * Sentry initialization for Supabase Edge Functions (Deno SDK), loaded
+ * lazily and defensively.
  *
- * DSN comes from the SENTRY_DSN Edge secret; when unset (local dev,
- * tests) initialization is skipped and the capture helpers are no-ops,
- * so functions behave exactly as before. Call `initSentry()` once from
- * the shared request envelope (clinic-edge.ts), which every function
- * imports.
+ * The Deno SDK needs Node-compat/import-hook support that the
+ * Supabase Edge isolate does not provide: a static import crashed
+ * every function at boot in production (WORKER_ERROR on all routes,
+ * 2026-12-15). Observability must never take down clinical endpoints,
+ * so the SDK is dynamic-imported and ANY load/init failure simply
+ * leaves Sentry disabled — functions behave exactly as before.
+ *
+ * DSN comes from the SENTRY_DSN Edge secret; unset = disabled. Call
+ * `initSentry()` once from the shared request envelope
+ * (clinic-edge.ts), which every function imports.
  *
  * Privacy: `dataCollection` disables user info, cookies, headers,
  * bodies, query params and database operation data — clinical query
@@ -15,7 +19,21 @@ import * as Sentry from "@sentry/deno"
  * are domain responses handled by callers and are never captured here.
  */
 
-let initialized = false
+type SentryDeno = typeof import("@sentry/deno")
+
+let sdk: SentryDeno | null = null
+let loadPromise: Promise<SentryDeno | null> | null = null
+let initAttempted = false
+
+function loadSdk(): Promise<SentryDeno | null> {
+  loadPromise ??= import("@sentry/deno")
+    .then((m) => {
+      sdk = m
+      return m
+    })
+    .catch(() => null)
+  return loadPromise
+}
 
 function parseTracesSampleRate(): number {
   const raw = Deno.env.get("SENTRY_TRACES_SAMPLE_RATE")
@@ -25,39 +43,46 @@ function parseTracesSampleRate(): number {
 }
 
 export function initSentry(): void {
-  if (initialized) return
+  if (initAttempted) return
   const dsn = Deno.env.get("SENTRY_DSN")?.trim()
   if (!dsn) return
-  initialized = true
-  Sentry.init({
-    dsn,
-    environment: Deno.env.get("SENTRY_ENVIRONMENT")?.trim() || "production",
-    release: Deno.env.get("SENTRY_RELEASE")?.trim() || undefined,
-    tracesSampleRate: parseTracesSampleRate(),
-    dataCollection: {
-      userInfo: false,
-      cookies: false,
-      httpHeaders: false,
-      httpBodies: [],
-      urlQueryParams: false,
-      databaseQueryData: false,
-      graphQL: { document: false },
-      genAI: { inputs: false, outputs: false },
-    },
-    integrations: [
-      Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
-    ],
-  })
+  initAttempted = true
+  void loadSdk()
+    .then((Sentry) => {
+      if (!Sentry) return
+      Sentry.init({
+        dsn,
+        environment: Deno.env.get("SENTRY_ENVIRONMENT")?.trim() ||
+          "production",
+        release: Deno.env.get("SENTRY_RELEASE")?.trim() || undefined,
+        tracesSampleRate: parseTracesSampleRate(),
+        dataCollection: {
+          userInfo: false,
+          cookies: false,
+          httpHeaders: false,
+          httpBodies: [],
+          urlQueryParams: false,
+          databaseQueryData: false,
+          graphQL: { document: false },
+          genAI: { inputs: false, outputs: false },
+        },
+        integrations: [
+          Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
+        ],
+      })
+    })
+    .catch(() => undefined)
 }
 
 /**
  * Instrument a Supabase client created by the shared factories so auth
- * and database operations emit spans. No-op until initSentry() ran with
- * a DSN. Operation data (query filters, mutation bodies) is never sent.
+ * and database operations emit spans. No-op until the SDK loaded and
+ * initialized. Operation data (query filters, mutation bodies) is
+ * never sent.
  */
 export function instrumentSupabase<T>(client: T): T {
-  if (initialized) {
-    Sentry.instrumentSupabaseClient(client, { sendOperationData: false })
+  if (sdk && initAttempted) {
+    sdk.instrumentSupabaseClient(client, { sendOperationData: false })
   }
   return client
 }
@@ -65,10 +90,18 @@ export function instrumentSupabase<T>(client: T): T {
 /**
  * Capture an unexpected Edge error and flush before the response is
  * returned — the Edge runtime may freeze the isolate right after, so
- * fire-and-forget reporting could lose the event.
+ * fire-and-forget reporting could lose the event. Awaits the in-flight
+ * SDK load (started by initSentry) so early failures are still sent;
+ * any SDK failure is swallowed.
  */
 export async function captureEdgeError(error: unknown): Promise<void> {
-  if (!initialized) return
-  Sentry.captureException(error)
-  await Sentry.flush(2000).catch(() => undefined)
+  if (!initAttempted) return
+  const Sentry = sdk ?? (await loadSdk().catch(() => null))
+  if (!Sentry) return
+  try {
+    Sentry.captureException(error)
+    await Sentry.flush(2000).catch(() => undefined)
+  } catch {
+    // Reporting must never mask the real error response.
+  }
 }

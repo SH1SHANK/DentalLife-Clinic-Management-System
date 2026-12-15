@@ -96,7 +96,14 @@ export function OnboardingPage() {
   }
 
   const handleSkip = () => finishTour(landingPath())
-  const handleFinish = () => finishTour("/today")
+  const handleFinish = () => finishTour(landingPath())
+  const finishPath = landingPath()
+  const finishLabel =
+    finishPath === "/patients"
+      ? "Go to Patients"
+      : finishPath === "/calendar"
+        ? "Go to Calendar"
+        : "Go to Today"
   const handleOpenTeam = () => finishTour("/team")
   const goNext = () => setStep((current) => Math.min(5, current + 1))
   const goBack = () => setStep((current) => Math.max(0, current - 1))
@@ -127,7 +134,11 @@ export function OnboardingPage() {
         )
       default:
         return (
-          <CompletionChapter onFinish={handleFinish} onOpenTeam={handleOpenTeam} />
+          <CompletionChapter
+            onFinish={handleFinish}
+            onOpenTeam={handleOpenTeam}
+            primaryLabel={finishLabel}
+          />
         )
     }
   })()

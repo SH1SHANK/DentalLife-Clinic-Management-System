@@ -96,8 +96,11 @@ export function corsHeaders(request: Request): HeadersInit {
       origin && (allowed.includes(origin) || isDevOrigin)
         ? origin
         : (allowed[0] ?? ""),
+    // Includes tracing propagation headers (traceparent, baggage,
+    // sentry-trace) so instrumented clients can propagate traces to
+    // these functions without failing CORS preflight.
     "Access-Control-Allow-Headers":
-      "authorization, x-client-info, apikey, content-type, x-request-id, x-retry-count, traceparent, tracestate, baggage",
+      "authorization, x-client-info, apikey, content-type, x-request-id, x-retry-count, traceparent, tracestate, baggage, sentry-trace",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     Vary: "Origin",
   }

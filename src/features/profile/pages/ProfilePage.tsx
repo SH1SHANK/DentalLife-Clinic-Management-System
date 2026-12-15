@@ -1610,6 +1610,7 @@ function SecurityDevicesPanel({
     try {
       const res = await signOutEverywhere()
       if (!res.ok) notifyError(res.message)
+      else await signOut()
     } finally {
       setBusyAction(null)
     }

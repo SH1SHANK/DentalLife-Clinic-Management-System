@@ -868,6 +868,8 @@ export function CalendarPage() {
   // Resolve a pending post-save landing once the range containing the
   // saved date has settled: highlight if visible in the filtered data,
   // otherwise one compact toast whose action navigates + highlights.
+  // Settles against the appointments query (external system), so the
+  // decision lives in an effect rather than render.
   React.useEffect(() => {
     if (!pendingLanding) return
     // Do not decide against placeholder/pre-refetch data: while the range
@@ -908,12 +910,15 @@ export function CalendarPage() {
   }, [
     pendingLanding,
     appointmentsQuery.isFetching,
+    appointmentsQuery.isError,
+    authState.status,
     filteredAppointments,
     landOnAppointment,
   ])
 
   // One-shot highlight: scroll the confirmed appointment into view and
   // clear the highlight after ~2.5s. Motion respects reduced-motion.
+  // Timer/scroll synchronization with the rendered grid (external DOM).
   React.useEffect(() => {
     if (!highlightedAppointmentId) return
     const reducedMotion = window.matchMedia(

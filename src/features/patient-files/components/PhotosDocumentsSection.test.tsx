@@ -57,6 +57,29 @@ describe("PhotosDocumentsSection staging & deletion", () => {
     })
   })
 
+  test("device choice synchronously clicks the hidden file input", async () => {
+    const user = userEvent.setup()
+    render(<Harness />, { wrapper: TestProviders })
+
+    const input = document.getElementById(
+      "clinical-files-device-input",
+    ) as HTMLInputElement
+    expect(input).not.toBeNull()
+    const clickSpy = vi.spyOn(input, "click")
+
+    await user.click(
+      screen.getByRole("button", { name: /click to add clinical files/i }),
+    )
+    await user.click(
+      await screen.findByRole("button", { name: /upload from device/i }),
+    )
+
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    // The dialog stays open while the native picker is presented; it
+    // closes on picker return (window focus / input change).
+    expect(screen.getByRole("dialog")).toBeInTheDocument()
+  })
+
   test("prompts confirmation before deleting a saved file", async () => {
     const user = userEvent.setup()
     const onDelete = vi.fn(async () => true)

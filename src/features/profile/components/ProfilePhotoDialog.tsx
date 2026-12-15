@@ -264,6 +264,14 @@ export function ProfilePhotoDialog({
           ) : (
             <label
               htmlFor="profile-photo-input"
+              onClick={(event) => {
+                // Synchronous in-gesture activation. Plain label
+                // forwarding is cancelled by some browsers inside
+                // dialogs (focus-trap reacts to the activation click),
+                // which presented as "nothing happens" on tap.
+                event.preventDefault()
+                if (!uploading) fileInputRef.current?.click()
+              }}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault()

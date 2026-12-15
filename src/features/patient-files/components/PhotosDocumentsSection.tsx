@@ -276,17 +276,24 @@ function PhotosDocumentsSectionContent({
       <UploadChoiceDialog
         open={uploadChoiceOpen}
         onOpenChange={setUploadChoiceOpen}
-        deviceInputId="clinical-files-device-input"
-        cameraInputId="clinical-files-camera-input"
-        onLaunch={() => {
-          // The native picker takes focus; close the choice dialog when
-          // the window regains it (picker dismissed or file chosen — the
-          // input onChange/onCancel handlers also close it directly).
+        onPickDevice={() => {
+          // Synchronous in-gesture activation while the dialog stays
+          // open; close it when the picker returns focus (dismissed or
+          // chosen — input onChange also closes it directly).
           const onFocus = () => {
             setUploadChoiceOpen(false)
             window.removeEventListener("focus", onFocus)
           }
           window.addEventListener("focus", onFocus)
+          deviceInputRef.current?.click()
+        }}
+        onPickCamera={() => {
+          const onFocus = () => {
+            setUploadChoiceOpen(false)
+            window.removeEventListener("focus", onFocus)
+          }
+          window.addEventListener("focus", onFocus)
+          cameraInputRef.current?.click()
         }}
       />
 

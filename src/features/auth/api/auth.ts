@@ -172,6 +172,7 @@ export function isPasskeySupported(): boolean {
 
 export async function signInWithGoogle(
   redirectTo?: string,
+  oauthOptions?: { prompt?: string; loginHint?: string },
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   if (!supabase) {
     return { ok: false, message: "Authentication is not configured." }
@@ -184,9 +185,15 @@ export async function signInWithGoogle(
     (typeof window !== "undefined"
       ? `${window.location.origin}${landingPath}`
       : undefined)
+  const queryParams: Record<string, string> = {}
+  if (oauthOptions?.prompt) queryParams.prompt = oauthOptions.prompt
+  if (oauthOptions?.loginHint) queryParams.login_hint = oauthOptions.loginHint
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: target ? { redirectTo: target } : undefined,
+    options: {
+      ...(target ? { redirectTo: target } : {}),
+      ...(Object.keys(queryParams).length > 0 ? { queryParams } : {}),
+    },
   })
   if (error) {
     return { ok: false, message: mapAuthError(error.message, error.status) }

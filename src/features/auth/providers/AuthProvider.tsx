@@ -288,6 +288,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === "visible") onFocus()
     }
 
+    // Back/forward cache restores can resurrect a stale authenticated
+    // view after sign-out in another tab; re-validate on restore.
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) onFocus()
+    }
+
     actions.current = {
       refreshAccess,
       async completeRecovery() {
@@ -319,6 +325,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("focus", onFocus)
     document.addEventListener("visibilitychange", onVisibilityChange)
     window.addEventListener("storage", onStorage)
+    window.addEventListener("pageshow", onPageShow)
     return () => {
       disposed = true
       invalidate()
@@ -326,6 +333,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("focus", onFocus)
       document.removeEventListener("visibilitychange", onVisibilityChange)
       window.removeEventListener("storage", onStorage)
+      window.removeEventListener("pageshow", onPageShow)
       actions.current = null
     }
   }, [])

@@ -58,7 +58,7 @@ function pwaPlugin(): Plugin[] {
         // latin/latin-ext are precached (offline exotic glyphs fall back
         // to system fonts). Outfit ships just these two subsets already.
         'assets/manrope-latin*.woff2',
-        'assets/outfit-*.woff2',
+        'assets/outfit-latin-wght-normal-*.woff2',
         'index.html',
         'theme-init.js',
         'favicon.svg',

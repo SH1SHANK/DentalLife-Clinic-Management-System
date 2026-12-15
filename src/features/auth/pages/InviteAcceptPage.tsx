@@ -415,7 +415,7 @@ export function InviteAcceptPage() {
     // storage on return, keeping bearer tokens out of provider
     // authorize URLs and browser history.
     const target = `${window.location.origin}/invite/accept`
-    const result = await signInWithGoogle(target)
+    const result = await signInWithGoogle(target, { prompt: "select_account" })
     setBusy(false)
     if (!result.ok) setFormError(result.message)
   }

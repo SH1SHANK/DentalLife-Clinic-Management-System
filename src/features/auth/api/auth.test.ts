@@ -12,6 +12,7 @@ test("mapAuthError translates rate limits, invalid credentials, and bans", () =>
   assert.match(mapAuthError("Rate limit exceeded", 429), /Too many sign-in attempts/)
   assert.match(mapAuthError("Invalid login credentials"), /incorrect/)
   assert.match(mapAuthError("User is banned"), /deactivated/)
+  assert.match(mapAuthError("Session from the future"), /device date or time/)
 })
 
 test("an empty access RPC result returns an unlinked state", async () => {

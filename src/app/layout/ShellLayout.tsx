@@ -61,8 +61,10 @@ import { PatientCommandPalette } from "@/features/patients"
 import { prefetchRouteChunk } from "../RoutePages"
 import {
   canNativePrompt,
+  dismissInstallPrompt,
   onInstallAvailabilityChange,
   promptInstall,
+  shouldShowIosInstallHint,
 } from "@/shared/pwa/install"
 import {
   Dialog,
@@ -581,6 +583,7 @@ export function ShellLayout({
   const [, forceInstallCheck] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => onInstallAvailabilityChange(forceInstallCheck), [])
   const canInstallApp = canNativePrompt()
+  const showIosInstallHint = shouldShowIosInstallHint()
 
   const activeItemId =
     location.pathname === "/today" || location.pathname === "/overview"
@@ -699,7 +702,7 @@ export function ShellLayout({
           contentKey={location.pathname}
           brand={{
             name: "DentalLife",
-            description: "Hospital Management",
+            description: "Dental Clinic",
             logo: (
               <img
                 src="/brand-assets/logo-no-bg.webp"
@@ -899,6 +902,25 @@ export function ShellLayout({
                 <span className="flex-1">Install DentalLife</span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
               </button>
+            )}
+            {showIosInstallHint && (
+              <Link
+                to="/profile"
+                onClick={() => {
+                  setMoreOpen(false)
+                  dismissInstallPrompt()
+                }}
+                className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted"
+                >
+                  <Download className="size-[18px]" />
+                </span>
+                <span className="flex-1">Install DentalLife</span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+              </Link>
             )}
             <div className="mt-2 border-t border-border-subtle pt-2">
               <button

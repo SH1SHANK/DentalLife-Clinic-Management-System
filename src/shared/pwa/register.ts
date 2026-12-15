@@ -46,6 +46,20 @@ export function initPwa(): void {
   if (import.meta.env.DEV) return
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return
 
+  // Defer registration until after load + idle time so the precache
+  // install never competes with first-paint bandwidth. Update checks
+  // on focus (below) keep later deploys current regardless.
+  const schedule =
+    "requestIdleCallback" in window
+      ? () =>
+          window.requestIdleCallback(() => registerWorker(), { timeout: 4000 })
+      : () => window.setTimeout(registerWorker, 2000)
+  if (document.readyState === "complete") schedule()
+  else window.addEventListener("load", schedule, { once: true })
+}
+
+function registerWorker(): void {
+
   const hadController = Boolean(navigator.serviceWorker.controller)
   workbox = new Workbox("/sw.js")
 

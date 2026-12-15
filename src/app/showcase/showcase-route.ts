@@ -11,19 +11,21 @@ import type { RouteObject } from "react-router"
  * Vite from analyzing the runtime-only dev import. In development the route
  * registers normally.
  */
-const ShowcasePage = lazy(() =>
-  import(/* @vite-ignore */ "./ShowcasePage").then((m) => ({
-    default: m.ShowcasePage,
-  })),
-)
+function createShowcaseRoute(): RouteObject | null {
+  if (!import.meta.env.DEV) return null
+  const ShowcasePage = lazy(() =>
+    import(/* @vite-ignore */ "./ShowcasePage").then((m) => ({
+      default: m.ShowcasePage,
+    })),
+  )
+  return {
+    path: "/_showcase",
+    element: createElement(
+      Suspense,
+      { fallback: null },
+      createElement(ShowcasePage),
+    ),
+  }
+}
 
-export const showcaseRoute: RouteObject | null = import.meta.env.DEV
-  ? {
-      path: "/_showcase",
-      element: createElement(
-        Suspense,
-        { fallback: null },
-        createElement(ShowcasePage),
-      ),
-    }
-  : null
+export const showcaseRoute: RouteObject | null = createShowcaseRoute()

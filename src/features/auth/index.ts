@@ -23,4 +23,5 @@ export {
   signOutEverywhere,
   type PasskeyRecord,
 } from "./api/auth.ts"
+export { captureReturnTo, consumeReturnTo } from "./model/return-to.ts"
 export { PasswordStrengthMeter, type PasswordRequirement } from "./components/PasswordStrength.tsx"

@@ -47,7 +47,7 @@ import {
 import { Badge } from "@/shared/ui/primitives/badge"
 import { patientsKeys, patientsListPolicy, patientRecordPolicy } from "../api/query-keys"
 import { useAuth, type Capability } from "@/features/auth"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { formatKolkataDateTime } from "@/shared/lib/date"
 
@@ -293,6 +293,38 @@ export function PatientCommandPalette({
     if (query && queryStartedAtRef.current === null) queryStartedAtRef.current = Date.now()
     if (!query) queryStartedAtRef.current = null
   }, [query])
+
+  const queryClient = useQueryClient()
+  // Warm the patient index during idle time so the first palette open
+  // does not wait on the directory fetch.
+  React.useEffect(() => {
+    if (!canViewPatients || !isSupabaseConfigured) return
+    let cancelled = false
+    const run = () => {
+      if (cancelled) return
+      void queryClient.prefetchQuery({
+        queryKey: ["command-palette", "patient-index", identity],
+        queryFn: ({ signal }) => loadPalettePatientIndex(signal),
+        staleTime: 60_000,
+      })
+    }
+    const ricWindow = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (ricWindow.requestIdleCallback && ricWindow.cancelIdleCallback) {
+      const id = ricWindow.requestIdleCallback(run, { timeout: 4000 })
+      return () => {
+        cancelled = true
+        ricWindow.cancelIdleCallback?.(id)
+      }
+    }
+    const timer = window.setTimeout(run, 1500)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [canViewPatients, identity, queryClient])
 
   const indexQuery = useQuery({
     queryKey: ["command-palette", "patient-index", identity],

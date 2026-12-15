@@ -28,9 +28,47 @@ export function onInstallAvailabilityChange(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+const VISITS_KEY = "dentallife.install-visits"
+let visitCounted = false
+
+function countVisit(): void {
+  if (visitCounted) return
+  visitCounted = true
+  try {
+    const n = Number(localStorage.getItem(VISITS_KEY) ?? 0)
+    localStorage.setItem(VISITS_KEY, String(Number.isFinite(n) ? n + 1 : 1))
+  } catch {
+    // Storage unavailable: hint simply never triggers.
+  }
+}
+
+export function installVisitCount(): number {
+  try {
+    const n = Number(localStorage.getItem(VISITS_KEY) ?? 0)
+    return Number.isFinite(n) ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * iOS Safari has no install-prompt API and purges website storage
+ * after ~7 days unused, so suggest installing to the home screen
+ * from the second visit onward (until dismissed for 30 days).
+ */
+export function shouldShowIosInstallHint(): boolean {
+  return (
+    currentPlatform() === "ios" &&
+    !isStandalone() &&
+    installVisitCount() >= 2 &&
+    !isInstallDismissed()
+  )
+}
+
 /** Call once at startup (App effect). */
 export function initInstallCapture(): void {
   if (typeof window === "undefined") return
+  countVisit()
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault()
     deferred = event as BeforeInstallPromptEvent

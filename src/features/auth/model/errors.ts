@@ -19,6 +19,13 @@ export function mapAuthError(message: string, status?: number): string {
   if (normalized.includes("banned")) {
     return "This account has been deactivated. Contact the clinic administrator."
   }
+  if (
+    normalized.includes("from the future") ||
+    normalized.includes("clock") ||
+    normalized.includes("device time")
+  ) {
+    return "Your device date or time looks wrong. Check the clock, then try again."
+  }
   if (normalized.includes("network") || normalized.includes("fetch")) {
     return "Unable to reach the authentication service. Check your connection and try again."
   }

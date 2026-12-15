@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff, KeyRound } from "lucide-react"
 import { useForm } from "react-hook-form"
@@ -14,6 +14,7 @@ import {
 } from "../api/auth.ts"
 import { signInSchema, type SignInValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
+import { isEmbeddedBrowserNow } from "@/shared/lib/embedded-browser"
 import { AuthFeedback } from "./AuthFeedback"
 import { GoogleSignInButton } from "./GoogleSignInButton"
 
@@ -23,6 +24,9 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
   const [googleBusy, setGoogleBusy] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
   const passkeyAvailable = isPasskeySupported()
+  // Synchronous double-tap guard: state alone races before re-render.
+  const googleInFlightRef = useRef(false)
+  const [embeddedBrowser] = useState(() => isEmbeddedBrowserNow())
 
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
@@ -60,7 +64,8 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
   const isBusy = signInForm.formState.isSubmitting || googleBusy || passkeyBusy
 
   const handleGoogleSignIn = async () => {
-    if (isBusy) return
+    if (isBusy || googleInFlightRef.current) return
+    googleInFlightRef.current = true
     setFormError(null)
     if (!isSupabaseConfigured) {
       setFormError(authNotConfigured)
@@ -68,14 +73,20 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
     }
     setGoogleBusy(true)
     try {
-      const res = await signInWithGoogle()
+      const typedEmail = signInForm.getValues("email")?.trim()
+      const res = await signInWithGoogle(undefined, {
+        prompt: "select_account",
+        loginHint: typedEmail ? typedEmail : undefined,
+      })
       if (!res.ok) {
         setFormError(res.message)
         setGoogleBusy(false)
+        googleInFlightRef.current = false
       }
     } catch {
       setFormError("Unable to start Google sign-in. Please try again.")
       setGoogleBusy(false)
+      googleInFlightRef.current = false
     }
   }
 
@@ -204,6 +215,13 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
             <div className="grow border-t border-border" />
           </div>
 
+          {embeddedBrowser && (
+            <p role="note" className="text-sm leading-relaxed text-text-muted">
+              Google sign-in may not work inside this app's browser.
+              Open this page in your phone browser, or sign in with
+              email and password instead.
+            </p>
+          )}
           <div className="flex flex-col gap-2.5">
             <GoogleSignInButton
               label="Sign in with Google"

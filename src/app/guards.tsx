@@ -1,7 +1,10 @@
-import { Link, Outlet, useLocation } from "react-router"
+import { useEffect, useRef } from "react"
+import { Link, Outlet, useLocation, useNavigate } from "react-router"
 import {
   AccessStatusScreen,
   authCallbackError,
+  captureReturnTo,
+  consumeReturnTo,
   LoginCard,
   useAuth,
   type Capability,
@@ -16,13 +19,71 @@ export function FullPageLoading({ label = "Loading DentalLife…" }: { label?: s
   return <LoadingState variant="page" label={label} />
 }
 
+/**
+ * Static shell-shaped skeleton shown while the first access check is in
+ * flight — a returning user's check almost always succeeds, so mirror
+ * the app frame instead of a bare spinner. Decorative only.
+ */
+function ShellSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex h-dvh">
+      <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border bg-surface p-4 md:flex">
+        <div className="flex items-center gap-3">
+          <div className="size-8 rounded-md bg-muted motion-safe:animate-pulse" />
+          <div className="h-4 w-28 rounded bg-muted motion-safe:animate-pulse" />
+        </div>
+        <div className="mt-2 flex flex-col gap-2">
+          {["w-24", "w-32", "w-20", "w-28", "w-24"].map((w) => (
+            <div key={w} className={`h-9 ${w} rounded-md bg-muted/70 motion-safe:animate-pulse`} />
+          ))}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
+        <div className="h-12 rounded-lg bg-muted/70 motion-safe:animate-pulse" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {["a", "b", "c", "d"].map((k) => (
+            <div key={k} className="h-28 rounded-xl bg-muted/60 motion-safe:animate-pulse" />
+          ))}
+        </div>
+        <div className="h-40 rounded-xl bg-muted/50 motion-safe:animate-pulse" />
+      </div>
+      <span className="sr-only" role="status">Checking your clinic access…</span>
+    </div>
+  )
+}
+
 export function RequireAuthentication() {
   const { state, signOut, refreshAccess, completeRecovery } = useAuth()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+
+  // Remember the deep path a signed-out visitor was headed to, then
+  // return there after sign-in (Google OAuth lands on the configured
+  // landing page; password sign-in usually already sits on the path).
+  const capturedReturnToRef = useRef(false)
+  useEffect(() => {
+    if (state.status === "signed_out") {
+      if (captureReturnTo(pathname + search)) {
+        capturedReturnToRef.current = true
+      }
+    }
+  }, [state.status, pathname, search])
+  useEffect(() => {
+    if (state.status !== "ready") return
+    const ret = consumeReturnTo()
+    // Only honour a value captured during this mount's signed-out
+    // episode; a stale entry from an earlier load must never pull a
+    // fresh deep-link navigation back to the landing page.
+    if (ret && capturedReturnToRef.current && ret !== pathname + search) {
+      navigate(ret, { replace: true })
+    }
+    // Consume-once via storage clear; pathname intentionally excluded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status])
 
   switch (state.status) {
     case "initializing":
-      return <FullPageLoading label="Checking your clinic access…" />
+      return <ShellSkeleton />
     case "recovery":
       return (
         <LoginCard

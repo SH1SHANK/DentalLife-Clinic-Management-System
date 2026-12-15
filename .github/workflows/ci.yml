@@ -63,7 +63,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - uses: supabase/setup-cli@v1
+      - name: Install Supabase CLI (pinned to the config.jsonc-aware version)
+        run: npm install -g supabase@3.6.0
       - name: Start isolated local Supabase stack
         run: supabase start
       - name: Install WebKit browser

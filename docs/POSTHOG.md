@@ -499,6 +499,20 @@ created (single-clinic sample sizes cannot support them and
 interruptions around clinical work are a cost, not a benefit).
 Survey responses live in PostHog as aggregate ratings only.
 
+Verification notes: the support submit path was exercised
+end-to-end in production (synthetic row inserted through the
+app, structured `support_request_submitted` analytics landed,
+row deleted after). Two defects were found and fixed in
+verification: PostgREST needs explicit table GRANTs alongside
+RLS policies (now in migration `20261215182905`), and the CSP
+`script-src` must allow the tunnel origin for SDK extension
+scripts (web-vitals/surveys) to load at all. Web-vitals events
+could not be observed in the verification browser (background
+tabs produce no paint timings and its content blocker kills
+the extension script by filename); the tunnel serves the
+extension correctly (HTTP 200) and real visible browsers will
+report LCP/CLS/INP normally.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,

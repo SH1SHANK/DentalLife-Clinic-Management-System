@@ -40,6 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/primitives/select"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { hapticsSupported, isHapticsEnabled, setHapticsEnabled } from "@/shared/lib/haptics"
 import {
@@ -193,6 +194,79 @@ function initials(name: string): string {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("")
+}
+
+function ProfileSettingsGroupSkeleton({ rows }: { rows: number }) {
+  return (
+    <section className="rounded-xl border border-border bg-surface">
+      <div className="space-y-2 px-5 pt-4 pb-1">
+        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-4 w-72 max-w-full" />
+      </div>
+      <div className="divide-y divide-border-subtle px-5 pb-2">
+        {Array.from({ length: rows }).map((_, row) => (
+          <div key={row} className="flex items-center gap-3.5 py-3.5">
+            <Skeleton className="size-9 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3.5 w-64 max-w-full" />
+            </div>
+            <Skeleton className="h-8 w-20 shrink-0" />
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** Structural skeleton mirroring the identity header, section nav and settings groups. */
+function ProfilePageSkeleton({ navCount }: { navCount: number }) {
+  return (
+    <div aria-busy="true" className="density-scope px-4 pt-5 pb-10 sm:px-6 lg:px-8">
+      <span className="sr-only">Loading profile…</span>
+      <div aria-hidden="true">
+        <div className="rounded-xl border border-border bg-gradient-to-br from-primary-soft via-surface to-surface px-4 py-4 shadow-elev-1 sm:px-5">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Skeleton className="size-14 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Skeleton className="h-6 w-48 max-w-full" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </div>
+              <Skeleton className="h-4 w-32" />
+            </div>
+            <Skeleton className="hidden h-9 w-24 shrink-0 sm:block" />
+          </div>
+          <div className="mt-2 sm:mt-1 sm:pl-[68px]">
+            <Skeleton className="h-4 w-56 max-w-full" />
+          </div>
+        </div>
+
+        <div className="mt-5 flex w-full items-start gap-6 lg:mt-6 lg:gap-8">
+          <aside className="sticky top-20 hidden w-[208px] shrink-0 md:block">
+            <div className="flex flex-col gap-1">
+              {Array.from({ length: navCount }).map((_, index) => (
+                <Skeleton key={index} className="h-[42px] w-full rounded-lg" />
+              ))}
+            </div>
+          </aside>
+
+          <div className="min-w-0 flex-1">
+            <div className="mb-4 flex gap-1 overflow-x-auto py-2 md:hidden">
+              {Array.from({ length: navCount }).map((_, index) => (
+                <Skeleton key={index} className="h-11 w-24 shrink-0 rounded-full" />
+              ))}
+            </div>
+            <div className="flex flex-col gap-5">
+              <ProfileSettingsGroupSkeleton rows={3} />
+              <ProfileSettingsGroupSkeleton rows={4} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
@@ -621,13 +695,8 @@ export function ProfilePage() {
     }, 80)
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 px-5 py-8 text-sm text-text-muted">
-        <Spinner aria-hidden="true" />
-        Loading profile…
-      </div>
-    )
+  if (loading && !profile) {
+    return <ProfilePageSkeleton navCount={visibleSections.length} />
   }
 
   if (pageError || !profile) {

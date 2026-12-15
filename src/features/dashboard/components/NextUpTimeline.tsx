@@ -443,7 +443,7 @@ export function NextUpTimeline({
                       onViewDetails(appt)
                     }}
                     className={cn(
-                      "flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl px-2.5 py-3 transition-colors duration-150 @sm:flex-nowrap @sm:gap-3.5 @sm:px-3",
+                      "flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl px-2.5 py-3 transition-colors duration-150 @lg:flex-nowrap @lg:gap-3.5 @lg:px-3",
                       item.featured
                         ? item.kind === "overdue"
                           ? "bg-warning-soft/70 ring-1 ring-warning/30"
@@ -451,7 +451,7 @@ export function NextUpTimeline({
                         : "hover:bg-hover-subtle",
                     )}
                   >
-                    <div className="flex w-[52px] shrink-0 flex-col items-end @sm:w-[68px]">
+                    <div className="flex w-[52px] shrink-0 flex-col items-end @lg:w-[68px]">
                       <span
                         className={cn(
                           "font-heading leading-5 font-semibold tracking-[-0.01em] tabular-nums",
@@ -499,7 +499,7 @@ export function NextUpTimeline({
                           to={`/patients/${appt.patient_id}`}
                           title={appt.patient_name}
                           className={cn(
-                            "min-w-0 break-words underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm @sm:truncate",
+                            "min-w-0 break-words underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm @lg:truncate",
                             item.featured
                               ? "font-heading text-base leading-5 font-semibold tracking-[-0.01em]"
                               : "text-sm leading-5 font-medium",
@@ -541,7 +541,7 @@ export function NextUpTimeline({
                       </p>
                     </div>
 
-                    <div className="flex w-full shrink-0 items-center justify-end gap-1 pl-[64px] @sm:w-auto @sm:pl-0">
+                    <div className="flex w-full shrink-0 items-center justify-end gap-1 pl-[64px] @lg:w-auto @lg:pl-0">
                       {primaryAction(item)}
                       {overflowMenu(item)}
                     </div>

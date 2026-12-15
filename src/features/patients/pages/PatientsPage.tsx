@@ -552,6 +552,9 @@ export function PatientsPage() {
   const totalCount = patientsQuery.data?.totalCount ?? patients.length
   const pageCount = Math.max(1, Math.ceil(totalCount / dir.pageSize))
   const loading = patientsQuery.isPending || patientsQuery.isFetching
+  // Skeletons only while the first page is genuinely unavailable; with
+  // placeholderData a background refetch keeps the previous rows on screen.
+  const initialLoading = patientsQuery.isPending && patientsQuery.data === undefined
   const error = patientsQuery.isError
     ? "Could not load patients. Check your connection and try again."
     : null
@@ -706,7 +709,7 @@ export function PatientsPage() {
   const statusText =
     error && patients.length === 0
       ? "Could not load patients."
-      : loading && patients.length === 0
+      : initialLoading
         ? "Opening the patient directory."
         : patients.length === 0
           ? hasActiveContext
@@ -1012,7 +1015,7 @@ export function PatientsPage() {
     )
 
   return (
-    <div className="flex min-w-0 flex-col px-4 pt-5 pb-6 sm:px-6" aria-busy={loading && patients.length === 0}>
+    <div className="flex min-w-0 flex-col px-4 pt-5 pb-6 sm:px-6" aria-busy={initialLoading}>
       <p role="status" aria-live="polite" className="sr-only">
         {statusText}
       </p>
@@ -1285,17 +1288,36 @@ export function PatientsPage() {
           </div>
         )}
 
-        {loading && patients.length === 0 ? (
-          <div className="flex flex-col divide-y divide-border" aria-label="Opening the patient directory">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="flex items-center gap-4 px-4 py-4 sm:px-5">
-                <Skeleton className="size-10 shrink-0 rounded-full" />
-                <Skeleton className="h-4 w-44" />
-                <Skeleton className="hidden h-4 w-28 md:block" />
-                <Skeleton className="hidden h-4 w-32 lg:block" />
-                <Skeleton className="ml-auto h-4 w-20" />
+        {initialLoading ? (
+          <div aria-busy="true">
+            <span className="sr-only">Opening the patient directory…</span>
+            <div aria-hidden="true" className="flex flex-col divide-y divide-border">
+              {/* Table-header placeholder (desktop) mirroring the column
+                  proportions of the real directory table below. */}
+              <div className="hidden items-center gap-4 bg-surface-low px-4 py-3 sm:px-5 md:flex">
+                <Skeleton className="h-4 w-16 basis-[23%]" />
+                <Skeleton className="h-4 w-20 basis-[11%]" />
+                <Skeleton className="h-4 w-14 basis-[14%]" />
+                <Skeleton className="h-4 w-20 basis-[12%]" />
+                <Skeleton className="h-4 w-28 basis-[20%]" />
+                <Skeleton className="h-4 w-20 basis-[9%]" />
+                <Skeleton className="ml-auto h-4 w-12 basis-[11%]" />
               </div>
-            ))}
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="flex items-center gap-4 px-4 py-4 sm:px-5">
+                  <Skeleton className="size-10 shrink-0 rounded-full" />
+                  <div className="min-w-0 space-y-2">
+                    <Skeleton className="h-4 w-44" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                  <Skeleton className="hidden h-4 w-24 basis-[11%] md:block" />
+                  <Skeleton className="hidden h-4 w-28 basis-[14%] md:block" />
+                  <Skeleton className="hidden h-4 w-24 basis-[12%] lg:block" />
+                  <Skeleton className="hidden h-4 w-32 basis-[20%] lg:block" />
+                  <Skeleton className="ml-auto h-8 w-20 shrink-0" />
+                </div>
+              ))}
+            </div>
           </div>
         ) : patients.length === 0 ? (
           error ? null : (

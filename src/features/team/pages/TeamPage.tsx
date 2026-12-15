@@ -5,6 +5,7 @@ import { useAuth } from "@/features/auth"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
 import { Button } from "@/shared/ui/primitives/button"
+import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { cn } from "@/shared/lib/utils"
 import { useClinicSettings } from "@/features/settings"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog"
@@ -23,6 +24,30 @@ import type { UserDirectoryRecord } from "../api/team.ts"
 
 type StatusFilter = "all" | "active" | "deactivated"
 type TeamTab = "members" | "invitations" | "requests" | "activity"
+
+/** Row skeleton for the requests tab while the directory has no data yet. */
+function TeamRequestsSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      className="overflow-hidden rounded-xl border border-border bg-surface shadow-elev-1"
+    >
+      <span className="sr-only">Loading access requests…</span>
+      <div aria-hidden="true" className="divide-y divide-border-subtle">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex items-center gap-3 px-4 py-3">
+            <Skeleton className="size-10 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-3.5 w-56 max-w-full" />
+            </div>
+            <Skeleton className="hidden h-9 w-20 shrink-0 sm:block" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 /**
  * Membership-management workspace (Pass II overhaul): one overview strip,
@@ -152,7 +177,7 @@ export function TeamPage() {
     {
       label: "Active members",
       value: loading ? undefined : activeUsers,
-      hint: `${activeAdmins} admin${activeAdmins === 1 ? "" : "s"} · ${activeStaff} staff`,
+      hint: loading ? "" : `${activeAdmins} admin${activeAdmins === 1 ? "" : "s"} · ${activeStaff} staff`,
       icon: Users,
       iconClass: "bg-success-soft text-success-text",
       selected: statusFilter === "active",
@@ -161,7 +186,7 @@ export function TeamPage() {
     {
       label: "Pending requests",
       value: loading ? undefined : pendingRequests.length,
-      hint: pendingRequests.length > 0 ? "Awaiting review" : "None waiting",
+      hint: loading ? "" : pendingRequests.length > 0 ? "Awaiting review" : "None waiting",
       icon: Clock3,
       iconClass:
         pendingRequests.length > 0
@@ -273,9 +298,9 @@ export function TeamPage() {
       <div className="mt-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Team sections">
         {(
           [
-            { id: "members", label: "Members", count: users.length },
-            { id: "invitations", label: "Invitations", count: pendingInvitations },
-            { id: "requests", label: "Requests", count: pendingRequests.length },
+            { id: "members", label: "Members", count: loading ? undefined : users.length },
+            { id: "invitations", label: "Invitations", count: team.invitationsLoading ? undefined : pendingInvitations },
+            { id: "requests", label: "Requests", count: loading ? undefined : pendingRequests.length },
             { id: "activity", label: "Activity", count: undefined },
           ] as const
         ).map((item) => (
@@ -299,7 +324,7 @@ export function TeamPage() {
       </div>
 
       {tab === "members" ? (
-        <div className="mt-4">
+        <div className="mt-4" aria-busy={loading && users.length === 0 || undefined}>
           <TeamDirectory
             users={users}
             loading={loading}
@@ -333,13 +358,17 @@ export function TeamPage() {
 
       {tab === "requests" ? (
         <div className="mt-4">
-          <AccessRequests
-            pendingRequests={pendingRequests}
-            reviewedRequests={reviewedRequests}
-            loading={loading}
-            canManage={canManage && !team.busy && !team.error}
-            onAction={team.selectAction}
-          />
+          {loading && requests.length === 0 ? (
+            <TeamRequestsSkeleton />
+          ) : (
+            <AccessRequests
+              pendingRequests={pendingRequests}
+              reviewedRequests={reviewedRequests}
+              loading={loading}
+              canManage={canManage && !team.busy && !team.error}
+              onAction={team.selectAction}
+            />
+          )}
         </div>
       ) : null}
 

@@ -15,6 +15,12 @@ import { Field, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { notifySuccess } from "@/shared/lib/toast"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
+import {
+  PhotosDocumentsSection,
+  uploadPatientFileBatch,
+  useStagedPatientFiles,
+} from "@/features/patient-files"
 import { useModEnterSubmit } from "@/shared/lib/keyboard"
 import {
   formatKolkataDateTime,
@@ -122,6 +128,10 @@ export function ClinicalVisitDialog({
   const [consent, setConsent] = React.useState("")
   const [visitedAt, setVisitedAt] = React.useState(nowLocalInputValue)
   const [finalize, setFinalize] = React.useState(true)
+  const staged = useStagedPatientFiles()
+  // Set once the visit row exists: a retry after a partial file-upload
+  // failure reuses it instead of creating a duplicate visit.
+  const savedVisitRef = React.useRef<VisitRecord | null>(null)
   const [saving, setSaving] = React.useState<"save" | "followup" | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [associateUnresolved, setAssociateUnresolved] = React.useState(false)
@@ -145,6 +155,8 @@ export function ClinicalVisitDialog({
         : nowLocalInputValue(),
     )
     setFinalize(true)
+    staged.reset()
+    savedVisitRef.current = null
     setError(null)
     setSaving(null)
     setAssociateUnresolved(false)
@@ -171,27 +183,59 @@ export function ClinicalVisitDialog({
       finalize,
     }
     try {
-      const visit = appointment
-        ? appointment.status === "completed"
-          ? await createVisitRecord({
-              patientId: patient.id,
-              appointmentId: appointment.id,
-              ...payload,
-            })
-          : await completeAppointmentWithVisit({
-              appointmentId: appointment.id,
-              ...payload,
-            })
-        : associateUnresolved && unresolvedAppointment
-          ? // Explicit doctor choice: create today's encounter against the
-            // earlier appointment (the RPC completes that appointment).
-            await createVisitRecord({
-              patientId: patient.id,
-              appointmentId: unresolvedAppointment.id,
-              ...payload,
-            })
-          : // Independent visit: no appointment is read or modified.
-            await createVisitRecord({ patientId: patient.id, ...payload })
+      let visit = savedVisitRef.current
+      if (!visit) {
+        visit = appointment
+          ? appointment.status === "completed"
+            ? await createVisitRecord({
+                patientId: patient.id,
+                appointmentId: appointment.id,
+                ...payload,
+              })
+            : await completeAppointmentWithVisit({
+                appointmentId: appointment.id,
+                ...payload,
+              })
+          : associateUnresolved && unresolvedAppointment
+            ? // Explicit doctor choice: create today's encounter against the
+              // earlier appointment (the RPC completes that appointment).
+              await createVisitRecord({
+                patientId: patient.id,
+                appointmentId: unresolvedAppointment.id,
+                ...payload,
+              })
+            : // Independent visit: no appointment is read or modified.
+              await createVisitRecord({ patientId: patient.id, ...payload })
+        savedVisitRef.current = visit
+      }
+      // Attach staged clinical files now that the visit exists. Partial
+      // failures keep the dialog open: the visit is saved, remaining
+      // files can be retried here, and a re-save reuses savedVisitRef
+      // instead of duplicating the visit.
+      const stagedSnapshot = staged.files.filter((f) => f.status !== "uploading")
+      if (stagedSnapshot.length > 0) {
+        // Link locally first (state updates are async — the upload must
+        // receive the linked items, not the pre-update snapshot).
+        const linkedSnapshot = stagedSnapshot.map((item) =>
+          item.visitId === visit.id ? item : { ...item, visitId: visit.id },
+        )
+        for (const item of stagedSnapshot) {
+          if (item.visitId !== visit.id) {
+            staged.update(item.localId, { visitId: visit.id })
+          }
+        }
+        const uploads = await trackCriticalOperation("clinical-file-upload", () =>
+          uploadPatientFileBatch(patient.id, linkedSnapshot, staged.applyProgress, (localId) =>
+            staged.signalFor(localId),
+          ),
+        )
+        if (uploads.failed > 0) {
+          setError(
+            `Visit saved, but ${uploads.failed} ${uploads.failed === 1 ? "file" : "files"} couldn't upload. Retry the files below, or close — the visit itself is saved.`,
+          )
+          return
+        }
+      }
       onSaved?.(visit)
       onOpenChange(false)
       if (mode === "followup" && onBookFollowUp) {
@@ -358,6 +402,25 @@ export function ClinicalVisitDialog({
             />
             Finalize visit now (amendments still possible with a reason)
           </label>
+          <PhotosDocumentsSection
+            patientId={patient.id}
+            isNew={false}
+            visits={[]}
+            savedFiles={[]}
+            staged={staged}
+            canDeleteSavedFile={() => false}
+            onDeleteSavedFile={async () => false}
+            onUploadStagedFiles={(targetPatientId, items) =>
+              trackCriticalOperation("clinical-file-upload", () =>
+                uploadPatientFileBatch(
+                  targetPatientId,
+                  items,
+                  staged.applyProgress,
+                  (localId) => staged.signalFor(localId),
+                ),
+              )
+            }
+          />
         </div>
 
         <DialogFooter>

@@ -1,6 +1,5 @@
 import * as React from "react"
 import {
-  Check,
   CheckCircle2,
   Copy,
   Globe,
@@ -38,6 +37,7 @@ import {
 } from "@/shared/ui/primitives/select"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { CLINIC_TIMEZONE, formatKolkataDateTime } from "@/shared/lib/date"
+import { useSavedFlash } from "@/shared/lib/use-saved-flash"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
 import { isSupabaseConfigured, sentryConfig } from "@/shared/config/env"
 import {
@@ -131,7 +131,7 @@ export function AdministrationTab() {
   const [allowOutOfHours, setAllowOutOfHours] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [saveError, setSaveError] = React.useState<string | null>(null)
-  const [justSaved, setJustSaved] = React.useState(false)
+    const [settingsSaved, flashSettingsSaved] = useSavedFlash()
   const seededKeyRef = React.useRef<string | null>(null)
 
   React.useEffect(() => {
@@ -209,8 +209,7 @@ export function AdministrationTab() {
       })
       queryClient.setQueryData(settingsKeys.clinic(identity), result)
       seededKeyRef.current = JSON.stringify(result)
-      setJustSaved(true)
-      window.setTimeout(() => setJustSaved(false), 2200)
+      flashSettingsSaved()
       notifySuccess("Clinic settings saved. They now apply across DentalLife.")
     } catch (error) {
       const message =
@@ -298,19 +297,11 @@ export function AdministrationTab() {
               <Button
                 type="submit"
                 size="sm"
+                loading={saving}
+                saved={settingsSaved}
                 disabled={!canEdit || !dirty || saving || Boolean(formError) || clinicQuery.isPending}
               >
-                {saving ? (
-                  <>
-                    <Spinner aria-hidden="true" /> Saving…
-                  </>
-                ) : justSaved ? (
-                  <>
-                    <Check aria-hidden="true" /> Saved
-                  </>
-                ) : (
-                  "Save clinic settings"
-                )}
+                Save clinic settings
               </Button>
             </div>
           }

@@ -46,6 +46,3 @@ export function useShellHeader(config: ShellHeaderConfig) {
   }, [config, setConfig])
 }
 
-export function usePatientSearch() {
-  return React.useContext(ShellHeaderContext)?.openPatientSearch
-}

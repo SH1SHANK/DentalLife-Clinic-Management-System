@@ -16,5 +16,3 @@ export const springs = {
   gesture: { type: "spring", stiffness: 320, damping: 30, mass: 0.9 } as Transition,
 } satisfies Record<string, Transition>
 
-/** Standard enter easing shared with the CSS --ease-out token. */
-export const easeOut: [number, number, number, number] = [0.16, 1, 0.3, 1]

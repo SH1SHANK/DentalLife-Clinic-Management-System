@@ -1075,7 +1075,7 @@ export function ProfilePage() {
                           {avatarSignedUrl && !cycleSeed && !(avatarOpen && pickerSelected) ? (
                             <Avatar
                               className={cn(
-                                "shrink-0 ring-1 ring-border transition-all duration-200",
+                                "shrink-0 ring-1 ring-border transition-[width,height] duration-200",
                                 avatarOpen ? "size-16" : "size-10",
                               )}
                             >
@@ -1095,7 +1095,7 @@ export function ProfilePage() {
                               }
                               name={profile.full_name}
                               className={cn(
-                                "ring-1 ring-border transition-all duration-200",
+                                "ring-1 ring-border transition-[width,height] duration-200",
                                 avatarOpen ? "size-16" : "size-10",
                               )}
                             />

@@ -8,7 +8,6 @@ export type {
 } from "@/shared/ui/shell/shell-context"
 export {
   ShellHeaderProvider,
-  usePatientSearch,
   useShellHeader,
 } from "./shell-header-context"
 export type {

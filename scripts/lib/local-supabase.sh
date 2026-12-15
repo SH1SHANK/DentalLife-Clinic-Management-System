@@ -82,18 +82,3 @@ process.stdin.on("data", (d) => (s += d)).on("end", () => {
   fi
 }
 
-# psql_run reads SQL from stdin and writes results to stdout.
-# Every invocation is a separate PostgreSQL session.
-psql_run() {
-  if [ -n "$DB_URL" ]; then
-    timeout "${SESSION_TIMEOUT:-90}" psql "$DB_URL" -X -q -t -A \
-      -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f - 2>&1
-  else
-    timeout "${SESSION_TIMEOUT:-90}" docker exec -i "$DB_CONTAINER" \
-      psql -U postgres -d postgres -X -q -t -A \
-      -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -f - 2>&1
-  fi
-}
-
-# sql runs a single statement and returns its scalar output.
-sql() { psql_run <<< "$1"; }

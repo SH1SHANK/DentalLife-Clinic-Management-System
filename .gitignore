@@ -27,6 +27,7 @@ supabase/.branches/
 coverage/
 playwright-report/
 test-results/
+*.zip
 
 # Editor directories and files
 .vscode/*

@@ -1,7 +1,7 @@
 {
   "name": "hms",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,8 +14,8 @@
     "test:component": "vitest run src/features/*/components/*.test.tsx tests/component",
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run --coverage",
-    "db:types": "supabase gen types --lang=typescript > src/infrastructure/supabase/database.types.ts.tmp && mv src/infrastructure/supabase/database.types.ts.tmp src/infrastructure/supabase/database.types.ts",
-    "db:types:check": "supabase gen types --lang=typescript | diff -u src/infrastructure/supabase/database.types.ts -",
+    "db:types": "tmp=$(mktemp); npx --yes \"supabase@${SUPABASE_CLI_VERSION:-3.6.0}\" gen types --lang=typescript --remote=\"${SUPABASE_PROJECT_REF:-ivuxbezewdyteqzeizvx}\" > \"$tmp\" && test -s \"$tmp\" && grep -q \"export type Json\" \"$tmp\" && chmod 644 \"$tmp\" && mv \"$tmp\" src/infrastructure/supabase/database.types.ts; rc=$?; rm -f \"$tmp\"; exit $rc",
+    "db:types:check": "tmp=$(mktemp); npx --yes \"supabase@${SUPABASE_CLI_VERSION:-3.6.0}\" gen types --lang=typescript --remote=\"${SUPABASE_PROJECT_REF:-ivuxbezewdyteqzeizvx}\" > \"$tmp\" && test -s \"$tmp\" && grep -q \"export type Json\" \"$tmp\" && diff -u src/infrastructure/supabase/database.types.ts \"$tmp\"; rc=$?; rm -f \"$tmp\"; exit $rc",
     "preview": "vite preview",
     "preview:test": "vite preview --config vite.test.config.ts",
     "arch:check": "node scripts/check-arch-boundaries.mjs",
@@ -38,7 +38,6 @@
     "@radix-ui/react-popover": "^1.3.3",
     "@radix-ui/react-radio-group": "^1.5.4",
     "@radix-ui/react-select": "^2.4.3",
-    "@radix-ui/react-separator": "^1.2.2",
     "@radix-ui/react-slot": "^1.5.2",
     "@radix-ui/react-tabs": "^1.2.3",
     "@radix-ui/react-toggle-group": "^1.2.3",

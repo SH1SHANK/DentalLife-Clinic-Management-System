@@ -119,7 +119,7 @@ export function UpcomingAppointments({
                           </span>
                           <ChevronRight
                             aria-hidden="true"
-                            className="size-4 shrink-0 text-text-muted opacity-0 transition-all duration-150 motion-safe:group-hover:translate-x-0.5 group-hover:opacity-100"
+                            className="size-4 shrink-0 text-text-muted opacity-0 transition-[opacity,transform] duration-150 motion-safe:group-hover:translate-x-0.5 group-hover:opacity-100"
                           />
                         </button>
                       </li>

@@ -32,10 +32,6 @@ export function subscribePwa(listener: Listener): () => void {
   return () => listeners.delete(listener)
 }
 
-export function getPwaState(): PwaState {
-  return state
-}
-
 /** Send SKIP_WAITING to the waiting worker; reload happens on control. */
 export async function applyPwaUpdate(): Promise<void> {
   if (!workbox) return

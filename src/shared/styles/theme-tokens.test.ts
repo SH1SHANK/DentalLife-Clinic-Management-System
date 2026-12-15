@@ -48,7 +48,7 @@ describe("theme token contract", () => {
   test("dark form scope restores dark accent-soft tints (no white selected pill)", () => {
     const darkScope = blockAfter(".dark .patient-form-scope {")
     expect(darkScope).toContain("color-mix")
-    expect(darkScope).toContain("--pf-accent-soft")
+    expect(darkScope).toContain("--color-primary-soft")
     expect(darkScope).not.toContain("#eff6ff")
   })
 

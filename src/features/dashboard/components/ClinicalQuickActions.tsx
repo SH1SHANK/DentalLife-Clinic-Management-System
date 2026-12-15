@@ -31,7 +31,7 @@ export function ClinicalQuickActions({
     <ArrowRight
       aria-hidden="true"
       className={cn(
-        "ml-auto hidden size-4 shrink-0 opacity-40 transition-all duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100 @lg:block",
+        "ml-auto hidden size-4 shrink-0 opacity-40 transition-[transform,opacity] duration-150 ease-[var(--ease-out)] motion-safe:group-hover:translate-x-[3px] group-hover:opacity-100 @lg:block",
         accentClass,
       )}
     />

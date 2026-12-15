@@ -41,7 +41,6 @@ const buttonVariants = cva(
         "icon-sm": "size-8 rounded-md pointer-coarse:size-11",
         "compact-icon":
           "size-[30px] rounded-md pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&_svg]:size-4",
-        "icon-lg": "size-10 rounded-md pointer-coarse:size-11",
       },
     },
     defaultVariants: {

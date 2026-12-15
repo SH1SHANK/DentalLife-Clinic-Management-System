@@ -94,20 +94,3 @@ export function notifyWarning(message: string, options?: NotifyOptions) {
   })
 }
 
-export function notifyInfo(message: string, options?: NotifyOptions) {
-  if (isSuspended()) return undefined
-  return toast.info(message, {
-    id: resolveId("info", message, options?.id),
-    duration: 5000,
-    description: options?.description,
-    action: options?.action ?? {
-      label: "Dismiss",
-      onClick: () => {},
-    },
-  })
-}
-
-/** Dismiss a tracked operation toast (explicit-id calls). */
-export function dismissToast(id: string | number) {
-  toast.dismiss(id)
-}

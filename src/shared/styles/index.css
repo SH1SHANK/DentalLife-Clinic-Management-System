@@ -193,37 +193,25 @@
   --z-update: 90;
   --z-toast: 100;
 
-  /* ---------- shadcn/ui semantic role aliases ---------- */
-  --background: var(--color-background);
+  /* ---------- shadcn/ui semantic role aliases ----------
+     Only aliases consumed via the @theme inline block below (or by
+     sonner.tsx style vars) are kept; --background/--primary are already
+     provided directly by the static --color-* theme tokens. */
   --foreground: var(--color-text);
   --card: var(--color-surface);
   --card-foreground: var(--color-text);
   --popover: var(--color-surface);
   --popover-foreground: var(--color-text);
-  --primary: var(--color-primary);
   --primary-foreground: var(--color-on-primary);
-  --secondary: var(--color-surface-low);
-  --secondary-foreground: var(--color-text);
   --muted: var(--color-surface-low);
   --muted-foreground: var(--color-text-muted);
   --accent: var(--color-primary-soft);
   --accent-foreground: var(--color-primary-hover);
   --destructive: var(--color-danger);
-  --destructive-foreground: #ffffff;
   --border: var(--color-outline-light);
   --input: var(--color-outline);
   --ring: var(--color-primary);
   --radius: var(--radius-md);
-
-  /* shadcn Sidebar component */
-  --sidebar: var(--color-surface);
-  --sidebar-foreground: var(--color-text);
-  --sidebar-primary: var(--color-primary);
-  --sidebar-primary-foreground: var(--color-on-primary);
-  --sidebar-accent: var(--color-primary-soft);
-  --sidebar-accent-foreground: var(--color-primary-hover);
-  --sidebar-border: var(--color-outline-light);
-  --sidebar-ring: var(--color-primary);
 }
 
 @theme inline {
@@ -349,7 +337,6 @@
 :root .app-shell-layer {
   --shell-background: var(--color-background);
   --shell-sidebar: var(--color-surface-nav);
-  --shell-control: var(--color-surface);
   --shell-muted: var(--color-surface-low);
   --shell-border: var(--color-outline-light);
   --shell-border-strong: var(--color-border-strong);
@@ -358,7 +345,6 @@
   --shell-text-subtle: var(--color-text-muted);
   --shell-accent: var(--color-primary);
   --shell-accent-soft: var(--color-primary-soft);
-  --shell-accent-foreground: #ffffff;
   --shell-hover: rgb(37 109 153 / 0.06);
   --shell-control-shadow: 0 0 0 1px rgb(39 45 53 / 0.1), 0 1px 2px rgb(39 45 53 / 0.06);
   --shell-menu-shadow: var(--shadow-elev-4);
@@ -611,11 +597,9 @@ html[data-motion="reduced"] *::after {
   --color-primary-raw: #3b82f6;
   --color-primary-soft: #eff6ff;
   --color-primary-foreground: #ffffff;
-  --pf-accent-soft: #eff6ff;
   --pf-fg-muted: #6e7582;
   --shell-accent: #2563eb;
   --shell-accent-soft: #eff6ff;
-  --shell-accent-foreground: #ffffff;
   --shell-ring: #2563eb;
   --pf-text-base: 1rem;          /* 16px minimum everywhere */
   --pf-text-label: 0.8125rem;         /* 16px semibold */
@@ -641,10 +625,8 @@ html[data-motion="reduced"] *::after {
   --color-primary-raw: #6ea8fe;
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
   --color-primary-foreground: #0a1020;
-  --pf-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
   --shell-accent: var(--color-primary);
   --shell-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  --shell-accent-foreground: #0a1020;
   --shell-ring: var(--color-primary);
 }
 
@@ -658,14 +640,6 @@ html[data-motion="reduced"] *::after {
 
 @media (max-width: 1023px) {
   .auth-ambient-drift { animation: none !important; }
-}
-
-/* Dark form scope: soft tints follow the dark accent ramp instead of the
-   light hex values pinned above (white selected pills in dark mode). */
-.dark .patient-form-scope {
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  --pf-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  --shell-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
 .patient-form-scope :is(input, select):not([type="file"]):not([type="checkbox"]):not([type="radio"]) {

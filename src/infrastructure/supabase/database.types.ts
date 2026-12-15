@@ -935,6 +935,10 @@ export type Database = {
           active: boolean
         }[]
       }
+      immutable_unaccent: {
+        Args: { p_text: string }
+        Returns: string
+      }
       regenerate_clinic_invitation: {
         Args: { p_invitation_id: string }
         Returns: Json

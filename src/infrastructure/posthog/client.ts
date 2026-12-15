@@ -1,6 +1,6 @@
 import type { PostHogInterface } from "posthog-js"
 import { posthogConfig } from "../../shared/config/env.ts"
-import { scrubText } from "../observability-scrub.ts"
+import { scrubText, scrubUnknown } from "../observability-scrub.ts"
 import {
   FEATURE_FLAGS_EVENT,
   LOG_EVENT,
@@ -156,6 +156,9 @@ function ensureClient(): Promise<PostHogInterface | null> {
         // Note: server-enriched $geoip_* fields cannot be removed
         // from here (denylist is client-side, Phase 8 tested) —
         // raw IPs are anonymized upstream; see docs/POSTHOG.md.
+        // $pageview enrichment (title/device/prev-path) is dropped
+        // client-side: values are route-static today, but a future
+        // dynamic document title must never leak automatically.
         property_denylist: [
           "$current_url",
           "$initial_current_url",
@@ -164,6 +167,13 @@ function ensureClient(): Promise<PostHogInterface | null> {
           "$initial_referrer",
           "$session_entry_referrer",
           "$raw_user_agent",
+          "title",
+          "$device",
+          "$device_model",
+          "$referring_domain",
+          "$session_entry_referring_domain",
+          "$session_entry_host",
+          "$prev_pageview_pathname",
         ],
         disable_session_recording: true,
         disable_surveys: false,
@@ -183,12 +193,34 @@ function ensureClient(): Promise<PostHogInterface | null> {
           delete properties.$initial_referrer
           delete properties.$session_entry_referrer
           delete properties.$raw_user_agent
-          for (const key of Object.keys(properties)) {
-            if (key.startsWith("$geoip_")) delete properties[key]
-          }
+          delete properties.title
+          delete properties.$device
+          delete properties.$device_model
+          delete properties.$referring_domain
+          delete properties.$session_entry_referring_domain
+          delete properties.$session_entry_host
+          delete properties.$prev_pageview_pathname
+          // Defense in depth beyond the sanitized manual captures:
+          // scrub every free-text exception field the SDK carries.
+          // (Server-enriched $geoip_* cannot be removed here.)
           if (typeof properties.$exception_message === "string") {
             properties.$exception_message = scrubText(
               properties.$exception_message,
+            )
+          }
+          if (Array.isArray(properties.$exception_values)) {
+            properties.$exception_values = scrubUnknown(
+              properties.$exception_values,
+            ) as typeof properties.$exception_values
+          }
+          if (Array.isArray(properties.$exception_list)) {
+            properties.$exception_list = scrubUnknown(
+              properties.$exception_list,
+            ) as typeof properties.$exception_list
+          }
+          if (typeof properties.$exception_stack_trace === "string") {
+            properties.$exception_stack_trace = scrubText(
+              properties.$exception_stack_trace,
             )
           }
           if (typeof properties.$pathname === "string") {
@@ -351,7 +383,18 @@ export async function captureTelemetryError(
   try {
     const posthog = await ensureClient()
     if (!posthog) return
-    const properties: Record<string, string> = { source }
+    // Attach the same trusted context as manual events so
+    // exception insights can filter production traffic and compare
+    // releases (Phase 9: previously env/release were often null).
+    const properties: Record<string, string> = {
+      source,
+      ...superProperties(),
+      route_template:
+        typeof window === "undefined"
+          ? "/"
+          : normalizeTelemetryRoute(window.location.pathname),
+      device_category: telemetryDeviceCategory(),
+    }
     if (
       extra?.diagnostic_id &&
       DIAGNOSTIC_ID_PATTERN.test(extra.diagnostic_id)
@@ -558,6 +601,18 @@ const LOG_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([
   "feature_flags",
 ])
 
+/**
+ * SDK-generated correlation ids are UUID-shaped by construction;
+ * scrubbing them would destroy their purpose. They pass through
+ * (bounded), everything else is free-text scrubbed.
+ */
+const LOG_PASSTHROUGH_KEYS: ReadonlySet<string> = new Set([
+  "posthogDistinctId",
+  "sessionId",
+  "window.id",
+  "diagnostic_id",
+])
+
 /** Keep allowlisted log attributes only; scrub string values. */
 export function sanitizeLogAttributes(
   attributes: Record<string, unknown>,
@@ -566,7 +621,9 @@ export function sanitizeLogAttributes(
   for (const [key, value] of Object.entries(attributes)) {
     if (!LOG_ATTRIBUTE_ALLOWLIST.has(key)) continue
     if (typeof value === "string") {
-      sanitized[key] = scrubText(value).slice(0, 200)
+      sanitized[key] = (
+        LOG_PASSTHROUGH_KEYS.has(key) ? value : scrubText(value)
+      ).slice(0, 200)
     } else if (typeof value === "number" && Number.isFinite(value)) {
       sanitized[key] = String(value)
     } else if (typeof value === "boolean") {

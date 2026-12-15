@@ -12,6 +12,7 @@ import {
   normalizeTelemetryRoute,
   telemetryDeviceCategory,
 } from "./route-context.ts"
+import { scrubText } from "../observability-scrub.ts"
 
 describe("sanitizeTelemetryProperties", () => {
   it("keeps approved properties with valid values", () => {
@@ -253,5 +254,31 @@ describe("durationBucket", () => {
     expect(durationBucket(3000)).toBe(">3s")
     expect(durationBucket(Number.NaN)).toBe("unknown")
     expect(durationBucket(-5)).toBe("unknown")
+  })
+})
+
+describe("scrubText identifiers and tokens", () => {
+  it("redacts record UUIDs embedded in free text", () => {
+    const out = scrubText(
+      "fetch failed for patient 123e4567-e89b-12d3-a456-426614174000 at row",
+    )
+    expect(out).not.toContain("123e4567")
+    expect(out).toContain("[id]")
+  })
+
+  it("redacts JWT and bearer tokens", () => {
+    const jwt =
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    expect(scrubText(`auth ${jwt} rejected`)).not.toContain("eyJhbGci")
+    expect(scrubText("Authorization: Bearer abcdefghijklmnop")).not.toContain(
+      "abcdefghijklmnop",
+    )
+  })
+
+  it("still redacts phone, email and OP numbers", () => {
+    const out = scrubText("call +91 98765 43210 or mail a@b.co op 1234-5678")
+    expect(out).not.toContain("98765")
+    expect(out).not.toContain("a@b.co")
+    expect(out).not.toContain("1234-5678")
   })
 })

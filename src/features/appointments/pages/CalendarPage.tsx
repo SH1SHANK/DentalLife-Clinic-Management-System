@@ -1623,6 +1623,7 @@ export function CalendarPage() {
   }
 
   const openStartVisit = (appointment: CalendarAppointment) => {
+    fireFirstWorkspaceAction(identity.userId, "visit")
     reportTelemetryEvent("calendar_quick_action_used", { action: "start_visit" })
     setSelectedAppointmentId(null)
     setConsultationAppt(appointment)

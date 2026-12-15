@@ -58,6 +58,7 @@ import {
 import { cn } from "@/shared/lib/utils"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
+import { fireFirstWorkspaceAction } from "@/features/onboarding"
 import { PatientCommandPalette } from "@/features/patients"
 import { HelpFeedbackDialog } from "@/features/profile"
 import type { SupportCategory } from "@/features/profile"
@@ -610,6 +611,7 @@ export function ShellLayout({
     (trigger: "shortcut" | "button") => {
       if (!commandOpenRef.current) {
         reportTelemetryEvent("command_palette_used", { trigger })
+        fireFirstWorkspaceAction(userId, "palette")
       }
       setCommandOpen(true)
     },
@@ -664,6 +666,7 @@ export function ShellLayout({
         e.preventDefault()
         if (!commandOpenRef.current) {
           reportTelemetryEvent("command_palette_used", { trigger: "shortcut" })
+          fireFirstWorkspaceAction(userId, "palette")
         }
         setCommandOpen((prev) => !prev)
       },

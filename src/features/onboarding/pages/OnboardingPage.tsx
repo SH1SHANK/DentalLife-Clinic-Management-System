@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useNavigate } from "react-router"
-import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
+import { reportRouteView, reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { maybeDisplayOnboardingSurvey } from "../api/survey.ts"
 import { useAuth } from "@/features/auth"
 import { getWorkspacePreferences } from "@/shared/lib/preferences"
@@ -103,6 +103,9 @@ export function OnboardingPage() {
       // Storage unavailable: first_run attribution still applies.
     }
     reportTelemetryEvent("onboarding_started", { source })
+    // /welcome sits outside the app shell's route-view reporting;
+    // fire once here so onboarding traffic appears in pageviews.
+    reportRouteView()
   }, [])
 
   const landingPath = () => {

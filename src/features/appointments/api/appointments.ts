@@ -214,7 +214,7 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
       return status
     } catch (error) {
       void import("@/infrastructure/posthog")
-        .then((m) => m.captureHandledError(error, "calendar"))
+        .then((m) => m.captureHandledError(error, "google"))
         .catch(() => undefined)
       throw error
     }
@@ -525,9 +525,19 @@ export async function saveAppointment(
   }
 
   logSave("success", "info")
+  const failed = await invitationFailed(result.data, adapter)
+  if (failed) {
+    // The booking succeeded but its Google invitation did not;
+    // log it separately so sync failures are visible apart from
+    // mutation outcomes (no clinical data in the record).
+    void logTelemetry("warn", "google.invitation", "invitation_failed", {
+      duration_ms: performance.now() - startedAt,
+      source: "google",
+    })
+  }
   return {
     ok: true,
-    invitationFailed: await invitationFailed(result.data, adapter),
+    invitationFailed: failed,
     appointmentId: result.data.id,
   }
 }
@@ -570,14 +580,17 @@ export async function retryInvitation(appointment: AppointmentVersion) {
   const startedAt = performance.now()
   try {
     const status = await supabaseAppointmentAdapter.invokeCalendarRetry(appointment)
+    // Bucket unknown edge statuses to a fixed outcome so governed
+    // failure sets stay enumerable (no free-form passthrough).
     const outcome =
       status === "sent" || status === "cancelled"
         ? "success"
-        : status === "busy"
-          ? "busy"
-          : status === "stale"
-            ? "stale"
-            : status
+        : status === "busy" ||
+            status === "stale" ||
+            status === "not_sent" ||
+            status === "failed"
+          ? status
+          : "other_failure"
     void logTelemetry(
       outcome === "success" ? "info" : "warn",
       "google.invitation",

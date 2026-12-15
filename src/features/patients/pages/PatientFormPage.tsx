@@ -30,7 +30,7 @@ import {
   formatCurrentTime12hInKolkata,
   getTodayInKolkata,
 } from "@/shared/lib/date"
-import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
+import { reportLogEvent, reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { getPhoneForForm } from "@/shared/lib/phone"
 import { classifyError } from "@/shared/lib/error-kind"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
@@ -577,6 +577,11 @@ export function PatientFormPage() {
       }
     } catch (err) {
       if (classifyMutationError(err) === "uncertain") {
+        reportLogEvent({
+          level: "error",
+          operation: "patient.save",
+          outcome: "uncertain",
+        })
         // The save may have committed before the connection failed. Hold a
         // critical-operation registration until the outcome is reconciled
         // (record reload / next authoritative save) and tell the user plainly.

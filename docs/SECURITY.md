@@ -121,12 +121,25 @@ organization-owner credentials in the password manager):
 
 ## Observability (existing infrastructure only)
 
-Edge Function errors are visible in Supabase edge logs (structured,
-redacted); Supabase advisors surface security/performance issues;
-frontend errors are contained by error boundaries with sanitized
-diagnostic reports (no telemetry leaves clinic infrastructure);
-deployments are tracked in Cloudflare Pages history and GitHub
-Actions. No additional monitoring providers are used.
+- **Sentry** (organization `dental-life-hospital`): frontend errors,
+  tracing and warn/error logs via `@sentry/react`, lazy-loaded from
+  `src/infrastructure/sentry.ts` (project `dentallife-frontend`,
+  `VITE_SENTRY_DSN` build-time public ingest key); Edge Function
+  errors via `@sentry/deno` initialized in the shared envelope
+  (project `dentallife-edge`, `SENTRY_DSN` backend secret). Privacy
+  is locked down in init: `dataCollection` disables user info,
+  cookies, headers, bodies, query params, GraphQL documents and
+  database operation data; console logging captures warn/error only;
+  expected auth failures are never captured. Trace sampling is 1.0 in
+  development and 0.1 in production. No Session Replay — clinical
+  screens are never recorded. An unset DSN disables reporting
+  entirely (local development and tests).
+- Edge Function errors are also visible in Supabase edge logs
+  (structured, redacted); Supabase advisors surface
+  security/performance issues; frontend errors are contained by
+  error boundaries with sanitized diagnostic reports.
+- Deployments are tracked in Cloudflare Pages history and GitHub
+  Actions.
 
 ## Test environment isolation
 

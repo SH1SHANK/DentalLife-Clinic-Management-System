@@ -1,4 +1,9 @@
 import { createClient, type User } from "@supabase/supabase-js"
+import { captureEdgeError, initSentry, instrumentSupabase } from "./sentry.ts"
+
+// Single Sentry init point: every Edge Function imports this shared
+// envelope. No-op until the SENTRY_DSN secret is configured.
+initSentry()
 
 export function configuredClinicGoogleEmail(): string {
   return requiredEnv("GOOGLE_CALENDAR_ACCOUNT_EMAIL").trim().toLowerCase()
@@ -13,13 +18,13 @@ export function requiredEnv(name: string): string {
 }
 
 export function serviceClient() {
-  return createClient(
+  return instrumentSupabase(createClient(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
     {
       auth: { persistSession: false, autoRefreshToken: false },
     },
-  )
+  ))
 }
 
 export function appUrl(path: string): string {
@@ -208,14 +213,14 @@ export async function requireClinicMember(
     throw new ClinicAuthError("Authentication required", 401)
   }
   const token = authorization.slice(7)
-  const client = createClient(
+  const client = instrumentSupabase(createClient(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_ANON_KEY"),
     {
       global: { headers: { Authorization: authorization } },
       auth: { persistSession: false, autoRefreshToken: false },
     },
-  )
+  ))
   const { data, error } = await client.auth.getUser(token)
   if (error || !data.user?.email_confirmed_at) {
     throw new ClinicAuthError("Authentication required", 401)
@@ -255,14 +260,14 @@ export async function requireClinicMember(
  * Pair with requireClinicAdmin/Member for the role gate first.
  */
 export function userClient(request: Request) {
-  return createClient(
+  return instrumentSupabase(createClient(
     requiredEnv("SUPABASE_URL"),
     requiredEnv("SUPABASE_ANON_KEY"),
     {
       global: { headers: { Authorization: request.headers.get("authorization") ?? "" } },
       auth: { persistSession: false, autoRefreshToken: false },
     },
-  )
+  ))
 }
 
 export function requireClinicAdmin(request: Request) {
@@ -297,6 +302,10 @@ export async function withEdgeHandler(
   try {
     return await handler({ request, requestId, startedAt })
   } catch (error) {
+    // Expected auth/authorization failures are domain responses, not
+    // exceptions worth reporting. Everything else is captured and
+    // flushed before responding (the runtime may freeze afterwards).
+    if (!(error instanceof ClinicAuthError)) await captureEdgeError(error)
     return options.onError
       ? options.onError(request, error, requestId)
       : authErrorResponse(request, error, "Request failed.", requestId)

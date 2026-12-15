@@ -133,7 +133,10 @@ organization-owner credentials in the password manager):
   expected auth failures are never captured. Trace sampling is 1.0 in
   development and 0.1 in production. No Session Replay — clinical
   screens are never recorded. An unset DSN disables reporting
-  entirely (local development and tests).
+  entirely (local development and tests). Administrators can confirm
+  reporting status and send a generic test event from Profile →
+  Administration → System details (capability state only, no account
+  or patient data).
 - Edge Function errors are also visible in Supabase edge logs
   (structured, redacted); Supabase advisors surface
   security/performance issues; frontend errors are contained by

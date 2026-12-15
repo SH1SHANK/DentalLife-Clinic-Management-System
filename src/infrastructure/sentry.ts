@@ -35,6 +35,29 @@ export function initSentry(supabaseClient?: unknown): void {
       Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
     ],
     tracesSampleRate: import.meta.env.DEV ? 1.0 : 0.1,
+    maxBreadcrumbs: 50,
+    // Defense in depth over dataCollection: strip anything that could
+    // identify an account or carry clinical payloads (URLs keep only
+    // their path — query strings can embed record identifiers).
+    beforeSend(event) {
+      delete event.user
+      if (event.request) {
+        delete event.request.headers
+        delete event.request.data
+        delete event.request.query_string
+        if (typeof event.request.url === "string") {
+          event.request.url = event.request.url.split("?")[0]
+        }
+      }
+      return event
+    },
+    beforeBreadcrumb(breadcrumb) {
+      const data = breadcrumb.data
+      if (data && typeof data.url === "string") {
+        return { ...breadcrumb, data: { ...data, url: data.url.split("?")[0] } }
+      }
+      return breadcrumb
+    },
     tracePropagationTargets,
     dataCollection: {
       userInfo: false,
@@ -58,4 +81,18 @@ export function initSentry(supabaseClient?: unknown): void {
     })
   }
 
+}
+
+export function getSentryStatus(): {
+  configured: boolean
+  initialized: boolean
+} {
+  return { configured: Boolean(sentryConfig.dsn), initialized }
+}
+
+/** Send one generic diagnostics test event. No account/patient data. */
+export function captureTestEvent(): boolean {
+  if (!initialized) return false
+  Sentry.captureException(new Error("DentalLife diagnostics test event"))
+  return true
 }

@@ -56,6 +56,16 @@ export function initSentry(): void {
           "production",
         release: Deno.env.get("SENTRY_RELEASE")?.trim() || undefined,
         tracesSampleRate: parseTracesSampleRate(),
+        maxBreadcrumbs: 50,
+        beforeSend(event) {
+          delete event.user
+          if (event.request) {
+            delete event.request.headers
+            delete event.request.data
+            delete event.request.query_string
+          }
+          return event
+        },
         dataCollection: {
           userInfo: false,
           cookies: false,

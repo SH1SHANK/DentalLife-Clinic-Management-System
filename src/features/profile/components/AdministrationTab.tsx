@@ -38,7 +38,11 @@ import {
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { CLINIC_TIMEZONE } from "@/shared/lib/date"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
-import { isSupabaseConfigured } from "@/shared/config/env"
+import { isSupabaseConfigured, sentryConfig } from "@/shared/config/env"
+import {
+  getSentryDiagnostics,
+  sendSentryTestEvent,
+} from "../api/sentry-diagnostics"
 import { cn } from "@/shared/lib/utils"
 import {
   SettingsCard,
@@ -214,6 +218,25 @@ export function AdministrationTab() {
   }
 
   const connection = statusQuery.data ?? null
+  const [sentryStatus, setSentryStatus] = React.useState<{
+    configured: boolean
+    initialized: boolean
+  } | null>(null)
+  const [sendingTestEvent, setSendingTestEvent] = React.useState(false)
+  const [testEventResult, setTestEventResult] = React.useState("")
+
+  React.useEffect(() => {
+    let cancelled = false
+    void getSentryDiagnostics()
+      .then((s) => {
+        if (!cancelled) setSentryStatus(s)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const platform =
     typeof navigator !== "undefined"
       ? /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -229,6 +252,7 @@ export function AdministrationTab() {
       `Environment: ${import.meta.env.MODE}`,
       `Platform: ${platform}`,
       `Google Calendar: ${statusQuery.isPending ? "checking" : connection?.connected ? "connected" : "not connected"}`,
+      `Error reporting: ${sentryStatus === null ? "checking" : !sentryStatus.configured ? "not configured" : sentryStatus.initialized ? "active" : "configured, not initialised"} (release: ${sentryConfig.release ?? "not set"})`,
       `Passkeys in this browser: ${typeof window !== "undefined" && "PublicKeyCredential" in window ? "supported" : "not supported"}`,
     ]
     void navigator.clipboard?.writeText(lines.join("\n")).then(() => notifySuccess("Diagnostic summary copied."))
@@ -558,6 +582,18 @@ export function AdministrationTab() {
             <ValueRow label="Google Calendar integration">
               {statusQuery.isPending ? "Checking…" : connection?.connected ? "Connected" : "Not connected"}
             </ValueRow>
+            <ValueRow label="Error reporting">
+              {sentryStatus === null
+                ? "Checking…"
+                : !sentryStatus.configured
+                  ? "Not configured"
+                  : sentryStatus.initialized
+                    ? "Active"
+                    : "Configured (not initialised)"}
+            </ValueRow>
+            <ValueRow label="Reporting release">
+              {sentryConfig.release ?? "Not set"}
+            </ValueRow>
             <ValueRow label="This browser">{platform}</ValueRow>
           </dl>
           <div className="pt-3">
@@ -567,6 +603,38 @@ export function AdministrationTab() {
             <span className="ml-3 text-xs text-text-muted">
               Environment, platform and capability states only.
             </span>
+            <div className="flex flex-wrap items-center gap-3 pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!sentryStatus?.initialized || sendingTestEvent}
+                onClick={() => {
+                  setSendingTestEvent(true)
+                  setTestEventResult("")
+                  void sendSentryTestEvent()
+                    .then((sent) =>
+                      setTestEventResult(
+                        sent
+                          ? "Test event sent — it should appear in Sentry within a minute. No patient or account data is included."
+                          : "Reporting is not initialised on this device.",
+                      ),
+                    )
+                    .catch(() =>
+                      setTestEventResult("Could not send the test event."),
+                    )
+                    .finally(() => setSendingTestEvent(false))
+                }}
+              >
+                Send test event
+              </Button>
+              {sendingTestEvent ? <Spinner /> : null}
+              {testEventResult ? (
+                <span role="status" className="text-xs text-text-muted">
+                  {testEventResult}
+                </span>
+              ) : null}
+            </div>
           </div>
         </SettingsDisclosure>
       </section>

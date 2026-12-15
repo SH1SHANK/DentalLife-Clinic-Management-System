@@ -953,7 +953,8 @@ export function TimeGrid({
       state.targetStart === target.startMinutes &&
       state.targetEnd === target.endMinutes &&
       state.valid === target.valid &&
-      state.invalidReason === target.reason
+      state.invalidReason === target.reason &&
+      state.invalidMessage === target.message
     ) {
       state.lastX = clientX
       state.lastY = clientY

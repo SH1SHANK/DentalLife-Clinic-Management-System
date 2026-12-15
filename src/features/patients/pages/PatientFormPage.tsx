@@ -209,6 +209,40 @@ export function PatientFormPage() {
     isNew,
     hasExternalUnsavedChanges: staged.hasPending || treatment.isActive,
   })
+
+  // Session draft for new-patient intake: iOS can terminate or reload
+  // the page while the camera/file picker is open, taking unsaved form
+  // work with it. Values (never staged File objects, which cannot be
+  // serialized) mirror to sessionStorage on every change and restore
+  // once on mount. Existing-patient forms never restore — the server
+  // record stays authoritative there.
+  const draftKey = `dentallife:patient-draft:${identity.userId}:${id ?? "new"}`
+  const draftRestoredRef = React.useRef(false)
+  React.useEffect(() => {
+    if (!isNew || !patientForm.initialized || draftRestoredRef.current) return
+    draftRestoredRef.current = true
+    try {
+      const raw = sessionStorage.getItem(draftKey)
+      if (!raw) return
+      const draft = JSON.parse(raw) as Partial<PatientFormValues>
+      if (draft && typeof draft === "object") {
+        patientForm.form.reset({ ...patientForm.form.getValues(), ...draft })
+      }
+    } catch {
+      // Corrupt/unavailable draft: start clean.
+    }
+  }, [isNew, patientForm.initialized, patientForm.form, draftKey])
+  React.useEffect(() => {
+    if (!isNew || !patientForm.initialized) return
+    const sub = patientForm.form.watch((values) => {
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify(values))
+      } catch {
+        // Quota or private-mode storage: draft is best-effort only.
+      }
+    })
+    return () => sub.unsubscribe()
+  }, [isNew, patientForm.initialized, patientForm.form, draftKey])
   const {
     form,
     initialized,
@@ -460,6 +494,11 @@ export function PatientFormPage() {
       // Keep the cached record's revision authoritative without a refetch:
       // the transaction's returned revision is sufficient (Phase 11.9 §5).
       patchPatient({ revision: outcome.revision })
+      try {
+        sessionStorage.removeItem(draftKey)
+      } catch {
+        // Non-critical cleanup.
+      }
 
       let uploadFailed = 0
       const stagedSnapshot = staged.files

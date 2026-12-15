@@ -34,6 +34,57 @@ const ALLOWED_PATHS: ReadonlySet<string> = new Set([
 const MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024
 
 /**
+ * Gunzip a request body (capped) and return its text, or null when
+ * the bytes are not a gzip stream within the cap.
+ */
+async function gunzipToText(bytes: Uint8Array): Promise<string | null> {
+  try {
+    const stream = new Blob([bytes.slice()]).stream().pipeThrough(
+      new DecompressionStream("gzip"),
+    )
+    const reader = stream.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > MAX_DECOMPRESSED_BYTES) return null
+      chunks.push(value)
+    }
+    const merged = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      merged.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return new TextDecoder().decode(merged)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Extract the project token from a tunnel POST body given its raw
+ * bytes. Handles three SDK wire forms: plain JSON, the base64
+ * `{ data, compression }` envelope, and raw gzipped bytes
+ * (`best-available` compression). Returns null when no token can
+ * be established (caller rejects). Decompressed output is capped
+ * to bound zip-bomb risk; the original body is still forwarded
+ * byte-identical when accepted.
+ */
+export async function extractPayloadTokenFromBytes(
+  bytes: Uint8Array,
+): Promise<string | null> {
+  const text = new TextDecoder().decode(bytes)
+  const direct = await extractPayloadToken(text)
+  if (direct) return direct
+  const decompressed = await gunzipToText(bytes)
+  if (!decompressed) return null
+  return extractPayloadToken(decompressed)
+}
+
+/**
  * Extract the project token from a tunnel POST body. Handles both
  * plain JSON envelopes and the SDK's compressed form
  * (`{ data: "<base64-gzip>", compression: "gzip" }`). Returns null

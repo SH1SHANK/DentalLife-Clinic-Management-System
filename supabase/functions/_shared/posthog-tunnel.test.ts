@@ -4,6 +4,7 @@ import {
 import {
   decideTunnelForward,
   extractPayloadToken,
+  extractPayloadTokenFromBytes,
 } from "./posthog-tunnel.ts"
 
 const TOKEN = "phc_test-token-value"
@@ -105,6 +106,29 @@ Deno.test("extractPayloadToken reads plain and gzipped SDK envelopes", async () 
   assertEquals(await extractPayloadToken("{not json"), null)
   assertEquals(
     await extractPayloadToken(JSON.stringify({ batch: [] })),
+    null,
+  )
+})
+
+Deno.test("extractPayloadTokenFromBytes reads raw gzipped SDK bodies", async () => {
+  const inner = JSON.stringify({
+    api_key: TOKEN,
+    batch: [{ event: "$exception", properties: { token: TOKEN } }],
+  })
+  const gzipped = new Uint8Array(
+    await new Response(
+      new Blob([inner]).stream().pipeThrough(new CompressionStream("gzip")),
+    ).arrayBuffer(),
+  )
+  assertEquals(await extractPayloadTokenFromBytes(gzipped), TOKEN)
+  // Plain JSON bytes still work.
+  assertEquals(
+    await extractPayloadTokenFromBytes(new TextEncoder().encode(inner)),
+    TOKEN,
+  )
+  // Garbage bytes yield no token.
+  assertEquals(
+    await extractPayloadTokenFromBytes(new Uint8Array([0, 1, 2, 3])),
     null,
   )
 })

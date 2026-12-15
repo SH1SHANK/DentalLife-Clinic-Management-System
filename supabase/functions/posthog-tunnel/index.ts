@@ -5,7 +5,7 @@ import {
 } from "../_shared/clinic-edge.ts"
 import {
   decideTunnelForward,
-  extractPayloadToken,
+  extractPayloadTokenFromBytes,
   POSTHOG_INGESTION_HOST,
 } from "../_shared/posthog-tunnel.ts"
 
@@ -50,8 +50,10 @@ Deno.serve((request) =>
     if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
       return json(request, { error: "Payload too large." }, 413, requestId)
     }
-    const bodyText = await request.text()
-    const bodyBytes = new TextEncoder().encode(bodyText).byteLength
+    // SDK capture bodies may be raw gzipped bytes — read bytes, not
+    // text, and forward the original buffer unchanged on accept.
+    const bodyBuffer = await request.arrayBuffer()
+    const bodyBytes = bodyBuffer.byteLength
     if (bodyBytes > MAX_BODY_BYTES) {
       return json(request, { error: "Payload too large." }, 413, requestId)
     }
@@ -61,7 +63,7 @@ Deno.serve((request) =>
       pathname: upstreamPathFor(request),
       bodyBytes,
       token: request.method === "POST"
-        ? await extractPayloadToken(bodyText)
+        ? await extractPayloadTokenFromBytes(new Uint8Array(bodyBuffer))
         : null,
       expectedToken: Deno.env.get("POSTHOG_PROJECT_TOKEN")?.trim(),
     })
@@ -77,8 +79,11 @@ Deno.serve((request) =>
     if (query) upstreamUrl.search = query
     const upstream = await fetch(upstreamUrl, {
       method: decision.method,
-      headers: { "content-type": "application/json" },
-      body: decision.method === "POST" ? bodyText : undefined,
+      headers: {
+        "content-type":
+          request.headers.get("content-type") ?? "application/json",
+      },
+      body: decision.method === "POST" ? bodyBuffer : undefined,
     })
     return new Response(upstream.body, {
       status: upstream.status,

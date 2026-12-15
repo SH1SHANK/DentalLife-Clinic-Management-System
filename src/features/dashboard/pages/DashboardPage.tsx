@@ -54,8 +54,6 @@ import {
   UpcomingAppointments,
 } from "@/features/dashboard/components"
 import { deriveToday } from "@/features/dashboard/model/today"
-import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
-import { useCriticalOperationState } from "@/shared/lib/critical-operations"
 
 interface WalkInPatientOption extends PalettePatientResult {
   email: string | null
@@ -150,16 +148,6 @@ export function DashboardPage() {
   const [bookOpen, setBookOpen] = React.useState(false)
   const [dialogDate, setDialogDate] = React.useState(() => getTodayInKolkata())
   const [dialogTime, setDialogTime] = React.useState<string | undefined>(undefined)
-  const criticalOps = useCriticalOperationState()
-  const anyDialogOpen = Boolean(
-    consultationAppt ||
-      detailsAppt ||
-      resolveAppt ||
-      cancelAppt ||
-      bookOpen ||
-      walkInPickerOpen ||
-      walkInPatient,
-  )
 
   React.useEffect(() => {
     const timer = window.setTimeout(
@@ -418,12 +406,6 @@ export function DashboardPage() {
           className={cn(ENTRANCE, "[animation-delay:40ms]")}
         />
         </div>
-
-        <ContextualTip
-          surface="dashboard"
-          dismissScopeId={userId ?? undefined}
-          paused={criticalOps.localCount > 0 || anyDialogOpen}
-        />
 
         {loadFailed && (
           <Alert variant="destructive">

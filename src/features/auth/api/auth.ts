@@ -166,8 +166,74 @@ export interface PasskeyRecord {
 export function isPasskeySupported(): boolean {
   return (
     typeof window !== "undefined" &&
-    typeof window.PublicKeyCredential !== "undefined"
+    typeof window.PublicKeyCredential !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    typeof navigator.credentials?.create === "function" &&
+    typeof navigator.credentials?.get === "function"
   )
+}
+
+export async function isConditionalMediationSupported(): Promise<boolean> {
+  try {
+    if (typeof window === "undefined") return false
+    const pkc = window.PublicKeyCredential as unknown as
+      | { isConditionalMediationAvailable?: () => Promise<unknown> }
+      | undefined
+    if (typeof pkc?.isConditionalMediationAvailable !== "function") return false
+    return (await pkc.isConditionalMediationAvailable()) === true
+  } catch {
+    return false
+  }
+}
+
+const GOOGLE_SIGN_IN_INTENT_KEY = "dentallife:auth:google-intent"
+const GOOGLE_SIGN_IN_INTENT_TTL_MS = 10 * 60 * 1000
+
+/**
+ * Record (timestamp only, never tokens or user data) that a Google
+ * redirect sign-in was started in this tab, so the post-redirect
+ * landing can attribute the flow. Cleared on consume, sign-out and
+ * blocked states; expires after 10 minutes regardless.
+ */
+export function markGoogleSignInIntent(): void {
+  try {
+    window.sessionStorage.setItem(
+      GOOGLE_SIGN_IN_INTENT_KEY,
+      JSON.stringify({ at: Date.now() }),
+    )
+  } catch {
+    // Storage unavailable: intent tracking is best-effort only.
+  }
+}
+
+export function clearGoogleSignInIntent(): void {
+  try {
+    window.sessionStorage.removeItem(GOOGLE_SIGN_IN_INTENT_KEY)
+  } catch {
+    // Best effort; a stale intent also expires by timestamp.
+  }
+}
+
+/** Read-and-clear: true only for a fresh (<10min, non-future) intent. */
+export function consumeGoogleSignInIntent(): boolean {
+  let raw: string | null = null
+  try {
+    raw = window.sessionStorage.getItem(GOOGLE_SIGN_IN_INTENT_KEY)
+  } catch {
+    return false
+  }
+  if (raw === null) return false
+  clearGoogleSignInIntent()
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object") return false
+    const at = (parsed as { at?: unknown }).at
+    if (typeof at !== "number" || !Number.isFinite(at)) return false
+    const now = Date.now()
+    return at <= now && now - at < GOOGLE_SIGN_IN_INTENT_TTL_MS
+  } catch {
+    return false
+  }
 }
 
 export async function signInWithGoogle(
@@ -188,6 +254,7 @@ export async function signInWithGoogle(
   const queryParams: Record<string, string> = {}
   if (oauthOptions?.prompt) queryParams.prompt = oauthOptions.prompt
   if (oauthOptions?.loginHint) queryParams.login_hint = oauthOptions.loginHint
+  markGoogleSignInIntent()
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -196,44 +263,100 @@ export async function signInWithGoogle(
     },
   })
   if (error) {
+    // A failed/abandoned attempt must not leave a stale intent
+    // that a later password/passkey sign-in could consume.
+    clearGoogleSignInIntent()
     return { ok: false, message: mapAuthError(error.message, error.status) }
   }
   return { ok: true }
 }
 
-function mapPasskeyError(error: { message?: string; code?: string; name?: string }): string {
-  const code = error.code ?? ""
-  const msg = (error.message ?? "").toLowerCase()
-  if (
-    error.name === "NotAllowedError" ||
-    error.name === "AbortError" ||
-    msg.includes("not allowed") ||
-    msg.includes("aborted") ||
-    msg.includes("cancelled") ||
-    msg.includes("canceled")
-  ) {
-    return "Passkey prompt was cancelled. Try again or sign in with your password."
-  }
-  if (code === "passkey_disabled") {
-    return "Passkey sign-in is not enabled on the authentication server."
-  }
-  if (code === "webauthn_credential_not_found") {
-    return "No matching passkey was found for this account."
-  }
-  if (code === "webauthn_credential_exists") {
-    return "This device passkey is already registered to your account."
-  }
-  if (code === "too_many_passkeys") {
-    return "You have reached the maximum number of passkeys for your account."
-  }
-  if (code === "webauthn_challenge_expired") {
-    return "The passkey prompt timed out. Please try again."
-  }
-  return error.message || "Passkey authentication failed. Please try again."
+export type PasskeyErrorKind =
+  | "cancelled"
+  | "unsupported"
+  | "already_exists"
+  | "too_many"
+  | "expired"
+  | "disabled"
+  | "not_found"
+  | "unknown"
+
+interface PasskeyErrorLike {
+  message?: string
+  code?: string
+  name?: string
 }
 
-export async function signInWithPasskey(): Promise<
-  { ok: true } | { ok: false; message: string }
+/**
+ * Classify any passkey failure (Supabase AuthError, DOMException, or
+ * plain object) into a stable kind. Unknown shapes fall through to
+ * "unknown" — never leak raw server text to the user.
+ */
+export function classifyPasskeyError(error: unknown): PasskeyErrorKind {
+  const like = (error ?? {}) as PasskeyErrorLike
+  const code = typeof like.code === "string" ? like.code.toLowerCase() : ""
+  const name = typeof like.name === "string" ? like.name : ""
+  const msg = typeof like.message === "string" ? like.message.toLowerCase() : ""
+  if (code === "passkey_disabled") return "disabled"
+  if (code === "webauthn_credential_exists") return "already_exists"
+  if (code === "too_many_passkeys") return "too_many"
+  if (code === "webauthn_challenge_expired") return "expired"
+  if (code === "webauthn_credential_not_found") return "not_found"
+  if (
+    name === "NotAllowedError" ||
+    name === "AbortError" ||
+    msg.includes("error_ceremony_aborted") ||
+    msg.includes("cancel") ||
+    msg.includes("aborted") ||
+    msg.includes("not allowed")
+  ) {
+    return "cancelled"
+  }
+  if (
+    name === "NotSupportedError" ||
+    msg.includes("not supported") ||
+    msg.includes("unsupported") ||
+    (msg.includes("publickeycredential") &&
+      (msg.includes("not available") ||
+        msg.includes("unavailable") ||
+        msg.includes("missing") ||
+        msg.includes("undefined") ||
+        msg.includes("is not defined") ||
+        msg.includes("not defined")))
+  ) {
+    return "unsupported"
+  }
+  return "unknown"
+}
+
+function mapPasskeyError(error: PasskeyErrorLike): string {
+  switch (classifyPasskeyError(error)) {
+    case "cancelled":
+      return "Passkey prompt was cancelled. Try again or sign in with your password."
+    case "disabled":
+      return "Passkey sign-in is not enabled on the authentication server."
+    case "already_exists":
+      return "This device passkey is already registered to your account."
+    case "too_many":
+      return "You have reached the maximum number of passkeys for your account."
+    case "expired":
+      return "The passkey prompt timed out. Please try again."
+    case "not_found":
+      return "No matching passkey was found for this account."
+    case "unsupported":
+      return "Passkeys are not supported in this browser."
+    default:
+      return "Passkey authentication failed. Please try again."
+  }
+}
+
+export async function signInWithPasskey(
+  options?: {
+    mediation?: "conditional" | "optional" | "required"
+    signal?: AbortSignal
+  },
+): Promise<
+  { ok: true } | { ok: false; message: string; errorKind?: PasskeyErrorKind }
 > {
   if (!supabase) {
     return { ok: false, message: "Authentication is not configured." }
@@ -242,13 +365,28 @@ export async function signInWithPasskey(): Promise<
     return {
       ok: false,
       message: "Passkeys are not supported in this browser.",
+      errorKind: "unsupported",
     }
   }
-  const { error } = await supabase.auth.signInWithPasskey()
-  if (error) {
-    return { ok: false, message: mapPasskeyError(error) }
+  try {
+    const { error } = options
+      ? await supabase.auth.signInWithPasskey({ options })
+      : await supabase.auth.signInWithPasskey()
+    if (error) {
+      return {
+        ok: false,
+        message: mapPasskeyError(error),
+        errorKind: classifyPasskeyError(error),
+      }
+    }
+    return { ok: true }
+  } catch (caught) {
+    return {
+      ok: false,
+      message: mapPasskeyError(caught as PasskeyErrorLike),
+      errorKind: classifyPasskeyError(caught),
+    }
   }
-  return { ok: true }
 }
 
 export async function listPasskeys(): Promise<PasskeyRecord[]> {
@@ -258,8 +396,11 @@ export async function listPasskeys(): Promise<PasskeyRecord[]> {
   return (data ?? []) as PasskeyRecord[]
 }
 
-export async function registerPasskey(): Promise<
-  { ok: true; passkey: PasskeyRecord } | { ok: false; message: string }
+export async function registerPasskey(
+  options?: { signal?: AbortSignal },
+): Promise<
+  | { ok: true; passkey: PasskeyRecord }
+  | { ok: false; message: string; errorKind?: PasskeyErrorKind }
 > {
   if (!supabase) {
     return { ok: false, message: "Authentication is not configured." }
@@ -268,18 +409,28 @@ export async function registerPasskey(): Promise<
     return {
       ok: false,
       message: "Passkeys are not supported in this browser.",
+      errorKind: "unsupported",
     }
   }
-  const { data, error } = await supabase.auth.registerPasskey()
-  if (error || !data) {
+  try {
+    const { data, error } = options?.signal
+      ? await supabase.auth.registerPasskey({ options: { signal: options.signal } })
+      : await supabase.auth.registerPasskey()
+    if (error || !data) {
+      return {
+        ok: false,
+        message: error ? mapPasskeyError(error) : "Could not register passkey.",
+        errorKind: error ? classifyPasskeyError(error) : "unknown",
+      }
+    }
+    return { ok: true, passkey: data as PasskeyRecord }
+  } catch (caught) {
     return {
       ok: false,
-      message: error
-        ? mapPasskeyError(error)
-        : "Could not register passkey.",
+      message: mapPasskeyError(caught as PasskeyErrorLike),
+      errorKind: classifyPasskeyError(caught),
     }
   }
-  return { ok: true, passkey: data as PasskeyRecord }
 }
 
 export async function renamePasskey(

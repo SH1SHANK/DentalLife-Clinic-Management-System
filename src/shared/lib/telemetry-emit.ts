@@ -12,56 +12,6 @@
  * once (boundary hook + fallback render both call this).
  */
 
-
-export const FEATURE_FLAGS_EVENT = "dentallife:feature-flags"
-
-export interface FeatureFlagsDetail {
-  flags: Record<string, boolean>
-}
-
-const EMPTY_FLAG_SNAPSHOT: Readonly<Record<string, boolean>> = {}
-let flagSnapshot: Readonly<Record<string, boolean>> = EMPTY_FLAG_SNAPSHOT
-const flagListeners = new Set<() => void>()
-
-function featureFlagsEqual(
-  a: Readonly<Record<string, boolean>>,
-  b: Readonly<Record<string, boolean>>,
-): boolean {
-  const aKeys = Object.keys(a)
-  if (aKeys.length !== Object.keys(b).length) return false
-  return aKeys.every((key) => a[key] === b[key])
-}
-
-if (typeof window !== "undefined") {
-  window.addEventListener(FEATURE_FLAGS_EVENT, (event) => {
-    const detail = (event as CustomEvent<FeatureFlagsDetail>).detail
-    if (!detail?.flags) return
-    const clean: Record<string, boolean> = {}
-    for (const [key, value] of Object.entries(detail.flags)) {
-      if (typeof value === "boolean") clean[key] = value
-    }
-    if (featureFlagsEqual(flagSnapshot, clean)) return
-    flagSnapshot = clean
-    for (const listener of flagListeners) listener()
-  })
-}
-
-/** Stable snapshot for useSyncExternalStore (referentially stable). */
-export function getFeatureFlagSnapshot(): Readonly<Record<string, boolean>> {
-  return flagSnapshot
-}
-
-export function getFeatureFlagServerSnapshot(): Readonly<Record<string, boolean>> {
-  return EMPTY_FLAG_SNAPSHOT
-}
-
-export function subscribeFeatureFlags(listener: () => void): () => void {
-  flagListeners.add(listener)
-  return () => {
-    flagListeners.delete(listener)
-  }
-}
-
 export const UI_ERROR_EVENT = "dentallife:ui-error"
 export const TELEMETRY_READY_EVENT = "dentallife:telemetry-ready"
 

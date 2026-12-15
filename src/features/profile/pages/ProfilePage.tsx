@@ -99,8 +99,7 @@ import { useAuth } from "@/features/auth"
 import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
-import { trackCriticalOperation, useCriticalOperationState } from "@/shared/lib/critical-operations"
-import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
+import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { resetOnboarding } from "@/features/onboarding"
 import { safeErrorMessage } from "@/shared/lib/errors"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
@@ -329,7 +328,6 @@ function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
 export function ProfilePage() {
   const { state: authState, can, refreshAccess, userId } = useAuth()
   const navigate = useNavigate()
-  const criticalOps = useCriticalOperationState()
   const prefs = useWorkspacePreferences()
   const identity = React.useMemo(
     () =>
@@ -702,8 +700,7 @@ export function ProfilePage() {
     notifySuccess("Preferences restored to defaults.")
   }
 
-  // Replay re-arms only the onboarding marker; workspace prefs and tip
-  // dismissals are untouched.
+  // Replay re-arms only the onboarding marker; workspace prefs are untouched.
   const handleReplayOnboarding = () => {
     if (!userId) return
     try {
@@ -1258,18 +1255,6 @@ export function ProfilePage() {
 
             {section === "preferences" && (
               <>
-                <ContextualTip
-                  surface="profile"
-                  dismissScopeId={userId ?? undefined}
-                  paused={
-                    criticalOps.localCount > 0 ||
-                    photoOpen ||
-                    passwordOpen ||
-                    emailOpen ||
-                    shortcutsOpen ||
-                    resetOpen
-                  }
-                />
                 <div className="grid gap-5 lg:grid-cols-12">
                   <div className="flex h-full flex-col gap-5 lg:col-span-7">
                     <SettingsGroup title="Theme" description="Applies immediately and is remembered on this device.">
@@ -1639,7 +1624,7 @@ export function ProfilePage() {
                     icon={Compass}
                     tint="slate"
                     title="DentalLife tour"
-                    description="Replay the first-run tour on this device. Your preferences and dismissed tips stay unchanged."
+                    description="Replay the first-run tour on this device. Your preferences stay unchanged."
                   >
                     <Button type="button" variant="outline" size="sm" onClick={handleReplayOnboarding}>
                       Take the DentalLife tour again

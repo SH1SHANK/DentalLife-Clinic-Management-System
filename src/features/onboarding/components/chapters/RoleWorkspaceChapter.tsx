@@ -143,8 +143,8 @@ export function RoleWorkspaceChapter() {
         </h1>
         <p className="mt-3 text-base leading-relaxed text-text-muted">
           {role
-            ? `You are signed in as ${formatRoleLabel(role)}.`
-            : "You are signed in to DentalLife."}
+            ? `You're signed in as ${formatRoleLabel(role)}.`
+            : "You're signed in to DentalLife."}
         </p>
 
         <div className="mt-5 space-y-2" role="group" aria-label="Preview a role">

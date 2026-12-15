@@ -3,8 +3,8 @@ import { cn } from "@/shared/lib/utils"
 
 /**
  * Purpose-built empty state (Experience Polish). One consistent shape —
- * contextual icon, clear title, short description, optional actions and
- * tip — in two sizes: "compact" for in-page sections (dashed surface)
+ * contextual icon, clear title, short description and optional
+ * actions — in two sizes: "compact" for in-page sections (dashed surface)
  * and "full" for whole-view empties (centered, roomier). Callers own the
  * permission gating of actions: only pass actions the viewer may use.
  * Never use for loading or error states (see LoadingState / ErrorState).
@@ -16,7 +16,6 @@ export function EmptyState({
   hint,
   action,
   secondaryAction,
-  tip,
   variant = "compact",
   className,
 }: {
@@ -27,7 +26,6 @@ export function EmptyState({
   hint?: string
   action?: ReactNode
   secondaryAction?: ReactNode
-  tip?: string
   variant?: "compact" | "full"
   className?: string
 }) {
@@ -55,7 +53,6 @@ export function EmptyState({
           {secondaryAction}
         </div>
       ) : null}
-      {tip ? <p className="mt-2 text-xs text-text-muted">{tip}</p> : null}
     </div>
   )
 }

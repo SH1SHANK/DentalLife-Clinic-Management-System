@@ -63,12 +63,20 @@ export function CompletionChapter({
           opacity: Math.min(1, Math.max(0, springValue)),
         }}
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-2.5 rounded-full bg-primary-soft"
+          style={{
+            transform: `scale(${0.9 + 0.25 * springValue})`,
+            opacity: Math.min(1, Math.max(0, springValue)) * 0.55,
+          }}
+        />
         <img
           src="/brand-assets/logo-no-bg.webp"
           alt=""
           width={56}
           height={56}
-          className="size-14 rounded-2xl border border-border bg-surface-low object-contain p-2"
+          className="relative size-14 rounded-2xl border border-border bg-surface-low object-contain p-2"
         />
         <span className="absolute -right-1.5 -bottom-1.5 flex size-6 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1">
           <Check aria-hidden="true" className="size-3.5" />
@@ -80,10 +88,10 @@ export function CompletionChapter({
         tabIndex={-1}
         className="mt-5 font-heading text-4xl leading-[1.08] font-bold tracking-[-0.02em] text-foreground focus:outline-none sm:text-5xl"
       >
-        Great care starts here.
+        Everything you need, in one place.
       </h1>
       <p className="mt-3 text-base leading-relaxed text-text-muted">
-        Your workspace is ready.
+        Your workspace is ready. You're all set to manage your clinic's day with DentalLife.
       </p>
 
       <dl className="mt-6 w-full max-w-sm rounded-xl border border-border bg-surface-low px-4 py-1 text-left">

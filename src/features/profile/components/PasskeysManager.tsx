@@ -4,10 +4,11 @@ import {
   deletePasskey,
   isPasskeySupported,
   listPasskeys,
-  registerPasskey,
   renamePasskey,
+  usePasskeyRegistration,
   type PasskeyRecord,
 } from "@/features/auth"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { ConfirmDialog } from "@/shared/ui/composites"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -16,12 +17,22 @@ import { Input } from "@/shared/ui/primitives/input"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { isSupabaseConfigured } from "@/shared/config/env"
 
+const REGISTRATION_FAILURE_MESSAGES: Partial<Record<string, string>> = {
+  already_exists: "This device passkey is already registered to your account.",
+  too_many: "You have reached the maximum number of passkeys for your account.",
+  expired: "The passkey prompt timed out. Please try again.",
+  disabled: "Passkey sign-in is not enabled on the authentication server.",
+  not_found: "No matching passkey was found for this account.",
+}
+
 export function PasskeysManager({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const supported = isPasskeySupported()
   const [passkeys, setPasskeys] = React.useState<PasskeyRecord[]>([])
   const [loading, setLoading] = React.useState(supported)
   const [error, setError] = React.useState<string | null>(null)
-  const [registering, setRegistering] = React.useState(false)
+  const registration = usePasskeyRegistration("settings")
+  const registering = registration.phase !== "idle"
+  const managementOpenedRef = React.useRef(false)
   const [editingId, setEditingId] = React.useState<string | null>(null)
   const [editingName, setEditingName] = React.useState("")
   const [savingName, setSavingName] = React.useState(false)
@@ -48,21 +59,30 @@ export function PasskeysManager({ onCountChange }: { onCountChange?: (count: num
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  React.useEffect(() => {
+    if (managementOpenedRef.current) return
+    managementOpenedRef.current = true
+    reportTelemetryEvent("passkey_management_opened", { surface: "settings" })
+  }, [])
+
   const handleRegister = async () => {
-    if (registering) return
-    setRegistering(true)
     setError(null)
-    try {
-      const res = await registerPasskey()
-      if (!res.ok) {
-        setError(res.message)
-        return
-      }
+    const outcome = await registration.register()
+    if (outcome.kind === "success") {
       notifySuccess("Passkey added to your account.")
       await refresh()
-    } finally {
-      setRegistering(false)
+      return
     }
+    if (outcome.kind === "cancelled") return
+    if (outcome.kind === "failed" && outcome.errorClass === "in_progress") return
+    if (outcome.kind === "unsupported") {
+      setError("Passkeys are not supported in this browser.")
+      return
+    }
+    setError(
+      REGISTRATION_FAILURE_MESSAGES[outcome.errorClass] ??
+        "Could not add a passkey. Please try again.",
+    )
   }
 
   const handleRename = async (e: React.FormEvent) => {
@@ -86,14 +106,24 @@ export function PasskeysManager({ onCountChange }: { onCountChange?: (count: num
   const handleDelete = async () => {
     if (!deleteTarget) return
     const target = deleteTarget
-    setDeleteTarget(null)
     const res = await deletePasskey(target.id)
+    setDeleteTarget(null)
     if (!res.ok) {
       notifyError(res.message)
       return
     }
-    notifySuccess("Passkey removed.")
+    // Bucket from the refreshed server list, not pre-delete state.
     await refresh()
+    let remainingCount = passkeys.length - 1
+    try {
+      remainingCount = (await listPasskeys()).length
+    } catch {
+      // Refresh already surfaced any load error; keep the estimate.
+    }
+    reportTelemetryEvent("passkey_removed", {
+      remaining_bucket: remainingCount === 0 ? "none" : "one_plus",
+    })
+    notifySuccess("Passkey removed.")
   }
 
   if (!supported) {
@@ -197,7 +227,11 @@ export function PasskeysManager({ onCountChange }: { onCountChange?: (count: num
       <div>
         <Button type="button" variant="outline" loading={registering} onClick={() => void handleRegister()}>
           {!registering && <Plus aria-hidden="true" />}
-          {registering ? "Follow browser prompt…" : "Add a passkey"}
+          {registration.phase === "verifying"
+            ? "Verifying passkey…"
+            : registering
+              ? "Follow browser prompt…"
+              : "Add a passkey"}
         </Button>
       </div>
 
@@ -207,7 +241,7 @@ export function PasskeysManager({ onCountChange }: { onCountChange?: (count: num
           if (!open) setDeleteTarget(null)
         }}
         title="Remove passkey?"
-        description={`Remove "${deleteTarget?.friendly_name || "Passkey"}" from your account? You will no longer be able to sign in with this passkey.`}
+        description={`Remove "${deleteTarget?.friendly_name || "Passkey"}" from your account? You will no longer be able to sign in with this passkey.${passkeys.length === 1 ? " This is your only passkey. Make sure you can still sign in another way before removing it." : ""}`}
         cancelLabel="Keep passkey"
         confirmLabel="Remove"
         tone="danger"

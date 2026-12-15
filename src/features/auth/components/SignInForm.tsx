@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Eye, EyeOff, KeyRound } from "lucide-react"
 import { useForm } from "react-hook-form"
@@ -7,11 +7,14 @@ import { Button } from "@/shared/ui/primitives/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field"
 import { Input } from "@/shared/ui/primitives/input"
 import {
+  classifyPasskeyError,
+  isConditionalMediationSupported,
   isPasskeySupported,
   signInWithEmail,
   signInWithGoogle,
   signInWithPasskey,
 } from "../api/auth.ts"
+import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { signInSchema, type SignInValues } from "../model/forms.ts"
 import { authNotConfigured } from "../model/errors.ts"
 import { isEmbeddedBrowserNow } from "@/shared/lib/embedded-browser"
@@ -28,6 +31,84 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
   const googleInFlightRef = useRef(false)
   const [embeddedBrowser] = useState(() => isEmbeddedBrowserNow())
 
+  // Conditional-mediation ceremony: at most one runs at a time, and
+  // every other sign-in path aborts it first (never two ceremonies).
+  const conditionalAbortRef = useRef<AbortController | null>(null)
+  const conditionalPromiseRef = useRef<Promise<void> | null>(null)
+  const explicitAbortRef = useRef<AbortController | null>(null)
+  const conditionalRestartRef = useRef(0)
+  const mountedRef = useRef(true)
+
+  const abortConditional = useCallback(() => {
+    conditionalAbortRef.current?.abort()
+    conditionalAbortRef.current = null
+  }, [])
+
+  const startConditionalSignIn = useCallback(async () => {
+    for (;;) {
+      const controller = new AbortController()
+      conditionalAbortRef.current = controller
+      let outcome: Awaited<ReturnType<typeof signInWithPasskey>>
+      try {
+        outcome = await signInWithPasskey({
+          mediation: "conditional",
+          signal: controller.signal,
+        })
+      } catch (err) {
+        if (conditionalAbortRef.current === controller) {
+          conditionalAbortRef.current = null
+        }
+        if (!mountedRef.current || classifyPasskeyError(err) === "cancelled") {
+          return
+        }
+        if (
+          classifyPasskeyError(err) === "expired" &&
+          conditionalRestartRef.current === 0
+        ) {
+          conditionalRestartRef.current += 1
+          continue
+        }
+        return
+      }
+      if (conditionalAbortRef.current === controller) {
+        conditionalAbortRef.current = null
+      }
+      if (!mountedRef.current) return
+      if (outcome.ok) {
+        reportTelemetryEvent("passkey_signin_completed", {
+          mediation: "conditional",
+        })
+        return
+      }
+      const kind =
+        outcome.errorKind ?? classifyPasskeyError({ message: outcome.message })
+      if (kind === "cancelled") return
+      if (kind === "expired" && conditionalRestartRef.current === 0) {
+        conditionalRestartRef.current += 1
+        continue
+      }
+      return
+    }
+  }, [])
+
+  useEffect(() => {
+    mountedRef.current = true
+    if (!isSupabaseConfigured || !isPasskeySupported()) return
+    let cancelled = false
+    void (async () => {
+      const available = await isConditionalMediationSupported()
+      if (cancelled || !mountedRef.current || !available) return
+      conditionalPromiseRef.current = startConditionalSignIn()
+    })()
+    return () => {
+      cancelled = true
+      mountedRef.current = false
+      abortConditional()
+      explicitAbortRef.current?.abort()
+      explicitAbortRef.current = null
+    }
+  }, [abortConditional, startConditionalSignIn])
+
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     mode: "onTouched",
@@ -39,6 +120,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
     // Duplicate submits are covered by RHF isSubmitting + the disabled
     // submit button; a concurrent duplicate sign-in attempt is harmless
     // (the auth endpoint is idempotent for identical credentials).
+    abortConditional()
     setFormError(null)
       if (!isSupabaseConfigured) {
         setFormError(authNotConfigured)
@@ -72,6 +154,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
       return
     }
     setGoogleBusy(true)
+    abortConditional()
     try {
       const typedEmail = signInForm.getValues("email")?.trim()
       const userTypedEmail = signInForm.formState.dirtyFields.email === true
@@ -95,16 +178,27 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
 
   const handlePasskeySignIn = async () => {
     if (isBusy) return
+    // Let any conditional ceremony fully settle before starting
+    // the explicit one — never two WebAuthn requests at once.
+    abortConditional()
+    await conditionalPromiseRef.current?.catch(() => undefined)
+    conditionalPromiseRef.current = null
     setFormError(null)
     if (!isSupabaseConfigured) {
       setFormError(authNotConfigured)
       return
     }
     setPasskeyBusy(true)
+    const explicitController = new AbortController()
+    explicitAbortRef.current = explicitController
     try {
-      const res = await signInWithPasskey()
+      const res = await signInWithPasskey({ signal: explicitController.signal })
       if (!res.ok) {
         setFormError(res.message)
+      } else {
+        reportTelemetryEvent("passkey_signin_completed", {
+          mediation: "explicit",
+        })
       }
     } catch {
       setFormError("Unable to sign in with passkey. Please try again.")
@@ -124,7 +218,7 @@ export function SignInForm({ email, onSwitch }: { email: string; onSwitch: (mode
               id="login-email"
               type="email"
               inputMode="email"
-              autoComplete="email"
+              autoComplete="username webauthn"
               autoFocus
               placeholder="name@clinic.example"
               disabled={isBusy}

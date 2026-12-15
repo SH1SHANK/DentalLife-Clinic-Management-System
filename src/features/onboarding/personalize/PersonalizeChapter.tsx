@@ -195,7 +195,7 @@ export function PersonalizeChapter() {
         Make it yours
       </h1>
       <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-text-muted">
-        These choices apply right away, and you can change any of them later in Profile.
+        These choices apply right away. You can change any of them later in Profile.
       </p>
 
       <div className="mt-6 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">

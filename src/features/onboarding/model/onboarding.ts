@@ -17,8 +17,13 @@ export interface OnboardingState {
   step: number
 }
 
-/** Last valid chapter index; steps are sanitized to `0..MAX_STEP`. */
-export const ONBOARDING_MAX_STEP = 5
+/**
+ * Last valid chapter index; steps are sanitized to `0..MAX_STEP`.
+ * 6 is the completion index of the 7-scene passkey variant
+ * (welcome…drag, passkey, completion); the 6-scene base variant
+ * clamps to its own last index (5) in the page.
+ */
+export const ONBOARDING_MAX_STEP = 6
 
 /**
  * Rollout cutoff: only clinic members who joined on/after this instant

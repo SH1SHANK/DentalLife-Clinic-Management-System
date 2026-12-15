@@ -209,11 +209,11 @@ export function WelcomeChapter() {
           tabIndex={-1}
           className={HEADLINE_CLASS}
         >
-          <span className="block text-foreground">Less administration.</span>
-          <span className="block text-text-muted">More time for care.</span>
+          <span className="block text-foreground">Welcome to a better-organized</span>
+          <span className="block text-text-muted">clinic day.</span>
         </h1>
         <p className="mt-4 max-w-md text-base leading-relaxed text-text-muted">
-          Everything your clinic needs, beautifully connected.
+          Your appointments, patients and visits — connected in one calm workspace.
         </p>
       </div>
 

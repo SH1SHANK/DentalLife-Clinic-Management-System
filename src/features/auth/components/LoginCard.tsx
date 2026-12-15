@@ -4,7 +4,6 @@ import { SignInForm } from "./SignInForm"
 import { ForgotPasswordForm } from "./ForgotPasswordForm"
 import { RequestAccessForm } from "./RequestAccessForm"
 import { UpdatePasswordForm } from "./UpdatePasswordForm"
-import { AuthDiscoveryMessage } from "@/shared/ui/composites/contextual-tip"
 
 export type AuthMode =
   "sign_in" | "forgot_password" | "update_password" | "request_access"
@@ -72,11 +71,6 @@ export function LoginCard({
           <RequestAccessForm email={email} onBack={(nextEmail) => switchMode("sign_in", nextEmail)} />
         )}
       </div>
-      {mode === "sign_in" || mode === "update_password" ? (
-        <div className="mt-6 border-t border-border pt-4">
-          <AuthDiscoveryMessage />
-        </div>
-      ) : null}
     </>
   )
 

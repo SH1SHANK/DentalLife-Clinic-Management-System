@@ -10,11 +10,24 @@ import { cn } from "@/shared/lib/utils"
  * with a brand/progress header and Back / primary footer. This is a
  * page, not a modal, so there is no focus trap; focus moves to the
  * chapter heading on every step change, whose aria-label announces
- * "Step X of 6: <headline>" (single channel — no live region).
+ * "Step X of N: <headline>" (single channel — no live region), where
+ * N is the frozen scene count for this mount (6, or 7 with passkey).
  */
 export interface OnboardingLayoutProps {
-  /** Zero-based chapter index, 0..5. */
+  /** Zero-based chapter index, 0..totalScenes-1. */
   step: number
+  /**
+   * Total scenes in the frozen variant for this mount. `0` while the
+   * passkey-eligibility snapshot is unresolved: the denominator (and
+   * step number) stay hidden so a wrong "of N" never flashes.
+   */
+  totalScenes: number
+  /**
+   * Last navigation direction, driving the chapter slide direction
+   * (forward from the right, backward from the left). Defaults to
+   * forward for the initial mount / direct step changes.
+   */
+  direction?: "forward" | "backward"
   /**
    * Headline text for the polite announcement. When omitted (lazy
    * demo/personalize chapters whose copy lives in those components),
@@ -51,6 +64,8 @@ function userAlreadyInteracted(): boolean {
 
 export function OnboardingLayout({
   step,
+  totalScenes,
+  direction = "forward",
   announcementTitle,
   onBack,
   onContinue,
@@ -61,12 +76,13 @@ export function OnboardingLayout({
 }: OnboardingLayoutProps) {
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const stepNumber = step + 1
-  const isCompletion = step >= 5
+  const hasTotal = totalScenes > 0
+  const isCompletion = hasTotal && step >= totalScenes - 1
   const showSkip = !isCompletion && Boolean(onSkip)
   const showBack = step > 0 && Boolean(onBack)
 
   // Single announcement channel (A2): focus moves to the chapter
-  // heading and the heading's aria-label carries "Step X of 6:
+  // heading and the heading's aria-label carries "Step X of N:
   // <title>", set imperatively before focus. There is deliberately
   // NO separate live region — announcing via role="status" in the
   // same commit made screen readers speak the step twice. Known
@@ -92,7 +108,12 @@ export function OnboardingLayout({
       const text =
         announcementTitle ??
         heading.textContent?.replace(/\s+/g, " ").trim()
-      if (text) heading.setAttribute("aria-label", `Step ${stepNumber} of 6: ${text}`)
+      if (text) {
+        heading.setAttribute(
+          "aria-label",
+          hasTotal ? `Step ${stepNumber} of ${totalScenes}: ${text}` : `Step ${stepNumber}: ${text}`,
+        )
+      }
       // Lazy chapters may render a plain heading; make it a valid
       // programmatic focus target without requiring their edits.
       if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
@@ -106,7 +127,7 @@ export function OnboardingLayout({
       cancelled = true
       for (const timer of timers) window.clearTimeout(timer)
     }
-  }, [step, stepNumber, announcementTitle])
+  }, [step, stepNumber, announcementTitle, totalScenes, hasTotal])
 
   // Escape skips the tour on ALL chapters (including demo chapters
   // when idle). The one exception: while a demo drag is actually
@@ -152,12 +173,18 @@ export function OnboardingLayout({
             </span>
           </span>
           <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-            {/* Visible progress; the full "Step X of 6: <title>"
+            {/* Visible progress; the full "Step X of N: <title>"
                 announcement rides on the focused chapter heading's
-                aria-label (see the focus effect — no live region). */}
-            <span className="text-sm text-text-muted tabular-nums">
-              Step {stepNumber} of 6
-            </span>
+                aria-label (see the focus effect — no live region).
+                While totalScenes is 0 (snapshot unresolved) the
+                denominator is hidden rather than guessed. */}
+            {hasTotal ? (
+              <span className="text-sm text-text-muted tabular-nums">
+                Step {stepNumber} of {totalScenes}
+              </span>
+            ) : (
+              <span aria-hidden="true" className="inline-block h-4 w-16" />
+            )}
             {showSkip ? (
               <Button
                 type="button"
@@ -174,7 +201,12 @@ export function OnboardingLayout({
         <div ref={contentRef} className="min-h-0 flex-1">
           <div
             key={step}
-            className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]"
+            className={cn(
+              "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]",
+              direction === "backward"
+                ? "motion-safe:slide-in-from-left-4"
+                : "motion-safe:slide-in-from-right-4",
+            )}
           >
             {children}
           </div>

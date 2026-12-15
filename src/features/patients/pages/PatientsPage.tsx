@@ -107,8 +107,6 @@ import {
   useWorkspacePreferences,
 } from "@/shared/lib/preferences"
 import { isSupabaseConfigured } from "@/shared/config/env"
-import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
-import { useCriticalOperationState } from "@/shared/lib/critical-operations"
 import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 
 export interface PatientListRow {
@@ -251,8 +249,7 @@ const QUICK_VIEW_TITLES: Record<QuickFilter, string> = {
 export function PatientsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { state: authState, can, userId } = useAuth()
-  const criticalOps = useCriticalOperationState()
+  const { state: authState, can } = useAuth()
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
@@ -1124,19 +1121,6 @@ export function PatientsPage() {
           )
         })}
       </div>
-
-      <ContextualTip
-        surface="patients"
-        dismissScopeId={userId ?? undefined}
-        paused={
-          criticalOps.localCount > 0 ||
-          previewId !== null ||
-          bookOpen ||
-          mobileFiltersOpen ||
-          mobileSortOpen
-        }
-        className="mt-4"
-      />
 
       {/* Mobile-only search row (header search slot is hidden below md) */}
       <div className="mt-4 md:hidden">{renderSearchInput("mobile")}</div>

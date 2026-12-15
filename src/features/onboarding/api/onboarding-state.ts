@@ -113,7 +113,7 @@ export function completeOnboarding(
 
 /**
  * Replay entry point: re-arm the tour at step 0. Deliberately touches
- * only this marker — never workspace preferences or tip dismissals.
+ * only this marker — never workspace preferences.
  */
 export function resetOnboarding(
   userId: string | null | undefined,

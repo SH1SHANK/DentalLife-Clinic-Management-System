@@ -61,8 +61,8 @@ describe("onboarding marker storage", () => {
 })
 
 describe("onboarding marker sanitization", () => {
-  test("clamps step into 0..5 and floors fractions", () => {
-    expect(sanitizeOnboardingState({ status: "done", step: 99 })?.step).toBe(5)
+  test("clamps step into 0..6 and floors fractions", () => {
+    expect(sanitizeOnboardingState({ status: "done", step: 99 })?.step).toBe(6)
     expect(sanitizeOnboardingState({ status: "done", step: -3 })?.step).toBe(0)
     expect(sanitizeOnboardingState({ status: "done", step: 2.9 })?.step).toBe(2)
     expect(sanitizeOnboardingState({ status: "done", step: Number.NaN })?.step).toBe(0)
@@ -83,7 +83,7 @@ describe("onboarding marker sanitization", () => {
       onboardingStorageKey(USER_A),
       JSON.stringify({ status: "done", step: 42, role: "super_admin" }),
     )
-    expect(getOnboardingState(USER_A)).toEqual({ status: "done", step: 5 })
+    expect(getOnboardingState(USER_A)).toEqual({ status: "done", step: 6 })
 
     window.localStorage.setItem(onboardingStorageKey(USER_A), "{not json")
     expect(getOnboardingState(USER_A)).toBeNull()

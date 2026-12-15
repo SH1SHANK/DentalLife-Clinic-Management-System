@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { resetTelemetryIdentity } from "@/infrastructure/posthog"
+import { clearGoogleSignInIntent } from "./auth.ts"
 import { useAuth } from "../providers/auth-context.ts"
 
 /**
@@ -25,11 +26,13 @@ export function AuthTelemetryBridge() {
       (previous.status === "ready" && userId !== previous.userId) ||
       state.status === "signed_out" ||
       state.status === "blocked"
-    if (
-      identityLost &&
-      (previous.userId !== null || previous.status === "ready")
-    ) {
-      void resetTelemetryIdentity()
+    if (identityLost) {
+      // The Google intent is single-episode: clear it on every
+      // identity-loss transition, even from `initializing`.
+      clearGoogleSignInIntent()
+      if (previous.userId !== null || previous.status === "ready") {
+        void resetTelemetryIdentity()
+      }
     }
     prev.current = { status: state.status, userId }
   }, [state.status, userId])

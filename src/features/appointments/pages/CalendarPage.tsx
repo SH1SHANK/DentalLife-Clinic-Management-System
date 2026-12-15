@@ -32,10 +32,8 @@ import {
   X,
 } from "lucide-react"
 import { notifyError, notifySuccess, notifyWarning } from "@/shared/lib/toast"
-import { useCriticalOperationState } from "@/shared/lib/critical-operations"
 import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { fireFirstWorkspaceAction } from "@/features/onboarding"
-import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
 import { useSearchParams } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { Dialog, DialogContent } from "@/shared/ui/primitives/dialog"
@@ -759,7 +757,6 @@ export function CalendarPage() {
   const [savingStatus, setSavingStatus] = React.useState(false)
   const [retryingInvitation, setRetryingInvitation] = React.useState(false)
   const [retryingFailed, setRetryingFailed] = React.useState(false)
-  const criticalOps = useCriticalOperationState()
   const [search, setSearch] = React.useState("")
   const [hiddenStatuses, setHiddenStatuses] = React.useState<Set<string>>(
     () => new Set(),
@@ -2156,19 +2153,6 @@ export function CalendarPage() {
           </Button>
         </div>
       )}
-
-      <div className="px-3 pt-3 sm:px-4">
-        <ContextualTip
-          surface="calendar"
-          permission="appointments.view"
-          dismissScopeId={identity.userId}
-          paused={
-            criticalOps.localCount > 0 ||
-            dialogOpen ||
-            selectedAppointmentId !== null
-          }
-        />
-      </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside

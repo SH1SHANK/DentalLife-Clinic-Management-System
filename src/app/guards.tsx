@@ -31,6 +31,16 @@ const OnboardingGate = lazy(() =>
   import("@/features/onboarding").then(({ OnboardingGate }) => ({ default: OnboardingGate }))
 )
 
+// Post-Google passkey adoption gate: same containment pattern —
+// boundary-wrapped, optional, and suppressed whenever a return-to
+// owns this sign-in episode (skipThisMount). (Shares the eager
+// auth barrel chunk; see Phase 9 perf note — accepted debt.)
+const PasskeyAdoptionGate = lazy(() =>
+  import("@/features/auth").then(({ PasskeyAdoptionGate }) => ({
+    default: PasskeyAdoptionGate,
+  }))
+)
+
 export function FullPageLoading({ label = "Loading DentalLife…" }: { label?: string }) {
   return <LoadingState variant="page" label={label} />
 }
@@ -355,6 +365,15 @@ export function RequireAuthentication() {
             <Suspense fallback={null}>
               <OnboardingGate
                 key={state.userId}
+                skipThisMount={skipOnboardingThisMount}
+              />
+            </Suspense>
+          </ReactErrorBoundary>
+          <ReactErrorBoundary fallbackRender={() => null}>
+            <Suspense fallback={null}>
+              <PasskeyAdoptionGate
+                key={state.userId}
+                userId={state.userId}
                 skipThisMount={skipOnboardingThisMount}
               />
             </Suspense>

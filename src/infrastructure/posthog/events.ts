@@ -29,6 +29,7 @@ export type OnboardingChapterName =
   | "role"
   | "personalize"
   | "drag"
+  | "passkey"
 
 export interface TelemetryEventMap {
   foundation_synthetic_check: FoundationSyntheticCheckProps
@@ -92,6 +93,38 @@ export interface TelemetryEventMap {
     to_status: "new" | "acknowledged" | "resolved"
   }
   help_surface_opened: { surface: "shortcuts" }
+  // Passkey: enum/bucket props only. Cancelled registrations emit
+  // passkey_registration_cancelled only — never also *_failed, so
+  // error_class below intentionally excludes "cancelled".
+  passkey_adoption_prompt_shown: { surface: "onboarding" | "post_login" }
+  passkey_adoption_dismissed: {
+    surface: "onboarding" | "post_login"
+    action: "maybe_later" | "close"
+  }
+  passkey_registration_started: {
+    surface: "onboarding" | "post_login" | "settings"
+  }
+  passkey_registration_completed: {
+    surface: "onboarding" | "post_login" | "settings"
+  }
+  passkey_registration_cancelled: {
+    surface: "onboarding" | "post_login" | "settings"
+  }
+  passkey_registration_failed: {
+    surface: "onboarding" | "post_login" | "settings"
+    error_class:
+      | "unsupported"
+      | "already_exists"
+      | "too_many"
+      | "expired"
+      | "disabled"
+      | "not_found"
+      | "in_progress"
+      | "unknown"
+  }
+  passkey_signin_completed: { mediation: "explicit" | "conditional" }
+  passkey_management_opened: { surface: "settings" }
+  passkey_removed: { remaining_bucket: "none" | "one_plus" }
 }
 
 export type TelemetryEventName = keyof TelemetryEventMap
@@ -129,14 +162,21 @@ const TELEMETRY_EVENT_SCHEMAS: Record<TelemetryEventName, TelemetryEventSchema> 
   onboarding_step_completed: {
     keys: ["step", "chapter"],
     enums: {
-      chapter: ["welcome", "connected_day", "role", "personalize", "drag"],
+      chapter: [
+        "welcome",
+        "connected_day",
+        "role",
+        "personalize",
+        "drag",
+        "passkey",
+      ],
     },
-    numbers: { step: { min: 0, max: 4 } },
+    numbers: { step: { min: 0, max: 5 } },
   },
   onboarding_skipped: {
     keys: ["at_step"],
     enums: {},
-    numbers: { at_step: { min: 0, max: 5 } },
+    numbers: { at_step: { min: 0, max: 6 } },
   },
   onboarding_completed: {
     keys: ["landing"],
@@ -241,6 +281,57 @@ const TELEMETRY_EVENT_SCHEMAS: Record<TelemetryEventName, TelemetryEventSchema> 
   help_surface_opened: {
     keys: ["surface"],
     enums: { surface: ["shortcuts"] },
+  },
+  passkey_adoption_prompt_shown: {
+    keys: ["surface"],
+    enums: { surface: ["onboarding", "post_login"] },
+  },
+  passkey_adoption_dismissed: {
+    keys: ["surface", "action"],
+    enums: {
+      surface: ["onboarding", "post_login"],
+      action: ["maybe_later", "close"],
+    },
+  },
+  passkey_registration_started: {
+    keys: ["surface"],
+    enums: { surface: ["onboarding", "post_login", "settings"] },
+  },
+  passkey_registration_completed: {
+    keys: ["surface"],
+    enums: { surface: ["onboarding", "post_login", "settings"] },
+  },
+  passkey_registration_cancelled: {
+    keys: ["surface"],
+    enums: { surface: ["onboarding", "post_login", "settings"] },
+  },
+  passkey_registration_failed: {
+    keys: ["surface", "error_class"],
+    enums: {
+      surface: ["onboarding", "post_login", "settings"],
+      error_class: [
+        "unsupported",
+        "already_exists",
+        "too_many",
+        "expired",
+        "disabled",
+        "not_found",
+        "in_progress",
+        "unknown",
+      ],
+    },
+  },
+  passkey_signin_completed: {
+    keys: ["mediation"],
+    enums: { mediation: ["explicit", "conditional"] },
+  },
+  passkey_management_opened: {
+    keys: ["surface"],
+    enums: { surface: ["settings"] },
+  },
+  passkey_removed: {
+    keys: ["remaining_bucket"],
+    enums: { remaining_bucket: ["none", "one_plus"] },
   },
 }
 

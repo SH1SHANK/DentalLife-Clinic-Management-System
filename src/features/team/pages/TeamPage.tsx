@@ -21,8 +21,6 @@ import { TeamActionConfirmation } from "../components/TeamActionConfirmation"
 import { TeamDirectory } from "../components/TeamDirectory"
 import { useTeamManagement } from "../model/useTeamManagement"
 import type { UserDirectoryRecord } from "../api/team.ts"
-import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
-import { useCriticalOperationState } from "@/shared/lib/critical-operations"
 
 type StatusFilter = "all" | "active" | "deactivated"
 type TeamTab = "members" | "invitations" | "requests" | "activity"
@@ -73,7 +71,6 @@ export function TeamPage() {
   const [rolesOpen, setRolesOpen] = React.useState(false)
   const [selectedUserId, setSelectedUserId] = React.useState<string | null>(null)
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
-  const criticalOps = useCriticalOperationState()
   const team = useTeamManagement(auth)
   const canManage = auth.can("team.manage")
 
@@ -244,23 +241,6 @@ export function TeamPage() {
           </Button>
         </div>
       </div>
-
-      {auth.can("team.view") && (
-        <ContextualTip
-          surface="team"
-          permission="team.view"
-          dismissScopeId={auth.userId ?? undefined}
-          paused={
-            criticalOps.localCount > 0 ||
-            inviteOpen ||
-            rolesOpen ||
-            selectedUser !== null ||
-            Boolean(team.action) ||
-            Boolean(team.shareInvitation)
-          }
-          className="mt-4"
-        />
-      )}
 
       {team.error && (
         <div className="mt-4">

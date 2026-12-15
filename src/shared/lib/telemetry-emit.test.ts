@@ -1,50 +1,59 @@
-import { describe, expect, it, vi } from "vitest"
-import {
-  FEATURE_FLAGS_EVENT,
-  getFeatureFlagServerSnapshot,
-  getFeatureFlagSnapshot,
-  subscribeFeatureFlags,
-} from "./telemetry-emit.ts"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-function dispatchFlags(flags: Record<string, unknown>): void {
-  window.dispatchEvent(
-    new CustomEvent(FEATURE_FLAGS_EVENT, { detail: { flags } }),
-  )
-}
-
-describe("feature flag cache", () => {
-  it("starts empty and referentially stable", () => {
-    expect(getFeatureFlagSnapshot()).toEqual({})
-    expect(getFeatureFlagSnapshot()).toBe(getFeatureFlagSnapshot())
-    expect(getFeatureFlagServerSnapshot()).toEqual({})
+/**
+ * Emitter queue behaviour (flag-cache tests were removed with the
+ * Good to Know feature in v1.7.0; the pre-ready queue is shared
+ * infrastructure and keeps its own coverage here).
+ */
+describe("telemetry-emit queue", () => {
+  afterEach(() => {
+    vi.resetModules()
+    vi.unstubAllGlobals()
   })
 
-  it("applies boolean flag updates and notifies once per change", () => {
-    const listener = vi.fn()
-    const unsubscribe = subscribeFeatureFlags(listener)
-    dispatchFlags({ "guided-discovery-tips": false })
-    expect(getFeatureFlagSnapshot()).toEqual({
-      "guided-discovery-tips": false,
+  it("queues events before ready and flushes on TELEMETRY_READY_EVENT", async () => {
+    vi.resetModules()
+    const emit = await import("./telemetry-emit.ts")
+    const seen: unknown[] = []
+    const onTelemetry = (event: Event) => {
+      seen.push((event as CustomEvent).detail)
+    }
+    window.addEventListener(emit.TELEMETRY_EVENT, onTelemetry)
+    emit.reportTelemetryEvent("onboarding_started", { source: "first_run" })
+    expect(seen).toHaveLength(0)
+    window.dispatchEvent(new CustomEvent(emit.TELEMETRY_READY_EVENT))
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toEqual({
+      name: "onboarding_started",
+      props: { source: "first_run" },
     })
-    expect(listener).toHaveBeenCalledTimes(1)
-    const afterFirst = getFeatureFlagSnapshot()
-    // Same values again: no identity change, no extra notification.
-    dispatchFlags({ "guided-discovery-tips": false })
-    expect(getFeatureFlagSnapshot()).toBe(afterFirst)
-    expect(listener).toHaveBeenCalledTimes(1)
-    unsubscribe()
-    dispatchFlags({ "guided-discovery-tips": true })
-    expect(listener).toHaveBeenCalledTimes(1)
+    window.removeEventListener(emit.TELEMETRY_EVENT, onTelemetry)
   })
 
-  it("drops non-boolean values", () => {
-    dispatchFlags({
-      "guided-discovery-tips": true,
-      other: "yes",
-      third: 1,
-    })
-    expect(getFeatureFlagSnapshot()).toEqual({
-      "guided-discovery-tips": true,
-    })
+  it("dispatches immediately once ready", async () => {
+    vi.resetModules()
+    const emit = await import("./telemetry-emit.ts")
+    window.dispatchEvent(new CustomEvent(emit.TELEMETRY_READY_EVENT))
+    const seen: unknown[] = []
+    const onLog = (event: Event) => {
+      seen.push((event as CustomEvent).detail)
+    }
+    window.addEventListener(emit.LOG_EVENT, onLog)
+    emit.reportLogEvent({ level: "warn", operation: "appointment.save", outcome: "conflict" })
+    expect(seen).toEqual([
+      { level: "warn", operation: "appointment.save", outcome: "conflict" },
+    ])
+    window.removeEventListener(emit.LOG_EVENT, onLog)
+  })
+
+  it("dedupes repeated reports of the same error object", async () => {
+    vi.resetModules()
+    const emit = await import("./telemetry-emit.ts")
+    const error = new Error("boom")
+    const first = emit.reportUiError(error)
+    const second = emit.reportUiError(error)
+    expect(first).not.toBe("")
+    expect(second).toBe(first)
+    expect(emit.reportUiError(null)).toBe("")
   })
 })

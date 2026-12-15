@@ -74,7 +74,10 @@ describe("Phase 3 registry poison resistance", () => {
       ["onboarding_started", { source: "replay", ...poison }, { source: "replay" }],
       ["onboarding_step_completed", { step: 2, chapter: "role", ...poison }, { step: 2, chapter: "role" }],
       ["onboarding_step_completed", { step: 9, chapter: "role" }, { chapter: "role" }],
+      ["onboarding_step_completed", { step: 5, chapter: "passkey", ...poison }, { step: 5, chapter: "passkey" }],
+      ["onboarding_step_completed", { step: 6, chapter: "passkey" }, { chapter: "passkey" }],
       ["onboarding_skipped", { at_step: 3, ...poison }, { at_step: 3 }],
+      ["onboarding_skipped", { at_step: 6, ...poison }, { at_step: 6 }],
       ["onboarding_completed", { landing: "calendar", ...poison }, { landing: "calendar" }],
       ["first_workspace_action_completed", { action: "visit", ...poison }, { action: "visit" }],
       ["calendar_view_changed", { view: "month", ...poison }, { view: "month" }],
@@ -95,6 +98,8 @@ describe("Phase 3 registry poison resistance", () => {
       ["support_request_submitted", { source: "in_app", category: "bug", ...poison }, { source: "in_app", category: "bug" }],
       ["support_status_changed", { category: "how_to", to_status: "resolved", ...poison }, { category: "how_to", to_status: "resolved" }],
       ["help_surface_opened", { surface: "shortcuts", ...poison }, { surface: "shortcuts" }],
+      ["passkey_registration_completed", { surface: "onboarding", ...poison }, { surface: "onboarding" }],
+      ["passkey_registration_failed", { surface: "settings", error_class: "cancelled", ...poison }, { surface: "settings" }],
     ]
     for (const [event, props, expected] of cases) {
       expect(sanitizeTelemetryProperties(event, props), event).toEqual(expected)

@@ -3,8 +3,10 @@
 ## Purpose
 
 The first-run tour at `/welcome`: six chapters that orient a new clinic
-member without touching real clinical data, plus the guided-discovery
-tips that continue the orientation inside the workspace afterwards.
+member without touching real clinical data, plus an optional passkey
+scene near the end for eligible users (supported browser, no passkey
+yet). The former guided-discovery tips were removed entirely in
+v1.7.0.
 Onboarding proves nothing about access — it only teaches the surface the
 signed-in user already has. See [appointments](appointments.md) for the
 real calendar behaviour the drag demo rehearses, and
@@ -23,12 +25,11 @@ real calendar behaviour the drag demo rehearses, and
 
 Progress is persisted on every step change, so leaving mid-tour and
 returning resumes at the saved step. **Skip** and **Finish** both mark
-the tour done before navigating away (Skip lands on the user's
-configured landing page; Finish lands on `/today`).
+the tour done before navigating away (both land on the user's
+configured landing page, capability permitting).
 
-Escape skips the tour from non-demo chapters only; on the two demo
-chapters (steps 1 and 4) Escape does not skip, so a stray keypress
-cannot discard the rehearsal.
+Escape skips the tour from any chapter except completion, while
+editing a field, or while a demo drag is active.
 
 ## Eligibility and lifecycle
 
@@ -136,30 +137,29 @@ Workspace preferences are **device-local** (`localStorage`, key
 Profile → Appearance & preferences offers **Replay the first-run tour
 on this device**. Replay calls `resetOnboarding()`, which re-arms only
 the onboarding marker at step 0. It deliberately does not reset
-workspace preferences or dismiss any guided-discovery tips, and the
-next landing-surface visit routes the user back into `/welcome`.
+workspace preferences, and the next landing-surface visit routes the
+user back into `/welcome`.
 
-## Guided discovery
+## Passkey scene (v1.7.0)
 
-After (or instead of) the tour, surface-scoped contextual tips
-(`ContextualTip`, catalogue in `src/shared/lib/messages.ts`) rotate on
-the surfaces where they are relevant — for example the calendar-drag
-tip on Calendar, gated by `appointments.view`, and team tips gated by
-`team.view`/`team.manage`. Dismissal is per message id in
-`localStorage` (per-user/device scoping as configured by the host
-surface), so a dismissed tip does not rotate back. Tips are
-announcements only: they never mutate data and never appear on
-authentication-critical paths beyond the public-safe auth-surface tip.
+Eligible users (passkeys supported, none registered — snapshotted once
+when the tour mounts, so progress stays stable) get an optional
+passkey scene between the drag demo and completion, reusing the same
+registration controller, illustration, and success state as the
+post-Google modal and Settings. Skipping it never blocks completion;
+already-registered and unsupported users never see it (their tour is
+the plain six scenes). Progress denominators derive from the frozen
+scene list ("Step X of 6" or "of 7").
 
 ## Persistence model and trade-off
 
 | What | Where | Scope |
 | --- | --- | --- |
-| Tour marker `{status, step}` | `localStorage` key `dentallife:onboarding:v1:<user-id>`, sanitized on every read (unknown statuses discarded, steps clamped 0–5, extra fields dropped) | Per user, per device |
+| Tour marker `{status, step}` | `localStorage` key `dentallife:onboarding:v1:<user-id>`, sanitized on every read (unknown statuses discarded, steps clamped 0–6, extra fields dropped) | Per user, per device |
+| Passkey adoption state | `localStorage` key `dentallife:passkey-adoption:v1:<user-id>` (prompt count, snooze/dismissed/completed) | Per user, per device |
 | Just-accepted flag | `sessionStorage` (`dentallife:onboarding-just-accepted`), consumed on read | Per user, per tab, once |
 | `joined_at` eligibility | `staff.joined_at` read under caller RLS, cached per user for the tab lifetime; failures not cached | Server row, own record only |
 | Workspace preferences | `localStorage` (`dentallife:workspace-prefs`) | Per device (all users of that browser profile) |
-| Tip dismissals | `localStorage` by message id | Per device |
 
 **Trade-off (deliberate):** everything except `joined_at` is
 device-local. A user who tours on a clinic desktop and later signs in
@@ -187,4 +187,5 @@ instead of re-arming on every landing surface.
 - Model/state: `src/features/onboarding/model/onboarding.ts`, `api/onboarding-state.ts`
 - Route: `/welcome` (lazy, outside the app shell); gate rendered by the auth guard in `src/app/guards.tsx`
 - Replay entry: Profile → Appearance & preferences (`resetOnboarding`)
-- Preferences contract: `src/shared/lib/preferences.ts`; tips: `src/shared/ui/composites/contextual-tip.tsx`, `src/shared/lib/messages.ts`
+- Preferences contract: `src/shared/lib/preferences.ts`
+- Passkey scene: `components/chapters/PasskeyChapter.tsx` (shared panel/registration in the auth feature)

@@ -402,7 +402,7 @@ enrollment is likewise identity-based and not used.
 
 | Flag | Status | Owner | Purpose | Default | Rollout | Rollback | Removal |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `guided-discovery-tips` | **live** (id 1237877) | DentalLife maintainers | Instantly hide all contextual tips without a redeploy if they annoy staff or misbehave | ON (100% everyone) | Binary only (see above) | Set rollout to 0% (or disable the flag) in PostHog — takes effect on next flag load; code revert also works | After 2 consecutive releases at 100% with no incidents, remove the gate in ContextualTip and archive the flag in the same change |
+| `guided-discovery-tips` | **archived v1.7.0** (id 1237877) | DentalLife maintainers | Instantly hide all contextual tips without a redeploy if they annoy staff or misbehave | ON (100% everyone) | Binary only (see above) | n/a — feature removed | **Done v1.7.0:** Good to Know removed completely (code first, deployed, then flag archived; read-back `ARCHIVED`, live-flag count 0). No live flags remain. |
 | `web-vitals` | defined, not created | DentalLife maintainers | Kill switch for web-vitals capture if metrics ever misbehave | (would default ON, matching current behavior) | Binary only | Create only if needed; pivot capture_performance on the flag at init | Remove with the check after 2 stable releases |
 | `onboarding-v2` | defined, not created | DentalLife maintainers | Future onboarding variant experiment | (would default OFF) | **Blocked** on an identified-analytics privacy amendment — percentage/variant assignment is meaningless under rotating anonymous ids | n/a until created | n/a |
 
@@ -431,8 +431,8 @@ throw or stall clinical work.
 
 ### Rollback matrix
 
-- Tips misbehaving → set `guided-discovery-tips` to 0% (no
-  redeploy). 
+- Tips misbehaving → n/a since v1.7.0 (Good to Know removed
+  entirely; the flag is archived).
 - Vitals misbehaving → flip the (future) `web-vitals` flag; until
   it exists, disable via `VITE_POSTHOG_HOST` derouting is NOT a
   rollback path — redeploy without the config change instead.
@@ -618,7 +618,7 @@ access features 0.
 | Logs | **Enabled** | Browser `captureLog` (Phase 7); EF via REST adapter |
 | APM / tracing | Not adopted | Vitals-only performance capture; no spans at this scale |
 | Web analytics | Via manual pageviews | No autocapture; normalized route templates only |
-| Feature flags | **Enabled** | One binary kill switch (`guided-discovery-tips`); percentage rollouts unsafe under rotating anonymous identity |
+| Feature flags | **Not used** | No live flags (`guided-discovery-tips` archived v1.7.0 with the Good to Know removal); percentage rollouts would be unsafe under rotating anonymous identity if ever reintroduced |
 | Experiments | Not used | No reliable bucketing identity; would be underpowered |
 | Early access | Not used | No use case (no public beta surface) |
 | Surveys | **Enabled** | One rating-only survey, manual one-time display |
@@ -748,7 +748,8 @@ access features 0.
   digest subscription 298438.
 - **Survey**: onboarding rating survey
   `01a27ad8-fc0f-0000-fda7-e2ad7fac856c` (manual, once per user).
-- **Flags**: `guided-discovery-tips` (id 1237877, binary, 100%).
+- **Flags**: none live. `guided-discovery-tips` (id 1237877)
+  archived in v1.7.0 after the Good to Know code removal shipped.
 - **Logs**: operations `appointment.save`,
   `appointment.status_transition`, `google.invitation`,
   `file.finalize`, `auth.session`, `support.notify` (Edge event).
@@ -922,12 +923,10 @@ not silently claimed as done.
 
 ### Feature-flag lifecycle
 
-`guided-discovery-tips` (1237877) stays **active at 100%** for now:
-it is the kill switch for the tips surfaces, fails open (tips on)
-when PostHog is unreachable, and is not used for authorization.
-Its removal is scheduled with the complete Good to Know removal in
-the passkey/onboarding release (code first, flag archived in the
-same change, per the no-stranded-flag rule). No other flags exist.
+`guided-discovery-tips` (1237877) was retired in **v1.7.0** with the
+complete Good to Know removal: code first (deployed), flag archived
+after, read back `ARCHIVED` with live-flag count 0. No flags are
+live; any future flag needs a lifecycle note here before creation.
 
 ### Privacy & cost disposition (Phase 9 review)
 
@@ -971,8 +970,22 @@ same change, per the no-stranded-flag rule). No other flags exist.
 - **Per release**: run the release-monitoring procedure above.
 - **Monthly**: check billing-usage + retention; sweep synthetic/
   test issues; confirm digest delivery landed.
-- **Per flag**: `guided-discovery-tips` removal rides the Good to
-  Know removal release; no new flag without a lifecycle note here.
+- **Per flag**: none live since v1.7.0; no new flag without a
+  lifecycle note here.
+
+### v1.7.0 follow-up (passkey adoption telemetry)
+
+Nine passkey events added to the registry (prompt shown/dismissed,
+registration started/completed/cancelled/failed, sign-in completed
+by mediation, management opened, passkey removed — enum/bucket
+props only, never credential data). Insights created:
+`Passkey adoption stages` (15546218) and `Passkey sign-ins by
+mediation` (15546221) — saved but not yet attached as dashboard
+tiles (the CLI exposes no insight-tile creation; attach via UI when
+next in the project). Onboarding chapter-grouped series gain the
+eligible-only `passkey` chapter automatically; step-numbered
+series must be read with the variant caveat (step 5 = passkey scene
+for eligible users only).
 
 ## Owner-only remaining steps
 

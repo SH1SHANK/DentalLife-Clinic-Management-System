@@ -611,18 +611,16 @@ while still prepared/unapplied, so release ordering is unchanged.
   debounced hook with stale-result guard; meter renders nothing on
   chunk failure and never on sign-in. Enforced policy (8+ chars +
   match) unchanged, shown as its own checklist.
-- **Contextual catalogue:** 40 typed local messages (12 discovery /
-  8 productivity / 6 security / 6 workflow / 8 personality), every
-  feature claim validated against the implementation. Permission-
-  aware selection (public auth surfaces can never receive admin or
-  clinical guidance), no-immediate-repeat, injectable randomness.
-  AuthDiscoveryMessage rotates under sign-in / set-password / invite
-  creation with crossfade, hidden/hover/focus pause, reduced-motion
-  handling, reserved height, and timer cleanup.
+- ~~**Contextual catalogue:** rotating "Good to know" tips~~ —
+  removed entirely in v1.7.0 (catalogue, rotation, and the
+  `guided-discovery-tips` flag all deleted/archived). Functional
+  contextual help (field guidance, validation, empty states) is
+  unaffected.
 - **Loading/empty states:** shared LoadingState with contextual
   per-route labels ("Checking your clinic access...", "Opening the
-  patient directory...", "Retrieving clinical documents...") and
-  delayed tips; shared EmptyState primitive adopted by patient
+  patient directory...", "Retrieving clinical documents...") with
+  delayed display (the former delayed-tips prop was removed in
+  v1.7.0 with zero callers); shared EmptyState primitive adopted by patient
   record, directory, calendar, and team surfaces with the specified
   contextual copy and preserved permission gating. Stale "delivery
   state" invitation copy fixed.

@@ -11,7 +11,7 @@ page is the practical usage guide.
   Select, Field, …). Feature code imports these; primitives never import
   features or shell.
 - `src/shared/ui/composites/` — composed patterns (ConfirmDialog, Menu,
-  Popover, EmptyState, LoadingState, ErrorPage, ContextualTip,
+  Popover, EmptyState, LoadingState, ErrorPage,
   CopyFeedbackButton, form sections).
 - `src/shared/ui/shell/` — application chrome (sidebar, header, drawers).
 - Feature `components/` — domain UI composed from the above.
@@ -27,7 +27,6 @@ page is the practical usage guide.
 | Inline failure | `ErrorState variant="inline"` or field errors via `FieldError` |
 | Full-page failure | `ErrorPage` + `DiagnosticDetails` (via boundaries) |
 | Copy to clipboard with feedback | `CopyFeedbackButton` |
-| Rotating hint/tip | `ContextualTip` / catalogue in `shared/lib/messages.ts` |
 | Password creation | `PasswordStrengthMeter` (never on sign-in) |
 
 ## Tokens and themes

@@ -12,9 +12,10 @@ This README is the definitive entry point. For depth, follow the
 [documentation index](docs/README.md); every claim here is backed by
 the linked guide.
 
-**Current release:** `v1.6.0`, tagged on the exact deployed commit
+**Current release:** `v1.7.0`, tagged on the exact deployed commit
 (see [CHANGELOG.md](CHANGELOG.md) for the v1.1.0-era history and
-GitHub releases for later versions). Previous release: `v1.5.0`.
+GitHub releases for later versions). Previous releases: `v1.6.1`,
+`v1.6.0`, `v1.5.0`.
 
 ## Shipped capabilities
 
@@ -46,7 +47,7 @@ deferred items are listed as such in the guides, not here.
   eligible new members (just-accepted invitees and members joining
   on/after 2026-12-15), rehearsed entirely on fictional demo data,
   with role-aware content, live personalization, replay from Profile,
-  and guided-discovery tips in the workspace. See
+  and an optional passkey scene for eligible users. See
   [onboarding](docs/features/onboarding.md).
 - **Team & access** — invitation-only membership (manual link sharing,
   no email provider), password-free access requests, role
@@ -241,7 +242,7 @@ and [privacy policy](https://dentallife-hospital-management-system.pages.dev/pri
 
 DentalLife is in production at
 `dentallife-hospital-management-system.pages.dev`, currently at
-`v1.6.0` (tagged on the exact deployed commit; see
+`v1.7.0` (tagged on the exact deployed commit; see
 [CHANGELOG.md](CHANGELOG.md) for history through v1.1.0 and GitHub
 releases thereafter). The findings register in
 [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) is the

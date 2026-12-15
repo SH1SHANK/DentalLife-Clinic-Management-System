@@ -62,7 +62,7 @@ remain lazy per page.
 | `patient-files` | `api/patient-files`, file/staging/preview model, staged-file and signed-URL hooks, rows/preview components | `PhotosDocumentsSection`, staged-file controller, file API |
 | `dashboard` | Appointment and patient summaries via RLS-filtered queries | Lazy route page |
 | `team` | Staff directory, access requests, invitations, role changes | `submitAccessRequest` + lazy route page |
-| `onboarding` | First-run tour (`/welcome`), eligibility gate, fictional demo data, guided-discovery host surfaces | `OnboardingPage`, `OnboardingGate`, marker state API |
+| `onboarding` | First-run tour (`/welcome`), eligibility gate, fictional demo data, optional passkey scene | `OnboardingPage`, `OnboardingGate`, marker state API |
 | `profile` | Staff profile, preferences, private avatar, passkeys, **Clinic Administration tab** (clinic settings + Google status) | Lazy route page |
 | `settings` | API/hooks only (no page): `clinic_settings` reads/writes + Google status helpers, hosted by Profile › Administration | Settings API + types |
 | `public` | Marketing/legal pages (`/`, `/privacy`, `/terms`) | Route pages |

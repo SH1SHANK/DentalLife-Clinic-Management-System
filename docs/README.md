@@ -22,7 +22,7 @@ index is the full map.
 - [Patients](features/patients.md) · [Visits & treatments](features/visits-treatments.md) ·
   [Appointments](features/appointments.md) · [Clinical files](features/clinical-files.md) ·
   [Team & access](features/team-and-access.md) · [Search](features/search.md) ·
-  [Settings & PWA](features/settings-pwa.md)
+  [Settings & PWA](features/settings-pwa.md) · [Onboarding](features/onboarding.md)
 
 ## Reference
 
@@ -41,6 +41,7 @@ index is the full map.
 
 ## Operations
 
+- [Changelog](../CHANGELOG.md) — user-facing changes by release (current: v1.1.0 in preparation)
 - [Release procedure](RELEASE_PROCEDURE.md) — deploy order, rollback, current state
 - [Maintenance](operations/maintenance.md) — lightweight cadence
 - [Incident response](operations/incident-response.md)

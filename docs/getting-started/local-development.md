@@ -60,7 +60,7 @@ npm run lint            # oxlint (0 errors required; warnings classified in conv
 npm run arch:check      # frontend module boundaries (also: backend check in CI)
 npm test                # Vitest: unit + component + integration (MSW-mocked)
 supabase test db        # pgTAP database suites (Docker stack required)
-npm run db:types        # regenerate DB types after migration changes (local stack)
+npm run db:types        # regenerate DB types after migration changes (linked project)
 npm run verify          # everything above + build + npm audit (the CI gate)
 ```
 

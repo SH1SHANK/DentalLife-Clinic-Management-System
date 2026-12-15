@@ -11,9 +11,15 @@ offline.
 
 `/profile` hosts account identity, avatar (upload or DiceBear pool
 pick), passkey management, session management, and workspace preferences.
-Preferences persist in one DB-backed store per user (theme, accent,
-landing page, sidebar state, calendar defaults, directory columns) and
-apply across devices. Status colours never follow the user accent —
+Preferences persist in one **device-local** store
+(`localStorage`, key `dentallife:workspace-prefs`; theme, accent,
+landing page, sidebar state, calendar defaults, directory columns) —
+there is no database table or cross-device sync for them, so they
+apply on the device where they were set (legacy calendar-view and
+patient-table keys are mirrored for compatibility). Corrected
+2026-12-15: this page previously described the store as DB-backed and
+cross-device; the code (`src/shared/lib/preferences.ts`) is local-only.
+Status colours never follow the user accent —
 they always mean the same clinical thing.
 
 ## Clinic Administration

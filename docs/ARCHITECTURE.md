@@ -26,6 +26,7 @@ flowchart LR
   Edge --> R2[("Cloudflare R2<br/>private files")]
   Staff -->|presigned, ≤60s| R2
   Edge -->|one-way invitations| GCal["Google Calendar API"]
+  Staff -.->|Sentry envelopes via tunnel| Edge
 ```
 
 Clinical information resides **only** in PostgreSQL (`public` clinical
@@ -61,6 +62,7 @@ remain lazy per page.
 | `patient-files` | `api/patient-files`, file/staging/preview model, staged-file and signed-URL hooks, rows/preview components | `PhotosDocumentsSection`, staged-file controller, file API |
 | `dashboard` | Appointment and patient summaries via RLS-filtered queries | Lazy route page |
 | `team` | Staff directory, access requests, invitations, role changes | `submitAccessRequest` + lazy route page |
+| `onboarding` | First-run tour (`/welcome`), eligibility gate, fictional demo data, guided-discovery host surfaces | `OnboardingPage`, `OnboardingGate`, marker state API |
 | `profile` | Staff profile, preferences, private avatar, passkeys, **Clinic Administration tab** (clinic settings + Google status) | Lazy route page |
 | `settings` | API/hooks only (no page): `clinic_settings` reads/writes + Google status helpers, hosted by Profile › Administration | Settings API + types |
 | `public` | Marketing/legal pages (`/`, `/privacy`, `/terms`) | Route pages |
@@ -75,7 +77,13 @@ route renders, so role/session changes preserve router history. Public
 routes: `/`, `/privacy`, `/terms`, `/invite/accept`. Everything else sits
 behind `RequireAuthentication` + per-route capability guards; `/settings`
 redirects into Profile › Administration, and `/request-access` is a
-guard-rendered pseudo-route rather than a router entry.
+guard-rendered pseudo-route rather than a router entry. `/welcome`
+(lazy, outside the app shell) is the first-run onboarding tour; the
+onboarding gate renders inside `RequireAuthentication`'s ready branch
+and may redirect eligible users from landing surfaces
+(`/today`, `/patients`, `/calendar`, `/overview`) to `/welcome` —
+see [onboarding](features/onboarding.md) for eligibility. Deep links
+never redirect.
 
 `AuthProvider` resolves identity with `current_staff_access()`. Only an
 active `staff` record grants workspace access; JWT metadata can never
@@ -120,8 +128,16 @@ server-side after verification (see [clinical files](features/clinical-files.md)
 - **Auth state** — `AuthProvider` single owner: session events, storage
   fence across tabs, stale-token re-resolution, deactivation handling.
 - **UI state** — feature-local `useState`, URL state (drawer tabs, query
-  params), and workspace preferences (single DB-backed store; status
-  colours never follow the user accent).
+  params), and workspace preferences. Workspace preferences are a
+  single **device-local** store (`localStorage`,
+  `dentallife:workspace-prefs` in `src/shared/lib/preferences.ts`) —
+  not DB-backed and not synced across devices; status colours never
+  follow the user accent. (Corrected 2026-12-15: this previously
+  claimed a DB-backed store.) Calendar drag state is likewise
+  component-local to the TimeGrid (pointer lifecycle, ghost preview,
+  announcements); only the pure snap/validation helpers in
+  `calendar-drag.ts` are shared, and a committed drop goes through the
+  normal appointment save path — there is no drag store.
 - **Form state** — React Hook Form + Zod schemas in feature `model/`
   layers; server re-validates everything that matters.
 
@@ -180,8 +196,13 @@ non-loopback Supabase endpoint before a test runs — see
   clinic-hours enforcement. Google failures change
   [invitation status](GOOGLE_CALENDAR.md), not the booking.
 - [Edge Functions](EDGE_FUNCTIONS.md) handle invitation operations,
-  access requests, Google Calendar invitations/status, and private R2
-  file operations. The browser never receives server credentials. No
+  access requests, Google Calendar invitations/status, private R2
+  file operations, and the Sentry envelope tunnel (`sentry-tunnel`:
+  browser envelopes are forwarded to Sentry ingest from the Edge,
+  project-validated and origin-locked, rather than the browser
+  contacting `*.ingest.sentry.io` directly — see
+  [SECURITY.md](SECURITY.md#observability-existing-infrastructure-only)).
+  The browser never receives server credentials. No
   polling, queues, or worker telemetry.
 - The service worker caches only the static shell. Clinical responses
   and signed links must not enter persistent browser caches.

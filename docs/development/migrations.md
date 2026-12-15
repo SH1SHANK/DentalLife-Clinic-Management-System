@@ -14,7 +14,7 @@ supabase migration new <snake_name>  # creates supabase/migrations/<timestamp>_<
 # keep grants explicit (revoke from public, grant least privilege)
 supabase db reset                    # replay the full chain locally from scratch
 supabase test db                     # pgTAP suites must stay green (79 tests)
-npm run db:types                     # regenerate TS types from the local schema
+npm run db:types                     # regenerate TS types from the linked project schema
 npm run db:types:check               # expect no diff
 ```
 

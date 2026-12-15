@@ -1,0 +1,182 @@
+# Onboarding & first-run discovery
+
+## Purpose
+
+The first-run tour at `/welcome`: six chapters that orient a new clinic
+member without touching real clinical data, plus the guided-discovery
+tips that continue the orientation inside the workspace afterwards.
+Onboarding proves nothing about access — it only teaches the surface the
+signed-in user already has. See [appointments](appointments.md) for the
+real calendar behaviour the drag demo rehearses, and
+[settings & PWA](settings-pwa.md) for the preferences the tour writes.
+
+## Chapters
+
+| Step | Chapter | What happens |
+| --- | --- | --- |
+| 0 | Welcome | Orientation headline; entry point. |
+| 1 | Connected day | Interactive demo (`ConnectedDayDemo`) over fictional appointments: Today/Next Up, starting a visit, booking, and the command palette are rehearsed, not executed. |
+| 2 | Role workspace | Capability preview filtered to what the signed-in user actually has (see *Role content* below). |
+| 3 | Personalize | Live workspace-preference choices (see *Personalization* below). |
+| 4 | Drag to reschedule | Interactive demo (`AppointmentDragDemo`) rehearsing the real calendar drag on fictional data. |
+| 5 | Done | Finish, or open Team & Access where permitted. |
+
+Progress is persisted on every step change, so leaving mid-tour and
+returning resumes at the saved step. **Skip** and **Finish** both mark
+the tour done before navigating away (Skip lands on the user's
+configured landing page; Finish lands on `/today`).
+
+Escape skips the tour from non-demo chapters only; on the two demo
+chapters (steps 1 and 4) Escape does not skip, so a stray keypress
+cannot discard the rehearsal.
+
+## Eligibility and lifecycle
+
+Auto-showing is deliberately narrow. The gate
+(`OnboardingGate`, rendered by `RequireAuthentication` in its ready
+branch only) redirects to `/welcome` only when **all** of these hold:
+
+- the user is signed in with an active staff record (blocked,
+  recovery, signed-out, and suspended states never reach the gate);
+- the current path is an exact landing surface — `/today`,
+  `/patients`, `/calendar`, or `/overview` — so deep links never
+  redirect and `/welcome` itself cannot loop;
+- no post-sign-in return-to navigation was pending for this sign-in
+  episode (the tour never fights a deep-link return), and no critical
+  operation (pending save/upload) is active in this tab — evaluation
+  is deferred until the count drops to zero;
+- the eligibility rule passes:
+  `(no marker OR marker is in_progress) AND (justAccepted OR joined_at >= cutoff)`,
+  where the cutoff is `2026-12-15T00:00:00Z` (`ONBOARDING_CUTOFF` in
+  `src/features/onboarding/model/onboarding.ts`).
+
+Two ways to qualify:
+
+1. **Just accepted.** Accepting a clinic invitation sets a tab-scoped
+   `sessionStorage` flag naming that user; the gate consumes (and
+   clears) it on read, so it can fire at most once per tab session —
+   even if the marker turns out to be `done`. This path does not need
+   the `joined_at` fetch.
+2. **Joined on/after the cutoff.** The gate fetches only the caller's
+   own `staff.joined_at` (fail-closed: any error, missing value, or
+   unparseable date means *not* eligible). Members who joined before
+   the cutoff keep their existing experience and are never auto-shown
+   the tour; they can still replay it from Profile.
+
+A `done` marker never auto-shows again on that device. Unknown or
+unparseable join dates fail closed.
+
+```mermaid
+stateDiagram-v2
+  [*] --> NoMarker: first landing visit on this device
+  NoMarker --> InProgress: gate opens /welcome, or page arms step 0
+  InProgress --> InProgress: step change persisted
+  InProgress --> Done: Skip or Finish
+  Done --> InProgress: replay from Profile (resetOnboarding)
+  Done --> [*]: never auto-shows again on this device
+  NoMarker --> Done: eligible user skips without opening chapters
+```
+
+## Role content
+
+Chapter 3 derives its lists from the real capability map
+(`hasCapability` in the auth feature), intersected with what the
+signed-in user can actually do:
+
+- Your own role's capabilities are listed in full, grouped (Today &
+  schedule, Patients, Team & clinic, Account).
+- Previewing another role shows only the intersection with your own
+  access. Capabilities the other role has that you lack are **counted,
+  never named** (e.g. "+3 more Admin capabilities are not included in
+  your access"), so the tour never leaks another role's exclusive
+  surface to a lower-privileged viewer.
+- The preview is labelled preview-only and changes no access; the
+  navigation mock likewise shows Team & Access only when the user has
+  `team.view`.
+
+## Demo safety
+
+The demos are structurally incapable of reading or writing clinic data:
+
+- Demo data (`src/features/onboarding/demo/demo-data.ts`) is invented
+  sample data — "Sample Patient A"…, DEMO ids, fictional reasons —
+  placed relative to the current Kolkata time inside a fixed
+  09:00–18:00 practice window so the day always looks alive.
+- The module imports no Supabase client, query client, or mutation;
+  the appointment shape is a type-only import. Demo state lives in
+  local component state only, and every demo action is labelled
+  practice ("Practice appointment — not a real booking").
+
+## Personalization
+
+Chapter 4 writes the **existing** unified workspace preferences
+(`src/shared/lib/preferences.ts`) immediately via
+`setWorkspacePreference()` — theme, accent, landing page, text size,
+density, motion, and default calendar view (Automatic = `null`). There
+is no onboarding-specific storage and no new field: every control maps
+1:1 to a preference the Profile screen already exposes, applies live
+(including to the chapter's own preview), and can be changed later in
+Profile. Native radio inputs give arrow-key navigation; choices are
+announced via a polite live region.
+
+Workspace preferences are **device-local** (`localStorage`, key
+`dentallife:workspace-prefs`), not synced across devices — see
+*persistence model* below.
+
+## Replay
+
+Profile → Appearance & preferences offers **Replay the first-run tour
+on this device**. Replay calls `resetOnboarding()`, which re-arms only
+the onboarding marker at step 0. It deliberately does not reset
+workspace preferences or dismiss any guided-discovery tips, and the
+next landing-surface visit routes the user back into `/welcome`.
+
+## Guided discovery
+
+After (or instead of) the tour, surface-scoped contextual tips
+(`ContextualTip`, catalogue in `src/shared/lib/messages.ts`) rotate on
+the surfaces where they are relevant — for example the calendar-drag
+tip on Calendar, gated by `appointments.view`, and team tips gated by
+`team.view`/`team.manage`. Dismissal is per message id in
+`localStorage` (per-user/device scoping as configured by the host
+surface), so a dismissed tip does not rotate back. Tips are
+announcements only: they never mutate data and never appear on
+authentication-critical paths beyond the public-safe auth-surface tip.
+
+## Persistence model and trade-off
+
+| What | Where | Scope |
+| --- | --- | --- |
+| Tour marker `{status, step}` | `localStorage` key `dentallife:onboarding:v1:<user-id>`, sanitized on every read (unknown statuses discarded, steps clamped 0–5, extra fields dropped) | Per user, per device |
+| Just-accepted flag | `sessionStorage` (`dentallife:onboarding-just-accepted`), consumed on read | Per user, per tab, once |
+| `joined_at` eligibility | `staff.joined_at` read under caller RLS, cached per user for the tab lifetime; failures not cached | Server row, own record only |
+| Workspace preferences | `localStorage` (`dentallife:workspace-prefs`) | Per device (all users of that browser profile) |
+| Tip dismissals | `localStorage` by message id | Per device |
+
+**Trade-off (deliberate):** everything except `joined_at` is
+device-local. A user who tours on a clinic desktop and later signs in
+on a phone has no marker there and — if they joined on/after the
+cutoff, or just accepted an invitation in that tab — will be offered
+the tour again on that device. The alternative (a database-backed
+per-user marker, like the one the architecture docs previously
+described for workspace preferences) would sync completion across
+devices but adds a schema/RPC surface for a two-field presentation
+marker and breaks the offline/static-shell posture above. The current
+model keeps onboarding and personalization entirely client-side,
+fail-closed, and removable without a migration; the cost is a possible
+repeat tour on a second device, never a wrong-data risk. If
+cross-device completion ever becomes a requirement, the marker shape
+(`{status, step}`) is already the whole contract a future column or
+RPC would need.
+
+When `localStorage` throws (private mode, quota), an in-tab memory
+fallback keyed by the same key keeps the tour completable for that tab
+instead of re-arming on every landing surface.
+
+## Implementation references
+
+- UI: `src/features/onboarding/` (`pages/OnboardingPage`, `components/OnboardingGate`, chapters, `demo/`, `personalize/`)
+- Model/state: `src/features/onboarding/model/onboarding.ts`, `api/onboarding-state.ts`
+- Route: `/welcome` (lazy, outside the app shell); gate rendered by the auth guard in `src/app/guards.tsx`
+- Replay entry: Profile → Appearance & preferences (`resetOnboarding`)
+- Preferences contract: `src/shared/lib/preferences.ts`; tips: `src/shared/ui/composites/contextual-tip.tsx`, `src/shared/lib/messages.ts`

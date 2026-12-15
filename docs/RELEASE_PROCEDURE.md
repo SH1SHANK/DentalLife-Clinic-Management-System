@@ -70,7 +70,9 @@ deployments are prohibited.
 6. **Inspect production** via Ardia on
    `https://dentallife-hospital-management-system.pages.dev`: deep links
    (`/today`, `/patients/:id`), palette search, New visit (independent),
-   Resolve options, Record past visit dating, calendar booking. Also
+   Resolve options, Record past visit dating, calendar booking, and the
+   onboarding route (`/welcome` loads for an eligible user; an existing
+   user with a `done` marker is not redirected back into the tour). Also
    verify the enforced CSP produces no console violations on the
    production origin — including a patient-file preview (PDF iframe) and
    an upload (R2 presigned PUT) — and that a public access request still

@@ -1,11 +1,14 @@
 # Edge Functions
 
-Four live functions share one envelope (`_shared/clinic-edge.ts`): allowlist
+Five live functions share one envelope (`_shared/clinic-edge.ts`): allowlist
 CORS, request IDs, auth-before-parse, redacted structured logs, and generic
 500s. Authenticated handlers verify the caller JWT, confirmed email, and
 active `staff` row under caller RLS **before** parsing bodies or using the
 service role. `clinic-invitations` instead forwards the caller's JWT to RPCs
-so SQL role checks apply.
+so SQL role checks apply. `sentry-tunnel` is the exception: it is
+JWT-exempt (browser envelopes carry a Sentry DSN key, not a user JWT)
+and validates the envelope's project id against `SENTRY_PROJECT_ID`
+plus the shared CORS allowlist before forwarding.
 
 | Endpoint | JWT | Purpose |
 | --- | --- | --- |
@@ -13,6 +16,7 @@ so SQL role checks apply.
 | `google-calendar` | required (member) | Connection status; appointment invitation dispatch |
 | `patient-files-r2` | required (member) | Presigned upload/preview/download, promote, archive/delete; avatar actions |
 | `submit-access-request` | **none** (`verify_jwt: false`) | Public password-free access requests via service-role RPC |
+| `sentry-tunnel` | **none** (`verify_jwt: false`) | Forwards browser Sentry envelopes to ingest (project-validated, ≤5 MiB) |
 
 `manage-staff` is **retired and undeployed**: the legacy provisioning
 actions returned `410` during the transition window and the function was
@@ -84,6 +88,19 @@ members and duplicate pending emails receive the same confirmation).
 Approval issues an invitation; credentials are created only during
 onboarding. See [the retention decision](decisions/access-request-retention.md).
 
+## sentry-tunnel
+
+Browser envelopes are POSTed here instead of directly to
+`*.ingest.sentry.io` (avoids ad-blocker kills, an extra CSP allowance,
+and locked-down-network failures). The handler enforces the shared
+CORS origin allowlist, caps envelopes at 5 MiB, validates the DSN
+project id parsed from the envelope header against the
+`SENTRY_PROJECT_ID` secret, and forwards the body unchanged to the
+ingest host of the configured project. It is deployed with
+`--no-verify-jwt`; the browser URL carries the public anon/publishable
+key as `apikey`, which satisfies the gateway and is safe in client
+code. See the observability section of [SECURITY.md](SECURITY.md#observability-existing-infrastructure-only).
+
 ## Shared helpers (`_shared/`)
 
 - `clinic-edge.ts` — CORS (configured origins + loopback only when the
@@ -101,11 +118,13 @@ Edge secrets (Supabase project secrets, never frontend env):
 `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`,
 `R2_SECRET_ACCESS_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
 `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ACCOUNT_EMAIL (+
-GOOGLE_TOKEN_ENCRYPTION_KEY legacy)`, plus platform-managed
+GOOGLE_TOKEN_ENCRYPTION_KEY legacy)`, `SENTRY_DSN` /
+`SENTRY_PROJECT_ID` (plus optional `SENTRY_ENVIRONMENT`,
+`SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_RELEASE`), plus platform-managed
 `SUPABASE_*`. Locally, variables belong in `supabase/functions/.env`
 (gitignored; see `supabase/functions/.env.example`).
 
-`scripts/deploy-edge-functions.sh` deploys the four live endpoints and
+`scripts/deploy-edge-functions.sh` deploys the five live endpoints and
 requires an explicit `SUPABASE_PROJECT_REF` — it never defaults to the
 linked project. Redeploy only functions whose source or shared helpers
 changed; verify versions with `supabase functions list`.

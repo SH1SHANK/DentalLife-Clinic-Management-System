@@ -19,6 +19,12 @@ as one connected history per patient.
   and surfaced read-only through `visit_amendments`.
 - **Treatments** are planned on the patient form (inside `save_patient_tx`)
   and tracked to completion from the record's treatment section.
+- **Visit attachments**: the New Visit dialog stages clinical files
+  (same three sources and local processing as patient files — see
+  [clinical files](clinical-files.md)) and attaches them to the visit
+  once it exists; if an upload partially fails, the visit stays saved,
+  the dialog stays open, and the remaining files can be retried there
+  without duplicating the visit.
 
 ## System behaviour
 

@@ -1,6 +1,6 @@
 # DentalLife database
 
-The Data API exposes `public`, never `internal`. Supabase Auth owns credentials. The linked migration history runs 2026-12-06 → 2026-12-15 (46 files in `supabase/migrations/`, latest `20261215120000_clinical_text_search`); all are applied to the primary project. See the [release procedure](RELEASE_PROCEDURE.md) for cutover order. New changes ship only as forward migrations — never edit an applied file.
+The Data API exposes `public`, never `internal`. Supabase Auth owns credentials. The linked migration history runs 2026-12-06 → 2026-12-15 (48 files in `supabase/migrations/`, latest `20261215131000_file_cleanup_status`); all are applied to the primary project (verified local = remote, 2026-12-15). See the [release procedure](RELEASE_PROCEDURE.md) for cutover order. New changes ship only as forward migrations — never edit an applied file.
 
 - `staff` joins Auth by primary key. RLS checks active staff and limits directory reads and access-request resolutions to administrators. Ordinary self-service edits cannot set a role or status.
 - `patients` has unique OP numbers, contact and medical information, date of birth and a revision. Keep legacy age-only observations without inventing dates of birth. `save_patient_tx` commits patient and treatment edits together. Retry the identical operation ID and input after an uncertain response; resolve stale revisions against the current record before submitting a new edit.
@@ -11,7 +11,7 @@ The Data API exposes `public`, never `internal`. Supabase Auth owns credentials.
 - `access_requests` stores applications and decisions. Submission is password-free and Edge-mediated: the public `submit-access-request` function calls the service-role-only `submit_access_request` RPC, which enforces a global quota under an advisory lock and never discloses staff status.
 - The clinic Google credential is fixed backend configuration (`GOOGLE_REFRESH_TOKEN` Edge secret for `GOOGLE_CALENDAR_ACCOUNT_EMAIL`) — there is no connection table. See [Google configuration](GOOGLE_CALENDAR.md).
 
-Use `SUPABASE_STACK=<development-stack> npm run db:types` after applying forward migrations locally. Do not reset a shared database or seed a clinical environment.
+Use `npm run db:types` after applying forward migrations (types are generated from the linked project with the pinned CLI; override the target with `SUPABASE_PROJECT_REF`). Do not reset a shared database or seed a clinical environment.
 
 ## Invitations and membership lifecycle (Pass II overhaul)
 

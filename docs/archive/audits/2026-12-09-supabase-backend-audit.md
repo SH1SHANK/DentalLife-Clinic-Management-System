@@ -1,4 +1,4 @@
-> **Superseded (2026-12-15):** point-in-time audit of the pre-Phase-12 backend (12 functions, sync-queue model). The current system has 4 Edge Functions and a `staff`-based authorization model — see `docs/SECURITY.md` and `docs/EDGE_FUNCTIONS.md`. Kept as history only.
+> **Superseded (2026-12-15):** point-in-time audit of the pre-Phase-12 backend (12 functions, sync-queue model). The current system has 5 Edge Functions and a `staff`-based authorization model — see `docs/SECURITY.md` and `docs/EDGE_FUNCTIONS.md`. Kept as history only. (Count corrected 2026-12-15: a fifth function, `sentry-tunnel`, is now live; the historical audit body below is unchanged.)
 
 # Security, architecture, and reliability audit — Supabase backend
 

@@ -9,7 +9,16 @@ never exposed as public URLs.
 ## User workflow
 
 - **Add** from Edit patient: staged uploads are picked locally first,
-  then uploaded on save (progress + cancel per file).
+  then uploaded on save (progress + cancel per file). Files can be
+  added three ways — camera capture (`capture="environment"`), photo
+  gallery, or the file picker — and dropped onto the section;
+  in-dialog pickers (Edit patient, New Visit) expose the same three
+  sources. Images are processed locally before staging: downscaled,
+  re-encoded to JPEG with EXIF metadata stripped (phone GPS
+  coordinates never leave the device), with a thumbnail derived from
+  the same bitmap. Each staged image gets a local thumbnail preview
+  (list rows show a ≤320px thumbnail), so the pick → stage → save flow
+  never waits on the network to show what was picked.
 - **View** in the record's Photos & documents section: search/filter/sort,
   image preview with zoom, PDF preview in a sandboxed frame, download,
   ZIP download of finalized files.
@@ -38,6 +47,25 @@ Bytes never transit the app server. The staging URL cannot write the
 permanent key; promotion is server-side only. Metadata lifecycle
 (reserved → finalized → archived → deletion-pending → deleted) lives in
 PostgreSQL; orphaned staging objects expire by bucket lifecycle.
+
+Uploads carry a SHA-256 checksum: the browser computes the digest of
+the processed blob, sends it as the `x-amz-checksum-sha256` header on
+the presigned PUT and as `sha256` metadata on completion, so a
+corrupted or truncated transfer fails verification instead of silently
+promoting damaged bytes. Promotion still re-checks size, ETag, and
+magic bytes server-side.
+
+Storage lifecycle is actively swept: an hourly `pg_cron` job
+(`dentallife-patient-file-reserved-sweep`, migration
+`20261215130000_patient_file_reserved_sweep`) deletes `reserved`
+metadata older than 24 hours — rows whose presigned PUT never
+completed — so interrupted uploads stop appearing as resumable;
+finalized, archived, and deletion-pending rows are never touched.
+Administration can see the sweep's last run and status via the
+admin-only `file_cleanup_status()` RPC (migration
+`20261215131000_file_cleanup_status`). There is no application-managed
+backup of files: R2 objects are covered only by the bucket's own
+lifecycle rules (see [ADR-0006](../decisions/0006-remove-custom-backup.md)).
 
 ## Permissions & privacy
 

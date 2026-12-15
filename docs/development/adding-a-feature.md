@@ -21,7 +21,8 @@ src/features/<name>/
    [migrations](migrations.md).
 2. RPCs for transactional writes; reads via Data API under RLS.
 3. Regenerate types (`npm run db:types`) — never hand-edit generated files
-   beyond a single newly-added RPC entry awaiting regen.
+   beyond the documented hand-corrections (see DATABASE.md) —
+   re-apply those after regen if the diff reverts them.
 
 ## 3. Wire it in
 

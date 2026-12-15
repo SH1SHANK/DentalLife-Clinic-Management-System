@@ -13,6 +13,16 @@ The Data API exposes `public`, never `internal`. Supabase Auth owns credentials.
 
 Use `npm run db:types` after applying forward migrations (types are generated from the linked project with the pinned CLI; override the target with `SUPABASE_PROJECT_REF`). Do not reset a shared database or seed a clinical environment.
 
+The generated types carry a few deliberate hand-corrections the
+generator does not produce. Re-apply them after every regen and
+expect `db:types:check` to show exactly this diff — anything beyond
+it is real drift to investigate, not to commit blindly:
+`file_cleanup_status` returns nullable `last_run_at`/`last_status`
+(the sweep may never have run); `list_admin_activity` actor fields
+are nullable; `create_visit`/`save_appointment_tx` optional args
+accept `string | null`; and the `immutable_unaccent` entry is
+hand-added (the generator omits the trigram helper function).
+
 ## Invitations and membership lifecycle (Pass II overhaul)
 
 `public.clinic_invitations` is the durable record separating Auth identity,

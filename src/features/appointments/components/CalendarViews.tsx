@@ -1255,18 +1255,24 @@ export function TimeGrid({
     // not be trusted for the drop. The settling/create branches
     // below all read this refreshed state.
     const freshTarget = computeDragTarget(state.lastX, state.lastY)
-    if (freshTarget) {
-      state = {
-        ...state,
-        targetDate: freshTarget.date,
-        targetStart: freshTarget.startMinutes,
-        targetEnd: freshTarget.endMinutes,
-        valid: freshTarget.valid,
-        invalidReason: freshTarget.reason,
-        invalidMessage: freshTarget.message,
-      }
-      setDragBoth(state)
+    if (!freshTarget) {
+      // Fail closed: the pointer was released outside the columns
+      // (or the grid unmounted), so no current target exists. Never
+      // commit the move-time snapshot, which may predate a refetch —
+      // route through the proven Escape-cancel path instead.
+      cancelActiveDrag()
+      return
     }
+    state = {
+      ...state,
+      targetDate: freshTarget.date,
+      targetStart: freshTarget.startMinutes,
+      targetEnd: freshTarget.endMinutes,
+      valid: freshTarget.valid,
+      invalidReason: freshTarget.reason,
+      invalidMessage: freshTarget.message,
+    }
+    setDragBoth(state)
     suppressNextClick(state)
     releaseDragCapture(state)
 

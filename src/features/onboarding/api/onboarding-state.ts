@@ -204,7 +204,7 @@ export function consumeOnboardingJustAccepted(
     clear()
     return false
   }
-  if (Date.now() - flaggedAt > JUST_ACCEPTED_TTL_MS) {
+  if (flaggedAt > Date.now() || Date.now() - flaggedAt > JUST_ACCEPTED_TTL_MS) {
     clear()
     return false
   }

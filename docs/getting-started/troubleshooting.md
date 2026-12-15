@@ -38,10 +38,13 @@ then come back here.
 
 ## Type drift after migrations
 
-- Regenerate types from the **local** stack after applying migrations there:
-  `npm run db:types`, then `npm run db:types:check` should be silent.
-  Hand-editing `database.types.ts` is only acceptable for a single newly
-  added RPC entry (note it in the commit), never as a substitute for regen.
+- Regenerate types from the linked project after applying migrations there:
+  `npm run db:types`, re-apply the hand-corrections in DATABASE.md if
+  the diff reverted them, then expect `db:types:check` to show only
+  that known diff.
+  Hand-editing `database.types.ts` beyond the documented
+  hand-corrections is not a substitute for regen (note any other
+  hand edit in the commit), never as a substitute for regen.
 
 ## Build fails precache budget
 

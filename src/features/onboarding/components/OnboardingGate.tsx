@@ -52,6 +52,7 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
   const popstateLatchedRef = React.useRef(false)
   React.useEffect(() => {
     const onPopState = () => {
+      if (!LANDING_PATHS.has(window.location.pathname)) return
       popstateLatchedRef.current = true
       setPopstateLatched(true)
     }

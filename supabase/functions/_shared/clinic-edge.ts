@@ -1,5 +1,6 @@
 import { createClient, type User } from "@supabase/supabase-js"
 import { captureEdgeError, initSentry, instrumentSupabase } from "./sentry.ts"
+import { captureEdgeException } from "./posthog.ts"
 
 // Single Sentry init point: every Edge Function imports this shared
 // envelope. No-op until the SENTRY_DSN secret is configured.
@@ -308,7 +309,12 @@ export async function withEdgeHandler(
     // Expected auth/authorization failures are domain responses, not
     // exceptions worth reporting. Everything else is captured and
     // flushed before responding (the runtime may freeze afterwards).
-    if (!(error instanceof ClinicAuthError)) await captureEdgeError(error)
+    if (!(error instanceof ClinicAuthError)) {
+      await captureEdgeError(error)
+      // PostHog dual-report during the Phase 2 migration (scheduled
+      // via waitUntil inside the adapter; never throws).
+      void captureEdgeException(error, request)
+    }
     return options.onError
       ? options.onError(request, error, requestId)
       : authErrorResponse(request, error, "Request failed.", requestId)

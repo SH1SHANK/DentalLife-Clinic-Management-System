@@ -445,6 +445,60 @@ the flag in the same change once a flag has been fully rolled
 out for 2+ releases. One live flag at a time is the norm for
 this clinic's scale.
 
+## Phase 6 — surveys, feedback & customer support
+
+Two separate systems, deliberately never mixed:
+
+**Private support inbox (Supabase, canonical).** Authenticated
+staff submit from the in-app Help & feedback dialog (sidebar
+account menu, mobile More sheet, or the Get help button on error
+screens, which preselects the bug category). Rows land in
+`public.support_requests` (insert-only RLS for active staff
+filing as themselves; no select/update/delete policies for app
+clients). The message is free text and lives **only** there —
+developer triage happens in the Supabase dashboard (service
+role), never through clinic Super Admin permissions, and
+support submissions never auto-create GitHub issues. A database
+trigger (pg_net) notifies the `support-notify` Edge Function on
+insert (developer email via Resend) and on status transitions
+(structured `support_status_changed` analytics: category +
+to_status enums only). Notification failures never lose a
+persisted request; until the owner configures the secrets below,
+the trigger no-ops and requests simply accumulate in the table.
+
+Owner setup for notifications (one time):
+
+1. Supabase Vault: add secrets `support_webhook_secret` (random
+   string) and `support_notify_url` =
+   `https://ivuxbezewdyteqzeizvx.supabase.co/functions/v1/support-notify`.
+2. Edge secrets: `SUPPORT_WEBHOOK_SECRET` (same value),
+   `RESEND_API_KEY`, `SUPPORT_NOTIFY_EMAIL` (developer inbox),
+   optional `SUPPORT_FROM_EMAIL` (verified Resend sender;
+   defaults to Resend's onboarding sender).
+3. Developer replies by email to the submitter (staff email is
+   visible in the dashboard row's linked auth user); status
+   updates (`new` → `acknowledged` → `resolved`) are made in the
+   dashboard table editor.
+
+Analytics for support carries only enums: the frontend fires
+`support_request_submitted` (`source`, `category`) after the
+insert succeeds; the Edge Function fires `support_status_changed`
+on transitions once the webhook is configured. Messages,
+descriptions and identities never leave Supabase/PostHog support
+storage respectively.
+
+**PostHog survey (structured, rating-only).** One popover survey
+exists: *Onboarding satisfaction* (id
+`01a27ad8-fc0f-0000-fda7-e2ad7fac856c`), a single 1–5 rating
+question with **no free-text fields**. It is displayed manually
+by the app only at tour completion (never auto-shown during
+clinical work), at most once per user per device, with a 90-day
+seen-survey wait in its conditions. No other surveys exist;
+calendar/feature satisfaction surveys are intentionally not
+created (single-clinic sample sizes cannot support them and
+interruptions around clinical work are a cost, not a benefit).
+Survey responses live in PostHog as aggregate ratings only.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,
@@ -454,6 +508,9 @@ this clinic's scale.
 - Optional: `hog ci setup --scope error_tracking:write` plus org
   admin approval, if source maps should upload from CI instead of
   the local deploy machine.
+- Support notifications: add the Vault + Edge secrets listed in
+  the Phase 6 section, then send one test request from the app
+  to confirm the developer email arrives.
 - Optional: refine the Phase 4 dashboards/insight tiles in the
   UI (descriptions are hidden on dashboards; tile layout is on
   the 12-column grid).

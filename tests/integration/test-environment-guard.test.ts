@@ -281,7 +281,11 @@ describe("wiring", () => {
     expect(testConfig).toContain("createConfig([testBuildGuard()])")
     expect(testConfig).not.toContain("regularBuildGuard")
     expect(readRepoFile("vite.config.ts")).toContain("assertRegularBuildOutput")
-    expect(readRepoFile("vite.config.ts")).toContain("createConfig([regularBuildGuard()])")
+    const regularConfig = readRepoFile("vite.config.ts")
+    expect(regularConfig).toContain("createConfig([")
+    expect(regularConfig).toContain("regularBuildGuard(),")
+    // Source-map upload is production-build-only and token-gated.
+    expect(regularConfig).toContain("command === 'build' ? sentryPlugins(")
   })
 
   test("the isolated environment directory holds no environment file", () => {

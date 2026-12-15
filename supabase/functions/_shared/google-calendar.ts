@@ -29,12 +29,36 @@ export function googleConnectionStatus() {
   return { connected: Boolean(Deno.env.get("GOOGLE_REFRESH_TOKEN")?.trim()) }
 }
 
-async function accessToken() {
+/** The stored refresh token was rejected (revoked, Testing-mode 7-day
+ *  expiry, or the 100-token-per-client limit). Retrying cannot help;
+ *  the owner must run the consent flow again and replace the secret. */
+export class GoogleNeedsReauthError extends Error {}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function accessToken(): Promise<string> {
   const client = oauthClient()
   client.setCredentials({ refresh_token: requiredEnv("GOOGLE_REFRESH_TOKEN") })
-  const { token } = await client.getAccessToken()
-  if (!token) throw new Error("No Google access token.")
-  return token
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { token } = await client.getAccessToken()
+      if (!token) throw new Error("No Google access token.")
+      return token
+    } catch (error) {
+      lastError = error
+      const message = error instanceof Error ? error.message : ""
+      if (/invalid_grant/i.test(message)) {
+        throw new GoogleNeedsReauthError(
+          "Google refresh token rejected (invalid_grant).",
+        )
+      }
+      if (attempt < 2) {
+        await sleep(500 * 2 ** attempt + Math.floor(Math.random() * 250))
+      }
+    }
+  }
+  throw lastError
 }
 
 type Invitation = {
@@ -74,13 +98,27 @@ type GoogleEvent = {
 
 async function getEvent(url: string, authorization: string): Promise<GoogleEvent | null> {
   const fields = "etag,status,summary,description,start(dateTime),end(dateTime),attendees(email)"
-  const response = await fetch(`${url}?fields=${fields}`, {
-    headers: { authorization }, signal: AbortSignal.timeout(15_000),
-  })
-  if (response.status === 404) return null
-  if (response.status === 410) return { status: "cancelled", etag: "" }
-  if (!response.ok) throw new Error("Google Calendar lookup failed.")
-  return await response.json()
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(`${url}?fields=${fields}`, {
+        headers: { authorization }, signal: AbortSignal.timeout(15_000),
+      })
+      if (response.status === 404) return null
+      if (response.status === 410) return { status: "cancelled", etag: "" }
+      if (response.ok) return await response.json()
+      if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+        await sleep(500 * 2 ** attempt + Math.floor(Math.random() * 250))
+        continue
+      }
+      throw new Error("Google Calendar lookup failed.")
+    } catch (error) {
+      if (attempt < 2 && !(error instanceof Error && error.message === "Google Calendar lookup failed.")) {
+        await sleep(500 * 2 ** attempt + Math.floor(Math.random() * 250))
+        continue
+      }
+      throw error
+    }
+  }
 }
 
 // If Google committed but the response or the database write was lost, do not
@@ -106,12 +144,14 @@ export async function invite(admin: Admin, id: string, updatedAt: string): Promi
   const remove = invitation.cancelled || !event.attendees.length
   let version = invitation.updated_at
   let inFlight = false
+  let failureMessage: string | null = null
 
   async function finish(status: "sent" | "cancelled" | "not_sent" | "failed") {
     const { data: saved, error } = await admin.from("appointments").update({
       invitation_status: status,
       invitation_error: status === "failed"
-        ? inFlight ? "Google did not confirm the request. Retry in a minute." : "Check the Google Calendar connection and retry."
+        ? failureMessage ??
+          (inFlight ? "Google did not confirm the request. Retry in a minute." : "Check the Google Calendar connection and retry.")
         : null,
       invitation_started_at: inFlight ? invitation.started_at : null,
       invitation_sent_at: status === "sent" ? new Date().toISOString()
@@ -123,7 +163,17 @@ export async function invite(admin: Admin, id: string, updatedAt: string): Promi
   }
 
   try {
-    const authorization = `Bearer ${await accessToken()}`
+    let authorization: string
+    try {
+      authorization = `Bearer ${await accessToken()}`
+    } catch (error) {
+      if (error instanceof GoogleNeedsReauthError) {
+        failureMessage =
+          "Google Calendar needs reconnecting. Run the consent flow again, then retry."
+        logEvent("warn", "google_needs_reauth")
+      }
+      throw error
+    }
     let eventId = invitation.event_id
     const url = `${eventsUrl}/${encodeURIComponent(eventId)}`
     let remote = invitation.had_event ? await getEvent(url, authorization) : null
@@ -153,7 +203,8 @@ export async function invite(admin: Admin, id: string, updatedAt: string): Promi
     if (!current) return "stale"
     if (Date.now() - Date.parse(invitation.started_at) > 50_000) return finish("failed")
     inFlight = true
-    const response = await fetch(`${remote ? url : eventsUrl}?sendUpdates=all`, {
+    const writeUrl = `${remote ? url : eventsUrl}?sendUpdates=all`
+    const writeInit: RequestInit = {
       method: remove ? "DELETE" : remote ? "PUT" : "POST",
       headers: {
         authorization,
@@ -162,8 +213,26 @@ export async function invite(admin: Admin, id: string, updatedAt: string): Promi
       },
       body: remove ? undefined : JSON.stringify(remote ? event : { id: eventId, ...event }),
       signal: AbortSignal.timeout(15_000),
-    })
+    }
+    let response = await fetch(writeUrl, writeInit)
+    // One bounded retry on transient Google failures. The event id is
+    // deterministic per appointment, so a repeated insert cannot
+    // duplicate; PUT/DELETE are idempotent by construction.
+    if (!remove && (response.status === 429 || response.status >= 500)) {
+      await sleep(800 + Math.floor(Math.random() * 400))
+      response = await fetch(writeUrl, writeInit)
+    }
     inFlight = false
+    if (response.status === 401) {
+      failureMessage =
+        "Google Calendar needs reconnecting. Run the consent flow again, then retry."
+      logEvent("warn", "google_needs_reauth")
+    }
+    if (response.status === 409 && !remote && !remove) {
+      // Deterministic id already exists (a prior attempt committed
+      // despite the lost response) — the event is in place.
+      return finish("sent")
+    }
     if (!response.ok && !(remove && (response.status === 404 || response.status === 410))) {
       logEvent("warn", "google_calendar_write_failed", { status: response.status })
       return finish("failed")

@@ -261,6 +261,72 @@ the verification window — first real issue confirms end-to-end
 delivery; check the function runs in PostHog if it does not
 arrive (audit logs are paid-plan-only here).
 
+## Phase 3 — product analytics, web analytics, web vitals
+
+Event taxonomy (all properties are coarse enums, small integers, or
+capped enum-like strings — the registry in
+`src/infrastructure/posthog/events.ts` is the schema of record;
+identifiers, search terms, clinical values, exact timestamps and
+raw URLs are impossible by construction and unit-tested with
+poisoned payloads):
+
+| Event | Owner | Properties | Classification |
+| --- | --- | --- | --- |
+| `$pageview` (manual, normalized) | frontend | `route_template`, `route_class` (public/workspace) | web analytics |
+| `onboarding_started` | frontend | `source` (first_run/replay) | activation |
+| `onboarding_step_completed` | frontend | `step` 0–4, `chapter` enum | activation |
+| `onboarding_skipped` | frontend | `at_step` 0–5 | activation |
+| `onboarding_completed` | frontend | `landing` enum | activation |
+| `first_workspace_action_completed` | frontend | `action` enum; fires once per user after tour completion | activation |
+| `calendar_view_changed` | frontend | `view` enum (user switches only) | workflow |
+| `appointment_reschedule_completed` | **backend-confirmed** (post-save landing only) | `via` drag/dialog | workflow |
+| `appointment_resize_completed` | **backend-confirmed** | `via` drag | workflow |
+| `appointment_range_selected` | frontend | `view` day/week | workflow |
+| `calendar_quick_action_used` | frontend | `action` enum | workflow |
+| `patient_search_performed` | frontend | `result_bucket`, `source=directory` (never the term) | clinical-adjacent aggregate |
+| `patient_filter_applied` | frontend | `filter` enum | workflow |
+| `visit_workflow_completed` | **backend-confirmed** (visit row persisted) | `origin` enum | clinical-adjacent aggregate |
+| `treatment_workflow_completed` | **backend-confirmed** (patient save transaction) | `count_bucket` | clinical-adjacent aggregate |
+| `command_palette_used` | frontend | `trigger` enum | productivity |
+| `workspace_preference_changed` | frontend (settings choke point) | `key` enum, `value` ≤24 chars enum-like | productivity |
+| `file_input_source_selected` | frontend | `input_source` enum | productivity |
+| `file_upload_completed` | **backend-confirmed** (per-file promote) | `input_source`, `outcome` | productivity |
+| `support_request_submitted` | frontend (after submit accepted) | `source=access_request` | support |
+| `help_surface_opened` | frontend | `surface=shortcuts` | support |
+
+Web analytics: one manual `$pageview` per route change with
+normalized `route_template` + `route_class`, plus `$pageleave`
+(SDK) for session duration. No SDK pageview autocapture (would
+double-count), no `$current_url` (stripped in `before_send` and
+denylisted). Public routes (`/`, `/privacy`, `/terms`,
+`/invite/accept`, `/reset-password` flow) classify as `public`;
+everything authenticated is `workspace`. Web vitals: LCP/INP/CLS
+only (`capture_performance.web_vitals`), attribution off,
+network-timing events off — numeric metrics only, no URLs.
+
+Privacy operations: browser Do-Not-Track / Global Privacy Control
+disables telemetry entirely (silent). Development and synthetic
+events carry `environment=development` / the synthetic-check name
+and are filtered out of production insights by that property.
+Project event retention is the plan default (12 months; first
+cleanup pass 2027-01-03) — no patient-level data exists in
+PostHog to retain beyond aggregates. There is no consent banner:
+this is a staff-only authenticated workspace, analytics are
+anonymous (no identify, no person profiles), and the opt-outs
+above are the control surface.
+
+Starter dashboard queries (create insights from these in the
+HogQL editor; filter `properties.environment = 'production'`):
+
+- Pageviews by route: `SELECT properties.route_template, count()
+  FROM events WHERE event = '$pageview' GROUP BY 1 ORDER BY 2 DESC`
+- Onboarding funnel: counts of `onboarding_started`,
+  `onboarding_step_completed` by `chapter`,
+  `onboarding_completed`, `onboarding_skipped`.
+- Calendar actions: `calendar_quick_action_used` by `action`;
+  reschedule/resize completions by `via`.
+- Search health: `patient_search_performed` by `result_bucket`.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,
@@ -270,5 +336,6 @@ arrive (audit logs are paid-plan-only here).
 - Optional: `hog ci setup --scope error_tracking:write` plus org
   admin approval, if source maps should upload from CI instead of
   the local deploy machine.
-- The full product event catalogue remains gated on the privacy
-  review above.
+- Optional: build the starter dashboard from the Phase 3 queries
+  above (insights are environment-filtered; keep the
+  `environment = 'production'` filter on every tile).

@@ -215,10 +215,12 @@ export function PatientFormPage() {
   // work with it. Values (never staged File objects, which cannot be
   // serialized) mirror to sessionStorage on every change and restore
   // once on mount. Existing-patient forms never restore — the server
-  // record stays authoritative there.
+  // record stays authoritative there. Inert in test mode so suites
+  // stay hermetic (shared jsdom sessionStorage would leak drafts).
   const draftKey = `dentallife:patient-draft:${identity.userId}:${id ?? "new"}`
   const draftRestoredRef = React.useRef(false)
   React.useEffect(() => {
+    if (import.meta.env.MODE === "test") return
     if (!isNew || !patientForm.initialized || draftRestoredRef.current) return
     draftRestoredRef.current = true
     try {
@@ -233,6 +235,7 @@ export function PatientFormPage() {
     }
   }, [isNew, patientForm.initialized, patientForm.form, draftKey])
   React.useEffect(() => {
+    if (import.meta.env.MODE === "test") return
     if (!isNew || !patientForm.initialized) return
     const sub = patientForm.form.watch((values) => {
       try {

@@ -83,10 +83,18 @@ function newDiagnosticId(): string {
   return `diag-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
 }
 
+export interface TelemetryLogDetail {
+  level: "info" | "warn" | "error"
+  operation: string
+  outcome: string
+  extra?: Record<string, string | number>
+}
+
 type QueuedTelemetryEvent =
   | { kind: "ui-error"; detail: UiErrorEventDetail }
   | { kind: "telemetry"; detail: TelemetryEventDetail }
   | { kind: "route-view"; detail: { pathname: string } }
+  | { kind: "log"; detail: TelemetryLogDetail }
 
 const MAX_QUEUED_EVENTS = 50
 const pendingEvents: QueuedTelemetryEvent[] = []
@@ -106,9 +114,15 @@ function dispatchQueued(event: QueuedTelemetryEvent): void {
           detail: event.detail,
         }),
       )
-    } else {
+    } else if (event.kind === "route-view") {
       window.dispatchEvent(
         new CustomEvent<{ pathname: string }>(ROUTE_VIEW_EVENT, {
+          detail: event.detail,
+        }),
+      )
+    } else {
+      window.dispatchEvent(
+        new CustomEvent<TelemetryLogDetail>(LOG_EVENT, {
           detail: event.detail,
         }),
       )
@@ -153,6 +167,7 @@ export function reportUiError(error: unknown): string {
 }
 
 export const TELEMETRY_EVENT = "dentallife:telemetry-event"
+export const LOG_EVENT = "dentallife:log"
 export const ROUTE_VIEW_EVENT = "dentallife:route-view"
 export const PREFERENCE_CHANGED_EVENT = "dentallife:preference-changed"
 
@@ -181,4 +196,13 @@ export function reportRouteView(pathname?: string): void {
     pathname ??
     (typeof window !== "undefined" ? window.location.pathname : "/")
   enqueueOrDispatch({ kind: "route-view", detail: { pathname: path } })
+}
+
+/**
+ * Report a structured operational log record (mutation outcomes,
+ * session lifecycle, sync results). The client sanitizes every
+ * attribute before capture; callers pass enums/buckets only.
+ */
+export function reportLogEvent(detail: TelemetryLogDetail): void {
+  enqueueOrDispatch({ kind: "log", detail })
 }

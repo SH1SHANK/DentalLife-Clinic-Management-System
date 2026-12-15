@@ -21,6 +21,7 @@ export const POSTHOG_INGESTION_HOST = "https://us.i.posthog.com"
 const MAX_BODY_BYTES = 1024 * 1024
 
 const ALLOWED_PATHS: ReadonlySet<string> = new Set([
+  "/i/v1/logs",
   "/i/v0/e/",
   "/i/v0/e",
   "/batch/",
@@ -75,15 +76,56 @@ async function gunzipToText(bytes: Uint8Array): Promise<string | null> {
  * to bound zip-bomb risk; the original body is still forwarded
  * byte-identical when accepted.
  */
+const TOKEN_SHAPE_PATTERN = /phc_[A-Za-z0-9_-]{10,}/g
+
+/**
+ * Bounded deep scan for a project-token-shaped string anywhere in
+ * a parsed JSON value (OTLP logs payloads carry the token inside
+ * resource attributes rather than a top-level field).
+ */
+function findTokenDeep(value: unknown, depth: number): string | null {
+  if (typeof value === "string") {
+    const match = value.match(TOKEN_SHAPE_PATTERN)
+    return match?.[0] ?? null
+  }
+  if (depth < 0 || value === null || value === undefined) return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findTokenDeep(item, depth - 1)
+      if (found) return found
+    }
+    return null
+  }
+  if (typeof value === "object") {
+    for (const item of Object.values(value)) {
+      const found = findTokenDeep(item, depth - 1)
+      if (found) return found
+    }
+  }
+  return null
+}
+
 export async function extractPayloadTokenFromBytes(
   bytes: Uint8Array,
 ): Promise<string | null> {
   const text = new TextDecoder().decode(bytes)
   const direct = await extractPayloadToken(text)
   if (direct) return direct
+  try {
+    const deep = findTokenDeep(JSON.parse(text), 6)
+    if (deep) return deep
+  } catch {
+    // Not JSON text — fall through to the gzip path.
+  }
   const decompressed = await gunzipToText(bytes)
   if (!decompressed) return null
-  return extractPayloadToken(decompressed)
+  const inner = await extractPayloadToken(decompressed)
+  if (inner) return inner
+  try {
+    return findTokenDeep(JSON.parse(decompressed), 6)
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -153,6 +195,18 @@ function extractToken(body: unknown): string | null {
     }
   }
   return null
+}
+
+/**
+ * Project token from a URL query string (the SDK logs transport
+ * sends `?token=<project-token>` alongside the OTLP body).
+ */
+export function tokenFromQueryString(search: string): string | null {
+  try {
+    return new URLSearchParams(search).get("token")
+  } catch {
+    return null
+  }
 }
 
 /**

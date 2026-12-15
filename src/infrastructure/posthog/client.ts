@@ -3,12 +3,14 @@ import { posthogConfig } from "../../shared/config/env.ts"
 import { scrubText } from "../observability-scrub.ts"
 import {
   FEATURE_FLAGS_EVENT,
+  LOG_EVENT,
   PREFERENCE_CHANGED_EVENT,
   ROUTE_VIEW_EVENT,
   TELEMETRY_EVENT,
   TELEMETRY_READY_EVENT,
   UI_ERROR_EVENT,
   type TelemetryEventDetail,
+  type TelemetryLogDetail,
   type UiErrorEventDetail,
 } from "../../shared/lib/telemetry-emit.ts"
 import {
@@ -140,6 +142,20 @@ function ensureClient(): Promise<PostHogInterface | null> {
           web_vitals_allowed_metrics: ["LCP", "INP", "CLS"],
           web_vitals_attribution: false,
           network_timing: false,
+        },
+        // Operational logs: scrubbed again at the SDK boundary.
+        logs: {
+          captureConsoleLogs: false,
+          beforeSend: (record) => ({
+            ...record,
+            body: scrubText(record.body).slice(0, 200),
+            attributes: Object.fromEntries(
+              Object.entries(record.attributes ?? {}).map(([key, value]) => [
+                key,
+                typeof value === "string" ? scrubText(value).slice(0, 200) : value,
+              ]),
+            ),
+          }),
         },
         property_denylist: [
           "$current_url",
@@ -452,6 +468,11 @@ function installGlobalErrorHandlers(): void {
     if (!detail) return
     void capturePageview(detail.pathname)
   })
+  window.addEventListener(LOG_EVENT, (event) => {
+    const detail = (event as CustomEvent<TelemetryLogDetail>).detail
+    if (!detail) return
+    void logTelemetry(detail.level, detail.operation, detail.outcome, detail.extra)
+  })
   // Flush anything the UI layer queued before the client was ready
   // (mount-time pageviews/telemetry race the lazy SDK import).
   try {
@@ -485,6 +506,84 @@ async function capturePageview(pathname: string): Promise<void> {
   } catch (error) {
     if (import.meta.env.DEV) {
       console.warn("[telemetry] pageview capture failed", error)
+    }
+  }
+}
+
+export type TelemetryLogLevel = "info" | "warn" | "error"
+
+export interface TelemetryLogExtra {
+  error_class?: string
+  diagnostic_id?: string
+  duration_ms?: number
+  source?: TelemetryErrorSource
+}
+
+const LOG_NAME_PATTERN = /^[a-z0-9_.-]{1,64}$/
+const LOG_ERROR_CLASS_PATTERN = /^[A-Za-z0-9_.-]{1,80}$/
+const LOG_DIAGNOSTIC_ID_PATTERN = /^[0-9a-f-]{8,64}$/i
+const LOG_SOURCES: readonly string[] = [
+  "appointments",
+  "files",
+  "auth",
+  "google",
+  "edge",
+  "global",
+]
+
+/** Coarse duration bucket for log attributes (never raw timings). */
+export function durationBucket(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "unknown"
+  if (ms < 250) return "<250ms"
+  if (ms < 1000) return "250-1000ms"
+  if (ms < 3000) return "1-3s"
+  return ">3s"
+}
+
+/**
+ * Structured operational log for mutation/sync/session boundaries.
+ * Body is the static operation name; attributes are allowlisted
+ * standard fields only (service/environment/release auto-attached,
+ * outcome/error_class/diagnostic_id/duration_bucket when valid).
+ * Never throws; no-ops when telemetry is disabled.
+ */
+export async function logTelemetry(
+  level: TelemetryLogLevel,
+  operation: string,
+  outcome: string,
+  extra?: TelemetryLogExtra,
+): Promise<void> {
+  try {
+    if (!LOG_NAME_PATTERN.test(operation) || !LOG_NAME_PATTERN.test(outcome)) {
+      return
+    }
+    const posthog = await ensureClient()
+    if (!posthog) return
+    const attributes: Record<string, string> = {
+      service: "dentallife-web",
+      operation,
+      outcome,
+      ...superProperties(),
+    }
+    if (extra?.error_class && LOG_ERROR_CLASS_PATTERN.test(extra.error_class)) {
+      attributes.error_class = extra.error_class
+    }
+    if (
+      extra?.diagnostic_id &&
+      LOG_DIAGNOSTIC_ID_PATTERN.test(extra.diagnostic_id)
+    ) {
+      attributes.diagnostic_id = extra.diagnostic_id
+    }
+    if (extra?.duration_ms !== undefined) {
+      attributes.duration_bucket = durationBucket(extra.duration_ms)
+    }
+    if (extra?.source && LOG_SOURCES.includes(extra.source)) {
+      attributes.source = extra.source
+    }
+    posthog.captureLog({ body: operation, level, attributes })
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      console.warn("[telemetry] log capture failed", error)
     }
   }
 }

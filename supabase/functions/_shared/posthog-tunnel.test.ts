@@ -5,6 +5,7 @@ import {
   decideTunnelForward,
   extractPayloadToken,
   extractPayloadTokenFromBytes,
+  tokenFromQueryString,
 } from "./posthog-tunnel.ts"
 
 const TOKEN = "phc_test-token-value"
@@ -111,6 +112,38 @@ Deno.test("tunnel forwards POST flags evaluation", () => {
     expectedToken: TOKEN,
   })
   assertEquals(decision.action, "forward")
+})
+
+Deno.test("tunnel forwards POST logs ingestion", () => {
+  const decision = decideTunnelForward({
+    method: "POST",
+    pathname: "/i/v1/logs",
+    bodyBytes: 128,
+    token: TOKEN,
+    expectedToken: TOKEN,
+  })
+  assertEquals(decision.action, "forward")
+})
+
+Deno.test("extractPayloadTokenFromBytes finds a token nested in OTLP logs payloads", async () => {
+  const otlp = {
+    resourceLogs: [{
+      resource: {
+        attributes: [{ key: "api_key", value: { stringValue: TOKEN } }],
+      },
+      scopeLogs: [{ scope: { name: "dentallife-web" }, logRecords: [] }],
+    }],
+  }
+  assertEquals(
+    await extractPayloadTokenFromBytes(new TextEncoder().encode(JSON.stringify(otlp))),
+    TOKEN,
+  )
+})
+
+Deno.test("tokenFromQueryString reads the logs-transport token param", () => {
+  assertEquals(tokenFromQueryString(`?token=${TOKEN}&x=1`), TOKEN)
+  assertEquals(tokenFromQueryString(""), null)
+  assertEquals(tokenFromQueryString("?other=1"), null)
 })
 
 Deno.test("extractPayloadToken reads plain and gzipped SDK envelopes", async () => {

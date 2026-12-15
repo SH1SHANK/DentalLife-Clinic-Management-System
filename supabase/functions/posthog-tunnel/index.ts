@@ -7,6 +7,7 @@ import {
   decideTunnelForward,
   extractPayloadTokenFromBytes,
   POSTHOG_INGESTION_HOST,
+  tokenFromQueryString,
 } from "../_shared/posthog-tunnel.ts"
 
 /**
@@ -58,13 +59,17 @@ Deno.serve((request) =>
       return json(request, { error: "Payload too large." }, 413, requestId)
     }
 
+    // The logs transport carries the project token as a ?token=
+    // query param rather than in the OTLP body; accept either
+    // source (the value must still match exactly).
+    const bodyToken = request.method === "POST"
+      ? await extractPayloadTokenFromBytes(new Uint8Array(bodyBuffer))
+      : null
     const decision = decideTunnelForward({
       method: request.method,
       pathname: upstreamPathFor(request),
       bodyBytes,
-      token: request.method === "POST"
-        ? await extractPayloadTokenFromBytes(new Uint8Array(bodyBuffer))
-        : null,
+      token: bodyToken ?? tokenFromQueryString(new URL(request.url).search),
       expectedToken: Deno.env.get("POSTHOG_PROJECT_TOKEN")?.trim(),
     })
     if (decision.action === "reject") {

@@ -3,6 +3,8 @@ export {
   captureTelemetry,
   captureTelemetryError,
   captureTestEvent,
+  durationBucket,
+  logTelemetry,
   displayPostHogSurvey,
   getTelemetryStatus,
   initTelemetry,
@@ -10,6 +12,8 @@ export {
   resetTelemetryIdentity,
   sanitizeTelemetryError,
   type TelemetryErrorExtra,
+  type TelemetryLogExtra,
+  type TelemetryLogLevel,
   type TelemetryErrorSource,
   type TelemetryFlagKey,
 } from "./client.ts"

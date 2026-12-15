@@ -206,17 +206,28 @@ describe("sanitizeLogAttributes", () => {
     })
   })
 
-  it("drops SDK enrichment: URLs, raw timestamps, flags and unknown keys", () => {
+  it("drops unknown keys; keeps deliberate enrichment overrides", () => {
+    // logTelemetry overrides SDK enrichment (raw URL, session
+    // timestamps, flag list) with safe values; those keys are
+    // allowlisted so beforeSend retains the overrides. Anything
+    // else — patient ids, arbitrary enrichment — is dropped.
     expect(
       sanitizeLogAttributes({
         operation: "appointment.save",
-        "url.full": "https://clinic.example/patients/123e4567?x=1",
-        sessionStartTimestamp: "1797361460935",
-        lastActivityTimestamp: 1797361462514,
-        feature_flags: ["guided-discovery-tips"],
+        "url.full": "/patients/:id",
+        sessionStartTimestamp: "",
+        lastActivityTimestamp: "",
+        feature_flags: "",
         patientId: "123e4567-e89b-12d3-a456-426614174000",
+        "screen.name": "PatientRecordPage",
       }),
-    ).toEqual({ operation: "appointment.save" })
+    ).toEqual({
+      operation: "appointment.save",
+      "url.full": "/patients/:id",
+      sessionStartTimestamp: "",
+      lastActivityTimestamp: "",
+      feature_flags: "",
+    })
   })
 
   it("scrubs and bounds string values, drops non-scalars", () => {

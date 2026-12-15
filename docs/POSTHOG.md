@@ -523,7 +523,11 @@ allowlisted standard fields only: `service`, `environment`,
 (allowlisted shape), `diagnostic_id`, `duration_bucket` (coarse
 buckets, never raw timings), `source`. Console capture is off in
 SDK config and project settings; the SDK `beforeSend` scrubs again
-at the boundary. Wired boundaries: appointment save + status
+at the boundary. Note the SDK enriches log records *after*
+`beforeSend` (raw `url.full`, session timestamps, active flags):
+`logTelemetry` overrides those keys with safe values — the
+normalized route template (never a patient URL) and blanks —
+relying on the documented caller-attributes-win rule. Wired boundaries: appointment save + status
 transition (success/conflict/stale/failure with duration bucket),
 Google invitation retries (sent/busy/stale/failure), file
 finalize genuine failures, and unexpected session lifecycle

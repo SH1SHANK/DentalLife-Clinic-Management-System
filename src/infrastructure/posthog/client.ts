@@ -546,6 +546,13 @@ const LOG_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([
   "posthogDistinctId",
   "sessionId",
   "window.id",
+  // Intentional overrides of SDK enrichment (see logTelemetry);
+  // the SDK applies beforeSend before enrichment, and caller
+  // attributes win on key conflict.
+  "url.full",
+  "sessionStartTimestamp",
+  "lastActivityTimestamp",
+  "feature_flags",
 ])
 
 /** Keep allowlisted log attributes only; scrub string values. */
@@ -599,6 +606,17 @@ export async function logTelemetry(
       operation,
       outcome,
       ...superProperties(),
+      // Override SDK enrichment (applied after beforeSend; caller
+      // attributes win on conflict): normalized route template
+      // instead of the raw URL, and blank raw session timestamps
+      // and the active-flag list.
+      "url.full":
+        typeof window === "undefined"
+          ? "/"
+          : normalizeTelemetryRoute(window.location.pathname),
+      sessionStartTimestamp: "",
+      lastActivityTimestamp: "",
+      feature_flags: "",
     }
     if (extra?.error_class && LOG_ERROR_CLASS_PATTERN.test(extra.error_class)) {
       attributes.error_class = extra.error_class

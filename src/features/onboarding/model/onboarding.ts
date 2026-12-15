@@ -24,7 +24,9 @@ export const ONBOARDING_MAX_STEP = 5
  * Rollout cutoff: only clinic members who joined on/after this instant
  * are auto-shown the tour. Members who joined earlier keep their
  * existing experience (they may still replay from Profile).
- * NOTE (B4): orchestrator to confirm/adjust to the actual merge date.
+ * Confirmed at the v1.1.0 release (2026-12-15): the cohort is
+ * members joining on/after release day; everyone who joined earlier
+ * keeps their existing experience and is never auto-shown the tour.
  */
 export const ONBOARDING_CUTOFF = "2026-12-15T00:00:00Z"
 

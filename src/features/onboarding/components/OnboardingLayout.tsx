@@ -43,7 +43,9 @@ function userAlreadyInteracted(): boolean {
   if (!active || active === document.body) return false
   if (active.hasAttribute("data-onboarding-heading")) return false
   return Boolean(
-    active.closest("button, a, input, select, textarea, [contenteditable='true']"),
+    active.closest(
+      "button, a, input, select, textarea, [contenteditable='true'], [tabindex]",
+    ),
   )
 }
 
@@ -118,7 +120,13 @@ export function OnboardingLayout({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
       const target = event.target as HTMLElement | null
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return
+      const field = target?.closest(
+        "input, textarea, select, [contenteditable='true']",
+      )
+      if (field) {
+        const isRadio = field instanceof HTMLInputElement && field.type === "radio"
+        if (!isRadio) return
+      }
       if (contentRef.current?.querySelector('[data-onboarding-drag-active="true"]')) return
       onSkip()
     }

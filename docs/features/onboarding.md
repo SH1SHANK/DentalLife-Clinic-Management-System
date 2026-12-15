@@ -102,10 +102,18 @@ The demos are structurally incapable of reading or writing clinic data:
   sample data — "Sample Patient A"…, DEMO ids, fictional reasons —
   placed relative to the current Kolkata time inside a fixed
   09:00–18:00 practice window so the day always looks alive.
-- The module imports no Supabase client, query client, or mutation;
-  the appointment shape is a type-only import. Demo state lives in
-  local component state only, and every demo action is labelled
-  practice ("Practice appointment — not a real booking").
+- Demo components import only pure presentation helpers (status
+  tones, calendar-drag geometry) and a type-only appointment shape;
+  no demo code path can call a mutation (verified by import audit
+  and by the absence of mutation RPCs in the built demo chunks).
+  Demo state lives in local component state only, and every demo
+  action is labelled practice ("Practice appointment — not a real
+  booking"). Accepted exception (security review S1): the demos
+  import the appointments feature barrel, so the shared calendar
+  chunk — precached for the whole app — is also loaded on demo
+  steps. Mutation capability therefore exists in the loaded code
+  exactly as it does on every other authenticated screen; RLS is
+  the boundary, and there is no extra network cost.
 
 ## Personalization
 

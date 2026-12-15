@@ -87,6 +87,8 @@ describe("Phase 3 registry poison resistance", () => {
       ["file_upload_completed", { input_source: "camera", outcome: "completed", ...poison }, { input_source: "camera", outcome: "completed" }],
       ["file_input_source_selected", { input_source: "drop", ...poison }, { input_source: "drop" }],
       ["support_request_submitted", { source: "access_request", ...poison }, { source: "access_request" }],
+      ["support_request_submitted", { source: "in_app", category: "bug", ...poison }, { source: "in_app", category: "bug" }],
+      ["support_status_changed", { category: "how_to", to_status: "resolved", ...poison }, { category: "how_to", to_status: "resolved" }],
       ["help_surface_opened", { surface: "shortcuts", ...poison }, { surface: "shortcuts" }],
     ]
     for (const [event, props, expected] of cases) {

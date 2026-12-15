@@ -9,6 +9,7 @@ import {
   Download,
   Ellipsis,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Monitor,
   Moon,
@@ -58,6 +59,8 @@ import { cn } from "@/shared/lib/utils"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { PatientCommandPalette } from "@/features/patients"
+import { HelpFeedbackDialog } from "@/features/profile"
+import type { SupportCategory } from "@/features/profile"
 import {
   reportRouteView,
   reportTelemetryEvent,
@@ -340,6 +343,7 @@ function SidebarAccountFooter({
   isProfileActive,
   onSignOut,
   onNavigate,
+  onHelp,
 }: {
   collapsed: boolean
   setHoverSuspended?: (suspended: boolean) => void
@@ -354,6 +358,7 @@ function SidebarAccountFooter({
   isProfileActive: boolean
   onSignOut: () => void
   onNavigate: (path: string) => void
+  onHelp: () => void
 }) {
   const [open, setOpen] = React.useState(false)
   const prefs = useWorkspacePreferences()
@@ -470,6 +475,9 @@ function SidebarAccountFooter({
             <Building2 aria-hidden="true" /> Clinic administration
           </MenuItem>
         )}
+        <MenuItem className="min-h-10 text-sm" onSelect={onHelp}>
+          <LifeBuoy aria-hidden="true" /> Help &amp; feedback
+        </MenuItem>
         <MenuSeparator />
         <div className="px-2 pt-1 pb-2">
           <p className="pb-1.5 text-[11px] font-semibold tracking-wide text-(--shell-text-subtle) uppercase">
@@ -583,6 +591,17 @@ export function ShellLayout({
   })
 
   const [commandOpen, setCommandOpen] = React.useState(false)
+  const [helpOpen, setHelpOpen] = React.useState(false)
+  const [helpCategory, setHelpCategory] = React.useState<SupportCategory>("other")
+  React.useEffect(() => {
+    const onOpenHelp = (event: Event) => {
+      const detail = (event as CustomEvent<{ category?: SupportCategory }>).detail
+      setHelpCategory(detail?.category ?? "other")
+      setHelpOpen(true)
+    }
+    window.addEventListener("dentallife:open-help", onOpenHelp)
+    return () => window.removeEventListener("dentallife:open-help", onOpenHelp)
+  }, [])
   const commandOpenRef = React.useRef(false)
   React.useEffect(() => {
     commandOpenRef.current = commandOpen
@@ -804,6 +823,10 @@ export function ShellLayout({
               isProfileActive={location.pathname.startsWith("/profile")}
               onSignOut={onSignOut}
               onNavigate={(path) => navigate(path)}
+              onHelp={() => {
+                setHelpCategory("other")
+                setHelpOpen(true)
+              }}
             />
           )}
         >
@@ -949,6 +972,24 @@ export function ShellLayout({
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
               </Link>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                setHelpCategory("other")
+                setHelpOpen(true)
+              }}
+              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted"
+              >
+                <LifeBuoy className="size-[18px]" />
+              </span>
+              <span className="flex-1">Help &amp; feedback</span>
+              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+            </button>
             <div className="mt-2 border-t border-border-subtle pt-2">
               <button
                 type="button"
@@ -972,6 +1013,11 @@ export function ShellLayout({
       </Dialog>
 
       <PatientCommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      <HelpFeedbackDialog
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        initialCategory={helpCategory}
+      />
     </ShellHeaderProvider>
   )
 }

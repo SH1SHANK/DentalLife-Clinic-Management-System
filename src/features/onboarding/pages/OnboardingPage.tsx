@@ -1,6 +1,7 @@
 import * as React from "react"
 import { useNavigate } from "react-router"
 import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
+import { maybeDisplayOnboardingSurvey } from "../api/survey.ts"
 import { useAuth } from "@/features/auth"
 import { getWorkspacePreferences } from "@/shared/lib/preferences"
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
@@ -139,6 +140,12 @@ export function OnboardingPage() {
         ? "Go to Calendar"
         : "Go to Today"
   const handleOpenTeam = () => finishTour("/team")
+
+  // One-time rating-only satisfaction survey at completion (manual
+  // display; never during clinical work). See api/survey.ts.
+  React.useEffect(() => {
+    if (step === 5) maybeDisplayOnboardingSurvey(userId)
+  }, [step, userId])
   const CHAPTER_NAMES = ["welcome", "connected_day", "role", "personalize", "drag"] as const
   const goNext = () => {
     const chapter = CHAPTER_NAMES[step]

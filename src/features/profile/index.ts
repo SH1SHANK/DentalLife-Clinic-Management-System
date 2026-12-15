@@ -1,3 +1,5 @@
 export { loadUserProfile, setDicebearAvatar, updateUserProfile } from "./api/profile.ts"
+export { HelpFeedbackDialog } from "./components/HelpFeedbackDialog.tsx"
+export type { SupportCategory } from "./api/support.ts"
 export { profileKeys, profilePolicy } from "./api/query-keys.ts"
 export type { UserProfileRecord } from "./api/profile.ts"

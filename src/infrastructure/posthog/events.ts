@@ -83,7 +83,14 @@ export interface TelemetryEventMap {
   file_input_source_selected: {
     input_source: "camera" | "gallery" | "files" | "drop"
   }
-  support_request_submitted: { source: "access_request" }
+  support_request_submitted: {
+    source: "access_request" | "in_app"
+    category?: "bug" | "how_to" | "feature_request" | "other"
+  }
+  support_status_changed: {
+    category: "bug" | "how_to" | "feature_request" | "other"
+    to_status: "new" | "acknowledged" | "resolved"
+  }
   help_surface_opened: { surface: "shortcuts" }
 }
 
@@ -218,8 +225,18 @@ const TELEMETRY_EVENT_SCHEMAS: Record<TelemetryEventName, TelemetryEventSchema> 
     enums: { input_source: FILE_INPUT_SOURCES },
   },
   support_request_submitted: {
-    keys: ["source"],
-    enums: { source: ["access_request"] },
+    keys: ["source", "category"],
+    enums: {
+      source: ["access_request", "in_app"],
+      category: ["bug", "how_to", "feature_request", "other"],
+    },
+  },
+  support_status_changed: {
+    keys: ["category", "to_status"],
+    enums: {
+      category: ["bug", "how_to", "feature_request", "other"],
+      to_status: ["new", "acknowledged", "resolved"],
+    },
   },
   help_surface_opened: {
     keys: ["surface"],

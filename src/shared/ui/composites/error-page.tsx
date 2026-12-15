@@ -13,6 +13,8 @@ import {
   ServerCrash,
   WifiOff,
 } from "lucide-react"
+import { LifeBuoy } from "lucide-react"
+import { Button } from "@/shared/ui/primitives/button"
 import { ErrorState } from "@/shared/ui/composites/error-state"
 import { CopyFeedbackButton } from "@/shared/ui/composites/copy-feedback-button"
 import {
@@ -112,6 +114,22 @@ export function ErrorPage({
           <>
             {actions}
             {diagnostic ? <DiagnosticDetails context={diagnostic} /> : null}
+            {diagnostic ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("dentallife:open-help", {
+                      detail: { category: "bug" },
+                    }),
+                  )
+                }
+              >
+                <LifeBuoy aria-hidden="true" /> Get help
+              </Button>
+            ) : null}
           </>
         }
       />

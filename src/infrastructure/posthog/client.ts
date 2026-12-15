@@ -151,7 +151,7 @@ function ensureClient(): Promise<PostHogInterface | null> {
           "$raw_user_agent",
         ],
         disable_session_recording: true,
-        disable_surveys: true,
+        disable_surveys: false,
         rageclick: false,
         person_profiles: "never",
         persistence: "memory",
@@ -243,6 +243,43 @@ export async function captureTelemetry<E extends TelemetryEventName>(
     if (import.meta.env.DEV) {
       console.warn("[telemetry] capture failed", error)
     }
+  }
+}
+
+/**
+ * Display a PostHog survey by id (manual display only — surveys are
+ * never auto-shown; callers gate timing/eligibility). Resolves
+ * false when telemetry is off, the survey is unavailable, or
+ * anything fails. Survey content is rating-only by design (see
+ * docs/POSTHOG.md Phase 6) — no free text reaches clinical users.
+ */
+export async function displayPostHogSurvey(surveyId: string): Promise<boolean> {
+  try {
+    const posthog = await ensureClient()
+    if (!posthog) return false
+    // displaySurvey is registered by the surveys extension at
+    // runtime and is not on the core interface type.
+    const displayable = posthog as typeof posthog & {
+      displaySurvey?: (surveyId: string) => void
+    }
+    if (typeof displayable.displaySurvey !== "function") return false
+    return await new Promise<boolean>((resolve) => {
+      try {
+        posthog.getSurveys((surveys) => {
+          const found = (surveys ?? []).some((survey) => survey.id === surveyId)
+          if (!found) {
+            resolve(false)
+            return
+          }
+          displayable.displaySurvey?.(surveyId)
+          resolve(true)
+        })
+      } catch {
+        resolve(false)
+      }
+    })
+  } catch {
+    return false
   }
 }
 

@@ -3,6 +3,7 @@ export {
   captureTelemetry,
   captureTelemetryError,
   captureTestEvent,
+  displayPostHogSurvey,
   getTelemetryStatus,
   initTelemetry,
   isTelemetryFlagEnabled,

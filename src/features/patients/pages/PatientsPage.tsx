@@ -107,6 +107,8 @@ import {
   useWorkspacePreferences,
 } from "@/shared/lib/preferences"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
+import { useCriticalOperationState } from "@/shared/lib/critical-operations"
 
 export interface PatientListRow {
   id: string
@@ -248,7 +250,8 @@ const QUICK_VIEW_TITLES: Record<QuickFilter, string> = {
 export function PatientsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { state: authState, can } = useAuth()
+  const { state: authState, can, userId } = useAuth()
+  const criticalOps = useCriticalOperationState()
   const identity = React.useMemo(
     () =>
       authState.status === "ready"
@@ -262,6 +265,7 @@ export function PatientsPage() {
   // amendments, appointments and treatments stay lazy on the record page.
   // No scroll prefetching, no storage.
   const prefetchTimersRef = React.useRef(new Map<string, number>())
+  const copiedOpTimerRef = React.useRef<number | null>(null)
   const authStatusRef = React.useRef(authState.status)
   React.useEffect(() => {
     authStatusRef.current = authState.status
@@ -308,6 +312,7 @@ export function PatientsPage() {
     () => () => {
       prefetchTimersRef.current.forEach((timer) => window.clearTimeout(timer))
       prefetchTimersRef.current.clear()
+      if (copiedOpTimerRef.current !== null) window.clearTimeout(copiedOpTimerRef.current)
     },
     [],
   )
@@ -549,6 +554,20 @@ export function PatientsPage() {
   })
 
   const patients = patientsQuery.data?.rows ?? []
+  // Rows that unmount mid-dwell (filter/page change) never fire pointer-leave
+  // or blur, so cancel their dwell timers here instead of letting them fire
+  // prefetches for patients no longer on screen.
+  const patientIdsKey = patients.map((row) => row.id).join("\u0000")
+  React.useEffect(() => {
+    if (prefetchTimersRef.current.size === 0) return
+    const visibleIds = new Set(patientIdsKey ? patientIdsKey.split("\u0000") : [])
+    prefetchTimersRef.current.forEach((timer, patientId) => {
+      if (!visibleIds.has(patientId)) {
+        window.clearTimeout(timer)
+        prefetchTimersRef.current.delete(patientId)
+      }
+    })
+  }, [patientIdsKey])
   const totalCount = patientsQuery.data?.totalCount ?? patients.length
   const pageCount = Math.max(1, Math.ceil(totalCount / dir.pageSize))
   const loading = patientsQuery.isPending || patientsQuery.isFetching
@@ -697,7 +716,10 @@ export function PatientsPage() {
     void navigator.clipboard?.writeText(row.op_number).then(() => {
       setCopiedOpId(row.id)
       notifySuccess("OP number copied.")
-      window.setTimeout(() => setCopiedOpId(null), 1600)
+      // Clear any previous flash timer so a stale timeout cannot clear
+      // this newer confirmation early.
+      if (copiedOpTimerRef.current !== null) window.clearTimeout(copiedOpTimerRef.current)
+      copiedOpTimerRef.current = window.setTimeout(() => setCopiedOpId(null), 1600)
     })
   }
 
@@ -1078,6 +1100,19 @@ export function PatientsPage() {
         })}
       </div>
 
+      <ContextualTip
+        surface="patients"
+        dismissScopeId={userId ?? undefined}
+        paused={
+          criticalOps.localCount > 0 ||
+          previewId !== null ||
+          bookOpen ||
+          mobileFiltersOpen ||
+          mobileSortOpen
+        }
+        className="mt-4"
+      />
+
       {/* Mobile-only search row (header search slot is hidden below md) */}
       <div className="mt-4 md:hidden">{renderSearchInput("mobile")}</div>
 
@@ -1291,30 +1326,47 @@ export function PatientsPage() {
         {initialLoading ? (
           <div aria-busy="true">
             <span className="sr-only">Opening the patient directory…</span>
-            <div aria-hidden="true" className="flex flex-col divide-y divide-border">
-              {/* Table-header placeholder (desktop) mirroring the column
-                  proportions of the real directory table below. */}
-              <div className="hidden items-center gap-4 bg-surface-low px-4 py-3 sm:px-5 md:flex">
+            <div aria-hidden="true" className="flex flex-col divide-y divide-border-subtle">
+              {/* Table-header placeholder (desktop) mirroring the real
+                  header row: px-4 py-3.5 cells, colgroup proportions, and
+                  the same workspace column-visibility choices. */}
+              <div className="hidden items-center gap-4 bg-surface-low px-4 py-3.5 md:flex">
                 <Skeleton className="h-4 w-16 basis-[23%]" />
-                <Skeleton className="h-4 w-20 basis-[11%]" />
-                <Skeleton className="h-4 w-14 basis-[14%]" />
-                <Skeleton className="h-4 w-20 basis-[12%]" />
-                <Skeleton className="h-4 w-28 basis-[20%]" />
-                <Skeleton className="h-4 w-20 basis-[9%]" />
+                {isColumnVisible("demographics") && <Skeleton className="h-4 w-20 basis-[11%]" />}
+                {isColumnVisible("contact") && <Skeleton className="h-4 w-14 basis-[14%]" />}
+                {isColumnVisible("last_visit") && <Skeleton className="h-4 w-20 basis-[12%]" />}
+                {isColumnVisible("next_appointment") && <Skeleton className="h-4 w-28 basis-[20%]" />}
+                {isColumnVisible("registered") && <Skeleton className="h-4 w-20 basis-[9%]" />}
                 <Skeleton className="ml-auto h-4 w-12 basis-[11%]" />
               </div>
               {Array.from({ length: 6 }).map((_, idx) => (
-                <div key={idx} className="flex items-center gap-4 px-4 py-4 sm:px-5">
-                  <Skeleton className="size-10 shrink-0 rounded-full" />
-                  <div className="min-w-0 space-y-2">
-                    <Skeleton className="h-4 w-44" />
-                    <Skeleton className="h-3 w-20" />
+                <div key={idx} className={cn("flex items-center gap-4 px-4", cellPad)}>
+                  <div className="flex min-w-0 items-center gap-3 md:basis-[23%]">
+                    <Skeleton className="size-10 shrink-0 rounded-full" />
+                    <div className="min-w-0 space-y-2">
+                      <Skeleton className="h-4 w-44 max-w-full" />
+                      <Skeleton className="h-3 w-20" />
+                      {/* Third line exists only in the mobile stacked row */}
+                      <Skeleton className="h-3 w-32 md:hidden" />
+                    </div>
                   </div>
-                  <Skeleton className="hidden h-4 w-24 basis-[11%] md:block" />
-                  <Skeleton className="hidden h-4 w-28 basis-[14%] md:block" />
-                  <Skeleton className="hidden h-4 w-24 basis-[12%] lg:block" />
-                  <Skeleton className="hidden h-4 w-32 basis-[20%] lg:block" />
-                  <Skeleton className="ml-auto h-8 w-20 shrink-0" />
+                  {isColumnVisible("demographics") && (
+                    <Skeleton className="hidden h-4 w-24 basis-[11%] md:block" />
+                  )}
+                  {isColumnVisible("contact") && (
+                    <Skeleton className="hidden h-4 w-28 basis-[14%] md:block" />
+                  )}
+                  {isColumnVisible("last_visit") && (
+                    <Skeleton className="hidden h-4 w-24 basis-[12%] md:block" />
+                  )}
+                  {isColumnVisible("next_appointment") && (
+                    <Skeleton className="hidden h-4 w-32 basis-[20%] md:block" />
+                  )}
+                  {isColumnVisible("registered") && (
+                    <Skeleton className="hidden h-4 w-20 basis-[9%] md:block" />
+                  )}
+                  <Skeleton className="ml-auto hidden h-9 w-24 shrink-0 basis-[11%] md:block" />
+                  <Skeleton className="ml-auto size-4 shrink-0 md:hidden" />
                 </div>
               ))}
             </div>
@@ -1847,10 +1899,13 @@ export function PatientsPage() {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               {previewQuery.isPending ? (
-                <div className="space-y-3" aria-label="Opening patient preview">
-                  <Skeleton className="h-4 w-3/4" />
-                  <Skeleton className="h-4 w-1/2" />
-                  <Skeleton className="h-20 w-full" />
+                <div className="space-y-3" aria-busy="true">
+                  <span className="sr-only">Opening patient preview…</span>
+                  <div aria-hidden="true" className="space-y-3">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-20 w-full" />
+                  </div>
                 </div>
               ) : previewRecord ? (
                 <dl className="space-y-3 text-sm">

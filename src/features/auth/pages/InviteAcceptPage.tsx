@@ -27,6 +27,7 @@ import { AuthSuccessMark } from "../components/AuthSuccessMark"
 import { useSpringValue } from "@/shared/lib/spring"
 import { GoogleSignInButton } from "../components/GoogleSignInButton"
 import { AuthDiscoveryMessage } from "@/shared/ui/composites/contextual-tip"
+import { markOnboardingJustAccepted } from "@/features/onboarding"
 import { preloadPasswordStrength } from "@/shared/lib/password-strength"
 
 const TOKEN_STORAGE_KEY = "dentallife:invite-token"
@@ -443,7 +444,7 @@ export function InviteAcceptPage() {
               passkey later in Profile → Security &amp; Devices.
             </p>
           </div>
-          <Button type="button" variant="primary" className="h-11 w-full pointer-coarse:h-12" onClick={() => navigate("/today", { replace: true })}>
+          <Button type="button" variant="primary" className="h-11 w-full pointer-coarse:h-12" onClick={() => { markOnboardingJustAccepted(auth.userId); navigate("/today", { replace: true }) }}>
             Enter workspace
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>

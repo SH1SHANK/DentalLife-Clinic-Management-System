@@ -85,25 +85,26 @@ function Button({
       tremor-id="tremor-raw"
       type={asChild ? type : (type ?? "button")}
       className={cn(buttonVariants({ variant, size, className }))}
-      disabled={asChild ? disabled : (disabled ?? loading)}
+      disabled={asChild ? disabled : (disabled || loading)}
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && !asChild ? (
+      {asChild ? (
+        children
+      ) : (
         <>
-          <Spinner data-icon="inline-start" aria-hidden="true" />
+          {loading ? (
+            <Spinner data-icon="inline-start" aria-hidden="true" />
+          ) : saved ? (
+            <Check data-icon="inline-start" aria-hidden="true" className="size-4 shrink-0" />
+          ) : null}
           {children}
-        </>
-      ) : saved && !asChild ? (
-        <>
-          <Check data-icon="inline-start" aria-hidden="true" className="size-4 shrink-0" />
-          {children}
+          {/* Live region is always mounted (non-asChild) so assistive tech
+              registers it before the text arrives; loading wins over saved. */}
           <span className="sr-only" aria-live="polite">
-            Saved
+            {saved && !loading ? " Saved" : ""}
           </span>
         </>
-      ) : (
-        children
       )}
     </Comp>
   )

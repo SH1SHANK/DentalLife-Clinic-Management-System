@@ -82,11 +82,13 @@ export function ConfirmDialog({
       <AlertDialogPrimitive.Portal>
         <AlertDialogPrimitive.Overlay
           className={cn(
-            "fixed inset-0 z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)]",
+            // Above Dialog (--z-dropdown) and Popover (--z-popover): confirms
+            // routinely open on top of an underlying dialog.
+            "fixed inset-0 z-[calc(var(--z-popover)+10)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)]",
             "bg-black/45",
           )}
         />
-        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center p-4 max-sm:items-end max-sm:p-0">
+        <div className="pointer-events-none fixed inset-0 z-[calc(var(--z-popover)+10)] grid place-items-center p-4 max-sm:items-end max-sm:p-0">
           <AlertDialogPrimitive.Content
             onEscapeKeyDown={(event) => {
               if (pending) event.preventDefault()

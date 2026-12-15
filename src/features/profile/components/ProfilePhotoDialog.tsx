@@ -67,7 +67,10 @@ export function ProfilePhotoDialog({
   }, [])
 
   const handleOpenChange = (next: boolean) => {
-    if (!next && !uploading) reset()
+    // Close (X / Escape / Cancel) is refused while an upload is in flight;
+    // the upload handlers close via onOpenChange directly once settled.
+    if (!next && uploading) return
+    if (!next) reset()
     onOpenChange(next)
   }
 

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router"
+import { ErrorBoundary as ReactErrorBoundary } from "react-error-boundary"
 import {
   AccessStatusScreen,
   authCallbackError,
@@ -22,6 +23,13 @@ import {
 import { LoadingState } from "@/shared/ui/composites/loading-state"
 import { ErrorPage } from "@/shared/ui/composites/error-page"
 import { classifyError } from "@/shared/lib/error-kind"
+
+// First-run onboarding gate (feature-owned eligibility/redirect logic),
+// lazy-loaded so tour code stays out of the entry chunk; failures are
+// contained by the boundary at its mount site — the tour is optional.
+const OnboardingGate = lazy(() =>
+  import("@/features/onboarding").then(({ OnboardingGate }) => ({ default: OnboardingGate }))
+)
 
 export function FullPageLoading({ label = "Loading DentalLife…" }: { label?: string }) {
   return <LoadingState variant="page" label={label} />
@@ -141,6 +149,20 @@ export function RequireAuthentication() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status])
 
+  // First-run tour suppression for this sign-in episode: when a return-to
+  // was captured during the signed-out phase, the consume effect above
+  // owns the post-sign-in navigation, so the onboarding gate must not
+  // also redirect this episode. Latched during the first `ready` render
+  // (before the consume effect clears the capture signal) and cleared
+  // whenever the episode ends, so the next sign-in re-evaluates fresh.
+  const [skipOnboardingThisMount, setSkipOnboardingThisMount] = useState(false)
+  if (state.status === "ready" && capturedReturnToRef.current && !skipOnboardingThisMount) {
+    setSkipOnboardingThisMount(true)
+  }
+  if (state.status !== "ready" && skipOnboardingThisMount) {
+    setSkipOnboardingThisMount(false)
+  }
+
   // --- Suspended-workspace reauthentication ---------------------------
   // When an established session expires (signed_out/"expired" only —
   // explicit sign-out publishes no reason and a cross-tab sign-out
@@ -243,6 +265,16 @@ export function RequireAuthentication() {
           heading.focus()
         }
       }
+    } else if (
+      wasSuspendedRef.current &&
+      suspendedUserId === null &&
+      state.status === "signed_out"
+    ) {
+      // Suspension destroyed without a resume (TTL auto-discard, cross-tab
+      // sign-out): the reauthentication dialog unmounted, so move focus
+      // into the fresh sign-in form instead of stranding it on <body>
+      // after the dialog's own focus-exit restore.
+      document.getElementById("login-email")?.focus()
     }
     wasSuspendedRef.current = suspendedUserId !== null
   }, [state.status, suspendedUserId])
@@ -316,7 +348,19 @@ export function RequireAuthentication() {
         />
       )
     case "ready":
-      return <>{renderWorkspace(state.userId, false)}</>
+      return (
+        <>
+          {renderWorkspace(state.userId, false)}
+          <ReactErrorBoundary fallbackRender={() => null}>
+            <Suspense fallback={null}>
+              <OnboardingGate
+                key={state.userId}
+                skipThisMount={skipOnboardingThisMount}
+              />
+            </Suspense>
+          </ReactErrorBoundary>
+        </>
+      )
   }
 }
 

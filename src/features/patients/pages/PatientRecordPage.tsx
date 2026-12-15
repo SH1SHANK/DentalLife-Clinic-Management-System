@@ -346,6 +346,10 @@ function AppointmentsSectionSkeleton() {
   return (
     <SectionSkeleton label="Getting appointments ready…">
       <ul className="space-y-2">
+        {/* Group heading row mirrors the real Upcoming/Past separators */}
+        <li className="pt-1">
+          <Skeleton className="h-4 w-20" />
+        </li>
         {[0, 1].map((row) => (
           <li
             key={row}
@@ -356,7 +360,8 @@ function AppointmentsSectionSkeleton() {
               <Skeleton className="h-4 w-2/3" />
               <Skeleton className="h-3.5 w-1/3" />
             </span>
-            <Skeleton className="h-6 w-20 rounded-full" />
+            <Skeleton className="h-6 w-20 shrink-0 rounded-full" />
+            <Skeleton className="h-8 w-24 shrink-0" />
           </li>
         ))}
       </ul>
@@ -413,7 +418,7 @@ function FilesSectionSkeleton() {
       <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="h-9 min-w-[180px] flex-1" />
         <Skeleton className="h-9 w-[150px]" />
-        <Skeleton className="hidden h-9 w-[150px] sm:block" />
+        <Skeleton className="h-9 w-[150px]" />
       </div>
       <div className="mt-2 divide-y divide-border">
         {[0, 1, 2].map((row) => (
@@ -435,10 +440,12 @@ function SummaryCardSkeleton() {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5">
       <Skeleton className="size-8 shrink-0 rounded-lg sm:size-9" />
-      <div className="min-w-0 flex-1 space-y-2">
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-3.5 w-20" />
+      {/* Heights mirror SummaryCard: label leading-tight, value mt-0.5
+          leading-6, sub at text-[13px] line height. */}
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="mt-0.5 h-6 w-32" />
+        <Skeleton className="h-5 w-20" />
       </div>
     </div>
   )
@@ -452,7 +459,7 @@ function PatientRecordSkeleton() {
       className="mx-auto flex w-full max-w-[1400px] flex-col px-4 py-5 sm:px-6"
     >
       <span className="sr-only">Loading patient record…</span>
-      <div aria-hidden="true" className="flex flex-col gap-6">
+      <div aria-hidden="true" className="flex flex-col">
         {/* Identity header */}
         <header className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-elev-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-4 sm:p-5">
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
@@ -469,23 +476,37 @@ function PatientRecordSkeleton() {
             <Skeleton className="h-10 w-32" />
             <Skeleton className="h-10 w-40" />
             <Skeleton className="h-10 w-36" />
+            <Skeleton className="size-10 shrink-0" />
           </div>
         </header>
 
-        {/* Section navigation */}
-        <nav className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface px-1 py-1 shadow-elev-1">
+        {/* Mobile quick-action strip (real: mt-3 grid-cols-4, min-h-[72px] tiles) */}
+        <div className="mt-3 grid grid-cols-4 gap-2 sm:hidden">
+          {[0, 1, 2, 3].map((tile) => (
+            <div
+              key={tile}
+              className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1 py-2.5"
+            >
+              <Skeleton className="size-11 rounded-full" />
+              <Skeleton className="h-4 w-10" />
+            </div>
+          ))}
+        </div>
+
+        {/* Section navigation: real links are min-h-11 at every width */}
+        <nav className="mt-3 flex gap-1 overflow-x-auto border-b border-border bg-surface px-4 sm:mt-4 sm:rounded-lg sm:border sm:px-1 sm:py-1 sm:shadow-elev-1">
           {[0, 1, 2, 3, 4].map((tab) => (
-            <Skeleton key={tab} className="h-6 w-24 shrink-0 rounded-md" />
+            <Skeleton key={tab} className="h-11 w-24 shrink-0 rounded-md" />
           ))}
         </nav>
 
         {/* Summary cards (desktop) / next-appointment band (mobile) */}
-        <div className="hidden grid-cols-2 gap-3 sm:grid lg:grid-cols-4">
+        <div className="mt-4 hidden grid-cols-2 gap-3 sm:grid lg:grid-cols-4">
           {[0, 1, 2, 3].map((card) => (
             <SummaryCardSkeleton key={card} />
           ))}
         </div>
-        <div className="flex flex-col gap-3 sm:hidden">
+        <div className="mt-4 flex flex-col gap-3 sm:hidden">
           <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5">
             <Skeleton className="size-12 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1 space-y-2">
@@ -495,7 +516,7 @@ function PatientRecordSkeleton() {
           </div>
         </div>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+        <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
           <div className="min-w-0 space-y-6">
             <Section title="Appointments">
               <AppointmentsSectionSkeleton />
@@ -1461,7 +1482,11 @@ export function PatientRecordPage() {
         <div className="min-w-0 space-y-6">
           <Section
             title="Appointments"
-            count={appointmentsQuery.isPending ? undefined : appointments.length}
+            count={
+              appointmentsQuery.isPending || appointmentsQuery.isError
+                ? undefined
+                : appointments.length
+            }
             id="appointments"
             action={
               <Button
@@ -1477,6 +1502,20 @@ export function PatientRecordPage() {
           >
             {appointmentsQuery.isPending ? (
               <AppointmentsSectionSkeleton />
+            ) : appointmentsQuery.isError ? (
+              <div>
+                <p role="alert" className="text-sm text-danger-text">
+                  Couldn’t load appointments for this patient.
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void appointmentsQuery.refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
             ) : appointments.length === 0 ? (
               <EmptyState
                 icon={<CalendarPlus className="size-6" />}
@@ -1641,9 +1680,27 @@ export function PatientRecordPage() {
             )}
           </Section>
 
-          <Section title="Visits" count={visitsQuery.isPending ? undefined : visits.length} id="visits">
+          <Section
+            title="Visits"
+            count={visitsQuery.isPending || visitsQuery.isError ? undefined : visits.length}
+            id="visits"
+          >
             {visitsQuery.isPending ? (
               <VisitsTimelineSkeleton />
+            ) : visitsQuery.isError ? (
+              <div>
+                <p role="alert" className="text-sm text-danger-text">
+                  Couldn’t load this patient’s visits.
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void visitsQuery.refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
             ) : visits.length === 0 ? (
               <EmptyState
                 icon={<Stethoscope className="size-6" />}
@@ -1672,9 +1729,31 @@ export function PatientRecordPage() {
             )}
           </Section>
 
-          <Section title="Treatments" count={treatmentsQuery.isPending ? undefined : treatments.length} id="treatments">
+          <Section
+            title="Treatments"
+            count={
+              treatmentsQuery.isPending || treatmentsQuery.isError
+                ? undefined
+                : treatments.length
+            }
+            id="treatments"
+          >
             {treatmentsQuery.isPending ? (
               <TreatmentsSectionSkeleton />
+            ) : treatmentsQuery.isError ? (
+              <div>
+                <p role="alert" className="text-sm text-danger-text">
+                  Couldn’t load treatments for this patient.
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void treatmentsQuery.refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
             ) : treatments.length === 0 ? (
               <EmptyState
                 icon={<ClipboardList className="size-6" />}
@@ -1763,7 +1842,7 @@ export function PatientRecordPage() {
 
           <Section
             title="Photos & documents"
-            count={filesQuery.isPending ? undefined : savedFiles.length}
+            count={filesQuery.isPending || filesQuery.isError ? undefined : savedFiles.length}
             id="documents"
             action={
               finalizedFiles.length > 0 ? (
@@ -1784,6 +1863,20 @@ export function PatientRecordPage() {
           >
             {filesQuery.isPending ? (
               <FilesSectionSkeleton />
+            ) : filesQuery.isError ? (
+              <div>
+                <p role="alert" className="text-sm text-danger-text">
+                  Couldn’t load photos and documents for this patient.
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void filesQuery.refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
             ) : savedFiles.length === 0 ? (
               <EmptyState
                 icon={<FolderOpen className="size-6" />}

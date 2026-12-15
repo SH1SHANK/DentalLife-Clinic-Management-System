@@ -61,6 +61,7 @@ export const DENTALIFE_MESSAGES: readonly DentalifeMessage[] = [
   discovery({ id: "disc-invite", category: "feature-discovery", label: "Good to know", text: "One invitation link is all your next team member needs to join.", surfaces: ["team"], permission: "team.manage" }),
   discovery({ id: "disc-activity", category: "feature-discovery", label: "Did you know?", text: "Team changes are recorded in Activity, so nothing becomes a mystery later.", surfaces: ["team"], permission: "team.view" }),
   discovery({ id: "disc-calendar", category: "feature-discovery", label: "Good to know", text: "Day, week, month or agenda — the calendar adapts to how you plan.", surfaces: ["calendar"] }),
+  discovery({ id: "disc-calendar-drag", category: "feature-discovery", label: "Good to know", text: "In day or week view, drag an appointment to a new time to reschedule it.", surfaces: ["calendar"], permission: "appointments.view" }),
   discovery({ id: "disc-treatments", category: "feature-discovery", label: "Did you know?", text: "Treatment plans and their sessions sit alongside the visits they produced.", surfaces: ["patients"] }),
   discovery({ id: "disc-request", category: "feature-discovery", label: "Good to know", text: "No account yet? Requesting access takes a minute — no password needed.", surfaces: ["auth"] }),
 

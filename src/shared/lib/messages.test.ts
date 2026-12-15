@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest"
 import { DENTALIFE_MESSAGES, selectDentalifeMessage } from "./messages"
 
 describe("message catalogue", () => {
-  test("contains exactly the planned 40 messages with unique ids", () => {
-    expect(DENTALIFE_MESSAGES).toHaveLength(40)
-    expect(new Set(DENTALIFE_MESSAGES.map((m) => m.id)).size).toBe(40)
+  test("contains exactly the planned 41 messages with unique ids", () => {
+    expect(DENTALIFE_MESSAGES).toHaveLength(41)
+    expect(new Set(DENTALIFE_MESSAGES.map((m) => m.id)).size).toBe(41)
   })
 
   test("category counts match the editorial plan", () => {
@@ -13,7 +13,7 @@ describe("message catalogue", () => {
       return acc
     }, {})
     expect(counts).toEqual({
-      "feature-discovery": 12,
+      "feature-discovery": 13,
       productivity: 8,
       security: 6,
       workflow: 6,

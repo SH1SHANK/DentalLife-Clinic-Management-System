@@ -46,29 +46,33 @@ function toDateKey(date: Date): string {
 
 /**
  * Parses a complete pasted/typed date — DDMMYYYY (8 digits), DD-MM-YYYY,
- * DD/MM/YYYY, or YYYY-MM-DD — to a YYYY-MM-DD key, else null. Calendar
+ * DD/MM/YYYY, DD.MM.YYYY, or YYYY-MM-DD — to a YYYY-MM-DD key, else null. Calendar
  * validity (leap years, month lengths, 1900–2100 window) is delegated to
  * parseDateDDMMYYYY / isValidDateKey.
  */
 function parseCompleteDateKey(raw: string): string | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  if (/^\d{8}$/.test(trimmed)) {
-    const reformatted = `${trimmed.slice(0, 2)}/${trimmed.slice(2, 4)}/${trimmed.slice(4)}`
+  // Pasted text often carries stray whitespace/newlines between segments
+  // ("12 / 03\n2026"); stripping all of it keeps normalization predictable.
+  const compact = raw.replace(/\s+/g, "")
+  if (!compact) return null
+  if (/^\d{8}$/.test(compact)) {
+    const reformatted = `${compact.slice(0, 2)}/${compact.slice(2, 4)}/${compact.slice(4)}`
     return parseDateDDMMYYYY(reformatted)
   }
-  if (isValidDateKey(trimmed)) return trimmed
-  return parseDateDDMMYYYY(trimmed)
+  if (isValidDateKey(compact)) return compact
+  // Dot separators are common in copied dates; parseDateDDMMYYYY takes / or -.
+  return parseDateDDMMYYYY(compact.replaceAll(".", "/"))
 }
 
 /** True when the text is shaped like a complete date (valid or not). */
 function isCompleteDateShape(raw: string): boolean {
-  const trimmed = raw.trim()
+  const compact = raw.replace(/\s+/g, "")
   return (
-    /^\d{8}$/.test(trimmed) ||
-    /^\d{1,2}-\d{1,2}-\d{4}$/.test(trimmed) ||
-    /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(trimmed) ||
-    /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    /^\d{8}$/.test(compact) ||
+    /^\d{1,2}-\d{1,2}-\d{4}$/.test(compact) ||
+    /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(compact) ||
+    /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(compact) ||
+    /^\d{4}-\d{2}-\d{2}$/.test(compact)
   )
 }
 
@@ -263,6 +267,14 @@ export function DateInputWithPicker({
         <PopoverContent align="end" className="w-auto p-0">
           <Calendar
             mode="single"
+            disabled={
+              min || max
+                ? (date) => {
+                    const key = toDateKey(date)
+                    return Boolean((min && key < min) || (max && key > max))
+                  }
+                : undefined
+            }
             weekStartsOn={1}
             selected={selected ?? undefined}
             month={month}

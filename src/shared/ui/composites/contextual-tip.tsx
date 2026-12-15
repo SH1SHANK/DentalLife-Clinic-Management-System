@@ -16,16 +16,34 @@ const CATEGORY_ICONS: Record<MessageCategory, React.ReactNode> = {
   personality: <Sparkles aria-hidden="true" className="size-4" />,
 }
 
-/** One localStorage key per dismissed message id, e.g. `...:disc-palette`. */
+/**
+ * Dismissal keys: legacy unscoped `...:<id>` (honoured for anonymous /
+ * pre-auth surfaces only) and user-scoped `...:<scope>:<id>` when a host
+ * passes `dismissScopeId` (the signed-in user id), so one user's
+ * dismissals on a shared device never suppress another user's tips.
+ */
 const DISMISSED_TIP_KEY_PREFIX = "dentallife.contextual-tip-dismissed:"
 
-function readDismissedTipIds(): ReadonlySet<string> {
+function dismissedTipKey(scopeId: string | undefined, id: string): string {
+  return scopeId
+    ? `${DISMISSED_TIP_KEY_PREFIX}${scopeId}:${id}`
+    : `${DISMISSED_TIP_KEY_PREFIX}${id}`
+}
+
+function readDismissedTipIds(scopeId?: string): ReadonlySet<string> {
   try {
     const ids = new Set<string>()
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const key = window.localStorage.key(index)
-      if (key?.startsWith(DISMISSED_TIP_KEY_PREFIX)) {
-        ids.add(key.slice(DISMISSED_TIP_KEY_PREFIX.length))
+      if (!key?.startsWith(DISMISSED_TIP_KEY_PREFIX)) continue
+      const rest = key.slice(DISMISSED_TIP_KEY_PREFIX.length)
+      if (scopeId) {
+        const scopePrefix = `${scopeId}:`
+        if (rest.startsWith(scopePrefix)) ids.add(rest.slice(scopePrefix.length))
+      } else if (!rest.includes(":")) {
+        // Anonymous scope: legacy unscoped keys only (message ids carry
+        // no colon; a colon means the key belongs to a named scope).
+        ids.add(rest)
       }
     }
     return ids
@@ -67,6 +85,12 @@ function usePrefersReducedMotion(): boolean {
 interface ContextualTipProps {
   surface: MessageSurface
   permission?: string
+  /**
+   * Owner of dismissal state (hosts pass the signed-in user id). When
+   * provided, dismissals persist per scope; omitted = anonymous scope
+   * (legacy unscoped keys). Changing scope re-reads that scope's set.
+   */
+  dismissScopeId?: string
   /** Rotation interval; rotation pauses while hidden, hovered, or focused-within. */
   intervalMs?: number
   paused?: boolean
@@ -78,19 +102,32 @@ interface ContextualTipProps {
  * Selects on mount, crossfades on rotation (instant swap under
  * reduced-motion), pauses while the document is hidden or the tip is
  * hovered/focused, and cleans up its timer on unmount. Dismissing a tip
- * persists that message id in localStorage and rotation skips it.
+ * persists that message id in localStorage (scoped by `dismissScopeId`
+ * when provided) and rotation skips it.
  * Deliberately NOT a live region: screen readers are not spammed with
  * rotating copy, and the reserved min-height prevents layout shift
  * between messages.
  */
-export function ContextualTip({ surface, permission, intervalMs = 12_000, paused = false, className }: ContextualTipProps) {
+export function ContextualTip({ surface, permission, dismissScopeId, intervalMs = 12_000, paused = false, className }: ContextualTipProps) {
   const reducedMotion = usePrefersReducedMotion()
   const [hovered, setHovered] = React.useState(false)
   const [focused, setFocused] = React.useState(false)
-  const [dismissedIds, setDismissedIds] = React.useState<ReadonlySet<string>>(readDismissedTipIds)
+  const [dismissedIds, setDismissedIds] = React.useState<ReadonlySet<string>>(() =>
+    readDismissedTipIds(dismissScopeId),
+  )
   const [current, setCurrent] = React.useState<DentalifeMessage | null>(() =>
     selectVisibleTip(surface, permission, dismissedIds),
   )
+
+  // Scope changed mid-mount (sign-in/out, account switch): swap to the
+  // new scope's dismissal set and re-pick from it before commit.
+  const [scopeSnapshot, setScopeSnapshot] = React.useState(dismissScopeId)
+  if (dismissScopeId !== scopeSnapshot) {
+    setScopeSnapshot(dismissScopeId)
+    const nextDismissedIds = readDismissedTipIds(dismissScopeId)
+    setDismissedIds(nextDismissedIds)
+    setCurrent(selectVisibleTip(surface, permission, nextDismissedIds))
+  }
 
   const pausedNow = paused || hovered || focused
   const currentId = current?.id ?? null
@@ -108,7 +145,7 @@ export function ContextualTip({ surface, permission, intervalMs = 12_000, paused
   function handleDismiss() {
     if (!current) return
     try {
-      window.localStorage.setItem(`${DISMISSED_TIP_KEY_PREFIX}${current.id}`, "1")
+      window.localStorage.setItem(dismissedTipKey(dismissScopeId, current.id), "1")
     } catch {
       // Storage unavailable: the in-memory dismissal below still applies.
     }

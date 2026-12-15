@@ -219,11 +219,20 @@ export function PatientFormPage() {
   // record stays authoritative there. Inert in test mode so suites
   // stay hermetic (shared jsdom sessionStorage would leak drafts).
   const draftKey = `dentallife:patient-draft:${identity.userId}:${id ?? "new"}`
-  const draftRestoredRef = React.useRef(false)
+  // Restore once per draft key: identity starts anonymous while auth loads,
+  // so a boolean latch would consume the restore on the anonymous key and
+  // never restore the real user's draft when their identity lands.
+  const draftRestoredForRef = React.useRef<string | null>(null)
+  // Set on confirmed save: the watch below must not rewrite the draft that
+  // clear-on-save removed (form.reset(values) after a save re-notifies
+  // watchers synchronously and would resurrect the just-saved patient as
+  // the next new-patient prefill).
+  const draftSavedRef = React.useRef(false)
   React.useEffect(() => {
     if (import.meta.env.MODE === "test") return
-    if (!isNew || !patientForm.initialized || draftRestoredRef.current) return
-    draftRestoredRef.current = true
+    if (draftSavedRef.current) return
+    if (!isNew || !patientForm.initialized || draftRestoredForRef.current === draftKey) return
+    draftRestoredForRef.current = draftKey
     try {
       const raw = sessionStorage.getItem(draftKey)
       if (!raw) return
@@ -239,6 +248,7 @@ export function PatientFormPage() {
     if (import.meta.env.MODE === "test") return
     if (!isNew || !patientForm.initialized) return
     const sub = patientForm.form.watch((values) => {
+      if (draftSavedRef.current) return
       try {
         sessionStorage.setItem(draftKey, JSON.stringify(values))
       } catch {
@@ -345,9 +355,15 @@ export function PatientFormPage() {
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    document
-      .getElementById(sectionId)
-      ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })
+    const section = document.getElementById(sectionId)
+    if (section) {
+      // scroll-margin is respected by scrollIntoView in the shell's nested
+      // scroller; without it section headings land under the sticky shell
+      // header (and, below lg, the sticky mobile tab bar).
+      section.style.scrollMarginTop =
+        window.innerWidth < 1024 ? "8rem" : "6.5rem"
+      section.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" })
+    }
     window.history.replaceState(null, "", `#${sectionId}`)
   }, [])
   const mobileTabRefs = React.useRef(new Map<string, HTMLButtonElement>())
@@ -498,6 +514,7 @@ export function PatientFormPage() {
       // Keep the cached record's revision authoritative without a refetch:
       // the transaction's returned revision is sufficient (Phase 11.9 §5).
       patchPatient({ revision: outcome.revision })
+      draftSavedRef.current = true
       try {
         sessionStorage.removeItem(draftKey)
       } catch {
@@ -534,6 +551,14 @@ export function PatientFormPage() {
       setLastSavedText(`Saved ${formatCurrentTime12hInKolkata()}`)
       notifySuccess("Patient saved")
       form.reset(values)
+      // Belt-and-braces with draftSavedRef: if the reset's watch notification
+      // lands after this block, the latch ignores it; if it landed during
+      // reset, this second removal clears it.
+      try {
+        sessionStorage.removeItem(draftKey)
+      } catch {
+        // Non-critical cleanup.
+      }
       markSaved(toPatientRpcInput(input))
 
       if (isNew) {
@@ -1067,7 +1092,7 @@ export function PatientFormPage() {
         open={cancelOpen}
         onOpenChange={setCancelOpen}
         title="Leave without saving?"
-        description="You have changes that are not saved. Leave without saving?"
+        description="Your unsaved changes will be lost."
         cancelLabel="Stay on page"
         confirmLabel="Leave"
         tone="danger"
@@ -1087,7 +1112,7 @@ export function PatientFormPage() {
           }
         }}
         title="Leave without saving?"
-        description="You have changes that are not saved. Leave without saving?"
+        description="Your unsaved changes will be lost."
         cancelLabel="Stay on page"
         confirmLabel="Leave"
         tone="danger"

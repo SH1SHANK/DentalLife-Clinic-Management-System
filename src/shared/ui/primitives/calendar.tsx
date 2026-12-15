@@ -37,6 +37,8 @@ export interface CalendarProps {
   onSelect?: (date: Date | undefined) => void
   modifiers?: { hasAppointments?: Date[] }
   modifiersClassNames?: { hasAppointments?: string }
+  /** Days that cannot be selected (rendered disabled); keyboard focus still passes over them. */
+  disabled?: (date: Date) => boolean
   weekStartsOn?: number
   showOutsideDays?: boolean
   /**
@@ -71,6 +73,7 @@ function Calendar({
   onSelect,
   modifiers,
   modifiersClassNames,
+  disabled,
   weekStartsOn = 0,
   showOutsideDays = true,
   yearRange,
@@ -269,6 +272,7 @@ function Calendar({
                   const hasAppointments = appointmentDays.some((d) =>
                     sameDay(d, day),
                   )
+                  const dayDisabled = disabled?.(day) ?? false
                   if (outside && !showOutsideDays) {
                     return <td key={day.toDateString()} />
                   }
@@ -291,6 +295,8 @@ function Calendar({
                         aria-label={formatCalendarDate(day, "EEEE, d MMMM yyyy")}
                         aria-current={isToday ? "date" : undefined}
                         aria-pressed={isSelected}
+                        disabled={dayDisabled || undefined}
+                        aria-disabled={dayDisabled || undefined}
                         onClick={() => {
                           setFocusDate(day)
                           haptic("selection")
@@ -310,6 +316,7 @@ function Calendar({
                               classNames?.selected,
                             ),
                           hasAppointments && modifiersClassNames?.hasAppointments,
+                          dayDisabled && classNames?.disabled,
                           "transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-95 motion-reduce:active:scale-100",
                           classNames?.day,
                         )}

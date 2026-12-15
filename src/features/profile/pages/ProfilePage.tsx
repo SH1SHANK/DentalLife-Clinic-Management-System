@@ -13,6 +13,7 @@ import {
   MonitorSmartphone,
   Palette,
   Pencil,
+  Compass,
   RotateCcw,
   ChevronDown,
   Dices,
@@ -23,7 +24,7 @@ import {
   UserRound,
   Vibrate,
 } from "lucide-react"
-import { useSearchParams } from "react-router"
+import { useNavigate, useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -97,7 +98,9 @@ import { profileKeys, profilePolicy } from "../api/query-keys.ts"
 import { useAuth } from "@/features/auth"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
-import { trackCriticalOperation } from "@/shared/lib/critical-operations"
+import { trackCriticalOperation, useCriticalOperationState } from "@/shared/lib/critical-operations"
+import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
+import { resetOnboarding } from "@/features/onboarding"
 import { safeErrorMessage } from "@/shared/lib/errors"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
@@ -197,6 +200,17 @@ function initials(name: string): string {
 }
 
 function ProfileSettingsGroupSkeleton({ rows }: { rows: number }) {
+  const { density } = useWorkspacePreferences()
+  // Same density-driven row padding as SettingsRow so the skeleton does
+  // not resize rows when real content lands for compact/spacious users.
+  const padY =
+    density === "compact"
+      ? "py-2"
+      : density === "balanced"
+        ? "py-2.5"
+        : density === "spacious"
+          ? "py-5"
+          : "py-3.5"
   return (
     <section className="rounded-xl border border-border bg-surface">
       <div className="space-y-2 px-5 pt-4 pb-1">
@@ -205,13 +219,17 @@ function ProfileSettingsGroupSkeleton({ rows }: { rows: number }) {
       </div>
       <div className="divide-y divide-border-subtle px-5 pb-2">
         {Array.from({ length: rows }).map((_, row) => (
-          <div key={row} className="flex items-center gap-3.5 py-3.5">
-            <Skeleton className="size-9 shrink-0 rounded-lg" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3.5 w-64 max-w-full" />
+          /* Mirrors SettingsRow: stacked with the trailing control below
+              on mobile, a single centered row from sm. */
+          <div key={row} className={cn("flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3.5", padY)}>
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+              <Skeleton className="size-9 shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3.5 w-64 max-w-full" />
+              </div>
             </div>
-            <Skeleton className="h-8 w-20 shrink-0" />
+            <Skeleton className="h-8 w-20 shrink-0 max-sm:ml-auto" />
           </div>
         ))}
       </div>
@@ -308,7 +326,9 @@ function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
 }
 
 export function ProfilePage() {
-  const { state: authState, can, refreshAccess } = useAuth()
+  const { state: authState, can, refreshAccess, userId } = useAuth()
+  const navigate = useNavigate()
+  const criticalOps = useCriticalOperationState()
   const prefs = useWorkspacePreferences()
   const identity = React.useMemo(
     () =>
@@ -674,6 +694,14 @@ export function ProfilePage() {
     setHapticsEnabled(true)
     setHapticsOn(true)
     notifySuccess("Preferences restored to defaults.")
+  }
+
+  // Replay re-arms only the onboarding marker; workspace prefs and tip
+  // dismissals are untouched.
+  const handleReplayOnboarding = () => {
+    if (!userId) return
+    resetOnboarding(userId)
+    navigate("/welcome")
   }
 
   const handleResetAppearance = () => {
@@ -1219,6 +1247,18 @@ export function ProfilePage() {
 
             {section === "preferences" && (
               <>
+                <ContextualTip
+                  surface="profile"
+                  dismissScopeId={userId ?? undefined}
+                  paused={
+                    criticalOps.localCount > 0 ||
+                    photoOpen ||
+                    passwordOpen ||
+                    emailOpen ||
+                    shortcutsOpen ||
+                    resetOpen
+                  }
+                />
                 <div className="grid gap-5 lg:grid-cols-12">
                   <div className="flex h-full flex-col gap-5 lg:col-span-7">
                     <SettingsGroup title="Theme" description="Applies immediately and is remembered on this device.">
@@ -1582,6 +1622,16 @@ export function ProfilePage() {
                   >
                     <Button type="button" variant="outline" size="sm" onClick={() => setResetOpen(true)}>
                       Restore defaults
+                    </Button>
+                  </SettingsRow>
+                  <SettingsRow
+                    icon={Compass}
+                    tint="slate"
+                    title="DentalLife tour"
+                    description="Replay the first-run tour on this device. Your preferences and dismissed tips stay unchanged."
+                  >
+                    <Button type="button" variant="outline" size="sm" onClick={handleReplayOnboarding}>
+                      Take the DentalLife tour again
                     </Button>
                   </SettingsRow>
                 </SettingsGroup>

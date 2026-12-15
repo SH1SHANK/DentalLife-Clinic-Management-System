@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { cn } from "@/shared/lib/utils"
+import { ScopedDarkContext } from "@/shared/ui/lib/layer-surface"
 
 function Select({
   ...props
@@ -46,7 +47,7 @@ function SelectTrigger({
         "hover:border-border-strong hover:bg-surface",
         "data-disabled:bg-surface-disabled data-disabled:text-outline",
         "focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20",
-        "aria-invalid:border-danger aria-invalid:ring-2 aria-invalid:ring-danger/20",
+        "aria-invalid:border-danger focus:aria-invalid:ring-2 focus:aria-invalid:ring-danger/20",
         "data-[size=default]:h-10 data-[size=sm]:h-8 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
@@ -67,12 +68,14 @@ function SelectContent({
   align = "center",
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  const isDark = React.useContext(ScopedDarkContext)
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "app-shell-layer relative z-50 overflow-hidden rounded-md border border-border-subtle bg-surface text-text shadow-elev-4 min-w-[calc(var(--radix-select-trigger-width)-2px)] max-w-[95vw] max-h-(--radix-select-content-available-height) origin-(--radix-select-content-transform-origin) will-change-[transform,opacity] data-[state=closed]:animate-hide data-[side=bottom]:animate-slide-down-and-fade data-[side=left]:animate-slide-left-and-fade data-[side=right]:animate-slide-right-and-fade data-[side=top]:animate-slide-up-and-fade",
+          isDark && "dark",
+          "app-shell-layer relative z-[var(--z-popover)] overflow-hidden rounded-md border border-border-subtle bg-surface text-text shadow-elev-4 min-w-[calc(var(--radix-select-trigger-width)-2px)] max-w-[95vw] max-h-(--radix-select-content-available-height) origin-(--radix-select-content-transform-origin) will-change-[transform,opacity] data-[state=closed]:animate-hide data-[side=bottom]:animate-slide-down-and-fade data-[side=left]:animate-slide-left-and-fade data-[side=right]:animate-slide-right-and-fade data-[side=top]:animate-slide-up-and-fade",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className,

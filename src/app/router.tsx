@@ -24,6 +24,10 @@ const AppLayout = lazy(() =>
   import("./layout/AppLayout").then(({ AppLayout }) => ({ default: AppLayout }))
 )
 
+const OnboardingPage = lazy(() =>
+  import("@/features/onboarding").then(({ OnboardingPage }) => ({ default: OnboardingPage }))
+)
+
 
 /** Post-sign-in landing: the user's workspace preference, capability-gated. */
 function LandingRedirect() {
@@ -65,6 +69,10 @@ const routes: RouteObject[] = [
       {
         element: <RequireAuthentication />,
         children: [
+          // First-run welcome tour: OUTSIDE the AppLayout shell, any
+          // ready (authenticated, active-member) user, no capability
+          // guard beyond RequireAuthentication itself.
+          { path: "/welcome", element: page(<OnboardingPage />, "Getting your welcome tour ready…") },
           {
             element: (
               <ErrorBoundary>

@@ -35,11 +35,11 @@ export function LoadingState({
         : "flex min-h-40 flex-col items-center justify-center gap-3 px-4 py-8 text-center"
 
   return (
-    <div role="status" className={cn(shell, className)}>
+    <div role="status" aria-busy="true" className={cn(shell, className)}>
       {visible ? (
         <>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
-            <Spinner aria-hidden="true" />
+            <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
             <span>{label}</span>
           </div>
           {tip && showTip ? (

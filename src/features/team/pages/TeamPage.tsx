@@ -21,6 +21,8 @@ import { TeamActionConfirmation } from "../components/TeamActionConfirmation"
 import { TeamDirectory } from "../components/TeamDirectory"
 import { useTeamManagement } from "../model/useTeamManagement"
 import type { UserDirectoryRecord } from "../api/team.ts"
+import { ContextualTip } from "@/shared/ui/composites/contextual-tip"
+import { useCriticalOperationState } from "@/shared/lib/critical-operations"
 
 type StatusFilter = "all" | "active" | "deactivated"
 type TeamTab = "members" | "invitations" | "requests" | "activity"
@@ -35,13 +37,21 @@ function TeamRequestsSkeleton() {
       <span className="sr-only">Loading access requests…</span>
       <div aria-hidden="true" className="divide-y divide-border-subtle">
         {[0, 1, 2].map((row) => (
-          <div key={row} className="flex items-center gap-3 px-4 py-3">
-            <Skeleton className="size-10 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-44" />
-              <Skeleton className="h-3.5 w-56 max-w-full" />
+          /* Mirrors the pending-request row: stacked on mobile with the
+              Review/Approve actions indented below, inline from sm. */
+          <div key={row} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <Skeleton className="size-10 shrink-0 rounded-full" />
+              <div className="min-w-0 space-y-1.5">
+                <Skeleton className="h-4 w-44 max-w-full" />
+                <Skeleton className="h-3.5 w-56 max-w-full" />
+                <Skeleton className="h-3.5 w-40 max-w-full" />
+              </div>
             </div>
-            <Skeleton className="hidden h-9 w-20 shrink-0 sm:block" />
+            <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
+              <Skeleton className="h-9 w-20 shrink-0" />
+              <Skeleton className="h-9 w-24 shrink-0" />
+            </div>
           </div>
         ))}
       </div>
@@ -63,6 +73,7 @@ export function TeamPage() {
   const [rolesOpen, setRolesOpen] = React.useState(false)
   const [selectedUserId, setSelectedUserId] = React.useState<string | null>(null)
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
+  const criticalOps = useCriticalOperationState()
   const team = useTeamManagement(auth)
   const canManage = auth.can("team.manage")
 
@@ -233,6 +244,23 @@ export function TeamPage() {
           </Button>
         </div>
       </div>
+
+      {auth.can("team.view") && (
+        <ContextualTip
+          surface="team"
+          permission="team.view"
+          dismissScopeId={auth.userId ?? undefined}
+          paused={
+            criticalOps.localCount > 0 ||
+            inviteOpen ||
+            rolesOpen ||
+            selectedUser !== null ||
+            Boolean(team.action) ||
+            Boolean(team.shareInvitation)
+          }
+          className="mt-4"
+        />
+      )}
 
       {team.error && (
         <div className="mt-4">

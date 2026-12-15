@@ -11,8 +11,8 @@ still environment-specific.
 | `VITE_SUPABASE_URL` | yes | public | `src/shared/config/env.ts` | Project API URL. Local dev points at the stack (`http://127.0.0.1:<api-port>`). |
 | `VITE_SUPABASE_ANON_KEY` | yes | public (publishable key) | Supabase client | The anon/publishable key only — never the service-role key. |
 | `VITE_APP_BUILD_ID` | no | public | Diagnostics reports | Stamped at build time from git by `vite.config.ts`; do not set by hand. |
-| `VITE_SENTRY_DSN` | no | public (ingest key) | `src/shared/config/env.ts` → `src/infrastructure/sentry.ts` | Sentry frontend DSN (`dentallife-frontend`);unset = reporting disabled (local dev/tests). Envelopes are forwarded via the `sentry-tunnel` Edge Function. |
-| `VITE_SENTRY_RELEASE` | no | public | Sentry release tagging | Optional release identifier; defaults to the build id. |
+| `VITE_POSTHOG_KEY` | no | public (project token) | `src/shared/config/env.ts` → `src/infrastructure/posthog/` | PostHog browser project token; unset = reporting disabled (local dev/tests). Payloads are forwarded via the `posthog-tunnel` Edge Function. |
+| `VITE_POSTHOG_HOST` | no | public | PostHog api host override | Optional ingestion host override; defaults to the `posthog-tunnel` Edge Function on the Supabase origin. |
 
 > The service-role key must **never** be a `VITE_*` variable. It exists
 > only in Supabase Edge secrets (platform-managed `SUPABASE_SERVICE_ROLE_KEY`).
@@ -31,9 +31,9 @@ still environment-specific.
 | `GOOGLE_CLIENT_SECRET` | yes (calendar) | **secret** | Token mint/refresh |
 | `GOOGLE_REFRESH_TOKEN` | yes (calendar) | **secret** | Fixed connection refresh token |
 | `GOOGLE_CALENDAR_ACCOUNT_EMAIL` | yes (calendar) | no | Organizer identity for invitations |
-| `SENTRY_DSN` | no (observability) | **secret** | Edge Sentry (`dentallife-edge`); unset = disabled | Backend DSN for the shared Edge envelope. |
-| `SENTRY_PROJECT_ID` | yes (tunnel) | no | `sentry-tunnel` | Expected frontend project id; envelopes naming any other project are rejected. |
-| `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_RELEASE` | no | no | Edge Sentry tuning | Optional environment label, trace sampling (default 0.1 in production config templates), release tag. |
+| `POSTHOG_PROJECT_TOKEN` | yes (tunnel + Edge capture) | **secret** | `posthog-tunnel`; Edge capture adapter | Project token the tunnel validates payloads against; unset = tunnel rejects and Edge capture is disabled. |
+| `POSTHOG_HOST`, `POSTHOG_RELEASE` | no | no | Edge capture adapter tuning | Optional ingestion host (default `https://us.i.posthog.com`) and release tag for Edge events (defaults unset). |
+
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `SUPABASE_JWKS`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS` | platform | mixed | Injected by Supabase into every function; never set by hand in prod |
 
 ## Tooling / CI

@@ -56,7 +56,7 @@ event. Patient identifiers and clinical information must never be
 sent — event properties come only from the approved typed registry
 below.
 
-## Sentry inventory (migration baseline — Sentry stays in place)
+## Sentry inventory (migration baseline — retired in Phase 2, see below)
 
 - Packages: `@sentry/react` ^11.27.0 (runtime, lazy-loaded),
   `@sentry/vite-plugin` ^11.27.0 (dev; uploads source maps only when
@@ -172,14 +172,88 @@ Deviations from the upstream instrumentation skill defaults, per
 the Phase 1 privacy spec: no `identify()` on login, no reverse
 proxy, no event catalogue beyond the synthetic check.
 
+## Phase 2 — PostHog primary error tracking; Sentry retired
+
+Capture paths (all manual/controlled — SDK exception autocapture
+stays OFF by policy, because unhandled exception strings can embed
+identifiers that only our sanitizer reliably removes):
+
+- **React render errors**: app boundaries report via
+  `shared/lib/telemetry-emit.ts`; the generated diagnostic id is
+  shown in the user-facing diagnostic report and attached to the
+  capture, so a user-reported id correlates with the issue.
+- **JS runtime errors + unhandled rejections**: client-installed
+  window handlers feeding the same sanitizer. Deploy-skew
+  chunk-load failures and ResizeObserver noise are ignored (the
+  in-app update prompt owns that path).
+- **Handled feature errors**: `captureHandledError(error, feature)`
+  from feature API layers, tagged `appointments` / `files` /
+  `auth` / `google` / `global`. Expected validation failures are
+  workflow outcomes and are never captured as exceptions.
+- **Edge exceptions**: `_shared/posthog.ts` REST adapter (no
+  supported PostHog Deno SDK exists), sanitized `$exception`
+  payloads with the full SDK metadata shape, scheduled via
+  `waitUntil`, source `edge` with the function slug.
+
+Normalization: only sanitized copies are sent — message scrubbed
+(phone/email/OP, URLs collapsed, ≤500 chars), error name
+allowlisted, stack origins stripped with frame paths retained, no
+`cause` chain, no form values, payloads, credentials or signed
+URLs. `before_send` repeats the scrub for SDK-attached fields.
+
+Transport: browser payloads go through the Supabase-origin
+`posthog-tunnel` (token-validated, ingestion-path allowlist,
+1 MiB cap, nothing logged) because client blockers drop direct
+ingestion POSTs (verified `ERR_BLOCKED_BY_CLIENT`). No CSP host
+allowance is needed for ingestion.
+
+Source maps: production builds emit maps, then
+`hog error-tracking process dist/assets --delete-after
+--release-version <short-sha>` injects chunk IDs, uploads symbol
+sets, and deletes the maps before deploy — maps are never public
+assets. The release version is the git build id already carried
+as the `release` super-property (verified end to end: 54 symbol
+sets uploaded for the Phase 2 test build, release `aa42679`).
+CI upload via `hog ci setup` (OIDC, owner-run one time) is
+optional; the supported deploy path is the local build in
+[RELEASE_PROCEDURE.md](RELEASE_PROCEDURE.md).
+
+Alerts (created 2026-12-15 after dedupe against an empty list;
+destinations explicitly approved by the owner):
+
+- **GitHub** (connected integration): created / reopened / spiking,
+  plus created scoped to `source=appointments|files|google`.
+- **Email**: could not be created via API — `template-email` is
+  internal-only and `sendEmail` is reserved to PostHog's own
+  templates. Owner creates them in the UI: Error Tracking →
+  Alerts → New alert → Email → the nominated address, with the
+  same six trigger/filter combinations.
+
+Sentry retired after parity verification: `@sentry/react` and
+`@sentry/vite-plugin` uninstalled; `sentry.ts`, `sentry-tunnel`
+and `_shared/sentry.ts` deleted; remote tunnel function deleted
+and `SENTRY_*` secrets removed at cutover. Intentional
+non-parity: tracing/performance capture and session replay remain
+OFF by owner policy (Phase 0).
+
+Verified during Phase 2: synthetic window error captured through
+the tunnel formed a correctly grouped issue with sanitized
+payload; the REST adapter payload shape matches SDK
+`captureException` metadata ($exception_list/types/values) and
+its errors landed as issues via the tunnel. GitHub alert delivery
+was enabled but no issue had been created by the new deployment
+within the verification window — first real issue confirms
+end-to-end delivery; check the function runs in PostHog if it
+does not arrive.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,
   and approve its OAuth prompt on first connect (project 819325).
-- At the next production deploy, set the Pages env var
-  `VITE_POSTHOG_KEY` (public project token) — without it the SDK
-  stays inert in production by design. `VITE_POSTHOG_HOST` defaults
-  to `https://us.i.posthog.com` and needs no override.
-- Phase 1 foundation is complete on `chore/posthog-phase0`; merging
-  and deploying it is a separate authorization. The full product
-  event catalogue remains gated on the privacy review above.
+- Create the six email alerts in the PostHog UI (see Phase 2
+  section) — API creation is platform-blocked.
+- Optional: `hog ci setup --scope error_tracking:write` plus org
+  admin approval, if source maps should upload from CI instead of
+  the local deploy machine.
+- The full product event catalogue remains gated on the privacy
+  review above.

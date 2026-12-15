@@ -5,10 +5,11 @@ CORS, request IDs, auth-before-parse, redacted structured logs, and generic
 500s. Authenticated handlers verify the caller JWT, confirmed email, and
 active `staff` row under caller RLS **before** parsing bodies or using the
 service role. `clinic-invitations` instead forwards the caller's JWT to RPCs
-so SQL role checks apply. `sentry-tunnel` is the exception: it is
-JWT-exempt (browser envelopes carry a Sentry DSN key, not a user JWT)
-and validates the envelope's project id against `SENTRY_PROJECT_ID`
-plus the shared CORS allowlist before forwarding.
+so SQL role checks apply. `posthog-tunnel` is the exception: it is
+JWT-exempt (browser payloads carry the public PostHog project token,
+not a user JWT) and validates that token against
+`POSTHOG_PROJECT_TOKEN` plus the shared CORS allowlist before
+forwarding.
 
 | Endpoint | JWT | Purpose |
 | --- | --- | --- |
@@ -16,7 +17,7 @@ plus the shared CORS allowlist before forwarding.
 | `google-calendar` | required (member) | Connection status; appointment invitation dispatch |
 | `patient-files-r2` | required (member) | Presigned upload/preview/download, promote, archive/delete; avatar actions |
 | `submit-access-request` | **none** (`verify_jwt: false`) | Public password-free access requests via service-role RPC |
-| `sentry-tunnel` | **none** (`verify_jwt: false`) | Forwards browser Sentry envelopes to ingest (project-validated, ≤5 MiB) |
+| `posthog-tunnel` | **none** (`verify_jwt: false`) | Forwards browser PostHog payloads to ingestion (token-validated, path-allowlisted, ≤1 MiB) |
 
 `manage-staff` is **retired and undeployed**: the legacy provisioning
 actions returned `410` during the transition window and the function was
@@ -88,18 +89,22 @@ members and duplicate pending emails receive the same confirmation).
 Approval issues an invitation; credentials are created only during
 onboarding. See [the retention decision](decisions/access-request-retention.md).
 
-## sentry-tunnel
+## posthog-tunnel
 
-Browser envelopes are POSTed here instead of directly to
-`*.ingest.sentry.io` (avoids ad-blocker kills, an extra CSP allowance,
-and locked-down-network failures). The handler enforces the shared
-CORS origin allowlist, caps envelopes at 5 MiB, validates the DSN
-project id parsed from the envelope header against the
-`SENTRY_PROJECT_ID` secret, and forwards the body unchanged to the
-ingest host of the configured project. It is deployed with
-`--no-verify-jwt`; the browser URL carries the public anon/publishable
-key as `apikey`, which satisfies the gateway and is safe in client
-code. See the observability section of [SECURITY.md](SECURITY.md#observability-existing-infrastructure-only).
+Browser PostHog payloads are POSTed here instead of directly to
+`us.i.posthog.com` (client blockers drop direct ingestion posts —
+verified `ERR_BLOCKED_BY_CLIENT` in the development browser — and
+this avoids an extra CSP allowance and locked-down-network
+failures). The handler enforces the shared CORS origin allowlist,
+caps bodies at 1 MiB, validates the payload's project token
+against the `POSTHOG_PROJECT_TOKEN` secret, allows only SDK
+ingestion/config paths (`/i/v0/e/`, `/batch/`, `/e/`, `/decide/`,
+`/flags/`, `/array/...`), forwards the body unchanged, and logs
+nothing. It is deployed with `--no-verify-jwt`; the browser URL
+carries the public anon/publishable key as `apikey`, which satisfies
+the gateway and is safe in client code. See the observability
+section of [SECURITY.md](SECURITY.md#observability-existing-infrastructure-only)
+and [POSTHOG.md](POSTHOG.md).
 
 ## Shared helpers (`_shared/`)
 
@@ -110,6 +115,11 @@ code. See the observability section of [SECURITY.md](SECURITY.md#observability-e
 - `r2.ts` — presigned PUT/GET creation, promotion (HEAD + ETag + magic
   bytes), deletion.
 - `google-calendar.ts` — fixed-connection status and invitation dispatch.
+- `posthog.ts` — Edge exception capture adapter (REST ingestion,
+  sanitized `$exception` payloads with full SDK metadata, scheduled
+  via `waitUntil`).
+- `posthog-tunnel.ts` — pure forwarding decisions for
+  `posthog-tunnel` (token/path/size validation; unit-tested).
 
 ## Configuration and deployment
 

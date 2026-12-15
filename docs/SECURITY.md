@@ -137,25 +137,29 @@ organization-owner credentials in the password manager):
 
 ## Observability (existing infrastructure only)
 
-- **Sentry** (organization `dental-life-hospital`): frontend errors,
-  tracing and warn/error logs via `@sentry/react`, lazy-loaded from
-  `src/infrastructure/sentry.ts` (project `dentallife-frontend`,
-  `VITE_SENTRY_DSN` build-time public ingest key); Edge Function
-  errors via `@sentry/deno` initialized in the shared envelope
-  (project `dentallife-edge`, `SENTRY_DSN` backend secret). Browser
-  envelopes are forwarded through the project-validated,
-  origin-locked `sentry-tunnel` Edge Function rather than contacting
-  Sentry ingest directly. Privacy
-  is locked down in init: `dataCollection` disables user info,
-  cookies, headers, bodies, query params, GraphQL documents and
-  database operation data; console logging captures warn/error only;
-  expected auth failures are never captured. Trace sampling is 1.0 in
-  development and 0.1 in production. No Session Replay — clinical
-  screens are never recorded. An unset DSN disables reporting
-  entirely (local development and tests). Administrators can confirm
+- **PostHog** (project 819325, US Cloud): primary error tracking.
+  Browser exceptions are captured through sanitized, manual paths
+  only (React boundaries, controlled window handlers, a feature-API
+  handled-error bridge) via `src/infrastructure/posthog/`; SDK
+  exception autocapture, session replay, heatmaps and performance
+  capture are off in both SDK config and project settings. Edge
+  exceptions are captured by a small REST adapter
+  (`supabase/functions/_shared/posthog.ts`) from the shared envelope
+  (no supported PostHog Deno SDK exists). Browser payloads are
+  forwarded through the token-validated, origin-locked
+  `posthog-tunnel` Edge Function rather than contacting PostHog
+  ingestion directly (client blockers drop direct posts). Message
+  scrubbing (phone/email/OP numbers), URL collapsing and
+  route-template normalization apply before anything is sent;
+  expected auth failures are never captured. An unset
+  `VITE_POSTHOG_KEY` disables browser reporting entirely
+  (local development and tests). Administrators can confirm
   reporting status and send a generic test event from Profile →
-  Administration → System details (capability state only, no account
-  or patient data).
+  Administration → System details (capability state only, no
+  account or patient data). Source maps are uploaded at deploy
+  time and deleted from the bundle before deployment — they are
+  never public assets. (Sentry was retired in Phase 2 after parity
+  verification; see [PostHog](POSTHOG.md).)
 - Edge Function errors are also visible in Supabase edge logs
   (structured, redacted); Supabase advisors surface
   security/performance issues; frontend errors are contained by

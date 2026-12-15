@@ -63,10 +63,17 @@ deployments are prohibited.
       410 before any RPC, and its execute grant was service_role-only.
       If step e must be deferred, the release is still safe — the RPC is
       unreachable; apply it in the next window.
-5. **Deploy frontend (explicit authorization required):**
-   `npx wrangler pages deploy dist --project-name
+5. **Deploy frontend (explicit authorization required):** build
+   with source maps, upload them to PostHog (chunk IDs injected,
+   maps deleted — never deployed), then deploy:
+   `npx vite build --sourcemap && hog error-tracking process dist/assets --delete-after --release-version $(git rev-parse --short HEAD) && node scripts/validate-precache.mjs && npx wrangler pages deploy dist --project-name
    dentallife-hospital-management-system --branch
    "main" --commit-dirty=false --commit-hash=<sha>`
+   The release version must be the same short git SHA stamped into
+   the bundle as the build id, so stacks resolve to this release.
+   Edge Functions deploy via `scripts/deploy-edge-functions.sh`
+   (includes `posthog-tunnel`); set `POSTHOG_PROJECT_TOKEN` and
+   `POSTHOG_RELEASE=<short-sha>` Edge secrets in the same window.
 6. **Inspect production** via Ardia on
    `https://dentallife-hospital-management-system.pages.dev`: deep links
    (`/today`, `/patients/:id`), palette search, New visit (independent),

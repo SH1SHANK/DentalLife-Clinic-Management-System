@@ -26,7 +26,7 @@ flowchart LR
   Edge --> R2[("Cloudflare R2<br/>private files")]
   Staff -->|presigned, ≤60s| R2
   Edge -->|one-way invitations| GCal["Google Calendar API"]
-  Staff -.->|Sentry envelopes via tunnel| Edge
+  Staff -.->|PostHog payloads via tunnel| Edge
 ```
 
 Clinical information resides **only** in PostgreSQL (`public` clinical
@@ -197,10 +197,10 @@ non-loopback Supabase endpoint before a test runs — see
   [invitation status](GOOGLE_CALENDAR.md), not the booking.
 - [Edge Functions](EDGE_FUNCTIONS.md) handle invitation operations,
   access requests, Google Calendar invitations/status, private R2
-  file operations, and the Sentry envelope tunnel (`sentry-tunnel`:
-  browser envelopes are forwarded to Sentry ingest from the Edge,
-  project-validated and origin-locked, rather than the browser
-  contacting `*.ingest.sentry.io` directly — see
+  file operations, and the PostHog tunnel (`posthog-tunnel`:
+  browser payloads are forwarded to PostHog ingestion from the
+  Edge, token-validated and origin-locked, rather than the browser
+  contacting `us.i.posthog.com` directly — see
   [SECURITY.md](SECURITY.md#observability-existing-infrastructure-only)).
   The browser never receives server credentials. No
   polling, queues, or worker telemetry.

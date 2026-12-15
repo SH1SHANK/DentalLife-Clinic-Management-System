@@ -58,10 +58,10 @@ deferred items are listed as such in the guides, not here.
   clinic administration, and an installable offline-capable static
   shell (no clinical data cached) with prompt-based updates. See
   [settings & PWA](docs/features/settings-pwa.md).
-- **Observability** — Sentry error/log capture for frontend and Edge
-  Functions, scrubbed and forwarded through a project-validated Edge
+- **Observability** — PostHog error capture for frontend and Edge
+  Functions, sanitized and forwarded through a token-validated Edge
   tunnel; diagnostics (status + generic test event) for admins. See
-  [security model](docs/SECURITY.md).
+  [security model](docs/SECURITY.md) and [PostHog](docs/POSTHOG.md).
 
 ## Technology stack
 
@@ -74,7 +74,7 @@ deferred items are listed as such in the guides, not here.
 | Supabase (PostgreSQL, Auth, Edge) | Database, RLS-enforced authorization, transactional RPCs, five Deno Edge Functions |
 | Cloudflare Pages + R2 | Static hosting with enforced CSP; private clinical-file storage |
 | MiniSearch / pg_trgm | Client-side patient index + server-side clinical-text similarity |
-| `@sentry/react` / `@sentry/deno` (lazy) | Scrubbed error, log, and trace reporting; no-op when the DSN is unset |
+| PostHog (browser SDK lazy; REST adapter on Edge) | Sanitized error reporting; no-op when the project key is unset |
 | zxcvbn-ts (lazy chunk) | Local password-strength estimation on set-password screens only |
 | Motion + custom springs | Purposeful microinteraction; reduced-motion respected everywhere |
 
@@ -90,13 +90,13 @@ flowchart LR
   Browser -->|identity| Auth["Supabase Auth"]
   Browser -->|reads: Data API + RLS| PG[("PostgreSQL<br/>public + internal")]
   Browser -->|writes: transactional RPCs| PG
-  Browser -->|invites, files, calendar| Edge["Supabase Edge Functions<br/>(5, incl. sentry-tunnel)"]
+  Browser -->|invites, files, calendar| Edge["Supabase Edge Functions<br/>(5, incl. posthog-tunnel)"]
   Edge -->|service role, after re-authz| PG
   Edge -->|presign / promote| R2[("Cloudflare R2<br/>private bucket")]
   Browser -->|direct, short-lived| R2
   Edge -->|invitation payloads only| GCal["Google Calendar API"]
-  Browser -.->|Sentry envelopes via tunnel| Edge
-  Edge -.->|forwarded envelopes| Sentry["Sentry ingest"]
+  Browser -.->|PostHog payloads via tunnel| Edge
+  Edge -.->|forwarded payloads| PostHog["PostHog ingest"]
 ```
 
 The load-bearing idea: **authentication proves who you are; the database
@@ -113,7 +113,7 @@ Details: [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md),
 | `src/app/` | Providers, router, auth/capability guards, shell layout, `/welcome` onboarding gate wiring |
 | `src/features/` | Domain features: `appointments`, `auth`, `clinical-records`, `dashboard`, `onboarding`, `patient-files`, `patients`, `profile`, `public`, `settings`, `team`, `treatments` — each with its own `api/`, `components/`, `pages/`, `model/` as needed |
 | `src/shared/` | Reusable UI primitives/composites/shell, `lib` (preferences, dates, errors, messages), styles/tokens, config |
-| `src/infrastructure/` | Typed Supabase client, generated DB types, Sentry bootstrap — with feature `api/` layers, the only code allowed to import Supabase |
+| `src/infrastructure/` | Typed Supabase client, generated DB types, PostHog bootstrap — with feature `api/` layers, the only code allowed to import Supabase |
 | `src/main.tsx`, `src/sw.ts` | App entry; service worker (static shell only) |
 | `supabase/migrations/` | Append-only PostgreSQL migrations (source of schema truth) |
 | `supabase/functions/` | Five Edge Functions + `_shared/` envelope (see [Edge Functions](docs/EDGE_FUNCTIONS.md)) |
@@ -168,11 +168,11 @@ Full table (public vs secret, every consumer): [environment variables](docs/gett
 | Variable | Where | Notes |
 | --- | --- | --- |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | `.env.local` (frontend, public) | Local stack URL + publishable key. Never a `VITE_*` service-role key. |
-| `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE` | frontend (public) | Optional; unset disables Sentry (local dev/tests). |
+| `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST` | frontend (public) | Optional; unset disables PostHog browser reporting (local dev/tests). |
 | `DENTALLIFE_APP_URL` (+ optional `DENTALLIFE_ALLOWED_ORIGINS`) | Edge secrets | Exact frontend origin for invitation links + CORS. |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Edge secrets (keys are secret) | Private clinical-file bucket. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ACCOUNT_EMAIL` | Edge secrets (secret where noted in the full table) | Fixed clinic Google connection for invitations. |
-| `SENTRY_DSN`, `SENTRY_PROJECT_ID` (+ optional tuning) | Edge secrets | Edge Sentry + tunnel project validation. |
+| `POSTHOG_PROJECT_TOKEN` (+ optional `POSTHOG_HOST`/`POSTHOG_RELEASE`) | Edge secrets | PostHog tunnel validation + Edge capture. |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, … | platform-injected | Never set by hand in production. |
 
 ## Commands

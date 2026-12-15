@@ -7,8 +7,10 @@ import {
   endOfMonth,
   endOfWeek,
   formatCalendarDate as format,
+  formatTime12h,
   getTodayInKolkata,
   isSameMonth,
+  kolkataDateTimeToIso,
   startOfMonth,
   startOfWeek,
 } from "@/shared/lib/date"
@@ -29,7 +31,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react"
-import { notifyError, notifySuccess } from "@/shared/lib/toast"
+import { notifyError, notifySuccess, notifyWarning } from "@/shared/lib/toast"
 import { useSearchParams } from "react-router"
 import { Button } from "@/shared/ui/primitives/button"
 import { Dialog, DialogContent } from "@/shared/ui/primitives/dialog"
@@ -57,6 +59,7 @@ import { getStatusMeta, isPastDueAppointment } from "@/features/appointments/api
 import { Calendar } from "@/shared/ui/primitives/calendar"
 import { Input } from "@/shared/ui/primitives/input"
 import {
+  ConfirmDialog,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -68,10 +71,17 @@ import {
   listAppointmentsInRange,
   listMonthAppointmentDates,
   retryInvitation,
+  saveAppointment,
   transitionAppointmentStatus,
+  validateAppointmentSlot,
   type AppointmentStatus,
   type NormalizedAppointment as CalendarAppointment,
 } from "@/features/appointments/api/appointments"
+import type { DragDropRequest } from "@/features/appointments/components/calendar-drag"
+import {
+  AppointmentEventActions,
+  type AppointmentActionCaps,
+} from "@/features/appointments/components/AppointmentActions"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { useAuth } from "@/features/auth"
 import { useClinicSettings } from "@/features/settings"
@@ -178,6 +188,7 @@ function AgendaList({
   onSelect,
   onGoToday,
   onCreate,
+  appointmentActions,
 }: {
   days: Date[]
   appointmentsByDate: Map<string, CalendarAppointment[]>
@@ -186,6 +197,7 @@ function AgendaList({
   onSelect: (appointment: CalendarAppointment) => void
   onGoToday: () => void
   onCreate: () => void
+  appointmentActions?: AppointmentActionCaps
 }) {
   const nowMs = currentEpochMs()
   const total = days.reduce(
@@ -241,12 +253,19 @@ function AgendaList({
                   new Date(appointment.end_at).getTime() <= nowMs
                 return (
                   <li key={appointment.id}>
+                    <AppointmentEventActions
+                      appointment={appointment}
+                      caps={appointmentActions ?? {}}
+                      hideChrome={!appointmentActions}
+                      showHoverCard={Boolean(appointmentActions)}
+                      overflowClassName="right-2 top-1/2 -translate-y-1/2"
+                    >
                     <button
                       type="button"
                       data-appointment-id={appointment.id}
                       onClick={() => onSelect(appointment)}
                       aria-pressed={appointment.id === selectedAppointmentId}
-                      className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${appointmentActions ? "pr-12" : ""} ${
                         appointment.id === highlightedAppointmentId
                           ? "bg-primary/15 ring-2 ring-primary ring-inset"
                           : appointment.id === selectedAppointmentId
@@ -284,6 +303,7 @@ function AgendaList({
                         {meta.label}
                       </span>
                     </button>
+                    </AppointmentEventActions>
                   </li>
                 )
               })}
@@ -302,6 +322,7 @@ function DailyAgendaPanel({
   highlightedAppointmentId,
   onSelect,
   className,
+  appointmentActions,
 }: {
   date: Date
   appointments: CalendarAppointment[]
@@ -309,6 +330,7 @@ function DailyAgendaPanel({
   highlightedAppointmentId?: string | null
   onSelect: (appointment: CalendarAppointment) => void
   className?: string
+  appointmentActions?: AppointmentActionCaps
 }) {
   const nowMs = currentEpochMs()
   const dayAppointments = appointments
@@ -376,12 +398,19 @@ function DailyAgendaPanel({
                     const meta = getStatusMeta(appointment.status)
                     return (
                       <li key={appointment.id}>
+                        <AppointmentEventActions
+                          appointment={appointment}
+                          caps={appointmentActions ?? {}}
+                          hideChrome={!appointmentActions}
+                          showHoverCard={Boolean(appointmentActions)}
+                          overflowClassName="right-1.5 top-1/2 -translate-y-1/2"
+                        >
                         <button
                           type="button"
                           data-appointment-id={appointment.id}
                           onClick={() => onSelect(appointment)}
                           aria-pressed={appointment.id === selectedAppointmentId}
-                          className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${appointmentActions ? "pr-12" : ""} ${
                             appointment.id === highlightedAppointmentId
                               ? "bg-primary/15 ring-2 ring-primary ring-inset"
                               : appointment.id === selectedAppointmentId
@@ -402,6 +431,7 @@ function DailyAgendaPanel({
                             </span>
                           </span>
                         </button>
+                        </AppointmentEventActions>
                       </li>
                     )
                   })}
@@ -486,12 +516,138 @@ function MonthYearSelector({
   )
 }
 
+/**
+ * View-matching first-load skeleton (structure only — no fabricated
+ * names or counts). Dimensions mirror the real views: 58px time-grid
+ * header, gutter column, hour rows; month weekday header + cell grid;
+ * agenda date headings + rows.
+ */
+function CalendarSkeleton({
+  view,
+  columnCount,
+  cellCount,
+  hourRows,
+}: {
+  view: CalendarView
+  columnCount: number
+  cellCount: number
+  hourRows: number
+}) {
+  const bar = (key: string, className: string) => (
+    <div key={key} className={className} />
+  )
+  if (view === "month") {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading appointments"
+        className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+      >
+        <span className="sr-only">Loading appointments…</span>
+        <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col motion-safe:animate-pulse">
+          <div className="grid shrink-0 grid-cols-7 border-b border-border bg-surface-low">
+            {Array.from({ length: 7 }, (_, i) =>
+              bar(`month-weekday-${i}`, "h-9 border-r border-border/60 last:border-r-0"),
+            )}
+          </div>
+          <div className="grid flex-1 auto-rows-fr grid-cols-7">
+            {Array.from({ length: cellCount }, (_, i) =>
+              bar(
+                `month-cell-${i}`,
+                "min-h-[72px] border-r border-b border-border/60 p-2 [&:nth-child(7n)]:border-r-0",
+              ),
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+  if (view === "agenda") {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading appointments"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+      >
+        <span className="sr-only">Loading appointments…</span>
+        <div aria-hidden="true" className="motion-safe:animate-pulse">
+          {[0, 1].map((section) => (
+            <div key={section}>
+              <div className="flex items-center border-b border-border bg-surface-low/80 px-3 py-3">
+                <div className="h-4 w-44 rounded-sm bg-muted" />
+              </div>
+              <div className="divide-y divide-border">
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center gap-3 px-3 py-3">
+                    <div className="h-4 w-16 shrink-0 rounded-sm bg-muted" />
+                    <div className="h-4 flex-1 rounded-sm bg-muted/70" />
+                    <div className="h-4 w-20 shrink-0 rounded-full bg-muted" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  const columnsStyle = {
+    gridTemplateColumns: `64px repeat(${Math.max(1, columnCount)}, minmax(0, 1fr))`,
+  } as React.CSSProperties
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading appointments"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface"
+    >
+      <span className="sr-only">Loading appointments…</span>
+      <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col motion-safe:animate-pulse">
+        <div
+          style={columnsStyle}
+          className="grid shrink-0 border-b border-border bg-surface"
+        >
+          {Array.from({ length: columnCount + 1 }, (_, i) =>
+            bar(
+              `time-header-${i}`,
+              "h-[58px] border-r border-border/60 last:border-r-0",
+            ),
+          )}
+        </div>
+        <div style={columnsStyle} className="grid min-h-0 flex-1 overflow-hidden">
+          <div className="border-r border-border bg-surface">
+            {Array.from({ length: hourRows }, (_, i) =>
+              bar(`time-gutter-${i}`, "h-24 border-b border-border/45"),
+            )}
+          </div>
+          {Array.from({ length: columnCount }, (_, column) => (
+            <div key={column} className="border-r border-border/60 last:border-r-0">
+              {Array.from({ length: hourRows }, (_, i) =>
+                bar(
+                  `time-cell-${column}-${i}`,
+                  "relative h-24 border-b border-border/45",
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function CalendarPage() {
   const todayStr = getTodayInKolkata()
   const today = React.useMemo(() => localDate(todayStr), [todayStr])
   const { state: authState, can } = useAuth()
   const { settings: clinicSettings } = useClinicSettings()
   const canStartVisit = can("patients.manage")
+  const canViewPatients = can("patients.view")
+  // Same capability the dashboard uses for booking; the calendar route is
+  // already guarded by it, so this is true for everyone who can see the page.
+  const canBookAppointments = can("appointments.view")
   const userId = authState.status === "ready" ? authState.userId : "anonymous"
   // Workspace state (13.4): view mode is a non-sensitive persistent
   // preference; the cursor date is session-scoped per signed-in user.
@@ -537,6 +693,7 @@ export function CalendarPage() {
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [dialogDate, setDialogDate] = React.useState(todayStr)
   const [dialogTime, setDialogTime] = React.useState<string | undefined>()
+  const [dialogEndTime, setDialogEndTime] = React.useState<string | undefined>()
   const [editingAppointment, setEditingAppointment] =
     React.useState<CalendarAppointment | null>(null)
   const [selectedAppointmentId, setSelectedAppointmentId] =
@@ -655,7 +812,16 @@ export function CalendarPage() {
       fetchAppointments()
     }
   }
-  const loading = appointmentsQuery.isPending
+  // Skeleton only on a true first load (no data yet). Background refetches
+  // keep placeholderData visible and must never swap back to a skeleton.
+  const showCalendarSkeleton =
+    appointmentsQuery.isPending && appointmentsQuery.data === undefined
+  const skeletonColumnCount =
+    view === "day" ? 1 : view === "week" ? (isMobileViewport ? 1 : 7) : visibleDays.length
+  const skeletonHourRows = Math.max(
+    1,
+    Math.ceil((clinicSettings.closingMinutes - clinicSettings.openingMinutes) / 60),
+  )
   const error = appointmentsQuery.isError
     ? appointmentsQuery.error instanceof Error
       ? appointmentsQuery.error.message
@@ -751,6 +917,7 @@ export function CalendarPage() {
 
   const handleAppointmentSaved = React.useCallback(
     (saved: SavedAppointmentInfo) => {
+      setDialogEndTime(undefined)
       refreshCalendar()
       if (saved.kind === "cancel") return
       const target = localDate(saved.date)
@@ -764,6 +931,258 @@ export function CalendarPage() {
       })
     },
     [refreshCalendar],
+  )
+
+  // ---- Drag/resize drop handling ----
+  // Mandatory fresh refetch before mutating: the dragged-from snapshot's
+  // updated_at alone is unsafe if the appointment changed elsewhere.
+  type PendingDragConfirm = {
+    appointment: CalendarAppointment
+    date: string
+    startTime24: string
+    endTime24: string
+    resolve: (confirmed: boolean) => void
+  }
+  const [pendingDragConfirm, setPendingDragConfirm] =
+    React.useState<PendingDragConfirm | null>(null)
+  const pendingDragConfirmRef = React.useRef<PendingDragConfirm | null>(null)
+  const savingDragRef = React.useRef(false)
+  const settleDragConfirm = (confirmed: boolean) => {
+    const request = pendingDragConfirmRef.current
+    if (!request) return
+    pendingDragConfirmRef.current = null
+    setPendingDragConfirm(null)
+    request.resolve(confirmed)
+  }
+
+  const handleAppointmentDragDrop = React.useCallback(
+    async (request: DragDropRequest): Promise<boolean> => {
+      const { appointment: snapshot, date, startTime24, endTime24 } = request
+      if (!isSupabaseConfigured || savingDragRef.current) return false
+      savingDragRef.current = true
+      const fetchFreshOnDay = async (day: string) => {
+        const rows = await listAppointmentsInRange(
+          day,
+          dateKey(addDays(localDate(day), 1)),
+        )
+        return rows.find((row) => row.id === snapshot.id) ?? null
+      }
+      const sameSchedulingFields = (
+        a: { status: string; patient_id: string; start_at: string; end_at: string },
+        b: { status: string; patient_id: string; start_at: string; end_at: string },
+      ) =>
+        a.status === b.status &&
+        a.patient_id === b.patient_id &&
+        a.start_at === b.start_at &&
+        a.end_at === b.end_at
+      const landOnMoved = (appointmentId: string, invitationFailed: boolean) => {
+        refreshCalendar()
+        const target = localDate(date)
+        setCursorDate(target)
+        setMiniMonth(target)
+        setSearch("")
+        setHiddenStatuses(new Set())
+        setPendingLanding({
+          appointmentId,
+          date,
+          invitationFailed,
+          wasEditing: true,
+          suppressToast: true,
+        })
+      }
+      const retryMovedInvitation = (appointment: CalendarAppointment) => {
+        void retryInvitation(appointment)
+          .then(() => refreshCalendar())
+          .catch(() =>
+            notifyError(
+              "Google did not confirm the request. Reopen the appointment to retry.",
+            ),
+          )
+      }
+      try {
+        let fresh: CalendarAppointment
+        try {
+          const found = await fetchFreshOnDay(snapshot.date)
+          if (!found) {
+            notifyError(
+              "This appointment could not be found. The calendar has been refreshed.",
+            )
+            refreshCalendar()
+            return false
+          }
+          fresh = found
+        } catch {
+          notifyError(
+            "Couldn't verify the latest appointment before moving it. Try again.",
+          )
+          return false
+        }
+        if (!sameSchedulingFields(fresh, snapshot) || fresh.visit_id) {
+          notifyError(
+            "This appointment changed. The calendar has been refreshed — reopen it before moving.",
+          )
+          refreshCalendar()
+          return false
+        }
+
+        // Authoritative target validation (past, closed day, clinic
+        // hours, grid, end > start) — the database does not stop past drops.
+        const validationErrors = validateAppointmentSlot({
+          hasPatient: true,
+          date,
+          time24: startTime24,
+          endTime24,
+          settings: {
+            openingMinutes: clinicSettings.openingMinutes,
+            closingMinutes: clinicSettings.closingMinutes,
+            slotIntervalMinutes: clinicSettings.slotIntervalMinutes,
+            workingDays: clinicSettings.workingDays,
+            allowOutOfHours: clinicSettings.allowOutOfHours,
+          },
+        })
+        const validationMessage =
+          validationErrors.date ??
+          validationErrors.time24 ??
+          validationErrors.endTime24 ??
+          validationErrors.patient
+        if (validationMessage) {
+          notifyError(validationMessage)
+          return false
+        }
+
+        if (
+          fresh.invitation_status === "sent" ||
+          fresh.invitation_status === "pending"
+        ) {
+          const confirmed = await new Promise<boolean>((resolve) => {
+            const confirmRequest: PendingDragConfirm = {
+              appointment: fresh,
+              date,
+              startTime24,
+              endTime24,
+              resolve,
+            }
+            pendingDragConfirmRef.current = confirmRequest
+            setPendingDragConfirm(confirmRequest)
+          })
+          if (!confirmed) return false
+          // Immediately before mutating, re-read fresh again (the
+          // confirmation may have sat open while the row changed).
+          try {
+            const refetched = await fetchFreshOnDay(snapshot.date)
+            if (
+              !refetched ||
+              !sameSchedulingFields(refetched, fresh) ||
+              refetched.visit_id
+            ) {
+              notifyError(
+                "This appointment changed. The calendar has been refreshed — reopen it before moving.",
+              )
+              refreshCalendar()
+              return false
+            }
+            fresh = refetched
+          } catch {
+            notifyError(
+              "Couldn't verify the latest appointment before moving it. Try again.",
+            )
+            return false
+          }
+        }
+
+        let result: Awaited<ReturnType<typeof saveAppointment>>
+        try {
+          result = await saveAppointment({
+            patientId: fresh.patient_id,
+            date,
+            time24: startTime24,
+            endTime24,
+            reason: fresh.reason ?? "",
+            notes: fresh.notes ?? "",
+            editing: { id: fresh.id, updated_at: fresh.updated_at },
+          })
+        } catch {
+          // Uncertain outcome: never auto-retry — refetch and reconcile.
+          refreshCalendar()
+          let reconciled: CalendarAppointment | null = null
+          try {
+            reconciled = await fetchFreshOnDay(date)
+            if (!reconciled && date !== snapshot.date) {
+              reconciled = await fetchFreshOnDay(snapshot.date)
+            }
+          } catch {
+            reconciled = null
+          }
+          const targetStartIso = kolkataDateTimeToIso(date, startTime24)
+          const targetEndIso = kolkataDateTimeToIso(date, endTime24)
+          if (
+            reconciled &&
+            reconciled.start_at === targetStartIso &&
+            reconciled.end_at === targetEndIso
+          ) {
+            const matched = reconciled
+            landOnMoved(matched.id, false)
+            if (matched.invitation_status === "failed") {
+              notifyError(
+                "Appointment saved. Open it in Calendar to retry the invitation.",
+                {
+                  action: {
+                    label: "Retry invitation",
+                    onClick: () => retryMovedInvitation(matched),
+                  },
+                },
+              )
+            } else if (matched.invitation_status === "pending") {
+              notifyWarning(
+                "Appointment saved. Its invitation is still sending.",
+                {
+                  action: {
+                    label: "Retry invitation",
+                    onClick: () => retryMovedInvitation(matched),
+                  },
+                },
+              )
+            } else {
+              notifySuccess("Appointment rescheduled.", { duration: 2500 })
+            }
+            return true
+          }
+          if (
+            reconciled &&
+            reconciled.start_at === fresh.start_at &&
+            reconciled.end_at === fresh.end_at
+          ) {
+            notifyWarning(
+              "That move may not have applied. Drag the appointment again to retry.",
+            )
+            return false
+          }
+          notifyError(
+            "This appointment changed elsewhere. The calendar has been refreshed — check the latest details before retrying.",
+          )
+          return false
+        }
+
+        if (!result.ok) {
+          // Branch on ok first: the edit path's PT409 does not set stale.
+          refreshCalendar()
+          notifyError(result.message)
+          return false
+        }
+        landOnMoved(result.appointmentId, result.invitationFailed)
+        if (result.invitationFailed) {
+          notifyError(
+            "Appointment saved. Open it in Calendar to retry the invitation.",
+          )
+        } else {
+          notifySuccess("Appointment rescheduled.", { duration: 2500 })
+        }
+        return true
+      } finally {
+        savingDragRef.current = false
+      }
+    },
+    [clinicSettings, refreshCalendar],
   )
 
   const filteredAppointments = React.useMemo(() => {
@@ -939,11 +1358,18 @@ export function CalendarPage() {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const handledNewAppointmentRef = React.useRef(false)
-  const openCreate = (dateStr = dateKey(cursorDate), time?: string) => {
+  const openCreate = (
+    dateStr = dateKey(cursorDate),
+    time?: string,
+    // Drag-create selects an end time too; passed through to the dialog's
+    // create-only initialEndTime prefill.
+    endTime?: string,
+  ) => {
     setEditingAppointment(null)
     setPrefillPatient(null)
     setDialogDate(dateStr)
     setDialogTime(time)
+    setDialogEndTime(endTime)
     setDialogOpen(true)
   }
 
@@ -965,6 +1391,7 @@ export function CalendarPage() {
     setEditingAppointment(appointment)
     setDialogDate(appointment.date)
     setDialogTime(undefined)
+    setDialogEndTime(undefined)
     setDialogOpen(true)
   }
 
@@ -985,6 +1412,7 @@ export function CalendarPage() {
     })
     setDialogDate(todayStr)
     setDialogTime(undefined)
+    setDialogEndTime(undefined)
     setDialogOpen(true)
   }
 
@@ -999,6 +1427,7 @@ export function CalendarPage() {
     })
     setDialogDate(todayStr)
     setDialogTime(undefined)
+    setDialogEndTime(undefined)
     setDialogOpen(true)
   }
 
@@ -1059,10 +1488,13 @@ export function CalendarPage() {
     [identity, queryClient, statusPatchTracker],
   )
 
-  const changeStatus = async (status: AppointmentStatus) => {
+  const changeStatusFor = async (
+    appointment: CalendarAppointment,
+    status: AppointmentStatus,
+  ) => {
     if (
       !isSupabaseConfigured ||
-      !selectedAppointment ||
+      !appointment ||
       savingStatusRef.current
     )
       return
@@ -1070,14 +1502,14 @@ export function CalendarPage() {
     setSavingStatus(true)
     // Only the local status is provisional; refresh the invitation and
     // appointment version from the server after a successful transition.
-    const patch = patchAppointmentStatus(selectedAppointment.id, status)
+    const patch = patchAppointmentStatus(appointment.id, status)
     const rollback = () => {
       patch.rollback()
       patch.release()
     }
     try {
       const result = await trackCriticalOperation("appointment-status", () =>
-        transitionAppointmentStatus(selectedAppointment, status),
+        transitionAppointmentStatus(appointment, status),
       )
       if (!result.ok) {
         rollback()
@@ -1113,11 +1545,17 @@ export function CalendarPage() {
     }
   }
 
-  const handleRetryInvitation = async () => {
-    if (!isSupabaseConfigured || !selectedAppointment || retryingInvitation || savingStatusRef.current) return
+  // Details-dialog entry point: acts on the currently selected appointment.
+  const changeStatus = async (status: AppointmentStatus) => {
+    if (!selectedAppointment) return
+    return changeStatusFor(selectedAppointment, status)
+  }
+
+  const retryInvitationFor = async (appointment: CalendarAppointment) => {
+    if (!isSupabaseConfigured || !appointment || retryingInvitation || savingStatusRef.current) return
     setRetryingInvitation(true)
     try {
-      const status = await retryInvitation(selectedAppointment)
+      const status = await retryInvitation(appointment)
       if (status === "sent") notifySuccess("Google accepted the invitation request. Delivery is unconfirmed.")
       else if (status === "cancelled") notifySuccess("The Google Calendar event is cancelled.")
       else if (status === "not_sent") notifyError("No invitation was sent. Check the patient's email address.")
@@ -1130,6 +1568,12 @@ export function CalendarPage() {
       refreshCalendar()
       setRetryingInvitation(false)
     }
+  }
+
+  // Details-dialog entry point: acts on the currently selected appointment.
+  const handleRetryInvitation = async () => {
+    if (!selectedAppointment) return
+    return retryInvitationFor(selectedAppointment)
   }
 
   // Calendar keyboard shortcuts: arrows move period, T today, D/W/M/A views.
@@ -1181,6 +1625,22 @@ export function CalendarPage() {
       </Button>
     ),
   })
+
+  // Shared hover-card / overflow-menu / context-menu actions: every entry
+  // delegates to an existing handler above (no new mutation paths).
+  const appointmentActionCaps: AppointmentActionCaps = {
+    onSelect: (appointment) => setSelectedAppointmentId(appointment.id),
+    onEdit: openEdit,
+    onStartVisit: openStartVisit,
+    onResolve: setResolveAppt,
+    onStatusChange: (appointment, status) =>
+      void changeStatusFor(appointment, status),
+    onRetryInvitation: (appointment) => void retryInvitationFor(appointment),
+    canStartVisit,
+    canViewPatients,
+    saving: savingStatus,
+    retryingInvitation,
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
@@ -1603,10 +2063,13 @@ export function CalendarPage() {
             className="flex min-h-0 min-w-0 flex-1 flex-col p-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200 sm:p-4"
             aria-label={view === "agenda" ? "Appointment agenda" : "Calendar grid"}
           >
-            {loading ? (
-              <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
-                Getting your schedule ready…
-              </div>
+            {showCalendarSkeleton ? (
+              <CalendarSkeleton
+                view={view}
+                columnCount={skeletonColumnCount}
+                cellCount={visibleDays.length}
+                hourRows={skeletonHourRows}
+              />
             ) : view === "month" ? (
               <div className="flex min-h-0 flex-1 flex-col">
                 {isMobileViewport ? (
@@ -1649,6 +2112,7 @@ export function CalendarPage() {
                       selectedAppointmentId={selectedAppointmentId}
                       highlightedAppointmentId={highlightedAppointmentId}
                       onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                      appointmentActions={appointmentActionCaps}
                       className="w-full shrink-0 rounded-lg border border-border bg-surface p-3"
                     />
                   </div>
@@ -1661,6 +2125,7 @@ export function CalendarPage() {
                 selectedAppointmentId={selectedAppointmentId}
                 highlightedAppointmentId={highlightedAppointmentId}
                 onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+                appointmentActions={appointmentActionCaps}
                 onGoToday={() => {
                   const today = localDate(todayStr)
                   setCursorDate(today)
@@ -1725,6 +2190,10 @@ export function CalendarPage() {
                   highlightedAppointmentId={highlightedAppointmentId}
                   openingMinutes={clinicSettings.openingMinutes}
                   closingMinutes={clinicSettings.closingMinutes}
+                  canDragAppointments={canBookAppointments}
+                  onMoveAppointment={handleAppointmentDragDrop}
+                  onResizeAppointment={handleAppointmentDragDrop}
+                  appointmentActions={appointmentActionCaps}
                 />
               </div>
             ) : (
@@ -1740,6 +2209,10 @@ export function CalendarPage() {
                 highlightedAppointmentId={highlightedAppointmentId}
                 openingMinutes={clinicSettings.openingMinutes}
                 closingMinutes={clinicSettings.closingMinutes}
+                canDragAppointments={canBookAppointments}
+                onMoveAppointment={handleAppointmentDragDrop}
+                onResizeAppointment={handleAppointmentDragDrop}
+                  appointmentActions={appointmentActionCaps}
               />
             )}
 
@@ -1752,6 +2225,7 @@ export function CalendarPage() {
               selectedAppointmentId={selectedAppointmentId}
               highlightedAppointmentId={highlightedAppointmentId}
               onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
+              appointmentActions={appointmentActionCaps}
             />
           )}
 
@@ -1767,6 +2241,7 @@ export function CalendarPage() {
                     setSelectedAppointmentId(appointment.id)
                     setAgendaOpen(false)
                   }}
+                  appointmentActions={appointmentActionCaps}
                   className="w-full border-0"
                 />
               </DialogContent>
@@ -1836,11 +2311,31 @@ export function CalendarPage() {
         </main>
       </div>
 
+      <ConfirmDialog
+        open={pendingDragConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) settleDragConfirm(false)
+        }}
+        title="Reschedule and notify patient?"
+        description={
+          pendingDragConfirm
+            ? `${pendingDragConfirm.appointment.patient_name} will receive an updated invitation. ${format(localDate(pendingDragConfirm.appointment.date), "EEE, MMM d")} ${pendingDragConfirm.appointment.timeLabel}–${pendingDragConfirm.appointment.endLabel} → ${format(localDate(pendingDragConfirm.date), "EEE, MMM d")} ${formatTime12h(pendingDragConfirm.startTime24)}–${formatTime12h(pendingDragConfirm.endTime24)}.`
+            : undefined
+        }
+        confirmLabel="Reschedule and send updated invitation"
+        cancelLabel="Keep original time"
+        onConfirm={async () => {
+          settleDragConfirm(true)
+          await Promise.resolve()
+        }}
+      />
+
       <AppointmentDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         initialDate={dialogDate}
         initialTime={dialogTime}
+        initialEndTime={dialogEndTime}
         prefillPatient={prefillPatient}
         editingAppointment={editingAppointment}
         suppressSuccessToast

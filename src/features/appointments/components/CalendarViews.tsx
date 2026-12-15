@@ -36,6 +36,31 @@ import {
 } from "@/features/appointments/api/appointments"
 import { getStatusMeta } from "@/features/appointments/api/status"
 import { cn } from "@/shared/lib/utils"
+import { notifyWarning } from "@/shared/lib/toast"
+import {
+  AUTO_SCROLL_EDGE_PX,
+  DRAG_ACTIVATION_PX,
+  TOUCH_HOLD_MS,
+  appointmentRangeMinutes,
+  autoScrollDeltaPx,
+  columnIndexAtX,
+  formatDragDuration,
+  hasPassedThreshold,
+  isCalendarAppointmentDraggable,
+  minutesToTime24,
+  resolveCreateRange,
+  resolveMoveRange,
+  resolveResizeEndRange,
+  resolveResizeStartRange,
+  validateDragRange,
+  type CalendarDragMode,
+  type DragDropRequest,
+  type DragInvalidReason,
+} from "./calendar-drag"
+import {
+  AppointmentEventActions,
+  type AppointmentActionCaps,
+} from "./AppointmentActions"
 
 const PIXELS_PER_MINUTE = 1.6
 const SLOT_MINUTES = 30
@@ -287,6 +312,10 @@ export function MobileMonthCalendar({
   )
 }
 
+/**
+ * Month-view pills are intentionally NOT draggable: dragging is a
+ * TimeGrid (day/week) interaction only. Month pills keep click-to-select.
+ */
 function AppointmentPill({
   appointment,
   onClick,
@@ -334,6 +363,38 @@ function AppointmentPill({
   )
 }
 
+type DragPhase = "pending" | "active" | "settling" | "snapback"
+
+interface TimeGridDragState {
+  pointerId: number
+  mode: CalendarDragMode
+  pointerType: string
+  appointment: CalendarAppointment | null
+  originDate: string
+  originStart: number
+  originEnd: number
+  grabOffsetMinutes: number
+  anchorDate: string
+  anchorMinutes: number
+  startX: number
+  startY: number
+  lastX: number
+  lastY: number
+  scrollTopAtStart: number
+  scrollLeftAtStart: number
+  captureEl: HTMLElement | null
+  activated: boolean
+  phase: DragPhase
+  targetDate: string
+  targetStart: number
+  targetEnd: number
+  valid: boolean
+  invalidReason: DragInvalidReason | null
+  invalidMessage: string | null
+  snapDx: number
+  snapDy: number
+}
+
 export function TimeGrid({
   days,
   view,
@@ -346,19 +407,38 @@ export function TimeGrid({
   highlightedAppointmentId,
   openingMinutes = OPD_START_HOUR * 60,
   closingMinutes = OPD_END_HOUR * 60,
+  canDragAppointments = false,
+  onMoveAppointment,
+  onResizeAppointment,
+  appointmentActions,
 }: {
   days: Date[]
   view: "day" | "week"
   selectedDateStr: string
   todayStr: string
   appointmentsByDate: Map<string, CalendarAppointment[]>
-  onCreate: (date: string, time?: string) => void
+  onCreate: (date: string, time?: string, endTime?: string) => void
   onSelect: (appointment: CalendarAppointment) => void
   selectedAppointmentId?: string | null
   highlightedAppointmentId?: string | null
   /** Clinic hours from settings; defaults preserve the deployment hours. */
   openingMinutes?: number
   closingMinutes?: number
+  /**
+   * Whether the viewer may drag/resize appointments at all (CalendarPage
+   * passes its booking capability). Individual eligibility additionally
+   * requires isCalendarAppointmentDraggable().
+   */
+  canDragAppointments?: boolean
+  /** CTA callbacks: resolve true when the drop was applied, false to snap back. */
+  onMoveAppointment?: (request: DragDropRequest) => Promise<boolean>
+  onResizeAppointment?: (request: DragDropRequest) => Promise<boolean>
+  /**
+   * Existing CalendarPage handlers/permissions for the hover card,
+   * overflow menu and context menu (see AppointmentActions). When
+   * omitted, events render without action chrome.
+   */
+  appointmentActions?: AppointmentActionCaps
 }) {
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
   const scrollContainerRef = React.useRef<HTMLDivElement>(null)
@@ -440,6 +520,627 @@ export function TimeGrid({
     (_, i) => firstHour + i,
   )
 
+  // ---- Pointer drag: move / resize / create-select (TimeGrid only) ----
+  // Pixel deltas live in refs and are applied directly to the dragged
+  // element's transform; React state (`drag`) changes only at snap-step
+  // granularity. No writes happen during movement: on drop, the parent
+  // callback owns confirmation + mutation and resolves true/false.
+  const dragEligibilityNowMs = currentEpochMs()
+  const [drag, setDrag] = React.useState<TimeGridDragState | null>(null)
+  const dragRef = React.useRef<TimeGridDragState | null>(null)
+  const gridContentRef = React.useRef<HTMLDivElement>(null)
+  const pointerDeltaRef = React.useRef({ dx: 0, dy: 0 })
+  const holdTimerRef = React.useRef<number | null>(null)
+  const autoScrollRafRef = React.useRef<number | null>(null)
+  const autoScrollLastTsRef = React.useRef<number | null>(null)
+  const snapbackTimerRef = React.useRef<number | null>(null)
+  const suppressTimerRef = React.useRef<number | null>(null)
+  const suppressClickRef = React.useRef<
+    { kind: "appointment"; id: string } | { kind: "slot" } | null
+  >(null)
+  const [announcement, setAnnouncement] = React.useState("")
+  const appointmentsByDateRef = React.useRef(appointmentsByDate)
+  const dragCallbacksRef = React.useRef({
+    onCreate,
+    onMoveAppointment,
+    onResizeAppointment,
+  })
+  React.useEffect(() => {
+    appointmentsByDateRef.current = appointmentsByDate
+    dragCallbacksRef.current = { onCreate, onMoveAppointment, onResizeAppointment }
+  }, [appointmentsByDate, onCreate, onMoveAppointment, onResizeAppointment])
+
+  const prefersReducedMotion = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current)
+      holdTimerRef.current = null
+    }
+  }
+  const stopAutoScroll = () => {
+    if (autoScrollRafRef.current !== null) {
+      window.cancelAnimationFrame(autoScrollRafRef.current)
+      autoScrollRafRef.current = null
+    }
+    autoScrollLastTsRef.current = null
+  }
+  const releaseDragCapture = (state: TimeGridDragState) => {
+    try {
+      if (
+        state.captureEl &&
+        state.captureEl.hasPointerCapture(state.pointerId)
+      ) {
+        state.captureEl.releasePointerCapture(state.pointerId)
+      }
+    } catch {
+      // Pointer already released (e.g. pointerup retargeting).
+    }
+  }
+  const setDragBoth = (next: TimeGridDragState | null) => {
+    dragRef.current = next
+    setDrag(next)
+  }
+  const scheduleDragClearAfterSnapback = (state: TimeGridDragState) => {
+    const next: TimeGridDragState = { ...state, phase: "snapback" }
+    setDragBoth(next)
+    const delay = prefersReducedMotion() ? 0 : 190
+    snapbackTimerRef.current = window.setTimeout(() => {
+      snapbackTimerRef.current = null
+      if (dragRef.current?.pointerId === state.pointerId) setDragBoth(null)
+    }, delay)
+  }
+  const dragCancelAnnouncement = (mode: CalendarDragMode) =>
+    mode === "create-select"
+      ? "Selection cancelled"
+      : mode === "move"
+        ? "Move cancelled"
+        : "Resize cancelled"
+
+  const cancelActiveDrag = () => {
+    const state = dragRef.current
+    if (!state) return
+    clearHoldTimer()
+    stopAutoScroll()
+    releaseDragCapture(state)
+    setAnnouncement(dragCancelAnnouncement(state.mode))
+    if (state.activated && state.mode !== "create-select") {
+      scheduleDragClearAfterSnapback(state)
+    } else {
+      setDragBoth(null)
+    }
+  }
+
+  React.useEffect(() => {
+    return () => {
+      clearHoldTimer()
+      stopAutoScroll()
+      if (snapbackTimerRef.current !== null) {
+        window.clearTimeout(snapbackTimerRef.current)
+      }
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const dragPhase = drag?.phase
+  React.useEffect(() => {
+    if (dragPhase !== "pending" && dragPhase !== "active") return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      const state = dragRef.current
+      if (!state || (state.phase !== "pending" && state.phase !== "active")) return
+      event.preventDefault()
+      cancelActiveDrag()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragPhase])
+
+  interface ColumnRect {
+    date: string
+    left: number
+    right: number
+    top: number
+  }
+  const getColumnRects = (): ColumnRect[] => {
+    const root = gridContentRef.current
+    if (!root) return []
+    return Array.from(
+      root.querySelectorAll<HTMLElement>("[data-date]"),
+    ).map((el) => {
+      const rect = el.getBoundingClientRect()
+      return { date: el.dataset.date ?? "", left: rect.left, right: rect.right, top: rect.top }
+    })
+  }
+
+  const computeDragTarget = (clientX: number, clientY: number) => {
+    const state = dragRef.current
+    if (!state) return null
+    const columns = getColumnRects()
+    if (columns.length === 0) return null
+    const index = columnIndexAtX(clientX, columns)
+    if (index < 0) return null
+    const column = columns[index]
+    const pointerMinutes =
+      openingMinutes + (clientY - column.top) / PIXELS_PER_MINUTE
+    let range: { startMinutes: number; endMinutes: number }
+    if (state.mode === "move") {
+      range = resolveMoveRange({
+        pointerMinutes,
+        grabOffsetMinutes: state.grabOffsetMinutes,
+        durationMinutes: state.originEnd - state.originStart,
+        intervalMinutes: SLOT_MINUTES,
+        openingMinutes,
+        closingMinutes,
+      })
+    } else if (state.mode === "resize-end") {
+      range = resolveResizeEndRange({
+        pointerMinutes,
+        fixedStartMinutes: state.originStart,
+        intervalMinutes: SLOT_MINUTES,
+        openingMinutes,
+        closingMinutes,
+        minDurationMinutes: SLOT_MINUTES,
+      })
+    } else if (state.mode === "resize-start") {
+      range = resolveResizeStartRange({
+        pointerMinutes,
+        fixedEndMinutes: state.originEnd,
+        intervalMinutes: SLOT_MINUTES,
+        openingMinutes,
+        closingMinutes,
+        minDurationMinutes: SLOT_MINUTES,
+      })
+    } else {
+      range = resolveCreateRange({
+        anchorMinutes: state.anchorMinutes,
+        pointerMinutes,
+        intervalMinutes: SLOT_MINUTES,
+        openingMinutes,
+        closingMinutes,
+      })
+    }
+    const dayAppointments = (
+      appointmentsByDateRef.current.get(column.date) ?? []
+    ).map((appointment) => {
+      const rangeMinutes = appointmentRangeMinutes(appointment)
+      return {
+        id: appointment.id,
+        startMinutes: rangeMinutes.startMinutes,
+        endMinutes: rangeMinutes.endMinutes,
+        status: appointment.status,
+        label: appointment.patient_name,
+      }
+    })
+    const validation = validateDragRange({
+      date: column.date,
+      startMinutes: range.startMinutes,
+      endMinutes: range.endMinutes,
+      openingMinutes,
+      closingMinutes,
+      minDurationMinutes: SLOT_MINUTES,
+      todayStr,
+      nowMinutes,
+      dayAppointments,
+      excludeAppointmentId:
+        state.mode === "create-select" ? null : state.appointment?.id,
+    })
+    return {
+      date: column.date,
+      startMinutes: range.startMinutes,
+      endMinutes: range.endMinutes,
+      valid: validation.valid,
+      reason: validation.reason,
+      message: validation.message,
+    }
+  }
+
+  const applyDragSnap = (clientX: number, clientY: number) => {
+    const state = dragRef.current
+    if (!state) return
+    const target = computeDragTarget(clientX, clientY)
+    if (!target) return
+    if (
+      state.targetDate === target.date &&
+      state.targetStart === target.startMinutes &&
+      state.targetEnd === target.endMinutes &&
+      state.valid === target.valid &&
+      state.invalidReason === target.reason
+    ) {
+      state.lastX = clientX
+      state.lastY = clientY
+      return
+    }
+    setDragBoth({
+      ...state,
+      targetDate: target.date,
+      targetStart: target.startMinutes,
+      targetEnd: target.endMinutes,
+      valid: target.valid,
+      invalidReason: target.reason,
+      invalidMessage: target.message,
+      lastX: clientX,
+      lastY: clientY,
+    })
+  }
+
+  const updateMoveTransform = (clientX: number, clientY: number) => {
+    const state = dragRef.current
+    const container = scrollContainerRef.current
+    if (!state?.captureEl || state.mode !== "move") return
+    const dx =
+      clientX - state.startX + (container ? container.scrollLeft - state.scrollLeftAtStart : 0)
+    const dy =
+      clientY - state.startY + (container ? container.scrollTop - state.scrollTopAtStart : 0)
+    pointerDeltaRef.current = { dx, dy }
+    state.captureEl.style.transform = `translate(${dx}px, ${dy}px)`
+  }
+
+  const autoScrollTick = (timestamp: number) => {
+    const state = dragRef.current
+    if (!state || !state.activated || state.phase !== "active") {
+      autoScrollRafRef.current = null
+      return
+    }
+    const lastTs = autoScrollLastTsRef.current
+    autoScrollLastTsRef.current = timestamp
+    const dtMs = lastTs === null ? 16 : Math.min(100, timestamp - lastTs)
+    const container = scrollContainerRef.current
+    if (container) {
+      const rect = container.getBoundingClientRect()
+      const delta = autoScrollDeltaPx({
+        pointerY: state.lastY,
+        containerTop: rect.top,
+        containerBottom: rect.bottom,
+        dtMs,
+        edgePx: AUTO_SCROLL_EDGE_PX,
+      })
+      if (delta !== 0) {
+        container.scrollTop += delta
+        if (state.mode === "move") updateMoveTransform(state.lastX, state.lastY)
+        applyDragSnap(state.lastX, state.lastY)
+      }
+    }
+    autoScrollRafRef.current = window.requestAnimationFrame(autoScrollTick)
+  }
+  const startAutoScroll = () => {
+    if (autoScrollRafRef.current !== null) return
+    autoScrollLastTsRef.current = null
+    autoScrollRafRef.current = window.requestAnimationFrame(autoScrollTick)
+  }
+
+  const activateDrag = () => {
+    const state = dragRef.current
+    if (!state || state.activated) return
+    try {
+      state.captureEl?.setPointerCapture(state.pointerId)
+    } catch {
+      // Pointer already gone; moves still arrive via bubbling while over the grid.
+    }
+    const container = scrollContainerRef.current
+    setDragBoth({
+      ...state,
+      activated: true,
+      phase: "active",
+      scrollTopAtStart: container?.scrollTop ?? state.scrollTopAtStart,
+      scrollLeftAtStart: container?.scrollLeft ?? state.scrollLeftAtStart,
+    })
+    applyDragSnap(state.lastX, state.lastY)
+    if (state.mode === "move") updateMoveTransform(state.lastX, state.lastY)
+    startAutoScroll()
+  }
+
+  const startHoldTimer = (pointerId: number) => {
+    clearHoldTimer()
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null
+      if (dragRef.current?.pointerId === pointerId) activateDrag()
+    }, TOUCH_HOLD_MS)
+  }
+
+  const handleAppointmentPointerDown = (
+    event: React.PointerEvent<HTMLElement>,
+    appointment: CalendarAppointment,
+    mode: CalendarDragMode,
+  ) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return
+    if (dragRef.current || !canDragAppointments) return
+    if (!isCalendarAppointmentDraggable(appointment, currentEpochMs())) return
+    const columnEl = event.currentTarget.closest<HTMLElement>("[data-date]")
+    const rect = columnEl?.getBoundingClientRect()
+    const range = appointmentRangeMinutes(appointment)
+    const pointerMinutes = rect
+      ? openingMinutes + (event.clientY - rect.top) / PIXELS_PER_MINUTE
+      : range.startMinutes
+    const container = scrollContainerRef.current
+    const state: TimeGridDragState = {
+      pointerId: event.pointerId,
+      mode,
+      pointerType: event.pointerType,
+      appointment,
+      originDate: appointment.date,
+      originStart: range.startMinutes,
+      originEnd: range.endMinutes,
+      grabOffsetMinutes: mode === "move" ? pointerMinutes - range.startMinutes : 0,
+      anchorDate: appointment.date,
+      anchorMinutes: range.startMinutes,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      scrollTopAtStart: container?.scrollTop ?? 0,
+      scrollLeftAtStart: container?.scrollLeft ?? 0,
+      captureEl: event.currentTarget,
+      activated: false,
+      phase: "pending",
+      targetDate: appointment.date,
+      targetStart: range.startMinutes,
+      targetEnd: range.endMinutes,
+      valid: true,
+      invalidReason: null,
+      invalidMessage: null,
+      snapDx: 0,
+      snapDy: 0,
+    }
+    pointerDeltaRef.current = { dx: 0, dy: 0 }
+    setDragBoth(state)
+    if (event.pointerType === "touch") startHoldTimer(event.pointerId)
+  }
+
+  const handleSlotPointerDown = (
+    event: React.PointerEvent<HTMLElement>,
+    date: string,
+    slotMinutes: number,
+  ) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return
+    if (dragRef.current || !canDragAppointments) return
+    if (date < todayStr || (date === todayStr && slotMinutes < nowMinutes)) return
+    const container = scrollContainerRef.current
+    const state: TimeGridDragState = {
+      pointerId: event.pointerId,
+      mode: "create-select",
+      pointerType: event.pointerType,
+      appointment: null,
+      originDate: date,
+      originStart: slotMinutes,
+      originEnd: slotMinutes + SLOT_MINUTES,
+      grabOffsetMinutes: 0,
+      anchorDate: date,
+      anchorMinutes: slotMinutes,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      scrollTopAtStart: container?.scrollTop ?? 0,
+      scrollLeftAtStart: container?.scrollLeft ?? 0,
+      captureEl: event.currentTarget,
+      activated: false,
+      phase: "pending",
+      targetDate: date,
+      targetStart: slotMinutes,
+      targetEnd: slotMinutes + SLOT_MINUTES,
+      valid: true,
+      invalidReason: null,
+      invalidMessage: null,
+      snapDx: 0,
+      snapDy: 0,
+    }
+    setDragBoth(state)
+    if (event.pointerType === "touch") startHoldTimer(event.pointerId)
+  }
+
+  const handleDragPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const state = dragRef.current
+    if (!state || event.pointerId !== state.pointerId) return
+    state.lastX = event.clientX
+    state.lastY = event.clientY
+    if (!state.activated) {
+      if (state.pointerType === "touch") {
+        // Moving before the hold means scroll intent: the browser also
+        // fires pointercancel on scroll takeover, handled separately.
+        if (
+          hasPassedThreshold(state.startX, state.startY, event.clientX, event.clientY, 10)
+        ) {
+          clearHoldTimer()
+          setDragBoth(null)
+        }
+        return
+      }
+      if (
+        !hasPassedThreshold(
+          state.startX,
+          state.startY,
+          event.clientX,
+          event.clientY,
+          DRAG_ACTIVATION_PX,
+        )
+      ) {
+        return
+      }
+      activateDrag()
+    }
+    const current = dragRef.current
+    if (!current?.activated || current.phase !== "active") return
+    if (event.cancelable) event.preventDefault()
+    if (current.mode === "move") updateMoveTransform(event.clientX, event.clientY)
+    applyDragSnap(event.clientX, event.clientY)
+  }
+
+  const suppressNextClick = (state: TimeGridDragState) => {
+    suppressClickRef.current = state.appointment
+      ? { kind: "appointment", id: state.appointment.id }
+      : { kind: "slot" }
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current)
+    }
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = null
+      suppressTimerRef.current = null
+    }, 700)
+  }
+
+  const handleDragPointerUp = (event: React.PointerEvent<HTMLElement>) => {
+    const state = dragRef.current
+    if (!state || event.pointerId !== state.pointerId) return
+    clearHoldTimer()
+    stopAutoScroll()
+    if (!state.activated) {
+      setDragBoth(null)
+      return
+    }
+    suppressNextClick(state)
+    releaseDragCapture(state)
+
+    if (state.mode === "create-select") {
+      const { targetDate, targetStart, targetEnd, valid, invalidMessage } = state
+      setDragBoth(null)
+      if (!valid || targetEnd <= targetStart) {
+        setAnnouncement("Selection cancelled")
+        notifyWarning(invalidMessage ?? "That slot isn't available. Choose another time.")
+        return
+      }
+      setAnnouncement(
+        `New appointment ${format(localDate(targetDate), "EEEE")} ${minutesToTime24(targetStart)} to ${minutesToTime24(targetEnd)}`,
+      )
+      dragCallbacksRef.current.onCreate(
+        targetDate,
+        minutesToTime24(targetStart),
+        minutesToTime24(targetEnd),
+      )
+      return
+    }
+
+    const appointment = state.appointment
+    if (!appointment) {
+      setDragBoth(null)
+      return
+    }
+    const unchanged =
+      state.targetDate === state.originDate &&
+      state.targetStart === state.originStart &&
+      state.targetEnd === state.originEnd
+    if (!state.valid || unchanged) {
+      if (!unchanged && !state.valid) {
+        setAnnouncement(dragCancelAnnouncement(state.mode))
+        notifyWarning(state.invalidMessage ?? "That slot isn't available. Choose another time.")
+      }
+      scheduleDragClearAfterSnapback(state)
+      return
+    }
+
+    const columns = getColumnRects()
+    const originColumn = columns.find((column) => column.date === state.originDate)
+    const targetColumn = columns.find((column) => column.date === state.targetDate)
+    const snapDx = originColumn && targetColumn
+      ? targetColumn.left - originColumn.left +
+        (state.targetStart - state.originStart) * PIXELS_PER_MINUTE
+      : 0
+    const snapDy = (state.targetStart - state.originStart) * PIXELS_PER_MINUTE
+    const target = {
+      date: state.targetDate,
+      startTime24: minutesToTime24(state.targetStart),
+      endTime24: minutesToTime24(state.targetEnd),
+      startMinutes: state.targetStart,
+      endMinutes: state.targetEnd,
+    }
+    setDragBoth({ ...state, phase: "settling", snapDx, snapDy })
+    const callback =
+      state.mode === "move"
+        ? dragCallbacksRef.current.onMoveAppointment
+        : dragCallbacksRef.current.onResizeAppointment
+    void (async () => {
+      let applied = false
+      try {
+        applied = callback
+          ? await callback({ appointment, ...target })
+          : false
+      } catch {
+        applied = false
+      }
+      const current = dragRef.current
+      if (!current || current.pointerId !== state.pointerId) return
+      if (applied) {
+        setDragBoth(null)
+        setAnnouncement(
+          state.mode === "move"
+            ? `Appointment moved to ${format(localDate(target.date), "EEE")} ${target.startTime24}`
+            : `Appointment resized to ${target.startTime24} to ${target.endTime24}`,
+        )
+      } else {
+        setAnnouncement(dragCancelAnnouncement(state.mode))
+        scheduleDragClearAfterSnapback(current)
+      }
+    })()
+  }
+
+  const handleDragPointerCancel = (event: React.PointerEvent<HTMLElement>) => {
+    const state = dragRef.current
+    if (!state || event.pointerId !== state.pointerId) return
+    if (!state.activated) {
+      clearHoldTimer()
+      setDragBoth(null)
+      return
+    }
+    cancelActiveDrag()
+  }
+
+  const handleAppointmentClick = (
+    appointment: CalendarAppointment,
+    event: React.MouseEvent,
+  ) => {
+    void event
+    const suppressed = suppressClickRef.current
+    if (suppressed?.kind === "appointment" && suppressed.id === appointment.id) {
+      suppressClickRef.current = null
+      return
+    }
+    if (dragRef.current && !dragRef.current.activated) {
+      clearHoldTimer()
+      setDragBoth(null)
+    }
+    onSelect(appointment)
+  }
+
+  const handleSlotClick = (date: string, time: string) => {
+    const suppressed = suppressClickRef.current
+    if (suppressed?.kind === "slot") {
+      suppressClickRef.current = null
+      return
+    }
+    if (
+      dragRef.current &&
+      !dragRef.current.activated &&
+      dragRef.current.mode === "create-select"
+    ) {
+      clearHoldTimer()
+      setDragBoth(null)
+    }
+    onCreate(date, time)
+  }
+
+  const dragReasonShortLabel = (reason: DragInvalidReason | null) => {
+    switch (reason) {
+      case "past":
+        return "In the past"
+      case "overlap":
+        return "Overlaps another appointment"
+      case "outside-hours":
+        return "Outside clinic hours"
+      case "too-short":
+        return "Too short"
+      case "cross-midnight":
+        return "Past midnight"
+      default:
+        return "Unavailable"
+    }
+  }
+
   React.useEffect(() => {
     if (didInitialScrollRef.current) return
     const el = scrollContainerRef.current
@@ -462,7 +1163,10 @@ export function TimeGrid({
         onScroll={handleGridScroll}
         className="calendar-time-scroll min-h-0 flex-1 overflow-auto"
       >
-        <div className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}>
+        <div
+          ref={gridContentRef}
+          className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}
+        >
           <div
             ref={headerRef}
             className={cn(
@@ -544,9 +1248,18 @@ export function TimeGrid({
                 key === todayStr &&
                 nowMinutes >= openingMinutes &&
                 nowMinutes <= closingMinutes
+              const positionedAppointments = positionAppointments(
+                dayAppointments,
+                PIXELS_PER_MINUTE,
+                openingMinutes,
+                closingMinutes,
+              )
+              const dragAppointmentId =
+                drag && drag.phase !== "pending" ? drag.appointment?.id : undefined
               return (
                 <div
                   key={key}
+                  data-date={key}
                   className={cn(
                     "relative border-r border-border/60",
                     key === selectedDateStr &&
@@ -570,9 +1283,21 @@ export function TimeGrid({
                             key < todayStr ||
                             (key === todayStr && slotMinutes < nowMinutes)
                           }
-                          onClick={() => onCreate(key, time)}
+                          onPointerDown={(event) =>
+                            handleSlotPointerDown(event, key, slotMinutes)
+                          }
+                          onPointerMove={handleDragPointerMove}
+                          onPointerUp={handleDragPointerUp}
+                          onPointerCancel={handleDragPointerCancel}
+                          onClick={() => handleSlotClick(key, time)}
                           aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(slotMinutes)}`}
-                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                          className={cn(
+                            "absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
+                            drag?.mode === "create-select" &&
+                              drag.phase === "active"
+                              ? "touch-none"
+                              : "touch-pan-y",
+                          )}
                           style={{
                             top: offset * PIXELS_PER_MINUTE,
                             height: SLOT_MINUTES * PIXELS_PER_MINUTE,
@@ -605,37 +1330,175 @@ export function TimeGrid({
                       <span className="absolute -left-1 -top-[5px] size-2 rounded-full bg-primary" />
                     </div>
                   )}
-                  {positionAppointments(
-                    dayAppointments,
-                    PIXELS_PER_MINUTE,
-                    openingMinutes,
-                    closingMinutes,
-                  ).map(
+                  {dragAppointmentId &&
+                    drag?.originDate === key &&
+                    positionedAppointments.map((pos) =>
+                      pos.appointment.id === dragAppointmentId ? (
+                        <div
+                          key={`drag-placeholder-${pos.appointment.id}`}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute z-[15] rounded-md border border-dashed border-border-strong bg-muted/50"
+                          style={{
+                            top: pos.top,
+                            height: pos.height,
+                            left: `calc(${(pos.lane * 100) / pos.laneCount}% + 3px)`,
+                            width: `calc(${100 / pos.laneCount}% - 6px)`,
+                          }}
+                        />
+                      ) : null,
+                    )}
+                  {drag &&
+                    drag.phase !== "pending" &&
+                    drag.mode !== "resize-start" &&
+                    drag.mode !== "resize-end" &&
+                    drag.targetDate === key && (
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          "pointer-events-none absolute right-1.5 left-1.5 z-20 rounded-md border border-dashed",
+                          drag.valid
+                            ? "border-primary bg-primary/10"
+                            : "border-destructive bg-destructive/10",
+                        )}
+                        style={{
+                          top:
+                            (drag.targetStart - openingMinutes) *
+                              PIXELS_PER_MINUTE +
+                            2,
+                          height: Math.max(
+                            18,
+                            (drag.targetEnd - drag.targetStart) *
+                              PIXELS_PER_MINUTE -
+                              4,
+                          ),
+                        }}
+                      >
+                        <span
+                          className={cn(
+                            "absolute top-1 left-1.5 flex flex-wrap gap-x-1 text-[10px] font-semibold tabular-nums",
+                            !drag.valid && "text-destructive",
+                          )}
+                        >
+                          {formatMinutes12h(drag.targetStart)}–
+                          {formatMinutes12h(drag.targetEnd)} ·{" "}
+                          {formatDragDuration(drag.targetEnd - drag.targetStart)}
+                          {!drag.valid && (
+                            <span>· {dragReasonShortLabel(drag.invalidReason)}</span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  {positionedAppointments.map(
                     ({ appointment, top, height, lane, laneCount }) => {
                       const status = getStatusMeta(appointment.status)
                       const laneWidth = 100 / laneCount
+                      const eligible =
+                        canDragAppointments &&
+                        isCalendarAppointmentDraggable(
+                          appointment,
+                          dragEligibilityNowMs,
+                        )
+                      const isDragged =
+                        drag?.appointment?.id === appointment.id &&
+                        drag.phase !== "pending"
+                      let dragTop = top
+                      let dragHeight = height
+                      let dragTransform: string | undefined
+                      let dragTransition: string | undefined
+                      if (isDragged && drag) {
+                        if (
+                          drag.mode === "resize-end" &&
+                          (drag.phase === "active" || drag.phase === "settling")
+                        ) {
+                          dragHeight = Math.max(
+                            18,
+                            (drag.targetEnd - drag.targetStart) *
+                              PIXELS_PER_MINUTE -
+                              4,
+                          )
+                        } else if (
+                          drag.mode === "resize-start" &&
+                          (drag.phase === "active" || drag.phase === "settling")
+                        ) {
+                          dragTop =
+                            (drag.targetStart - openingMinutes) *
+                              PIXELS_PER_MINUTE +
+                            2
+                          dragHeight = Math.max(
+                            18,
+                            (drag.targetEnd - drag.targetStart) *
+                              PIXELS_PER_MINUTE -
+                              4,
+                          )
+                        }
+                        if (drag.mode === "move") {
+                          if (drag.phase === "active") {
+                            dragTransform = `translate(${pointerDeltaRef.current.dx}px, ${pointerDeltaRef.current.dy}px)`
+                            dragTransition = "none"
+                          } else if (drag.phase === "settling") {
+                            dragTransform = `translate(${drag.snapDx}px, ${drag.snapDy}px)`
+                          } else if (drag.phase === "snapback") {
+                            dragTransform = "translate(0px, 0px)"
+                          }
+                        }
+                      }
                       return (
-                        <button
+                        <AppointmentEventActions
                           key={appointment.id}
+                          appointment={appointment}
+                          caps={appointmentActions ?? {}}
+                          nowMs={dragEligibilityNowMs}
+                          hideChrome={isDragged || !appointmentActions}
+                          showHoverCard={Boolean(appointmentActions)}
+                          className={cn("absolute z-10", isDragged && "z-30")}
+                          style={{
+                            top: dragTop,
+                            height: dragHeight,
+                            left: `calc(${lane * laneWidth}% + 3px)`,
+                            width: `calc(${laneWidth}% - 6px)`,
+                          }}
+                        >
+                        <button
                           type="button"
                           data-appointment-id={appointment.id}
-                          onClick={() => onSelect(appointment)}
+                          onPointerDown={(event) =>
+                            handleAppointmentPointerDown(event, appointment, "move")
+                          }
+                          onPointerMove={handleDragPointerMove}
+                          onPointerUp={handleDragPointerUp}
+                          onPointerCancel={handleDragPointerCancel}
+                          onClick={(event) =>
+                            handleAppointmentClick(appointment, event)
+                          }
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
-                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0",
+                            "group relative flex h-full w-full flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0",
                             status.tone,
                             appointment.id === selectedAppointmentId &&
                               "ring-2 ring-primary ring-offset-1",
                             appointment.id === highlightedAppointmentId &&
                               "bg-primary/15 ring-2 ring-primary ring-offset-1",
+                            eligible && "cursor-grab touch-pan-y",
+                            isDragged && "z-30 shadow-elev-3 select-none",
+                            isDragged &&
+                              drag?.phase === "active" &&
+                              "touch-none",
+                            isDragged &&
+                              drag?.phase === "active" &&
+                              drag.mode === "move" &&
+                              "cursor-grabbing hover:translate-y-0",
+                            isDragged &&
+                              drag &&
+                              !drag.valid &&
+                              (drag.mode === "resize-start" ||
+                                drag.mode === "resize-end") &&
+                              "ring-2 ring-destructive ring-offset-1",
                           )}
                           style={{
-                            top,
-                            height,
-                            left: `calc(${lane * laneWidth}% + 3px)`,
-                            width: `calc(${laneWidth}% - 6px)`,
                             borderLeftColor: status.fg,
                             boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${status.fg} 32%, transparent)`,
+                            ...(dragTransform ? { transform: dragTransform } : {}),
+                            ...(dragTransition ? { transition: dragTransition } : {}),
                           }}
                         >
                           <span className="flex w-full items-center gap-1.5 font-semibold leading-snug">
@@ -659,7 +1522,75 @@ export function TimeGrid({
                                 : appointment.reason || status.label}
                             </span>
                           )}
+                          {eligible && height >= 28 && (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                data-resize-handle="start"
+                                onPointerDown={(event) => {
+                                  event.stopPropagation()
+                                  handleAppointmentPointerDown(
+                                    event,
+                                    appointment,
+                                    "resize-start",
+                                  )
+                                }}
+                                className={cn(
+                                  "absolute inset-x-0 top-0 z-20 flex h-3 cursor-ns-resize touch-pan-y items-start justify-center opacity-40 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
+                                  isDragged &&
+                                    drag?.mode === "resize-start" &&
+                                    drag.phase === "active" &&
+                                    "touch-none opacity-100",
+                                )}
+                              >
+                                <span className="mt-[3px] block h-[3px] w-8 rounded-full bg-current opacity-70" />
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                data-resize-handle="end"
+                                onPointerDown={(event) => {
+                                  event.stopPropagation()
+                                  handleAppointmentPointerDown(
+                                    event,
+                                    appointment,
+                                    "resize-end",
+                                  )
+                                }}
+                                className={cn(
+                                  "absolute inset-x-0 bottom-0 z-20 flex h-3 cursor-ns-resize touch-pan-y items-end justify-center opacity-40 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100",
+                                  isDragged &&
+                                    drag?.mode === "resize-end" &&
+                                    drag.phase === "active" &&
+                                    "touch-none opacity-100",
+                                )}
+                              >
+                                <span className="mb-[3px] block h-[3px] w-8 rounded-full bg-current opacity-70" />
+                              </span>
+                            </>
+                          )}
+                          {isDragged &&
+                            drag &&
+                            (drag.mode === "resize-start" ||
+                              drag.mode === "resize-end") &&
+                            (drag.phase === "active" ||
+                              drag.phase === "settling") && (
+                              <span
+                                className={cn(
+                                  "pointer-events-none absolute inset-x-1 bottom-1 z-20 truncate text-[10px] font-semibold tabular-nums",
+                                  !drag.valid && "text-destructive",
+                                )}
+                              >
+                                {formatMinutes12h(drag.targetStart)}–
+                                {formatMinutes12h(drag.targetEnd)} ·{" "}
+                                {formatDragDuration(
+                                  drag.targetEnd - drag.targetStart,
+                                )}
+                                {!drag.valid &&
+                                  ` · ${dragReasonShortLabel(drag.invalidReason)}`}
+                              </span>
+                            )}
                         </button>
+                        </AppointmentEventActions>
                       )
                     },
                   )}
@@ -669,6 +1600,9 @@ export function TimeGrid({
           </div>
         </div>
       </div>
+      <span aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
       {showNowLine && !nowLineVisible && (
         <Button
           type="button"
@@ -676,7 +1610,7 @@ export function TimeGrid({
           size="sm"
           onClick={jumpToNow}
           aria-label="Jump to current time"
-          className="absolute right-3 bottom-3 z-30 shadow-elev-3"
+          className="absolute right-3 bottom-3 z-30 shadow-elev-3 pointer-coarse:min-h-11"
         >
           <Clock3 aria-hidden="true" className="size-4" />
           Jump to now

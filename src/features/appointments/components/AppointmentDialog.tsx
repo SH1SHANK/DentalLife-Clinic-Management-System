@@ -105,6 +105,8 @@ interface AppointmentDialogProps {
   onOpenChange: (open: boolean) => void
   initialDate?: string
   initialTime?: string
+  /** Create-only end-time prefill (drag-create); ignored when editing. */
+  initialEndTime?: string
   prefillPatient?: AppointmentPatientOption | null
   editingAppointment?: EditableAppointment | null
   onSaved: (saved: SavedAppointmentInfo) => void
@@ -121,6 +123,7 @@ export function AppointmentDialog({
   onOpenChange,
   initialDate,
   initialTime,
+  initialEndTime,
   prefillPatient,
   editingAppointment,
   onSaved,
@@ -219,7 +222,13 @@ export function AppointmentDialog({
       const startTime = initialTime ?? "10:00"
       const startMinutes = parseTimeToMinutes(startTime)
       const nextDate = initialDate ?? getTodayInKolkata()
-      const nextEndTime = minutesToTime24(startMinutes + 30)
+      const initialEndMinutes = initialEndTime
+        ? parseTimeToMinutes(initialEndTime)
+        : Number.NaN
+      const nextEndTime =
+        Number.isFinite(initialEndMinutes) && initialEndMinutes > startMinutes
+          ? initialEndTime!
+          : minutesToTime24(startMinutes + 30)
       setSelectedPatient(prefillPatient ?? null)
       setDate(nextDate)
       setTime24(startTime)
@@ -236,7 +245,7 @@ export function AppointmentDialog({
       }
     }
     setInitialSnapshot(nextSnapshot)
-  }, [open, editingAppointment, initialDate, initialTime, prefillPatient])
+  }, [open, editingAppointment, initialDate, initialTime, initialEndTime, prefillPatient])
 
   const currentSnapshot: FormSnapshot = {
     patientId: selectedPatient?.id ?? null,

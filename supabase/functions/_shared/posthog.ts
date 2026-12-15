@@ -4,12 +4,13 @@
  * There is no supported PostHog Deno SDK, and the Node SDK is not
  * appropriate for the Edge isolate, so this is a small REST adapter
  * against the ingestion API (`POST /i/v0/e/`) — no dependencies, no
- * import-map entries. It mirrors the Sentry Edge module's contract:
+ * import-map entries. It follows the same defensive contract as
+ * the retired Sentry Edge module:
  * dynamically defensive, never throws, and a missing token simply
  * leaves capture disabled (functions behave exactly as before).
  *
  * Privacy: messages/stacks pass through the same phone/email/OP
- * scrubbers as the Sentry pipeline plus URL collapsing; no request
+ * scrubbers plus URL collapsing; no request
  * headers, bodies, or clinical payloads are ever attached. The
  * distinct id is a per-isolate random UUID (anonymous, rotates with
  * the isolate); the raw client IP is not sent by this adapter (the
@@ -48,10 +49,50 @@ export function edgeFunctionSlug(request: Request): string {
 export interface EdgeExceptionPayload {
   event: "$exception"
   distinct_id: string
-  properties: Record<string, string>
+  properties: Record<string, unknown>
 }
 
-/** Build the sanitized capture payload (pure; unit-tested). */
+export interface EdgeExceptionFrame {
+  filename: string
+  function: string
+  lineno: number
+  colno: number
+}
+
+const STACK_FRAME_PATTERN =
+  /^\s*at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$/
+
+/**
+ * Best-effort V8 stack parser: `at fn (path:line:col)` lines become
+ * frames with the URL origin stripped (paths stay for readability;
+ * there are no source maps for Edge functions to symbolicate
+ * against). Unparseable lines are skipped.
+ */
+export function parseEdgeStackFrames(stack: string): EdgeExceptionFrame[] {
+  const frames: EdgeExceptionFrame[] = []
+  for (const line of stack.split("\n")) {
+    const match = line.match(STACK_FRAME_PATTERN)
+    if (!match) continue
+    const [, fn, rawPath, lineno, colno] = match
+    const pathOnly = rawPath.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/\s]+/, "")
+    frames.push({
+      filename: scrub(pathOnly),
+      function: scrub(fn ?? "<anonymous>"),
+      lineno: Number(lineno),
+      colno: Number(colno),
+    })
+    if (frames.length >= 30) break
+  }
+  return frames
+}
+
+/**
+ * Build the sanitized capture payload (pure; unit-tested). Mirrors
+ * the metadata the browser SDK attaches in captureException:
+ * $exception_list entries with type/value/frames, plus the derived
+ * $exception_types/$exception_values lists — events without these
+ * are dropped by the error-tracking pipeline.
+ */
 export function buildEdgeExceptionPayload(
   error: unknown,
   functionSlug: string,
@@ -59,14 +100,27 @@ export function buildEdgeExceptionPayload(
 ): EdgeExceptionPayload {
   const rawMessage =
     error instanceof Error ? error.message : String(error ?? "Unknown error")
-  const properties: Record<string, string> = {
-    $exception_type: error instanceof Error ? error.name : "Error",
-    $exception_message: scrub(rawMessage).slice(0, 500) || "Unknown error",
+  const type = error instanceof Error ? error.name : "Error"
+  const value = scrub(rawMessage).slice(0, 500) || "Unknown error"
+  const stack =
+    error instanceof Error && typeof error.stack === "string"
+      ? error.stack
+      : undefined
+  // Parse before scrubbing: scrub's URL collapse would eat the
+  // :line:col coordinates the parser needs. Per-field scrubbing
+  // happens inside the parser.
+  const frames = stack ? parseEdgeStackFrames(stack) : []
+  const properties: Record<string, unknown> = {
+    $exception_type: type,
+    $exception_message: value,
+    $exception_types: [type],
+    $exception_values: [value],
+    $exception_list: [{ type, value, stack_trace: { frames } }],
     source: "edge",
     edge_function: functionSlug,
   }
-  if (error instanceof Error && typeof error.stack === "string") {
-    properties.$exception_stack_trace = scrub(error.stack).slice(0, 8000)
+  if (stack) {
+    properties.$exception_stack_trace = scrub(stack).slice(0, 8000)
   }
   if (release) properties.release = release
   return { event: "$exception", distinct_id: isolateDistinctId, properties }
@@ -100,10 +154,7 @@ export async function captureEdgeException(
     if (!token) return
     const host =
       Deno.env.get("POSTHOG_HOST")?.trim() || "https://us.i.posthog.com"
-    const release =
-      Deno.env.get("POSTHOG_RELEASE")?.trim() ||
-      Deno.env.get("SENTRY_RELEASE")?.trim() ||
-      undefined
+    const release = Deno.env.get("POSTHOG_RELEASE")?.trim() || undefined
     const payload = buildEdgeExceptionPayload(
       error,
       request ? edgeFunctionSlug(request) : "unknown",

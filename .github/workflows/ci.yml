@@ -47,9 +47,26 @@ jobs:
           deno-version: "2.9.8"
       - name: Typecheck Edge Functions
         working-directory: supabase/functions
-        run: deno check _shared/clinic-edge.ts _shared/google-calendar.ts _shared/r2.ts submit-access-request/index.ts clinic-invitations/index.ts google-calendar/index.ts patient-files-r2/index.ts
+        run: deno check _shared/clinic-edge.ts _shared/google-calendar.ts _shared/r2.ts _shared/sentry.ts submit-access-request/index.ts clinic-invitations/index.ts google-calendar/index.ts patient-files-r2/index.ts sentry-tunnel/index.ts
       - name: Backend architecture check
         run: node scripts/check-backend-arch.mjs
       - name: Unit test shared edge helpers
         working-directory: supabase/functions
         run: deno task test
+
+  e2e-webkit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+      - name: Start isolated local Supabase stack
+        run: supabase start
+      - name: Install WebKit browser
+        run: npx playwright install webkit --with-deps
+      - name: WebKit upload file-chooser regression spec
+        run: npx playwright test tests/e2e/upload-filechooser.spec.ts --project=webkit

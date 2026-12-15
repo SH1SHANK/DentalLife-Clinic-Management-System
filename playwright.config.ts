@@ -41,6 +41,12 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    // WebKit (Desktop Safari) guards the file-chooser activation path:
+    // Chromium cannot reproduce Safari's picker-cancellation behaviour.
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+    },
   ],
   webServer: {
     command: "npm run build:test && npm run preview:test -- --port 5173 --strictPort",

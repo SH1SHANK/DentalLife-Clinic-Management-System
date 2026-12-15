@@ -205,7 +205,11 @@ Transport: browser payloads go through the Supabase-origin
 `posthog-tunnel` (token-validated, ingestion-path allowlist,
 1 MiB cap, nothing logged) because client blockers drop direct
 ingestion POSTs (verified `ERR_BLOCKED_BY_CLIENT`). No CSP host
-allowance is needed for ingestion.
+allowance is needed for ingestion. One observed blocker pattern
+also drops the SDK's canonical `/i/v0/e/` path at fetch level
+while `/i/v0/e` passes (upstream accepts both), so the client
+installs a narrowly scoped fetch rewrite for tunnel ingestion
+URLs only (`rewritePosthogTunnelUrl`).
 
 Source maps: production builds emit maps, then
 `hog error-tracking process dist/assets --delete-after

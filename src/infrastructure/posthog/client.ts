@@ -55,6 +55,37 @@ function superProperties(): Record<string, string> {
   }
 }
 
+/**
+ * Client blockers (verified in the development browser) drop the
+ * SDK's canonical ingestion path `/i/v0/e/` at fetch level, while
+ * the same endpoint without the trailing slash passes. Upstream
+ * accepts both forms. Rewrite only our tunnel's ingestion URL —
+ * every other request is untouched. Installed once, before init,
+ * because the SDK resolves window.fetch at send time.
+ */
+export function rewritePosthogTunnelUrl(url: string): string {
+  return url.includes("/functions/v1/posthog-tunnel/i/v0/e/")
+    ? url.replace("/i/v0/e/", "/i/v0/e")
+    : url
+}
+
+let fetchRewriteInstalled = false
+
+function installFetchUrlRewrite(): void {
+  if (fetchRewriteInstalled || typeof window === "undefined") return
+  fetchRewriteInstalled = true
+  const originalFetch = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof input === "string") {
+      return originalFetch(rewritePosthogTunnelUrl(input), init)
+    }
+    if (input instanceof URL) {
+      return originalFetch(rewritePosthogTunnelUrl(input.href), init)
+    }
+    return originalFetch(input, init)
+  }
+}
+
 function ensureClient(): Promise<PostHogInterface | null> {
   if (client) return Promise.resolve(client)
   if (readyPromise) return readyPromise
@@ -70,6 +101,7 @@ function ensureClient(): Promise<PostHogInterface | null> {
       return null
     }
     initAttempted = true
+    installFetchUrlRewrite()
     try {
       const posthog = (await import("posthog-js")).default
       posthog.init(key, {

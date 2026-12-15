@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { sanitizeTelemetryProperties } from "./events.ts"
+import { rewritePosthogTunnelUrl } from "./client.ts"
 import {
   normalizeTelemetryRoute,
   telemetryDeviceCategory,
@@ -45,6 +46,28 @@ describe("sanitizeTelemetryProperties", () => {
         source: long,
       } as Record<string, unknown>),
     ).toEqual({})
+  })
+})
+
+describe("rewritePosthogTunnelUrl", () => {
+  it("rewrites only the tunnel ingestion path with trailing slash", () => {
+    expect(
+      rewritePosthogTunnelUrl(
+        "https://ivux.supabase.co/functions/v1/posthog-tunnel/i/v0/e/?retry_count=1",
+      ),
+    ).toBe(
+      "https://ivux.supabase.co/functions/v1/posthog-tunnel/i/v0/e?retry_count=1",
+    )
+    expect(
+      rewritePosthogTunnelUrl(
+        "https://ivux.supabase.co/functions/v1/posthog-tunnel/flags/?v=4",
+      ),
+    ).toBe(
+      "https://ivux.supabase.co/functions/v1/posthog-tunnel/flags/?v=4",
+    )
+    expect(
+      rewritePosthogTunnelUrl("https://us.i.posthog.com/i/v0/e/"),
+    ).toBe("https://us.i.posthog.com/i/v0/e/")
   })
 })
 

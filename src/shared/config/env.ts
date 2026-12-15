@@ -34,3 +34,21 @@ export const sentryConfig = {
   // build time, so events group by deploy without extra configuration.
   release: sentryRelease || appBuildId || undefined,
 }
+
+const posthogKey =
+  typeof import.meta.env?.VITE_POSTHOG_KEY === "string"
+    ? import.meta.env.VITE_POSTHOG_KEY.trim()
+    : undefined
+const posthogHost =
+  typeof import.meta.env?.VITE_POSTHOG_HOST === "string"
+    ? import.meta.env.VITE_POSTHOG_HOST.trim()
+    : undefined
+
+export const posthogConfig = {
+  // Public project token (phc_) — safe to ship in the bundle; the
+  // app must run identically when it is unset (telemetry no-ops).
+  key: posthogKey || undefined,
+  host: posthogHost || "https://us.i.posthog.com",
+  // Same release identity as Sentry (explicit release wins, else build id).
+  release: sentryRelease || appBuildId || undefined,
+}

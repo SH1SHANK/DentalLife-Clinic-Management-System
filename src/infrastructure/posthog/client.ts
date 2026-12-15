@@ -1,0 +1,213 @@
+import type { PostHogInterface } from "posthog-js"
+import { posthogConfig } from "../../shared/config/env.ts"
+import {
+  sanitizeTelemetryProperties,
+  type TelemetryEventMap,
+  type TelemetryEventName,
+} from "./events.ts"
+import {
+  normalizeTelemetryRoute,
+  telemetryDeviceCategory,
+} from "./route-context.ts"
+
+/**
+ * PostHog browser telemetry (foundation). Loaded lazily via dynamic
+ * import so posthog-js stays out of the entry chunk; initialized at
+ * most once (single-flight promise, StrictMode-safe). No-op when
+ * VITE_POSTHOG_KEY is unset — production silently, development with
+ * a loud console error so a missing key is never mistaken for
+ * working telemetry.
+ *
+ * Privacy posture (docs/POSTHOG.md), enforced here in code:
+ * - Anonymous only: `identify()` is never called, person profiles
+ *   are disabled (`person_profiles: "never"`), persistence is
+ *   memory-only (no telemetry id ever touches browser storage).
+ *   In a single-clinic cohort of a handful of staff, a stable user
+ *   id would be effectively identifying, so none is sent — not
+ *   even a hash of one.
+ * - No automatic collection: autocapture, pageviews, pageleave,
+ *   exception autocapture, session recording, surveys and rageclick
+ *   are all off in SDK config, matching the project-level opt-outs.
+ * - Every manual capture passes the event registry sanitizer plus
+ *   trusted context (normalized route template, coarse device
+ *   category) — callers cannot add arbitrary properties.
+ * - `before_send` is defense in depth: it strips URL/referrer
+ *   properties the SDK attaches automatically and normalizes
+ *   `$pathname` to a route template.
+ * - Failures are swallowed (development warns): telemetry must
+ *   never break or stall clinical work.
+ */
+
+let client: PostHogInterface | null = null
+let readyPromise: Promise<PostHogInterface | null> | null = null
+let initAttempted = false
+
+function superProperties(): Record<string, string> {
+  return {
+    environment:
+      import.meta.env.MODE === "production" ? "production" : "development",
+    release: posthogConfig.release ?? "unknown",
+  }
+}
+
+function ensureClient(): Promise<PostHogInterface | null> {
+  if (client) return Promise.resolve(client)
+  if (readyPromise) return readyPromise
+  readyPromise = (async (): Promise<PostHogInterface | null> => {
+    if (initAttempted || import.meta.env.MODE === "test") return null
+    const key = posthogConfig.key
+    if (!key) {
+      if (import.meta.env.DEV) {
+        console.error(
+          "VITE_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_KEY is configured",
+        )
+      }
+      return null
+    }
+    initAttempted = true
+    try {
+      const posthog = (await import("posthog-js")).default
+      posthog.init(key, {
+        api_host: posthogConfig.host,
+        autocapture: false,
+        capture_pageview: false,
+        capture_pageleave: false,
+        capture_exceptions: false,
+        disable_session_recording: true,
+        disable_surveys: true,
+        rageclick: false,
+        person_profiles: "never",
+        persistence: "memory",
+        before_send: (event) => {
+          if (!event) return event
+          const properties = event.properties
+          // URL/referrer-bearing properties the SDK attaches
+          // automatically: raw paths can contain patient ids on
+          // deep links, so strip or normalize every one of them.
+          delete properties.$current_url
+          delete properties.$initial_current_url
+          delete properties.$session_entry_url
+          delete properties.$referrer
+          delete properties.$initial_referrer
+          delete properties.$session_entry_referrer
+          delete properties.$raw_user_agent
+          for (const key of Object.keys(properties)) {
+            if (key.startsWith("$geoip_")) delete properties[key]
+          }
+          if (typeof properties.$pathname === "string") {
+            properties.$pathname = normalizeTelemetryRoute(properties.$pathname)
+          }
+          if (typeof properties.$session_entry_pathname === "string") {
+            properties.$session_entry_pathname = normalizeTelemetryRoute(
+              properties.$session_entry_pathname,
+            )
+          }
+          return event
+        },
+      })
+      posthog.register(superProperties())
+      client = posthog
+      if (import.meta.env.DEV) {
+        // Development-only transmission proof for the foundation
+        // verification; production builds never auto-fire this.
+        void captureTelemetry("foundation_synthetic_check", {
+          source: "phase1-verification",
+        })
+      }
+      return client
+    } catch (error) {
+      if (import.meta.env.DEV) {
+        console.warn("[telemetry] PostHog initialization failed", error)
+      }
+      return null
+    }
+  })()
+  return readyPromise
+}
+
+/** Start telemetry initialization (deferred by the caller if desired). */
+export function initTelemetry(): void {
+  void ensureClient()
+}
+
+/**
+ * Capture an approved event through the registry sanitizer. Resolves
+ * only after the lazy client is ready; silently no-ops when
+ * telemetry is unconfigured or unavailable.
+ */
+export async function captureTelemetry<E extends TelemetryEventName>(
+  event: E,
+  props: TelemetryEventMap[E],
+): Promise<void> {
+  try {
+    const posthog = await ensureClient()
+    if (!posthog) return
+    const clean = sanitizeTelemetryProperties(
+      event,
+      props as unknown as Record<string, unknown>,
+    )
+    posthog.capture(event, {
+      ...clean,
+      route_template:
+        typeof window === "undefined"
+          ? "/"
+          : normalizeTelemetryRoute(window.location.pathname),
+      device_category: telemetryDeviceCategory(),
+    })
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      console.warn("[telemetry] capture failed", error)
+    }
+  }
+}
+
+export type TelemetryErrorSource = "appointments" | "files" | "global"
+
+/**
+ * Manual exception capture into PostHog (secondary to Sentry, which
+ * remains the primary error pipeline). Automatic exception capture
+ * stays off; callers opt in per call site with an approved source
+ * tag. Error message/stack are PostHog's own capture fields — pass
+ * only errors already known to be free of clinical payloads.
+ */
+export async function captureTelemetryError(
+  error: unknown,
+  source: TelemetryErrorSource,
+): Promise<void> {
+  try {
+    const posthog = await ensureClient()
+    if (!posthog) return
+    const normalized =
+      error instanceof Error ? error : new Error(String(error))
+    posthog.captureException(normalized, { source })
+  } catch (parseError) {
+    if (import.meta.env.DEV) {
+      console.warn("[telemetry] exception capture failed", parseError)
+    }
+  }
+}
+
+/**
+ * Rotate the anonymous telemetry identity and drop registered
+ * context. Call on sign-out, account switch and deactivation so no
+ * prior-user context can carry across identities. Safe to call
+ * before init or when telemetry is disabled.
+ */
+export async function resetTelemetryIdentity(): Promise<void> {
+  try {
+    const posthog = client ?? (readyPromise ? await readyPromise : null)
+    if (!posthog) return
+    posthog.reset()
+    posthog.register(superProperties())
+  } catch {
+    // Telemetry reset must never surface an error to the app.
+  }
+}
+
+/** No feature flags are approved in Phase 1; this always returns false. */
+export type TelemetryFlagKey = never
+
+export function isTelemetryFlagEnabled(_key: TelemetryFlagKey): boolean {
+  void _key
+  return false
+}

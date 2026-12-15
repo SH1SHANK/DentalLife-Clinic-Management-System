@@ -65,7 +65,7 @@ function pwaPlugin(): Plugin[] {
         'favicons/*',
         'brand-assets/*',
       ],
-      globIgnores: ['assets/jszip.min-*.js', 'assets/zxcvbn-*.js'],
+      globIgnores: ['assets/jszip.min-*.js', 'assets/zxcvbn-*.js', 'assets/posthog-sdk-*.js'],
       maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
     },
     includeAssets: ['favicon.svg', 'favicons/*.png'],
@@ -164,6 +164,11 @@ export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
               // excluded from the PWA precache below (password creation is
               // always an online flow, so precaching buys nothing).
               { name: "zxcvbn", test: /@zxcvbn-ts[\\/]/ },
+              // PostHog SDK (~350KB): lazy telemetry, dynamically imported
+              // from the infrastructure bootstrap and excluded from the
+              // PWA precache below (analytics is never needed offline;
+              // the small wrapper chunk stays precached like Sentry's).
+              { name: "posthog-sdk", test: /node_modules[\\/]posthog-js[\\/]/ },
             ],
           },
         },

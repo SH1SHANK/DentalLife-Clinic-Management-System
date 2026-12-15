@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from "react"
 import { MotionConfig } from "motion/react"
 import { RouterProvider } from "react-router/dom"
-import { AuthProvider } from "@/features/auth"
+import { AuthProvider, AuthTelemetryBridge } from "@/features/auth"
 import { ErrorBoundary } from "./ErrorBoundary"
 import { router } from "./router"
 import { initPwa } from "@/shared/pwa/register"
@@ -25,6 +25,7 @@ export function App() {
     <MotionConfig reducedMotion={prefs.motion === "reduced" ? "always" : prefs.motion === "full" ? "never" : "user"}>
       <ErrorBoundary>
         <AuthProvider>
+          <AuthTelemetryBridge />
           <QueryProvider>
             <RouterProvider router={router} />
             <Suspense fallback={null}>

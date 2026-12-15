@@ -53,3 +53,13 @@ if (sentryConfig.dsn && import.meta.env.MODE !== "test") {
     .then((m) => m.initSentry(supabase))
     .catch(() => undefined)
 }
+
+// PostHog telemetry follows the same lazy bootstrap path (privacy
+// contract in infrastructure/posthog/client.ts). Unlike Sentry it
+// runs even with no key configured so development builds surface
+// the missing-key error loudly; production no-ops silently.
+if (import.meta.env.MODE !== "test") {
+  void import("../posthog/index.ts")
+    .then((m) => m.initTelemetry())
+    .catch(() => undefined)
+}

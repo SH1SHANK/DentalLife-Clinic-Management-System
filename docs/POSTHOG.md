@@ -110,11 +110,76 @@ below.
 8. Graceful degradation: any PostHog failure must be invisible to
    clinical workflows (fire-and-forget, never awaited).
 
+## Phase 1 foundation (implemented, branch `chore/posthog-phase0`)
+
+SDK: `posthog-js` ^1.461.0, installed via npm. No product event
+catalogue yet — one development-only synthetic check event exists
+solely to prove transmission.
+
+Implementation (`src/infrastructure/posthog/`):
+
+- `client.ts` — lazy single-flight init (dynamic import, triggered
+  from the Supabase client bootstrap exactly like Sentry, so
+  app-layer files never import infrastructure). Missing
+  `VITE_POSTHOG_KEY`: production no-op, development console error.
+  SDK config disables autocapture, pageviews, pageleave, rageclick,
+  exception autocapture, session recording and surveys;
+  `person_profiles: "never"`, `persistence: "memory"` (the anonymous
+  id never touches browser storage and rotates per session).
+  Identity is deliberately anonymous: `identify()` is never called
+  and no user-derived id (hashed or otherwise) is sent — in a
+  single-clinic cohort a stable id would be effectively identifying.
+  Role is likewise not sent in Phase 1 (the single super-admin role
+  would identify a person by itself).
+- `events.ts` — typed event registry + allowlist sanitizer.
+  Unapproved keys and invalid values are dropped before capture.
+- `route-context.ts` — route-template normalization (record ids,
+  OP numbers and unknown segments collapse; query/hash stripped)
+  and coarse device category. No user-agent parsing.
+- `client.ts` `before_send` — defense in depth: strips
+  `$current_url`, session-entry/referrer URL properties and
+  `$raw_user_agent`, normalizes `$pathname` /
+  `$session_entry_pathname` to route templates.
+- `captureTelemetryError()` — manual, opt-in exception capture
+  (secondary to Sentry; automatic capture stays off).
+- `isTelemetryFlagEnabled()` — typed stub, always false (no flags
+  approved yet).
+- Identity reset: `AuthTelemetryBridge` (auth feature, exported via
+  its public index) rotates the anonymous identity on sign-out,
+  deactivation/blocked, and account switch. Same-user suspension
+  resume does not reset.
+- CSP: `https://us.i.posthog.com` added to `connect-src` only
+  (SDK is bundled; no external scripts). No reverse proxy this
+  phase (assess later on value/privacy grounds).
+- Bundle: entry chunk unchanged in practice (68,830 → 68,963 B);
+  SDK lands in a named lazy `posthog-sdk` chunk (348,705 B)
+  **excluded from the PWA precache** (analytics is never needed
+  offline); the 3.9 kB wrapper chunk stays precached like Sentry's.
+
+Verified live (dev server + Ardia + HogQL read-back, 2026-12-15):
+`foundation_synthetic_check` transmitted and ingested with
+allowlisted properties only (`source`, `environment=development`,
+`release=<build id>`, normalized `route_template`/`$pathname` —
+a `/patients/<uuid>` deep link recorded `/patients/:id`), no
+`$current_url`/referrer/user-agent, `$is_identified=false`,
+recording disabled, fresh anonymous distinct id per session.
+Residual: PostHog server-enriches `$geoip_*` city/region fields
+from the client IP at ingestion (raw IP itself is dropped via
+`anonymize_ips`); no project setting disables GeoIP enrichment —
+accepted and documented here.
+
+Deviations from the upstream instrumentation skill defaults, per
+the Phase 1 privacy spec: no `identify()` on login, no reverse
+proxy, no event catalogue beyond the synthetic check.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,
   and approve its OAuth prompt on first connect (project 819325).
-- Nothing else: CLI auth, config, skills, MCP registration and
-  project privacy settings are complete. Phase 1 (SDK install +
-  instrumentation) must not start until the privacy review above is
-  signed off.
+- At the next production deploy, set the Pages env var
+  `VITE_POSTHOG_KEY` (public project token) — without it the SDK
+  stays inert in production by design. `VITE_POSTHOG_HOST` defaults
+  to `https://us.i.posthog.com` and needs no override.
+- Phase 1 foundation is complete on `chore/posthog-phase0`; merging
+  and deploying it is a separate authorization. The full product
+  event catalogue remains gated on the privacy review above.

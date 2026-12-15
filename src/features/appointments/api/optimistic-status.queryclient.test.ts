@@ -14,6 +14,7 @@ function appt(id: string, status: NormalizedAppointment["status"]): NormalizedAp
     patient_name: "Test",
     patient_op: "OP-1",
     patient_email: null,
+    visit_id: null,
     start_at: "2026-12-12T09:00:00+05:30",
     end_at: "2026-12-12T09:30:00+05:30",
     reason: null,

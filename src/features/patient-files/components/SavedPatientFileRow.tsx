@@ -16,7 +16,7 @@ import {
 function Thumbnail({ fileId }: { fileId: string }) {
   const { url } = useFilePreview(fileId)
   return url
-    ? <img src={url} alt="" className="size-full object-cover" />
+    ? <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
     : <ImageIcon className="size-5 text-muted-foreground" aria-hidden="true" />
 }
 

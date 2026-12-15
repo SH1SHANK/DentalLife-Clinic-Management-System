@@ -16,7 +16,7 @@ import { useShellHeader } from "@/shared/ui/shell"
 import { useAuth } from "@/features/auth"
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/primitives/alert"
 import { AlertCircle } from "lucide-react"
-import { getTodayInKolkata } from "@/shared/lib/date"
+import { getTodayInKolkata , currentDate} from "@/shared/lib/date"
 import { useQuery } from "@tanstack/react-query"
 import { loadDashboardSnapshot } from "@/features/dashboard/api/dashboard"
 import { dashboardKeys, dashboardPolicy } from "@/features/dashboard/api/query-keys"
@@ -102,12 +102,29 @@ const ENTRANCE =
  * beside recent patients. All derived state comes from the pure model in
  * `model/today.ts`; this page only orchestrates data and dialogs.
  */
+/**
+ * Render-prop minute clock: only greeting/next-up derivations tick
+ * every minute; the rest of the page (static sections keyed off the
+ * snapshot) does not re-render on the minute boundary.
+ */
+function MinuteTick({ children }: { children: (now: Date) => React.ReactNode }) {
+  const now = useMinuteClock()
+  return <>{children(now)}</>
+}
+
 export function DashboardPage() {
   const { can, state: authState } = useAuth()
   const { settings: clinicSettings } = useClinicSettings()
   const canManagePatients = can("patients.manage")
   const canBookAppointments = can("appointments.view")
-  const now = useMinuteClock()
+  const [todayKey, setTodayKey] = React.useState(() => getTodayInKolkata(new Date()))
+  React.useEffect(() => {
+    const id = window.setInterval(() => {
+      const k = getTodayInKolkata(new Date())
+      setTodayKey((prev) => (prev !== k ? k : prev))
+    }, 30_000)
+    return () => window.clearInterval(id)
+  }, [])
 
   const [consultationAppt, setConsultationAppt] =
     React.useState<NormalizedAppointment | null>(null)
@@ -187,7 +204,6 @@ export function DashboardPage() {
 
   // Clinic-local midnight rollover (including after the tab was hidden):
   // refresh the date-scoped snapshot and recompute the greeting/schedule.
-  const todayKey = getTodayInKolkata(now)
   const prevTodayKeyRef = React.useRef(todayKey)
   React.useEffect(() => {
     if (prevTodayKeyRef.current !== todayKey) {
@@ -199,18 +215,20 @@ export function DashboardPage() {
   const headerConfig = React.useMemo(() => ({ title: "Today" }), [])
   useShellHeader(headerConfig)
 
-  const derived = React.useMemo(
-    () =>
-      snapshot
-        ? deriveToday({
-            now,
-            today: snapshot.today,
-            upcomingWeek: snapshot.upcomingWeek,
-            visitAppointmentIds: snapshot.visitAppointmentIds,
-          })
-        : null,
-    [snapshot, now],
-  )
+  const derivedFor = (n: Date) =>
+    snapshot
+      ? deriveToday({
+          now: n,
+          today: snapshot.today,
+          upcomingWeek: snapshot.upcomingWeek,
+          visitAppointmentIds: snapshot.visitAppointmentIds,
+        })
+      : null
+  // Day-level sections derive from the snapshot alone (render-time
+  // `now`); minute-fresh greeting/next-up derivations run inside
+  // MinuteTick below via derivedFor(tickNow).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const derived = React.useMemo(() => derivedFor(currentDate()), [snapshot])
 
   const consultationPatient = (appt: NormalizedAppointment): ConsultationPatient => ({
     id: appt.patient_id,
@@ -224,7 +242,7 @@ export function DashboardPage() {
   const openNewAppointment = () => {
     setFollowUpPatient(null)
     setEditingAppt(null)
-    setDialogDate(getTodayInKolkata(now))
+    setDialogDate(getTodayInKolkata(new Date()))
     setDialogTime(undefined)
     setBookOpen(true)
   }
@@ -242,7 +260,7 @@ export function DashboardPage() {
     setDetailsAppt(null)
     setFollowUpPatient(consultationPatient(appt))
     setEditingAppt(null)
-    setDialogDate(getTodayInKolkata(now))
+    setDialogDate(getTodayInKolkata(new Date()))
     setDialogTime(undefined)
     setBookOpen(true)
   }
@@ -250,7 +268,7 @@ export function DashboardPage() {
   const openFollowUpBooking = (patient: ConsultationPatient) => {
     setEditingAppt(null)
     setFollowUpPatient(patient)
-    setDialogDate(getTodayInKolkata(now))
+    setDialogDate(getTodayInKolkata(new Date()))
     setDialogTime(undefined)
     setBookOpen(true)
   }
@@ -354,9 +372,11 @@ export function DashboardPage() {
     <div className="@container">
       <div className="flex w-full flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 @lg:gap-5">
         <div className="flex flex-col gap-3.5">
+        <MinuteTick>
+          {(tickNow) => (
         <DashboardGreeting
-          derived={derived}
-          now={now}
+          derived={derivedFor(tickNow) ?? derived}
+          now={tickNow}
           userId={userId}
           fullName={fullName}
           designation={designation}
@@ -369,6 +389,8 @@ export function DashboardPage() {
           onRefresh={load}
           className={cn(ENTRANCE)}
         />
+          )}
+        </MinuteTick>
 
         <ClinicalQuickActions
           showNewPatient={canManagePatients}
@@ -408,8 +430,10 @@ export function DashboardPage() {
             */}
             <div className="flex flex-col gap-4 @lg:grid @lg:grid-cols-[13fr_7fr] @lg:gap-5">
               <div className="contents @lg:flex @lg:min-w-0 @lg:flex-col @lg:gap-5">
+                <MinuteTick>
+                  {(tickNow) => (
                 <NextUpTimeline
-                  derived={derived}
+                  derived={derivedFor(tickNow) ?? derived}
                   canManagePatients={canManagePatients}
                   canBookAppointments={canBookAppointments}
                   onViewDetails={setDetailsAppt}
@@ -421,6 +445,8 @@ export function DashboardPage() {
                   onNewAppointment={openNewAppointment}
                   className={cn(ENTRANCE, "[animation-delay:80ms] order-1")}
                 />
+                  )}
+                </MinuteTick>
                 {/* When Next Up already features the only future
                     appointment, its compact agenda footer replaces this
                     card entirely; the card returns when more exist. */}

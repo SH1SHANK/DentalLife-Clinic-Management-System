@@ -41,7 +41,6 @@ import {
 import { AppointmentResolveDialog } from "@/features/appointments/components/AppointmentResolveDialog"
 import {
   ClinicalVisitDialog,
-  loadVisitAppointmentIds,
   type ConsultationPatient,
 } from "@/features/clinical-records"
 import {
@@ -539,6 +538,7 @@ export function CalendarPage() {
     React.useState<AppointmentPatientOption | null>(null)
   const [savingStatus, setSavingStatus] = React.useState(false)
   const [retryingInvitation, setRetryingInvitation] = React.useState(false)
+  const [retryingFailed, setRetryingFailed] = React.useState(false)
   const [search, setSearch] = React.useState("")
   const [hiddenStatuses, setHiddenStatuses] = React.useState<Set<string>>(
     () => new Set(),
@@ -615,18 +615,26 @@ export function CalendarPage() {
   // latest invitation status after a retry or refresh.
   const selectedAppointment =
     appointments.find((appointment) => appointment.id === selectedAppointmentId) ?? null
-  // Which visible appointments already have a linked visit (one bounded
-  // query for the whole range; drives View visit vs Record visit).
-  const visibleAppointmentIds = React.useMemo(
-    () => appointments.map((appointment) => appointment.id),
+  const failedInvites = React.useMemo(
+    () => appointments.filter((a) => a.invitation_status === "failed"),
     [appointments],
   )
-  const visitIdsQuery = useQuery({
-    queryKey: ["calendar-visit-appointment-ids", identity, visibleAppointmentIds.join(",")] as const,
-    queryFn: () => loadVisitAppointmentIds(visibleAppointmentIds),
-    enabled: authState.status === "ready" && visibleAppointmentIds.length > 0,
-    ...appointmentsPolicy,
-  })
+  const retryFailedInvites = async () => {
+    if (retryingFailed) return
+    setRetryingFailed(true)
+    try {
+      for (const appt of failedInvites.slice(0, 10)) {
+        try {
+          await retryInvitation(appt)
+        } catch {
+          // Keep going; the banner recounts from refreshed data.
+        }
+      }
+    } finally {
+      setRetryingFailed(false)
+      fetchAppointments()
+    }
+  }
   const loading = appointmentsQuery.isPending
   const error = appointmentsQuery.isError
     ? appointmentsQuery.error instanceof Error
@@ -636,6 +644,50 @@ export function CalendarPage() {
   const fetchAppointments = React.useCallback(() => {
     void appointmentsQuery.refetch()
   }, [appointmentsQuery])
+
+  // Warm neighbouring ranges during idle time; placeholderData keeps the
+  // current range painted while the next one lands.
+  React.useEffect(() => {
+    if (authState.status !== "ready" || !isSupabaseConfigured) return
+    const rangeDays = Math.max(
+      1,
+      Math.round((Date.parse(rangeEnd) - Date.parse(rangeStart)) / 86_400_000),
+    )
+    const shift = (iso: string, days: number) =>
+      dateKey(addDays(new Date(`${iso}T00:00:00`), days))
+    const warm = (fromDays: number) => {
+      const from = shift(rangeStart, fromDays)
+      const to = shift(rangeEnd, fromDays)
+      void queryClient.prefetchQuery({
+        queryKey: appointmentsKeys.range(identity, from, to),
+        queryFn: () => listAppointmentsInRange(from, to),
+        staleTime: appointmentsPolicy.staleTime,
+      })
+    }
+    let cancelled = false
+    const run = () => {
+      if (!cancelled) {
+        warm(-rangeDays)
+        warm(rangeDays)
+      }
+    }
+    const ricWindow = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (ricWindow.requestIdleCallback && ricWindow.cancelIdleCallback) {
+      const id = ricWindow.requestIdleCallback(run, { timeout: 5000 })
+      return () => {
+        cancelled = true
+        ricWindow.cancelIdleCallback?.(id)
+      }
+    }
+    const timer = window.setTimeout(run, 2000)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [rangeStart, rangeEnd, authState.status, identity, queryClient])
 
   const miniMonthStart = format(startOfMonth(miniMonth), "yyyy-MM-dd")
   const miniMonthEnd = format(addDays(endOfMonth(miniMonth), 1), "yyyy-MM-dd")
@@ -713,7 +765,6 @@ export function CalendarPage() {
   )
   const dayCounts = React.useMemo(() => {
     const nowMs = currentEpochMs()
-    const docIds = visitIdsQuery.data
     return {
       total: selectedDayAppointments.length,
       upcoming: selectedDayAppointments.filter(
@@ -725,16 +776,13 @@ export function CalendarPage() {
       pastdue: selectedDayAppointments.filter((a) =>
         isPastDueAppointment(a, nowMs),
       ).length,
-      // Completed appointments still missing their clinical documentation.
-      // Undefined while visit linkage loads — treated as 0, never guessed.
-      noVisitRecorded:
-        docIds === undefined
-          ? 0
-          : selectedDayAppointments.filter(
-              (a) => a.status === "completed" && !docIds.includes(a.id),
-            ).length,
+      // Completed appointments still missing their clinical documentation
+      // (visit linkage is embedded in the range payload).
+      noVisitRecorded: selectedDayAppointments.filter(
+        (a) => a.status === "completed" && !a.visit_id,
+      ).length,
     }
-  }, [selectedDayAppointments, visitIdsQuery.data])
+  }, [selectedDayAppointments])
   const nextForSelectedDay = React.useMemo(() => {
     const nowMs = currentEpochMs()
     const scheduled = selectedDayAppointments
@@ -1258,6 +1306,27 @@ export function CalendarPage() {
         </div>
       )}
 
+      {failedInvites.length > 0 && (
+        <div
+          role="alert"
+          className="mx-3 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning-soft/60 px-3 py-2 text-sm text-text sm:mx-4"
+        >
+          <span>
+            {failedInvites.length} appointment{" "}
+            {failedInvites.length === 1 ? "invitation" : "invitations"}{" "}
+            couldn’t be confirmed with Google.
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={retryingFailed}
+            onClick={() => void retryFailedInvites()}
+          >
+            {retryingFailed ? "Retrying…" : "Retry invitations"}
+          </Button>
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           className={cn(
@@ -1620,7 +1689,7 @@ export function CalendarPage() {
                   onBookFollowUp={openBookFollowUp}
                   onResolve={setResolveAppt}
                   canStartVisit={canStartVisit}
-                  hasVisit={visitIdsQuery.data?.includes(selectedAppointment.id)}
+                  hasVisit={Boolean(selectedAppointment.visit_id)}
                 />
               </div>
             </aside>
@@ -1653,7 +1722,7 @@ export function CalendarPage() {
         canStartVisit={canStartVisit}
         hasVisit={
           selectedAppointment
-            ? visitIdsQuery.data?.includes(selectedAppointment.id)
+            ? Boolean(selectedAppointment.visit_id)
             : undefined
           }
         />
@@ -1697,7 +1766,7 @@ export function CalendarPage() {
           }}
           onSaved={() => {
             refreshCalendar()
-            void visitIdsQuery.refetch()
+            void appointmentsQuery.refetch()
           }}
           onBookFollowUp={openFollowUpFromConsultation}
         />

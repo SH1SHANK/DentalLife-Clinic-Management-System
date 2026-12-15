@@ -46,6 +46,7 @@ function SavedPreview({ item, zoom }: { item: SavedPreviewItem; zoom: number }) 
     <img
       src={url}
       alt={item.name}
+      decoding="async"
       onError={() => setInvalidImage(true)}
       style={{ transform: `scale(${zoom})` }}
       className="max-h-[55dvh] origin-center object-contain motion-safe:transition-transform duration-150"
@@ -116,6 +117,7 @@ export function FilePreviewDialog({
                 <img
                   src={activeItem.url}
                   alt={activeItem.name}
+                  decoding="async"
                   style={{ transform: `scale(${zoom})` }}
                   className="max-h-[55dvh] origin-center object-contain motion-safe:transition-transform duration-150"
                 />

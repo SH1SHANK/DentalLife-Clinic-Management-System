@@ -47,6 +47,7 @@ export interface CalendarApptRow {
         medical_alerts?: string | null
       }[]
     | null
+  visits?: Array<{ id: string }> | null
 }
 
 export interface NormalizedAppointment {
@@ -66,6 +67,7 @@ export interface NormalizedAppointment {
   invitation_status: InvitationStatus
   invitation_sent_at: string | null
   invitation_error: string | null
+  visit_id: string | null
   date: string
   timeLabel: string
   endLabel: string
@@ -121,7 +123,7 @@ export const supabaseAppointmentAdapter: AppointmentAdapter = {
     const { data, error } = await supabase
       .from("appointments")
       .select(
-        "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts)"
+        "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts), visits(id)"
       )
       .gte("start_at", startIso)
       .lt("start_at", endIso)
@@ -396,6 +398,7 @@ export function normalizeAppointmentRow(row: CalendarApptRow): NormalizedAppoint
     invitation_status: row.invitation_status,
     invitation_sent_at: row.invitation_sent_at,
     invitation_error: row.invitation_error,
+    visit_id: row.visits?.[0]?.id ?? null,
     date: start.date,
     timeLabel: start.timeLabel,
     endLabel: end.timeLabel,
@@ -422,7 +425,7 @@ export async function listAppointmentsForPatient(
   const { data, error } = await supabase
     .from("appointments")
     .select(
-      "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts)",
+      "id, updated_at, patient_id, start_at, end_at, status, reason, notes, invitation_status, invitation_sent_at, invitation_error, patients(full_name, op_number, email, phone, medical_alerts), visits(id)",
     )
     .eq("patient_id", patientId)
     .order("start_at", { ascending: false })

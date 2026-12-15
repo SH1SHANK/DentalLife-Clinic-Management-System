@@ -293,7 +293,7 @@ function AppointmentPill({
       onClick={onClick}
       aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${status.label}`}
       className={cn(
-        "flex min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-1.5 py-1 text-left shadow-elev-1 transition-all duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0",
+        "flex min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-1.5 py-1 text-left shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0",
         status.tone,
       )}
       style={{
@@ -308,6 +308,16 @@ function AppointmentPill({
         {appointment.timeLabel.replace(/^0/, "")}
         {appointment.reason ? ` · ${appointment.reason}` : ""}
       </span>
+      {appointment.invitation_status === "failed" && (
+        <span className="w-full truncate text-[10px] font-semibold text-warning">
+          Invite failed
+        </span>
+      )}
+      {appointment.invitation_status === "pending" && (
+        <span className="w-full truncate text-[10px] text-text-muted">
+          Invite pending
+        </span>
+      )}
     </button>
   )
 }
@@ -498,7 +508,7 @@ export function TimeGrid({
                   ))}
                   {showNow && (
                     <div
-                      aria-label="Current time"
+                      aria-hidden="true"
                       className="pointer-events-none absolute left-0 right-0 z-[5] border-t-2 border-primary"
                       style={{
                         top:
@@ -525,7 +535,7 @@ export function TimeGrid({
                           onClick={() => onSelect(appointment)}
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
-                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-all duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0",
+                            "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0",
                             status.tone,
                             appointment.id === selectedAppointmentId &&
                               "ring-2 ring-primary ring-offset-1",
@@ -546,6 +556,11 @@ export function TimeGrid({
                               style={{ backgroundColor: status.fg }}
                             />
                             <span className="truncate">{appointment.patient_name}</span>
+                            {appointment.invitation_status === "failed" && (
+                              <span className="shrink-0 text-[10px] font-semibold text-warning">
+                                Invite failed
+                              </span>
+                            )}
                           </span>
                           {height >= 30 && (
                             <span className="w-full tabular-nums opacity-80 line-clamp-2">

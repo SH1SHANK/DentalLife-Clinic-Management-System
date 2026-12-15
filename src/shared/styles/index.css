@@ -14,8 +14,8 @@
 
 @theme static {
   /* ---------- Typography ---------- */
-  --font-heading: "Outfit Variable", "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Outfit Variable", "Outfit", "Noto Sans Tamil", "Tamil Sangam MN", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope Variable", "Manrope", "Noto Sans Tamil", "Tamil Sangam MN", ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-body);
 
   /* ---------- Brand: primary — Tremor blue ramp (Phase 12.2: Tremor
@@ -94,7 +94,7 @@
 
   /* ---------- Text & borders (Tremor gray ramp) ---------- */
   --color-text: #111827; /* gray-900 */
-  --color-text-muted: #6b7280; /* gray-500 */
+  --color-text-muted: #5f6b7a; /* gray-500 darkened: AA contrast on secondary surfaces */
   --color-outline: #9ca3af; /* gray-400 */
   --color-outline-light: #e5e7eb; /* gray-200 */
 
@@ -448,12 +448,14 @@
   --color-text-muted: #9aa3b2;
   --color-outline: #8f97a6;
   --color-outline-light: #272b33;
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-primary-active: #1e40af;
+  /* Dark primary is lightened so text/links on dark surfaces meet AA
+     (axe-verified); on-primary flips to dark navy text to match. */
+  --color-primary: #6ea8fe;
+  --color-primary-hover: #7fb0ff;
+  --color-primary-active: #5b9dff;
   --color-primary-raw: #60a5fa;
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  --color-on-primary: #ffffff;
+  --color-on-primary: #0a1020;
   --color-success-soft: rgb(16 185 129 / 0.14);
   --color-success-text: #6ee7b7;
   --color-warning-soft: rgb(245 158 11 / 0.14);
@@ -628,6 +630,22 @@ html[data-motion="reduced"] *::after {
   font-size: var(--pf-text-base);
   line-height: 1.45;
   color: var(--pf-fg);
+}
+
+/* Dark form scope mirrors the global dark primary scale — without it,
+   the light-only values above put dark on-primary text on the old
+   blue (3.66:1) and active-tab text below AA (axe-verified). */
+.dark .patient-form-scope {
+  --color-primary: #6ea8fe;
+  --color-primary-hover: #7fb0ff;
+  --color-primary-raw: #6ea8fe;
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  --color-primary-foreground: #0a1020;
+  --pf-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  --shell-accent: var(--color-primary);
+  --shell-accent-soft: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  --shell-accent-foreground: #0a1020;
+  --shell-ring: var(--color-primary);
 }
 
 

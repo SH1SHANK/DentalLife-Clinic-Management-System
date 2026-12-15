@@ -10,8 +10,14 @@ team.
 | --- | --- | --- |
 | Weekly | App availability + Edge errors | Open the production site; `supabase logs --service edge --level error --remote` (expect zero); glance at GitHub Actions runs |
 | Monthly | Dependency & advisor review | `npm audit --omit=dev`; Supabase advisors (security/performance); bump patch dependencies only, re-run `npm run verify` |
+| Quarterly | Restore drill | Restore the latest available Supabase backup/PITR point into an *isolated* project (never over production), verify row counts and one patient file's download round-trip, then record the date and result in the drill log below |
+| Quarterly | Google token rotation test | Mint a fresh refresh token (consent with `prompt=consent`), replace `GOOGLE_REFRESH_TOKEN`, confirm Administration → System details shows Connected, and send one test invitation from an appointment |
 | Quarterly | Super Admin recovery drill | Follow the break-glass checklist in [SECURITY.md](../SECURITY.md): confirm dashboard access, passkey list, and password-reset delivery on a non-production identity |
 | Per release | Full gates + live verification | [Release procedure](../RELEASE_PROCEDURE.md) end to end |
+
+## Drill log
+
+- 2026-12-15 — Restore drill: **not yet performed** (known residual risk, see `PRODUCTION_READINESS.md`). Google token rotation: not yet performed.
 
 ## Branch and release model
 

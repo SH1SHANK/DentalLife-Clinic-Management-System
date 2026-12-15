@@ -54,7 +54,8 @@ import {
   loadPatientFiles,
   previewIndexForSaved,
 } from "@/features/patient-files"
-import { listPatientTreatments, listTreatmentSessions, type TreatmentSessionRow } from "@/features/treatments"
+import { listPatientTreatments } from "@/features/treatments"
+import { hasTamilScript } from "@/shared/lib/text"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import {
   formatDateIN,
@@ -233,10 +234,12 @@ function VisitEntry({
   visit,
   amendments,
   defaultOpen = false,
+  onHistoryOpen,
 }: {
   visit: VisitRecord
   amendments: VisitRevision[]
   defaultOpen?: boolean
+  onHistoryOpen?: () => void
 }) {
   const [open, setOpen] = React.useState(defaultOpen)
   const headline = visit.diagnosis || visit.chief_complaint || "Clinical visit"
@@ -260,13 +263,16 @@ function VisitEntry({
         }`}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="font-heading text-base font-semibold tracking-[-0.015em]">{headline}</h3>
+        <h3 className="font-heading text-base font-semibold tracking-[-0.015em]" lang={hasTamilScript(headline) ? "ta" : undefined}>{headline}</h3>
         {visit.finalized_at && <Badge variant="completed">Finalized</Badge>}
         {visit.amended_at && <Badge variant="checked-in">Amended</Badge>}
         {(visible.length > 0 || amendments.length > 0) && (
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => {
+              if (!open) onHistoryOpen?.()
+              setOpen((v) => !v)
+            }}
             aria-expanded={open}
             className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-cat-teal transition-colors hover:bg-cat-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -286,7 +292,7 @@ function VisitEntry({
           {visible.map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs font-medium text-cat-teal">{label}</dt>
-              <dd className="mt-0.5 text-sm whitespace-pre-wrap">{value}</dd>
+              <dd className="mt-0.5 text-sm whitespace-pre-wrap" lang={hasTamilScript(value ?? "") ? "ta" : undefined}>{value}</dd>
             </div>
           ))}
         </dl>
@@ -304,9 +310,9 @@ function VisitEntry({
                   {formatKolkataDateTime(amendment.amended_at)}
                 </span>
               </p>
-              <p className="mt-0.5 text-sm whitespace-pre-wrap">{amendment.amendment_reason}</p>
+              <p className="mt-0.5 text-sm whitespace-pre-wrap" lang={hasTamilScript(amendment.amendment_reason) ? "ta" : undefined}>{amendment.amendment_reason}</p>
               {(amendment.previous_data.diagnosis || amendment.previous_data.chief_complaint) && (
-                <p className="mt-1 text-xs text-text-muted">
+                <p className="mt-1 text-xs text-text-muted" lang={hasTamilScript(amendment.previous_data.diagnosis ?? "") || hasTamilScript(amendment.previous_data.chief_complaint ?? "") ? "ta" : undefined}>
                   Previously:{" "}
                   {[amendment.previous_data.chief_complaint, amendment.previous_data.diagnosis]
                     .filter(Boolean)
@@ -333,6 +339,7 @@ export function PatientRecordPage() {
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const [bookOpen, setBookOpen] = React.useState(false)
+  const [historyRequested, setHistoryRequested] = React.useState(false)
   const [visitOpen, setVisitOpen] = React.useState(false)
   const [visitAppointment, setVisitAppointment] =
     React.useState<NormalizedAppointment | null>(null)
@@ -374,10 +381,12 @@ export function PatientRecordPage() {
     enabled,
     ...visitsPolicy,
   })
+  // Amendment history loads only when a visit's details are first
+  // expanded — most record opens never need the revision payload.
   const amendmentsQuery = useQuery({
     queryKey: [...recordKey, "amendments"],
     queryFn: () => loadPatientAmendments(id as string),
-    enabled,
+    enabled: enabled && historyRequested,
     ...patientRecordPolicy,
   })
   const appointmentsQuery = useQuery({
@@ -392,24 +401,17 @@ export function PatientRecordPage() {
     enabled,
     ...patientRecordPolicy,
   })
-  const treatmentIds = (treatmentsQuery.data ?? []).map((t) => t.id)
-  const sessionsQuery = useQuery({
-    queryKey: [...recordKey, "treatment-sessions", treatmentIds.join(",")],
-    queryFn: async () => {
-      const entries = await Promise.all(
-        treatmentIds.map(async (treatmentId) => {
-          try {
-            return [treatmentId, await listTreatmentSessions(treatmentId)] as const
-          } catch {
-            return [treatmentId, [] as TreatmentSessionRow[]] as const
-          }
-        }),
-      )
-      return new Map(entries)
-    },
-    enabled: enabled && treatmentIds.length > 0,
-    ...patientRecordPolicy,
-  })
+  const sessionsByTreatment = React.useMemo(
+    () =>
+      new Map(
+        (treatmentsQuery.data ?? []).map((treatment) => [
+          treatment.id,
+          treatment.treatment_sessions ?? [],
+        ]),
+      ),
+    [treatmentsQuery.data],
+  )
+
   const filesQuery = useQuery({
     queryKey: [...recordKey, "files"],
     queryFn: () => loadPatientFiles(id as string),
@@ -632,10 +634,10 @@ export function PatientRecordPage() {
       if (outcome.outcome === "ok") {
         notifySuccess(archived ? "Patient restored." : "Patient archived.")
         setArchiveOpen(false)
-        void queryClient.invalidateQueries({ queryKey: recordKey })
+        void queryClient.invalidateQueries({ queryKey: recordKey, exact: true })
       } else if (outcome.outcome === "conflict") {
         notifyError("This record changed elsewhere. Reload to see the latest version.")
-        void queryClient.invalidateQueries({ queryKey: recordKey })
+        void queryClient.invalidateQueries({ queryKey: recordKey, exact: true })
       } else {
         notifyError("Could not update the patient. Try again.")
       }
@@ -1415,6 +1417,7 @@ export function PatientRecordPage() {
                     visit={visit}
                     amendments={amendmentsByVisit.get(visit.id) ?? []}
                     defaultOpen={index === 0}
+                    onHistoryOpen={() => setHistoryRequested(true)}
                   />
                 ))}
               </ol>
@@ -1433,7 +1436,7 @@ export function PatientRecordPage() {
             ) : (
               <ul className="space-y-2.5">
                 {sortedTreatments.map((treatment) => {
-                  const sessions = sessionsQuery.data?.get(treatment.id) ?? []
+                  const sessions = sessionsByTreatment.get(treatment.id) ?? []
                   const completed = treatment.status === "completed"
                   const statusTint =
                     treatment.status === "in_progress"

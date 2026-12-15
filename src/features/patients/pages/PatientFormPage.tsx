@@ -31,6 +31,7 @@ import {
   getTodayInKolkata,
 } from "@/shared/lib/date"
 import { getPhoneForForm } from "@/shared/lib/phone"
+import { classifyError } from "@/shared/lib/error-kind"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { ConfirmDialog, FormSection } from "@/shared/ui/composites"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -552,6 +553,13 @@ export function PatientFormPage() {
         uncertainEndRef.current = beginCriticalOperation("uncertain-mutation")
         const message =
           "Connection lost during save — this change may or may not have been saved. Your entries are still here; reconnect, then reload the record to check before saving again."
+        setSaveError(message)
+        notifyError(message)
+      } else if (classifyError(err).kind === "forbidden") {
+        // Access was revoked mid-edit: entries stay on screen (and in
+        // the session draft for new patients) — never silently drop work.
+        const message =
+          "Your access changed. Contact the administrator. Your entries on this screen are kept."
         setSaveError(message)
         notifyError(message)
       } else {

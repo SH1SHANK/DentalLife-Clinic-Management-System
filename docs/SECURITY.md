@@ -61,7 +61,11 @@ Supabase Auth MFA/AAL2 exists natively (`auth.mfa_factors`,
 feasible — but it adds enrollment/lockout complexity to a single-owner
 clinic and interacts with break-glass recovery. Revisit if a second
 admin is appointed or audit ever shows session misuse. No custom MFA
-system will be introduced.
+system will be introduced. An idle "privacy lock" (blur overlay
+after N minutes) was likewise considered and deferred: with clinical
+data already delivered to the browser it is not a security boundary,
+and lockout friction mid-consultation carries its own safety cost.
+Revisit only alongside native AAL2, never as a substitute for it.
 
 ## Super Admin recovery (break-glass)
 

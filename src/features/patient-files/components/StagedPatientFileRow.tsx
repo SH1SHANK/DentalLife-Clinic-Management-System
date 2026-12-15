@@ -67,8 +67,10 @@ export function StagedPatientFileRow({
             <FileText className="size-5 text-primary" aria-hidden="true" />
           ) : item.previewUrl ? (
             <img
-              src={item.previewUrl}
+              src={item.thumbUrl ?? item.previewUrl}
               alt=""
+              loading="lazy"
+              decoding="async"
               className="size-full object-cover"
             />
           ) : (

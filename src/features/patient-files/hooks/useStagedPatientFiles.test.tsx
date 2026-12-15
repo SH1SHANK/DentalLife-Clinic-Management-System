@@ -14,6 +14,7 @@ function makeStagedFile(
     processedExt: "jpg",
     processedMime: "image/jpeg",
     previewUrl: "blob:preview-1",
+    thumbUrl: null,
     isPdf: false,
     category: "clinical_photo",
     description: "",

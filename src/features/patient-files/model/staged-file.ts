@@ -22,6 +22,7 @@ export interface StagedPatientFile {
   processedExt: string
   processedMime: string
   previewUrl: string | null
+  thumbUrl: string | null
   isPdf: boolean
   category: PatientFileCategory
   description: string
@@ -42,6 +43,7 @@ export function createStagedPreview(item: StagedPatientFile): string | null {
 
 export function revokeStagedPreview(item: StagedPatientFile): void {
   if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+  if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl)
 }
 
 /**
@@ -84,6 +86,7 @@ export async function prepareStagedFiles(
         processedExt: "pdf",
         processedMime: "application/pdf",
         previewUrl: null,
+        thumbUrl: null,
         isPdf: true,
         category: "document",
         description: "",
@@ -103,7 +106,7 @@ export async function prepareStagedFiles(
     }
 
     try {
-      const { blob, ext, mimeType } = await downscaleImage(file, 1600, 0.8)
+      const { blob, ext, mimeType, thumbBlob } = await downscaleImage(file, 1600, 0.8)
       if (blob.size > MAX_FILE_BYTES) {
         errors.push(
           `${file.name}: File is still over ${formatBytes(MAX_FILE_BYTES)} after resizing (${formatBytes(blob.size)}).`,
@@ -117,6 +120,7 @@ export async function prepareStagedFiles(
         processedExt: ext,
         processedMime: mimeType,
         previewUrl: URL.createObjectURL(blob),
+        thumbUrl: URL.createObjectURL(thumbBlob),
         isPdf: false,
         category: imageCategory,
         description: "",

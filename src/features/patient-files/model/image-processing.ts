@@ -6,7 +6,7 @@ export async function downscaleImage(
   file: File,
   maxDimension = 1600,
   quality = 0.8,
-): Promise<{ blob: Blob; ext: string; mimeType: string }> {
+): Promise<{ blob: Blob; ext: string; mimeType: string; thumbBlob: Blob }> {
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
@@ -41,18 +41,33 @@ export async function downscaleImage(
     throw new Error("Canvas context unavailable")
   }
   ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+
+  // List thumbnail from the same bitmap (max 320px) so list rows never
+  // need the full-size object URL.
+  const thumbScale = Math.min(1, 320 / Math.max(width, height))
+  const thumbCanvas = document.createElement("canvas")
+  thumbCanvas.width = Math.max(1, Math.round(width * thumbScale))
+  thumbCanvas.height = Math.max(1, Math.round(height * thumbScale))
+  const thumbCtx = thumbCanvas.getContext("2d")
+  if (!thumbCtx) {
+    bitmap.close()
+    throw new Error("Canvas context unavailable")
+  }
+  thumbCtx.drawImage(bitmap, 0, 0, thumbCanvas.width, thumbCanvas.height)
   bitmap.close()
 
   const mimeType = "image/jpeg"
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => {
-        if (b) resolve(b)
-        else reject(new Error("Image compression failed"))
-      },
-      mimeType,
-      quality,
-    )
-  })
-  return { blob, ext: "jpg", mimeType }
+  const toJpeg = (c: HTMLCanvasElement) =>
+    new Promise<Blob>((resolve, reject) => {
+      c.toBlob(
+        (b) => {
+          if (b) resolve(b)
+          else reject(new Error("Image compression failed"))
+        },
+        mimeType,
+        quality,
+      )
+    })
+  const [blob, thumbBlob] = await Promise.all([toJpeg(canvas), toJpeg(thumbCanvas)])
+  return { blob, ext: "jpg", mimeType, thumbBlob }
 }

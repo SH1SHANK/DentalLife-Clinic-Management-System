@@ -19,6 +19,7 @@ export interface TreatmentRow {
   notes: string | null
   created_at: string
   updated_at: string
+  treatment_sessions?: TreatmentSessionRow[]
 }
 
 export interface TreatmentSessionRow {
@@ -33,7 +34,7 @@ export interface TreatmentSessionRow {
 }
 
 const TREATMENT_COLUMNS =
-  "id, patient_id, visit_id, treatment_type, description, status, treatment_date, estimated_date, completed_at, tooth_numbers, notes, created_at, updated_at"
+  "id, patient_id, visit_id, treatment_type, description, status, treatment_date, estimated_date, completed_at, tooth_numbers, notes, created_at, updated_at, treatment_sessions(id, treatment_id, visit_id, patient_id, session_notes, performed_at, created_by, created_at)"
 
 /**
  * Treatment plans and sessions (read-only here): plans are created only
@@ -47,6 +48,7 @@ export async function listPatientTreatments(patientId: string): Promise<Treatmen
     .select(TREATMENT_COLUMNS)
     .eq("patient_id", patientId)
     .order("treatment_date", { ascending: false })
+    .order("performed_at", { ascending: true, foreignTable: "treatment_sessions" })
   if (error) throw new Error(error.message)
   return (data ?? []) as TreatmentRow[]
 }

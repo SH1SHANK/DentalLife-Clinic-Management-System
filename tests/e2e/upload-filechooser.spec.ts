@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
-import { localSupabase } from "./local-supabase"
-import { localAdminSql, uuid } from "./local-admin-sql"
+import {
+  cleanupAdmin,
+  seedAdmin,
+  signIn as signInWithCreds,
+} from "./auth-helper"
 import { isLoopbackHostname } from "../guard/test-environment.ts"
 
 /**
@@ -12,46 +15,20 @@ import { isLoopbackHostname } from "../guard/test-environment.ts"
  * that class; this spec exists so it cannot regress silently.
  */
 
-const { apiUrl, serviceRoleKey } = localSupabase()
-const password = "E2eTestPassword!2026"
-const email = `e2e.upload.${crypto.randomUUID()}@example.com`
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
   "base64",
 )
-let userId = ""
+let admin: Awaited<ReturnType<typeof seedAdmin>>
 
 test.beforeAll(async ({ request }) => {
-  const headers = {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
-    "Content-Type": "application/json",
-  }
-  const createRes = await request.post(`${apiUrl}/auth/v1/admin/users`, {
-    headers,
-    data: { email, password, email_confirm: true },
-  })
-  expect(createRes.ok(), await createRes.text()).toBeTruthy()
-  userId = ((await createRes.json()) as { id: string }).id
-  // Staff writes are RPC-only by design (service_role REST insert is
-  // denied), so fixture membership is seeded over local SQL.
-  await localAdminSql().run(
-    `insert into public.staff (id, full_name, email, role, status)
-     values (${uuid(userId)}, 'E2E Upload Admin', '${email}', 'super_admin', 'active')`,
-  )
+  admin = await seedAdmin(request)
 })
 
 test.afterAll(async ({ request }) => {
-  if (!userId) return
-  const headers = {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
-  }
-  await localAdminSql().run(
-    `delete from public.staff where id = ${uuid(userId)}`,
-  )
-  await request.delete(`${apiUrl}/auth/v1/admin/users/${userId}`, { headers })
+  await cleanupAdmin(request, admin.userId)
 })
+
 
 test.beforeEach(async ({ context }) => {
   await context.route(
@@ -61,27 +38,12 @@ test.beforeEach(async ({ context }) => {
 })
 
 async function signIn(page: Page) {
-  await page.goto("/patients/new")
-  await expect(
-    page.getByRole("heading", { name: /welcome back/i }),
-  ).toBeVisible()
-  await page.getByLabel("Email").fill(email)
-  await page.getByLabel("Password", { exact: true }).fill(password)
-  const login = page.waitForResponse(
-    (response) =>
-      response.url().startsWith(`${apiUrl}/auth/v1/token`) &&
-      response.request().method() === "POST",
-  )
-  await page.getByRole("button", { name: /^sign in$/i }).click()
-  expect((await login).ok()).toBeTruthy()
-  await page.goto("/patients/new")
-  await expect(
-    page.getByRole("button", { name: /click to add clinical files/i }),
-  ).toBeVisible()
+  await signInWithCreds(page, admin.email, admin.password)
 }
 
 async function openChoiceDialog(page: Page) {
   await signIn(page)
+  await page.goto("/patients/new")
   await page.getByRole("button", { name: /click to add clinical files/i }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
 }

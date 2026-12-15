@@ -22,5 +22,6 @@ export type { AppointmentStatusMeta } from "./api/status.ts"
 export {
   AppointmentDialog,
   type AppointmentPatientOption,
+  type SavedAppointmentInfo,
 } from "./components/AppointmentDialog"
 export { appointmentsKeys, appointmentsPolicy } from "./api/query-keys"

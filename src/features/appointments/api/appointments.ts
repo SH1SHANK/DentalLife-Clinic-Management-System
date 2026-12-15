@@ -98,7 +98,7 @@ type AppointmentWrite = {
 }
 
 export type SaveAppointmentResult =
-  | { ok: true; invitationFailed: boolean }
+  | { ok: true; invitationFailed: boolean; appointmentId: string }
   | { ok: false; message: string; stale?: boolean }
 
 export interface AppointmentAdapter {
@@ -512,7 +512,11 @@ export async function saveAppointment(
     }
   }
 
-  return { ok: true, invitationFailed: await invitationFailed(result.data, adapter) }
+  return {
+    ok: true,
+    invitationFailed: await invitationFailed(result.data, adapter),
+    appointmentId: result.data.id,
+  }
 }
 
 export async function transitionAppointmentStatus(
@@ -531,7 +535,11 @@ export async function transitionAppointmentStatus(
       message: STALE_APPOINTMENT_MSG,
     }
   }
-  return { ok: true, invitationFailed: status === "cancelled" && await invitationFailed(data, adapter) }
+  return {
+    ok: true,
+    invitationFailed: status === "cancelled" && await invitationFailed(data, adapter),
+    appointmentId: data.id,
+  }
 }
 
 export function retryInvitation(appointment: AppointmentVersion) {

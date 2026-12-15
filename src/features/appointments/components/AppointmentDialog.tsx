@@ -58,6 +58,7 @@ import { appointmentsKeys } from "@/features/appointments/api/query-keys"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
 import { isSupabaseConfigured } from "@/shared/config/env"
+import { useModEnterSubmit } from "@/shared/lib/keyboard"
 import { cn } from "@/shared/lib/utils"
 
 export interface AppointmentPatientOption {
@@ -81,6 +82,24 @@ export interface EditableAppointment {
   notes: string | null
 }
 
+export interface SavedAppointmentInfo {
+  appointmentId: string | null
+  /** Kolkata date (yyyy-MM-dd) the appointment now starts on. */
+  date: string
+  invitationFailed: boolean
+  wasEditing: boolean
+  kind: "save" | "cancel"
+}
+
+interface FormSnapshot {
+  patientId: string | null
+  date: string
+  time24: string
+  endTime24: string
+  reason: string
+  notes: string
+}
+
 interface AppointmentDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -88,7 +107,13 @@ interface AppointmentDialogProps {
   initialTime?: string
   prefillPatient?: AppointmentPatientOption | null
   editingAppointment?: EditableAppointment | null
-  onSaved: () => void
+  onSaved: (saved: SavedAppointmentInfo) => void
+  /**
+   * Hosts that own post-save feedback (Calendar landing highlight/toast)
+   * pass this so the dialog does not double-toast. Other hosts keep the
+   * dialog's own success toast.
+   */
+  suppressSuccessToast?: boolean
 }
 
 export function AppointmentDialog({
@@ -99,6 +124,7 @@ export function AppointmentDialog({
   prefillPatient,
   editingAppointment,
   onSaved,
+  suppressSuccessToast = false,
 }: AppointmentDialogProps) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false)
   const [patientOpen, setPatientOpen] = React.useState(false)
@@ -137,12 +163,35 @@ export function AppointmentDialog({
   const [formError, setFormError] = React.useState<string | null>(null)
   const [saving, setSaving] = React.useState(false)
   const savingRef = React.useRef(false)
+  const [showDiscardConfirm, setShowDiscardConfirm] = React.useState(false)
+  const [initialSnapshot, setInitialSnapshot] =
+    React.useState<FormSnapshot | null>(null)
+  const keepEditingRef = React.useRef<HTMLButtonElement>(null)
+  // Dirty-protection bookkeeping: the snapshot captured when this dialog
+  // session opened, plus refs so close interception (including a parent
+  // flipping `open` to false) can read current values synchronously.
+  const dirtyRef = React.useRef(false)
+  const justSavedRef = React.useRef(false)
+  const allowCloseRef = React.useRef(false)
+  const guardReopenRef = React.useRef(false)
+  const prevOpenRef = React.useRef(false)
 
   // Dialog mount initialization from props (controlled dialog; keyed remount avoided).
+  // The initialized values also become the dirty-check snapshot for this
+  // session. A guard reopen (parent tried to close a dirty form) skips
+  // re-initialization so the user's edits survive the flip.
   React.useEffect(() => {
     if (!open) return
+    if (guardReopenRef.current) {
+      guardReopenRef.current = false
+      return
+    }
     setErrors({})
     setFormError(null)
+    setShowDiscardConfirm(false)
+    justSavedRef.current = false
+    allowCloseRef.current = false
+    let nextSnapshot: FormSnapshot
     if (editingAppointment) {
       const startParts = isoToKolkataParts(editingAppointment.start_at)
       const endParts = isoToKolkataParts(editingAppointment.end_at)
@@ -158,19 +207,116 @@ export function AppointmentDialog({
       setEndTime24(endParts.time24)
       setReason(editingAppointment.reason ?? "")
       setNotes(editingAppointment.notes ?? "")
+      nextSnapshot = {
+        patientId: editingAppointment.patient_id,
+        date: startParts.date,
+        time24: startParts.time24,
+        endTime24: endParts.time24,
+        reason: editingAppointment.reason ?? "",
+        notes: editingAppointment.notes ?? "",
+      }
     } else {
+      const startTime = initialTime ?? "10:00"
+      const startMinutes = parseTimeToMinutes(startTime)
+      const nextDate = initialDate ?? getTodayInKolkata()
+      const nextEndTime = minutesToTime24(startMinutes + 30)
       setSelectedPatient(prefillPatient ?? null)
-      setDate(initialDate ?? getTodayInKolkata())
-      setTime24(initialTime ?? "10:00")
-      const startMinutes = parseTimeToMinutes(initialTime ?? "10:00")
-      const endMinutes = startMinutes + 30
-      setEndTime24(
-        `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`,
-      )
+      setDate(nextDate)
+      setTime24(startTime)
+      setEndTime24(nextEndTime)
       setReason("")
       setNotes("")
+      nextSnapshot = {
+        patientId: prefillPatient?.id ?? null,
+        date: nextDate,
+        time24: startTime,
+        endTime24: nextEndTime,
+        reason: "",
+        notes: "",
+      }
     }
+    setInitialSnapshot(nextSnapshot)
   }, [open, editingAppointment, initialDate, initialTime, prefillPatient])
+
+  const currentSnapshot: FormSnapshot = {
+    patientId: selectedPatient?.id ?? null,
+    date,
+    time24,
+    endTime24,
+    reason,
+    notes,
+  }
+  const isDirty =
+    initialSnapshot !== null &&
+    (initialSnapshot.patientId !== currentSnapshot.patientId ||
+      initialSnapshot.date !== currentSnapshot.date ||
+      initialSnapshot.time24 !== currentSnapshot.time24 ||
+      initialSnapshot.endTime24 !== currentSnapshot.endTime24 ||
+      initialSnapshot.reason.trim() !== currentSnapshot.reason.trim() ||
+      initialSnapshot.notes.trim() !== currentSnapshot.notes.trim())
+
+  // Keep the ref current for the parent-flip effect below (declared after
+  // this one, so it reads the value from the same commit).
+  React.useEffect(() => {
+    dirtyRef.current = isDirty
+  })
+
+  // Parent-driven closure: if `open` flips true -> false while the form is
+  // dirty (and not just saved / discard-confirmed / mid-save), reopen and
+  // show the discard confirmation. prevOpenRef + guardReopenRef fence this
+  // to one reopen per flip so it cannot loop against a parent.
+  React.useEffect(() => {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = open
+    if (!wasOpen || open) return
+    if (
+      dirtyRef.current &&
+      !justSavedRef.current &&
+      !allowCloseRef.current &&
+      !savingRef.current
+    ) {
+      guardReopenRef.current = true
+      setShowDiscardConfirm(true)
+      onOpenChange(true)
+    } else {
+      setShowDiscardConfirm(false)
+      justSavedRef.current = false
+      allowCloseRef.current = false
+    }
+  }, [open, onOpenChange])
+
+  React.useEffect(() => {
+    if (showDiscardConfirm) keepEditingRef.current?.focus()
+  }, [showDiscardConfirm])
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      onOpenChange(true)
+      return
+    }
+    if (savingRef.current) return
+    if (justSavedRef.current || allowCloseRef.current) {
+      setShowDiscardConfirm(false)
+      onOpenChange(false)
+      return
+    }
+    // Escape while the confirmation is showing returns to editing.
+    if (showDiscardConfirm) {
+      setShowDiscardConfirm(false)
+      return
+    }
+    if (isDirty) {
+      setShowDiscardConfirm(true)
+      return
+    }
+    onOpenChange(false)
+  }
+
+  const confirmDiscard = () => {
+    allowCloseRef.current = true
+    setShowDiscardConfirm(false)
+    onOpenChange(false)
+  }
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -179,8 +325,8 @@ export function AppointmentDialog({
     return () => window.clearTimeout(timer)
   }, [patientSearch])
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault()
     if (savingRef.current) return
     if (!isSupabaseConfigured) {
       setFormError(
@@ -226,16 +372,30 @@ export function AppointmentDialog({
         return
       }
 
-      if (result.invitationFailed) {
-        notifyError("Appointment saved. Open it in Calendar to retry the invitation.")
-      } else {
-        notifySuccess(editingAppointment ? "Appointment updated." : "Appointment added.")
+      if (!suppressSuccessToast) {
+        if (result.invitationFailed) {
+          notifyError("Appointment saved. Open it in Calendar to retry the invitation.")
+        } else {
+          notifySuccess(editingAppointment ? "Appointment updated." : "Appointment added.")
+        }
       }
-      onSaved()
+      justSavedRef.current = true
+      onSaved({
+        appointmentId: result.appointmentId ?? editingAppointment?.id ?? null,
+        date,
+        invitationFailed: result.invitationFailed,
+        wasEditing: Boolean(editingAppointment),
+        kind: "save",
+      })
       onOpenChange(false)
     } catch {
+      // A thrown error here is an uncertain outcome (the write may have
+      // committed before the connection failed), unlike the definitive
+      // rejections returned above. Refresh the calendar so the user can
+      // check before any retry/rebooking — never auto-resubmit.
+      void queryClient.invalidateQueries({ queryKey: appointmentsKeys.all(identity) })
       setFormError(
-        "Could not save the appointment. Check your connection and try again.",
+        "Connection lost before this save could be confirmed. The appointment may already have been saved — check the Calendar before rebooking or trying again.",
       )
     } finally {
       savingRef.current = false
@@ -262,7 +422,14 @@ export function AppointmentDialog({
       } else {
         notifySuccess("Appointment cancelled.")
       }
-      onSaved()
+      justSavedRef.current = true
+      onSaved({
+        appointmentId: editingAppointment.id,
+        date: isoToKolkataParts(editingAppointment.start_at).date,
+        invitationFailed: result.invitationFailed,
+        wasEditing: true,
+        kind: "cancel",
+      })
       onOpenChange(false)
     } catch {
       setFormError(
@@ -273,6 +440,10 @@ export function AppointmentDialog({
       setSaving(false)
     }
   }
+
+  useModEnterSubmit(open && !saving, () => {
+    void handleSave()
+  })
 
   const timeMin = clinicSettings.allowOutOfHours
     ? "00:00"
@@ -287,7 +458,7 @@ export function AppointmentDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent mobileSheet className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
@@ -506,6 +677,43 @@ export function AppointmentDialog({
               </Field>
             </FieldGroup>
 
+            {showDiscardConfirm && (
+              <div
+                role="alertdialog"
+                aria-labelledby="appt-discard-title"
+                aria-describedby="appt-discard-desc"
+                className="rounded-md border border-warning/50 bg-warning-soft/60 px-3 py-3"
+              >
+                <p id="appt-discard-title" className="text-sm font-semibold">
+                  Discard changes?
+                </p>
+                <p id="appt-discard-desc" className="mt-1 text-sm text-text-muted">
+                  You have unsaved changes in this appointment. Closing now
+                  will lose them.
+                </p>
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <Button
+                    ref={keepEditingRef}
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setShowDiscardConfirm(false)}
+                  >
+                    Keep editing
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="text-(--shell-danger)"
+                    onClick={confirmDiscard}
+                  >
+                    Discard
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2 pt-2">
               {editingAppointment ? (
                 <Button
@@ -526,7 +734,7 @@ export function AppointmentDialog({
                   variant="secondary"
                   size="md"
                   className="h-10 px-3"
-                  onClick={() => onOpenChange(false)}
+                  onClick={() => handleOpenChange(false)}
                   disabled={saving}
                 >
                   Close
@@ -536,6 +744,7 @@ export function AppointmentDialog({
                   variant="primary"
                   size="md"
                   className="h-10 px-4"
+                  loading={saving}
                   disabled={saving}
                 >
                   {saving ? "Saving..." : "Save"}

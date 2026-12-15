@@ -58,6 +58,7 @@ export function MonthCalendar({
   onDateClick,
   onCreate,
   onSelect,
+  highlightedAppointmentId,
 }: {
   days: Date[]
   cursorDate: Date
@@ -66,6 +67,7 @@ export function MonthCalendar({
   onDateClick: (date: Date) => void
   onCreate: (date: string) => void
   onSelect: (appointment: CalendarAppointment) => void
+  highlightedAppointmentId?: string | null
 }) {
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-border bg-surface">
@@ -113,6 +115,7 @@ export function MonthCalendar({
                   <AppointmentPill
                     key={appointment.id}
                     appointment={appointment}
+                    highlighted={appointment.id === highlightedAppointmentId}
                     onClick={() => onSelect(appointment)}
                   />
                 ))}
@@ -135,9 +138,14 @@ export function MonthCalendar({
                           <button
                             key={appointment.id}
                             type="button"
+                            data-appointment-id={appointment.id}
                             aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${getStatusMeta(appointment.status).label}`}
                             onClick={() => onSelect(appointment)}
-                            className="flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted"
+                            className={cn(
+                              "flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted",
+                              appointment.id === highlightedAppointmentId &&
+                                "bg-primary/15 ring-2 ring-primary ring-inset",
+                            )}
                           >
                             <span className="tabular-nums text-muted-foreground">
                               {appointment.timeLabel}
@@ -282,19 +290,23 @@ export function MobileMonthCalendar({
 function AppointmentPill({
   appointment,
   onClick,
+  highlighted = false,
 }: {
   appointment: CalendarAppointment
   onClick: () => void
+  highlighted?: boolean
 }) {
   const status = getStatusMeta(appointment.status)
   return (
     <button
       type="button"
+      data-appointment-id={appointment.id}
       onClick={onClick}
       aria-label={`${appointment.timeLabel}, ${appointment.patient_name}, ${status.label}`}
       className={cn(
         "flex min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-1.5 py-1 text-left shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:shadow-elev-2 hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0",
         status.tone,
+        highlighted && "bg-primary/15 ring-2 ring-primary ring-offset-1",
       )}
       style={{
         borderLeftColor: status.fg,
@@ -331,6 +343,7 @@ export function TimeGrid({
   onCreate,
   onSelect,
   selectedAppointmentId,
+  highlightedAppointmentId,
   openingMinutes = OPD_START_HOUR * 60,
   closingMinutes = OPD_END_HOUR * 60,
 }: {
@@ -342,13 +355,83 @@ export function TimeGrid({
   onCreate: (date: string, time?: string) => void
   onSelect: (appointment: CalendarAppointment) => void
   selectedAppointmentId?: string | null
+  highlightedAppointmentId?: string | null
   /** Clinic hours from settings; defaults preserve the deployment hours. */
   openingMinutes?: number
   closingMinutes?: number
 }) {
   const nowMinutes = parseTimeToMinutes(getCurrentTimeInKolkata())
   const scrollContainerRef = React.useRef<HTMLDivElement>(null)
+  const headerRef = React.useRef<HTMLDivElement>(null)
+  const nowLineRef = React.useRef<HTMLDivElement>(null)
   const didInitialScrollRef = React.useRef(false)
+  const [nowLineVisible, setNowLineVisible] = React.useState(true)
+  const nowLineVisibleRef = React.useRef(true)
+  const scrollRafRef = React.useRef<number | null>(null)
+  const includesToday = days.some((d) => dateKey(d) === todayStr)
+  const showNowLine =
+    includesToday &&
+    nowMinutes >= openingMinutes &&
+    nowMinutes <= closingMinutes
+
+  const updateNowLineVisibility = React.useCallback(() => {
+    const container = scrollContainerRef.current
+    const line = nowLineRef.current
+    let visible = true
+    if (container && line && showNowLine) {
+      const containerRect = container.getBoundingClientRect()
+      const lineRect = line.getBoundingClientRect()
+      const headerHeight = headerRef.current?.offsetHeight ?? 58
+      visible =
+        lineRect.top >= containerRect.top + headerHeight &&
+        lineRect.top <= containerRect.bottom
+    } else if (showNowLine) {
+      visible = false
+    }
+    if (visible !== nowLineVisibleRef.current) {
+      nowLineVisibleRef.current = visible
+      setNowLineVisible(visible)
+    }
+  }, [showNowLine])
+
+  const handleGridScroll = React.useCallback(() => {
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      updateNowLineVisibility()
+    })
+  }, [updateNowLineVisibility])
+
+  React.useEffect(() => {
+    updateNowLineVisibility()
+    window.addEventListener("resize", updateNowLineVisibility)
+    return () => {
+      window.removeEventListener("resize", updateNowLineVisibility)
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current)
+        scrollRafRef.current = null
+      }
+    }
+  }, [updateNowLineVisibility, days, view])
+
+  const jumpToNow = () => {
+    const container = scrollContainerRef.current
+    const line = nowLineRef.current
+    if (!container || !line) return
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+    const containerRect = container.getBoundingClientRect()
+    const lineRect = line.getBoundingClientRect()
+    const top =
+      container.scrollTop +
+      (lineRect.top - containerRect.top) -
+      container.clientHeight / 2
+    container.scrollTo({
+      top: Math.max(0, top),
+      behavior: reducedMotion ? "auto" : "smooth",
+    })
+  }
   const gridMinutes = Math.max(0, closingMinutes - openingMinutes)
   const firstHour = Math.ceil(openingMinutes / 60)
   const lastHour = Math.floor(closingMinutes / 60)
@@ -373,13 +456,15 @@ export function TimeGrid({
   }, [days, nowMinutes, openingMinutes, todayStr])
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface">
       <div
         ref={scrollContainerRef}
+        onScroll={handleGridScroll}
         className="calendar-time-scroll min-h-0 flex-1 overflow-auto"
       >
         <div className={cn(view === "day" ? "min-w-0" : "min-w-[760px]")}>
           <div
+            ref={headerRef}
             className={cn(
               "sticky top-0 z-20 grid grid-cols-[64px_repeat(7,minmax(96px,1fr))] border-b border-border bg-surface sm:grid-cols-[84px_repeat(7,minmax(96px,1fr))]",
               view === "day" && "grid-cols-[64px_minmax(0,1fr)] sm:grid-cols-[84px_minmax(0,1fr)]",
@@ -487,7 +572,7 @@ export function TimeGrid({
                           }
                           onClick={() => onCreate(key, time)}
                           aria-label={`New appointment ${format(day, "EEEE, MMMM d")} at ${formatMinutes12h(slotMinutes)}`}
-                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:pointer-events-none"
+                          className="absolute inset-x-0 z-0 border-b border-dashed border-border/40 transition-colors duration-150 hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           style={{
                             top: offset * PIXELS_PER_MINUTE,
                             height: SLOT_MINUTES * PIXELS_PER_MINUTE,
@@ -508,6 +593,7 @@ export function TimeGrid({
                   ))}
                   {showNow && (
                     <div
+                      ref={nowLineRef}
                       aria-hidden="true"
                       className="pointer-events-none absolute left-0 right-0 z-[5] border-t-2 border-primary"
                       style={{
@@ -532,6 +618,7 @@ export function TimeGrid({
                         <button
                           key={appointment.id}
                           type="button"
+                          data-appointment-id={appointment.id}
                           onClick={() => onSelect(appointment)}
                           aria-label={`${appointment.patient_name}, ${appointment.timeLabel} to ${appointment.endLabel}, ${status.label}`}
                           className={cn(
@@ -539,6 +626,8 @@ export function TimeGrid({
                             status.tone,
                             appointment.id === selectedAppointmentId &&
                               "ring-2 ring-primary ring-offset-1",
+                            appointment.id === highlightedAppointmentId &&
+                              "bg-primary/15 ring-2 ring-primary ring-offset-1",
                           )}
                           style={{
                             top,
@@ -580,6 +669,19 @@ export function TimeGrid({
           </div>
         </div>
       </div>
+      {showNowLine && !nowLineVisible && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={jumpToNow}
+          aria-label="Jump to current time"
+          className="absolute right-3 bottom-3 z-30 shadow-elev-3"
+        >
+          <Clock3 aria-hidden="true" className="size-4" />
+          Jump to now
+        </Button>
+      )}
     </div>
   )
 }

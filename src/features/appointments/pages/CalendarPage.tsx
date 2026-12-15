@@ -37,6 +37,7 @@ import { haptic } from "@/shared/lib/haptics"
 import {
   AppointmentDialog,
   type AppointmentPatientOption,
+  type SavedAppointmentInfo,
 } from "@/features/appointments/components/AppointmentDialog"
 import { AppointmentResolveDialog } from "@/features/appointments/components/AppointmentResolveDialog"
 import {
@@ -173,6 +174,7 @@ function AgendaList({
   days,
   appointmentsByDate,
   selectedAppointmentId,
+  highlightedAppointmentId,
   onSelect,
   onGoToday,
   onCreate,
@@ -180,6 +182,7 @@ function AgendaList({
   days: Date[]
   appointmentsByDate: Map<string, CalendarAppointment[]>
   selectedAppointmentId: string | null
+  highlightedAppointmentId?: string | null
   onSelect: (appointment: CalendarAppointment) => void
   onGoToday: () => void
   onCreate: () => void
@@ -240,14 +243,17 @@ function AgendaList({
                   <li key={appointment.id}>
                     <button
                       type="button"
+                      data-appointment-id={appointment.id}
                       onClick={() => onSelect(appointment)}
                       aria-pressed={appointment.id === selectedAppointmentId}
                       className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        appointment.id === selectedAppointmentId
-                          ? "bg-primary-soft/60"
-                          : pastDue
-                            ? "bg-warning-soft"
-                            : ""
+                        appointment.id === highlightedAppointmentId
+                          ? "bg-primary/15 ring-2 ring-primary ring-inset"
+                          : appointment.id === selectedAppointmentId
+                            ? "bg-primary-soft/60"
+                            : pastDue
+                              ? "bg-warning-soft"
+                              : ""
                       }`}
                     >
                       <span className="w-[4.5rem] shrink-0 text-sm font-semibold tabular-nums">
@@ -293,12 +299,14 @@ function DailyAgendaPanel({
   date,
   appointments,
   selectedAppointmentId,
+  highlightedAppointmentId,
   onSelect,
   className,
 }: {
   date: Date
   appointments: CalendarAppointment[]
   selectedAppointmentId: string | null
+  highlightedAppointmentId?: string | null
   onSelect: (appointment: CalendarAppointment) => void
   className?: string
 }) {
@@ -370,12 +378,15 @@ function DailyAgendaPanel({
                       <li key={appointment.id}>
                         <button
                           type="button"
+                          data-appointment-id={appointment.id}
                           onClick={() => onSelect(appointment)}
                           aria-pressed={appointment.id === selectedAppointmentId}
                           className={`flex w-full items-center gap-2.5 rounded-md border-l-[3px] px-2.5 py-2 text-left transition-colors hover:bg-hover-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                            appointment.id === selectedAppointmentId
-                              ? "bg-primary-soft/70"
-                              : "bg-surface-low/50"
+                            appointment.id === highlightedAppointmentId
+                              ? "bg-primary/15 ring-2 ring-primary ring-inset"
+                              : appointment.id === selectedAppointmentId
+                                ? "bg-primary-soft/70"
+                                : "bg-surface-low/50"
                           }`}
                           style={{ borderLeftColor: meta.fg }}
                         >
@@ -530,6 +541,15 @@ export function CalendarPage() {
     React.useState<CalendarAppointment | null>(null)
   const [selectedAppointmentId, setSelectedAppointmentId] =
     React.useState<string | null>(null)
+  const [highlightedAppointmentId, setHighlightedAppointmentId] =
+    React.useState<string | null>(null)
+  const [pendingLanding, setPendingLanding] = React.useState<{
+    appointmentId: string | null
+    date: string
+    invitationFailed: boolean
+    wasEditing: boolean
+    suppressToast?: boolean
+  } | null>(null)
   const [consultationAppt, setConsultationAppt] =
     React.useState<CalendarAppointment | null>(null)
   const [resolveAppt, setResolveAppt] =
@@ -706,6 +726,46 @@ export function CalendarPage() {
     void queryClient.invalidateQueries({ queryKey: appointmentsKeys.all(identity) })
   }, [identity, queryClient])
 
+  // Confirmed landing (post-save): move the cursor to the saved date and
+  // let the landing effect below highlight the appointment once the
+  // refetched/filtered data settles. The dialog's own success toast is
+  // suppressed for this page, so feedback is exactly one of: highlight,
+  // or a single toast with a "View appointment" action.
+  const landOnAppointment = React.useCallback(
+    (appointmentId: string, date: string) => {
+      setSearch("")
+      setHiddenStatuses(new Set())
+      const target = localDate(date)
+      setCursorDate(target)
+      setMiniMonth(target)
+      setPendingLanding({
+        appointmentId,
+        date,
+        invitationFailed: false,
+        wasEditing: false,
+        suppressToast: true,
+      })
+    },
+    [],
+  )
+
+  const handleAppointmentSaved = React.useCallback(
+    (saved: SavedAppointmentInfo) => {
+      refreshCalendar()
+      if (saved.kind === "cancel") return
+      const target = localDate(saved.date)
+      setCursorDate(target)
+      setMiniMonth(target)
+      setPendingLanding({
+        appointmentId: saved.appointmentId,
+        date: saved.date,
+        invitationFailed: saved.invitationFailed,
+        wasEditing: saved.wasEditing,
+      })
+    },
+    [refreshCalendar],
+  )
+
   const filteredAppointments = React.useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     const nowMs = currentEpochMs()
@@ -804,6 +864,73 @@ export function CalendarPage() {
     })
     return byDate
   }, [filteredAppointments])
+
+  // Resolve a pending post-save landing once the range containing the
+  // saved date has settled: highlight if visible in the filtered data,
+  // otherwise one compact toast whose action navigates + highlights.
+  React.useEffect(() => {
+    if (!pendingLanding) return
+    // Do not decide against placeholder/pre-refetch data: while the range
+    // query is fetching, its data may still be the previous range.
+    if (appointmentsQuery.isFetching) return
+    // Never conclude "not visible" from an errored/suspended query.
+    if (appointmentsQuery.isError || authState.status !== "ready") return
+    const targetId = pendingLanding.appointmentId
+    const isVisible =
+      targetId !== null &&
+      filteredAppointments.some((appointment) => appointment.id === targetId)
+    setPendingLanding(null)
+    if (isVisible && targetId) {
+      setHighlightedAppointmentId(targetId)
+      if (pendingLanding.invitationFailed) {
+        notifyError("Appointment saved. Open it in Calendar to retry the invitation.")
+      }
+      return
+    }
+    if (pendingLanding.suppressToast) return
+    const message = pendingLanding.wasEditing
+      ? "Appointment updated."
+      : "Appointment added."
+    const action = targetId
+      ? {
+          label: "View appointment",
+          onClick: () => landOnAppointment(targetId, pendingLanding.date),
+        }
+      : undefined
+    if (pendingLanding.invitationFailed) {
+      notifyError(
+        "Appointment saved. Open it in Calendar to retry the invitation.",
+        action ? { action } : undefined,
+      )
+    } else {
+      notifySuccess(message, action ? { action } : undefined)
+    }
+  }, [
+    pendingLanding,
+    appointmentsQuery.isFetching,
+    filteredAppointments,
+    landOnAppointment,
+  ])
+
+  // One-shot highlight: scroll the confirmed appointment into view and
+  // clear the highlight after ~2.5s. Motion respects reduced-motion.
+  React.useEffect(() => {
+    if (!highlightedAppointmentId) return
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+    const element = document.querySelector<HTMLElement>(
+      `[data-appointment-id="${CSS.escape(highlightedAppointmentId)}"]`,
+    )
+    element?.scrollIntoView({
+      block: "center",
+      behavior: reducedMotion ? "auto" : "smooth",
+    })
+    const timer = window.setTimeout(() => {
+      setHighlightedAppointmentId(null)
+    }, 2500)
+    return () => window.clearTimeout(timer)
+  }, [highlightedAppointmentId])
 
   const [searchParams, setSearchParams] = useSearchParams()
   const handledNewAppointmentRef = React.useRef(false)
@@ -1499,6 +1626,7 @@ export function CalendarPage() {
                     days={visibleDays}
                     cursorDate={cursorDate}
                     todayStr={todayStr}
+                    highlightedAppointmentId={highlightedAppointmentId}
                     appointmentsByDate={filteredByDate}
                     onDateClick={(date) => {
                       setCursorDate(date)
@@ -1514,6 +1642,7 @@ export function CalendarPage() {
                       date={cursorDate}
                       appointments={appointments}
                       selectedAppointmentId={selectedAppointmentId}
+                      highlightedAppointmentId={highlightedAppointmentId}
                       onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
                       className="w-full shrink-0 rounded-lg border border-border bg-surface p-3"
                     />
@@ -1525,6 +1654,7 @@ export function CalendarPage() {
                 days={visibleDays}
                 appointmentsByDate={filteredByDate}
                 selectedAppointmentId={selectedAppointmentId}
+                highlightedAppointmentId={highlightedAppointmentId}
                 onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
                 onGoToday={() => {
                   const today = localDate(todayStr)
@@ -1587,6 +1717,7 @@ export function CalendarPage() {
                   onCreate={openCreate}
                   onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
                   selectedAppointmentId={selectedAppointmentId}
+                  highlightedAppointmentId={highlightedAppointmentId}
                   openingMinutes={clinicSettings.openingMinutes}
                   closingMinutes={clinicSettings.closingMinutes}
                 />
@@ -1601,6 +1732,7 @@ export function CalendarPage() {
                 onCreate={openCreate}
                 onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
                 selectedAppointmentId={selectedAppointmentId}
+                highlightedAppointmentId={highlightedAppointmentId}
                 openingMinutes={clinicSettings.openingMinutes}
                 closingMinutes={clinicSettings.closingMinutes}
               />
@@ -1613,6 +1745,7 @@ export function CalendarPage() {
               date={cursorDate}
               appointments={filteredAppointments}
               selectedAppointmentId={selectedAppointmentId}
+              highlightedAppointmentId={highlightedAppointmentId}
               onSelect={(appointment) => setSelectedAppointmentId(appointment.id)}
             />
           )}
@@ -1624,6 +1757,7 @@ export function CalendarPage() {
                   date={cursorDate}
                   appointments={filteredAppointments}
                   selectedAppointmentId={selectedAppointmentId}
+                  highlightedAppointmentId={highlightedAppointmentId}
                   onSelect={(appointment) => {
                     setSelectedAppointmentId(appointment.id)
                     setAgendaOpen(false)
@@ -1704,7 +1838,8 @@ export function CalendarPage() {
         initialTime={dialogTime}
         prefillPatient={prefillPatient}
         editingAppointment={editingAppointment}
-        onSaved={refreshCalendar}
+        suppressSuccessToast
+        onSaved={handleAppointmentSaved}
       />
 
       {!isDesktop && (

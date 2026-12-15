@@ -9,14 +9,6 @@
       "supabase-alt": {
         "type": "remote",
         "url": "https://mcp.supabase.com/mcp"
-      },
-      "sentry": {
-        "type": "local",
-        "command": [
-          "sentry",
-          "mcp",
-          "dental-life-hospital/"
-        ]
       }
     }
   }

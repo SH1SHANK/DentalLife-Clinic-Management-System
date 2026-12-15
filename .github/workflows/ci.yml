@@ -31,8 +31,8 @@ jobs:
       - run: npm ci
       - name: Secret pattern guard
         run: |
-          if grep -RInE "eyJ[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY" \
-            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.git . ; then
+          if grep -RInE "eyJ[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY|phc_[A-Za-z0-9_-]{24,}|phx_[A-Za-z0-9_-]{24,}|sbp_[A-Za-z0-9]{24,}|sk-[A-Za-z0-9]{24,}" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.git --exclude-dir=.agents --exclude-dir=.gemini . ; then
             echo "::error::Possible committed credential material found (see matches above)."
             exit 1
           fi
@@ -47,7 +47,7 @@ jobs:
           deno-version: "2.9.8"
       - name: Typecheck Edge Functions
         working-directory: supabase/functions
-        run: deno check _shared/clinic-edge.ts _shared/google-calendar.ts _shared/r2.ts _shared/posthog.ts _shared/posthog-tunnel.ts submit-access-request/index.ts clinic-invitations/index.ts google-calendar/index.ts patient-files-r2/index.ts posthog-tunnel/index.ts
+        run: deno check _shared/clinic-edge.ts _shared/google-calendar.ts _shared/r2.ts _shared/posthog.ts _shared/posthog-tunnel.ts submit-access-request/index.ts clinic-invitations/index.ts google-calendar/index.ts patient-files-r2/index.ts posthog-tunnel/index.ts support-notify/index.ts
       - name: Backend architecture check
         run: node scripts/check-backend-arch.mjs
       - name: Unit test shared edge helpers

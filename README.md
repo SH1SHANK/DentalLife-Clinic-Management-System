@@ -242,7 +242,9 @@ and [privacy policy](https://dentallife-hospital-management-system.pages.dev/pri
 
 DentalLife is in production at
 `dentallife-hospital-management-system.pages.dev`, currently at
-`v1.7.0` (tagged on the exact deployed commit; see
+`v1.7.0`. Canonical repository (owned by the `dentallife` GitHub
+organization since the 2026-12-16 transfer):
+`https://github.com/dentallife/clinic-management-system` (tagged on the exact deployed commit; see
 [CHANGELOG.md](CHANGELOG.md) for history through v1.1.0 and GitHub
 releases thereafter). The findings register in
 [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) is the

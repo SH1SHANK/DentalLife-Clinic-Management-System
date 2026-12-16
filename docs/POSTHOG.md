@@ -888,6 +888,16 @@ verification issues plus the Phase 9 synthetic resolved.
   source-scoped created alerts were **disabled** (a scoped failure
   matched both generic and scoped functions → guaranteed double
   GitHub issues). Per-source volume is covered by insight alerts.
+- **Post-transfer warning (2026-12-16):** the GitHub integration
+  (541955) is still bound to the old SH1SHANK installation and all
+  six alert functions still carry `repository =
+  DentalLife-Clinic-Management-System`, so issue creation would
+  404 against `dentallife/clinic-management-system` until an org
+  admin connects a dentallife-org GitHub integration in PostHog
+  and the six functions are repointed (`github_installation` →
+  new id, `repository` → `clinic-management-system` bare name),
+  then verified with one synthetic issue. Do not rely on GitHub
+  alert delivery until that read-back exists.
 - Insight thresholds (daily, owner inbox): google ≥1, appointments
   ≥3, files ≥3, edge ≥3 (added Phase 9). First-breach delivery is
   evidenced by the synthetic verification in the Phase 9 handoff.

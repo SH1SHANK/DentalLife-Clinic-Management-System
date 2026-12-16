@@ -5,7 +5,7 @@
   "errorTracking": {
     "releaseMode": "event",
     "release": {
-      "name": "DentalLife-Clinic-Management-System"
+      "name": "clinic-management-system"
     },
     "sources": [
       {

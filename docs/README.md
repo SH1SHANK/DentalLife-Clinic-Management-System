@@ -41,7 +41,7 @@ index is the full map.
 
 ## Operations
 
-- [Changelog](../CHANGELOG.md) — user-facing changes by release (current: v1.1.0 in preparation)
+- [Changelog](../CHANGELOG.md) — user-facing changes by release (current: v1.7.0; see GitHub Releases for later versions)
 - [Release procedure](RELEASE_PROCEDURE.md) — deploy order, rollback, current state
 - [Maintenance](operations/maintenance.md) — lightweight cadence
 - [Incident response](operations/incident-response.md)

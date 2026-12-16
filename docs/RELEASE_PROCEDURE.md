@@ -75,6 +75,17 @@ deployments are prohibited.
    (all six, incl. `posthog-tunnel` and `support-notify`); the
    script sets `POSTHOG_RELEASE=<short-sha>` itself and reads it
    back. Ensure `POSTHOG_PROJECT_TOKEN` is set in the same window.
+
+   **CI alternative (manual):** `.github/workflows/release.yml` —
+   Actions → Release → Run workflow on `main`, tick
+   `confirm_production` (+ frontend/edge as needed). It reuses the
+   exact steps above (gates → sourcemap/Hog sourcemap upload →
+   Wrangler; Edge via the deploy script). One-time prerequisites:
+   secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+   `SUPABASE_ACCESS_TOKEN`, and `hog ci setup --preset
+   environment=production --scope error_tracking:write` (admin
+   approval) so CI hog uses its OIDC token. Tagging stays manual:
+   tag the deployed commit after the run, per the steps below.
 6. **Inspect production** via Ardia on
    `https://dentallife-hospital-management-system.pages.dev`: deep links
    (`/today`, `/patients/:id`), palette search, New visit (independent),

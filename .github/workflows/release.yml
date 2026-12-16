@@ -1,0 +1,140 @@
+name: Release
+
+# Manual production deploy. Dispatch from the Actions tab; this workflow
+# deploys the current main HEAD and is the only deploy path in CI — there
+# is deliberately no deploy-on-push trigger.
+#
+# Prerequisites:
+# - Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   (frontend deploy) and SUPABASE_ACCESS_TOKEN (Edge Functions deploy).
+# - One-time PostHog OIDC setup for source-map upload (requires admin
+#   approval): `hog ci setup --preset environment=production --scope error_tracking:write`
+#   This grants the workflow's id-token permission to upload source maps
+#   to PostHog error tracking without a long-lived PostHog key.
+# - Tag flow stays manual per docs/RELEASE_PROCEDURE.md: cut and push the
+#   release tag yourself; this workflow deploys current main HEAD only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_frontend:
+        description: "Deploy the frontend to Cloudflare Pages"
+        type: boolean
+        required: true
+        default: true
+      deploy_edge:
+        description: "Deploy Supabase Edge Functions"
+        type: boolean
+        required: true
+        default: false
+      confirm_production:
+        description: "I confirm this deploys to production"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Confirm production deploy
+        run: |
+          if [ "${{ inputs.confirm_production }}" != "true" ]; then
+            echo "::error::confirm_production is not set. Re-run the workflow with 'I confirm this deploys to production' checked to proceed."
+            exit 1
+          fi
+
+      - name: Preflight required secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ "${{ inputs.deploy_frontend }}" = "true" ]; then
+            if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+              echo "::error::Frontend deploy requires the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets. Add them under Settings → Secrets and variables → Actions, then re-run."
+              exit 1
+            fi
+          fi
+          if [ "${{ inputs.deploy_edge }}" = "true" ]; then
+            if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+              echo "::error::Edge Functions deploy requires the SUPABASE_ACCESS_TOKEN repository secret. Add it under Settings → Secrets and variables → Actions, then re-run."
+              exit 1
+            fi
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Architecture boundaries
+        run: npm run arch:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Install hog CLI
+        if: ${{ inputs.deploy_frontend }}
+        run: npm install -g hog@1.3.1
+
+      - name: Build frontend with source maps
+        if: ${{ inputs.deploy_frontend }}
+        run: npx vite build --sourcemap
+
+      # OIDC via id-token: after the one-time `hog ci setup` (see header),
+      # the workflow exchanges its GitHub OIDC token for PostHog access —
+      # no PostHog API key secret is involved.
+      - name: Upload source maps to PostHog
+        if: ${{ inputs.deploy_frontend }}
+        run: hog error-tracking process dist/assets --delete-after --release-version $(git rev-parse --short HEAD)
+
+      - name: Validate PWA precache
+        if: ${{ inputs.deploy_frontend }}
+        run: node scripts/validate-precache.mjs
+
+      - name: Deploy frontend to Cloudflare Pages
+        if: ${{ inputs.deploy_frontend }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler@4.173.1 pages deploy dist --project-name dentallife-hospital-management-system --branch main --commit-dirty=false --commit-hash=$(git rev-parse HEAD)
+
+      - name: Deploy Edge Functions
+        if: ${{ inputs.deploy_edge }}
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'ivuxbezewdyteqzeizvx' }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: bash scripts/deploy-edge-functions.sh
+
+      - name: Write deploy summary
+        run: |
+          {
+            echo "## Production deploy"
+            echo ""
+            echo "- Commit: \`$(git rev-parse --short HEAD)\` (\`$(git rev-parse HEAD)\`)"
+            echo "- Frontend (Cloudflare Pages): ${{ inputs.deploy_frontend }}"
+            echo "- Edge Functions (Supabase): ${{ inputs.deploy_edge }}"
+          } >> "$GITHUB_STEP_SUMMARY"

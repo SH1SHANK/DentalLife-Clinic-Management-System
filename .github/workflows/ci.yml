@@ -6,10 +6,21 @@ name: CI
 # and a secret-pattern guard. No deploy, no production secrets.
 # The test suite is MSW-mocked and loopback-guarded (tests/guard), so it
 # never touches the primary database.
+#
+# Jobs run in parallel: lint/architecture, typecheck, sharded unit tests,
+# production build, dependency audit, secret scan, Edge Functions (Deno),
+# and the WebKit file-chooser E2E spec each get their own runner, so the
+# wall-clock gate is the slowest single job rather than the sum of every
+# check. Docs-only changes skip CI entirely via paths-ignore below —
+# NOTE: that paths-ignore must be removed if required status checks are
+# ever enabled on this workflow, otherwise docs-only PRs would sit
+# forever waiting for a check that never runs.
 
 on:
   push:
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
 
 permissions:
   contents: read
@@ -20,15 +31,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
+  secret-scan:
+    name: Secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+      - name: Check out repository
+        uses: actions/checkout@v4
       - name: Secret pattern guard
         run: |
           if grep -RInE "eyJ[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY|phc_[A-Za-z0-9_-]{24,}|phx_[A-Za-z0-9_-]{24,}|sbp_[A-Za-z0-9]{24,}|sk-[A-Za-z0-9]{24,}" \
@@ -36,38 +45,156 @@ jobs:
             echo "::error::Possible committed credential material found (see matches above)."
             exit 1
           fi
-      - run: npm run verify
+
+  lint-architecture:
+    name: Lint & architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Architecture boundaries
+        run: npm run arch:check
+      - name: Backend architecture check
+        run: node scripts/check-backend-arch.mjs
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+
+  unit-tests:
+    name: "Unit tests · shard ${{ matrix.shard }}/2"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npx vitest run --shard=${{ matrix.shard }}/2
+
+  build:
+    name: Production build & PWA precache
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Production build
+        run: npm run build
+
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
 
   edge-functions:
+    name: Edge Functions · Deno
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.8"
+      - name: Cache Deno dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/deno
+          key: "${{ runner.os }}-deno-${{ hashFiles('supabase/functions/deno.lock') }}"
+          restore-keys: |
+            ${{ runner.os }}-deno-
       - name: Typecheck Edge Functions
         working-directory: supabase/functions
         run: deno check _shared/clinic-edge.ts _shared/google-calendar.ts _shared/r2.ts _shared/posthog.ts _shared/posthog-tunnel.ts submit-access-request/index.ts clinic-invitations/index.ts google-calendar/index.ts patient-files-r2/index.ts posthog-tunnel/index.ts support-notify/index.ts
-      - name: Backend architecture check
-        run: node scripts/check-backend-arch.mjs
       - name: Unit test shared edge helpers
         working-directory: supabase/functions
         run: deno task test
 
   e2e-webkit:
+    name: E2E · WebKit file chooser
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: npm ci
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: "${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}"
+          restore-keys: |
+            ${{ runner.os }}-playwright-
       - name: Install Supabase CLI (pinned to the config.jsonc-aware version)
         run: npm install -g supabase@3.6.0
       - name: Start isolated local Supabase stack
         run: supabase start
       - name: Install WebKit browser
-        run: npx playwright install webkit --with-deps
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps webkit
+      - name: Install WebKit system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps webkit
       - name: WebKit upload file-chooser regression spec
         run: npx playwright test tests/e2e/upload-filechooser.spec.ts --project=webkit

@@ -251,7 +251,7 @@ export function PersonalizeChapter() {
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "flex h-11 w-full items-center justify-center rounded-lg text-white shadow-elev-1 transition-[box-shadow,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface motion-safe:hover:scale-[1.03] motion-reduce:hover:scale-100",
+                        "flex h-11 w-full items-center justify-center rounded-lg text-white shadow-elev-1 transition-shadow duration-[var(--motion-press)] ease-[var(--ease-out)] peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface",
                         selected
                           ? "ring-2 ring-ring ring-offset-2 ring-offset-surface"
                           : "ring-1 ring-border",

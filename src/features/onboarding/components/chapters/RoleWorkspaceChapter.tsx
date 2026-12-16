@@ -226,10 +226,10 @@ export function RoleWorkspaceChapter() {
               Preview only — this does not change your access.
             </p>
           ) : null}
-          <div className="mt-4 space-y-4">
+          <div key={selectedRole} className="mt-4 space-y-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200">
             {shownGroups.map((group) => (
               <div key={group.title}>
-                <h3 className="text-[11px] leading-4 font-semibold tracking-[0.08em] text-text-muted uppercase">
+                <h3 className="text-sm leading-5 font-semibold tracking-[0.08em] text-text-muted uppercase">
                   {group.title}
                 </h3>
                 <ul className="mt-1.5 space-y-1.5">
@@ -267,7 +267,7 @@ export function RoleWorkspaceChapter() {
               <li
                 key={item.label}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-md px-2 py-1.5 text-[11px] leading-3 font-medium",
+                  "flex flex-col items-center gap-1 rounded-md px-2 py-1.5 text-xs leading-4 font-medium",
                   item.active ? "text-primary-hover" : "text-text-muted",
                 )}
               >

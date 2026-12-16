@@ -1,4 +1,3 @@
-import * as React from "react"
 import { Link } from "react-router"
 import { Check } from "lucide-react"
 import { useAuth } from "@/features/auth"
@@ -8,7 +7,7 @@ import {
   type ThemeMode,
 } from "@/shared/lib/preferences"
 import { formatRoleLabel } from "@/shared/lib/clinic-role"
-import { useSpringValue } from "@/shared/lib/spring"
+import { BrandLogo } from "@/shared/ui/brand"
 import { Button } from "@/shared/ui/primitives/button"
 
 /**
@@ -41,11 +40,6 @@ export function CompletionChapter({
 }: CompletionChapterProps) {
   const { role, can } = useAuth()
   const prefs = useWorkspacePreferences()
-  const [springValue, setSpringTarget] = useSpringValue(0, "pop")
-
-  React.useEffect(() => {
-    setSpringTarget(1)
-  }, [setSpringTarget])
 
   const summary: ReadonlyArray<{ term: string; value: string }> = [
     ...(role ? [{ term: "Role", value: formatRoleLabel(role) }] : []),
@@ -55,33 +49,11 @@ export function CompletionChapter({
 
   return (
     <div className="flex flex-col items-center pt-6 text-center">
-      <div
-        aria-hidden="true"
-        className="relative"
-        style={{
-          transform: `scale(${0.7 + 0.3 * springValue})`,
-          opacity: Math.min(1, Math.max(0, springValue)),
-        }}
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-2.5 rounded-full bg-primary-soft"
-          style={{
-            transform: `scale(${0.9 + 0.25 * springValue})`,
-            opacity: Math.min(1, Math.max(0, springValue)) * 0.55,
-          }}
-        />
-        <img
-          src="/brand-assets/logo-no-bg.webp"
-          alt=""
-          width={56}
-          height={56}
-          className="relative size-14 rounded-2xl border border-border bg-surface-low object-contain p-2"
-        />
-        <span className="absolute -right-1.5 -bottom-1.5 flex size-6 items-center justify-center rounded-full bg-primary text-on-primary shadow-elev-1">
-          <Check aria-hidden="true" className="size-3.5" />
-        </span>
-      </div>
+      <BrandLogo variant="emblem" className="size-16" />
+      <span className="mt-4 inline-flex items-center gap-2 text-base font-medium text-success-text">
+        <Check aria-hidden="true" className="size-5" />
+        Your workspace is ready
+      </span>
 
       <h1
         data-onboarding-heading
@@ -91,7 +63,7 @@ export function CompletionChapter({
         Everything you need, in one place.
       </h1>
       <p className="mt-3 text-base leading-relaxed text-text-muted">
-        Your workspace is ready. You're all set to manage your clinic's day with DentalLife.
+        You're all set to manage your clinic's day with DentalLife.
       </p>
 
       <dl className="mt-6 w-full max-w-sm rounded-xl border border-border bg-surface-low px-4 py-1 text-left">

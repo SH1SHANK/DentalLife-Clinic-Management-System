@@ -1,10 +1,13 @@
 import * as React from "react"
 import { ChevronLeft } from "lucide-react"
+import { motion } from "motion/react"
+import { useReducedMotionPreference } from "@/shared/lib/preferences"
+import { BrandLogo } from "@/shared/ui/brand"
 import { Button } from "@/shared/ui/primitives/button"
 import { cn } from "@/shared/lib/utils"
 
 /**
- * Full-screen first-run shell ("The day assembles itself" direction):
+ * Full-screen first-run shell:
  * a dedicated surface in production DialogContent grammar (rounded-lg
  * border bg-surface p-6 shadow-elev-5, bottom-sheet behaviour below sm)
  * with a brand/progress header and Back / primary footer. This is a
@@ -49,16 +52,48 @@ export interface OnboardingLayoutProps {
   children: React.ReactNode
 }
 
-const HEADING_FOCUS_RETRY_MS = [0, 50, 120, 250, 400, 650, 1000, 1600, 2400, 3400] as const
+function LoadingChapter() {
+  return (
+    <p role="status" className="py-8 text-base text-text-muted">
+      Preparing your tour…
+    </p>
+  )
+}
 
-function userAlreadyInteracted(): boolean {
-  const active = document.activeElement
-  if (!active || active === document.body) return false
-  if (active.hasAttribute("data-onboarding-heading")) return false
-  return Boolean(
-    active.closest(
-      "button, a, input, select, textarea, [contenteditable='true'], [tabindex]",
-    ),
+// The Suspense boundary mounts this component with the actual chapter,
+// so slow connections never spend a transition on a loading placeholder.
+function ChapterContent({
+  step,
+  totalScenes,
+  direction,
+  announcementTitle,
+  children,
+}: OnboardingLayoutProps) {
+  const reduced = useReducedMotionPreference()
+  const content = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const root = content.current
+    const heading = root?.querySelector<HTMLElement>("[data-onboarding-heading], h1, h2")
+    if (!heading) return
+    const title = announcementTitle ?? heading.textContent?.trim()
+    if (title) heading.setAttribute("aria-label", `Step ${step + 1} of ${totalScenes}: ${title}`)
+    heading.tabIndex = -1
+    // Preserve a deliberate move to Skip while a slow chapter was loading.
+    if (!document.activeElement?.closest("[data-skip-tour]")) {
+      heading.focus({ preventScroll: true })
+    }
+  }, [announcementTitle, step, totalScenes])
+
+  const offset = direction === "backward" ? -16 : 16
+  return (
+    <motion.div
+      ref={content}
+      initial={reduced ? false : { x: offset, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      transition={{ duration: reduced ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
   )
 }
 
@@ -75,59 +110,16 @@ export function OnboardingLayout({
   children,
 }: OnboardingLayoutProps) {
   const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const reduced = useReducedMotionPreference()
   const stepNumber = step + 1
   const hasTotal = totalScenes > 0
   const isCompletion = hasTotal && step >= totalScenes - 1
   const showSkip = !isCompletion && Boolean(onSkip)
   const showBack = step > 0 && Boolean(onBack)
 
-  // Single announcement channel (A2): focus moves to the chapter
-  // heading and the heading's aria-label carries "Step X of N:
-  // <title>", set imperatively before focus. There is deliberately
-  // NO separate live region — announcing via role="status" in the
-  // same commit made screen readers speak the step twice. Known
-  // titles come from the page; lazy chapters are read from their
-  // mounted heading so the copy stays owned by the chapter.
-  //
-  // Move focus to the chapter heading on step change. Lazy chapters
-  // may mount a beat later (slow chunk), so retry for a few seconds
-  // — but never steal focus from a control the user has already
-  // reached (Back/Skip/Continue and chapter controls are unaffected:
-  // the guard returns before touching focus or the aria-label).
-  React.useEffect(() => {
-    let cancelled = false
-    const timers: number[] = []
-    const focusHeading = (): boolean => {
-      if (cancelled || userAlreadyInteracted()) return true
-      const root = contentRef.current
-      if (!root) return false
-      const heading =
-        root.querySelector<HTMLElement>("[data-onboarding-heading]") ??
-        root.querySelector<HTMLElement>("h1, h2")
-      if (!heading) return false
-      const text =
-        announcementTitle ??
-        heading.textContent?.replace(/\s+/g, " ").trim()
-      if (text) {
-        heading.setAttribute(
-          "aria-label",
-          hasTotal ? `Step ${stepNumber} of ${totalScenes}: ${text}` : `Step ${stepNumber}: ${text}`,
-        )
-      }
-      // Lazy chapters may render a plain heading; make it a valid
-      // programmatic focus target without requiring their edits.
-      if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
-      heading.focus({ preventScroll: false })
-      return true
-    }
-    for (const delay of HEADING_FOCUS_RETRY_MS) {
-      timers.push(window.setTimeout(() => { focusHeading() }, delay))
-    }
-    return () => {
-      cancelled = true
-      for (const timer of timers) window.clearTimeout(timer)
-    }
-  }, [step, stepNumber, announcementTitle, totalScenes, hasTotal])
+  React.useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0
+  }, [step])
 
   // Escape skips the tour on ALL chapters (including demo chapters
   // when idle). The one exception: while a demo drag is actually
@@ -157,29 +149,22 @@ export function OnboardingLayout({
 
   return (
     <main className="flex min-h-dvh items-end justify-center bg-background sm:items-center sm:px-4 sm:py-10">
-      <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-surface p-6 shadow-elev-5 sm:max-h-[calc(100dvh-2rem)] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="inline-flex items-center gap-2">
-            <img
-              src="/brand-assets/logo-no-bg.webp"
-              alt=""
-              width={32}
-              height={32}
-              aria-hidden="true"
-              className="size-8 shrink-0 rounded-md object-contain"
-            />
-            <span className="font-heading text-base leading-6 font-semibold tracking-[-0.015em] text-foreground">
-              DentalLife
-            </span>
-          </span>
-          <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border-subtle bg-surface p-6 shadow-elev-5 sm:max-h-[calc(100dvh-2rem)] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
+        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+          {step > 0 && !isCompletion && (
+            <>
+              <BrandLogo variant="emblem" className="size-10 sm:hidden" />
+              <BrandLogo variant="compact" className="hidden w-40 sm:block" />
+            </>
+          )}
+          <span className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", step > 0 && !isCompletion ? "ml-auto" : "w-full justify-between")}>
             {/* Visible progress; the full "Step X of N: <title>"
                 announcement rides on the focused chapter heading's
                 aria-label (see the focus effect — no live region).
                 While totalScenes is 0 (snapshot unresolved) the
                 denominator is hidden rather than guessed. */}
             {hasTotal ? (
-              <span className="text-sm text-text-muted tabular-nums">
+              <span className="text-base font-medium text-foreground tabular-nums">
                 Step {stepNumber} of {totalScenes}
               </span>
             ) : (
@@ -190,31 +175,45 @@ export function OnboardingLayout({
                 type="button"
                 variant="ghost"
                 className="h-11 px-3 pointer-coarse:min-h-11"
+                data-skip-tour=""
                 onClick={onSkip}
               >
                 Skip tour
               </Button>
             ) : null}
           </span>
+          <div aria-hidden="true" className="h-1.5 w-full overflow-hidden bg-surface-high">
+            {hasTotal && (
+              <motion.div
+                className="h-full origin-left bg-primary"
+                initial={false}
+                animate={{ scaleX: Math.min(1, stepNumber / totalScenes) }}
+                transition={{ duration: reduced ? 0 : 0.24, ease: "easeOut" }}
+              />
+            )}
+          </div>
         </header>
 
-        <div ref={contentRef} className="min-h-0 flex-1">
-          <div
-            key={step}
-            className={cn(
-              "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]",
-              direction === "backward"
-                ? "motion-safe:slide-in-from-left-4"
-                : "motion-safe:slide-in-from-right-4",
+        <div ref={contentRef} className="-mx-1 min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-1">
+          <React.Suspense key={step} fallback={<LoadingChapter />}>
+            {children ? (
+              <ChapterContent
+                step={step}
+                totalScenes={totalScenes}
+                direction={direction}
+                announcementTitle={announcementTitle}
+              >
+                {children}
+              </ChapterContent>
+            ) : (
+              <LoadingChapter />
             )}
-          >
-            {children}
-          </div>
+          </React.Suspense>
         </div>
 
         <footer
           className={cn(
-            "sticky bottom-0 z-10 -mx-6 -mb-6 mt-6 flex items-center gap-3 border-t border-border bg-surface px-6 pt-4 pb-6",
+            "shrink-0 -mx-6 -mb-6 mt-4 flex items-center gap-3 border-t border-border bg-surface px-6 pt-4 pb-6",
             "max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]",
           )}
         >

@@ -195,9 +195,9 @@ export function ConnectedDayDemo() {
         : "Example day complete — in the real app, this is your Today and Calendar."
 
   const tileClass =
-    "group flex min-h-[80px] w-full flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.97] motion-reduce:active:scale-100 @lg:min-h-[72px] @lg:flex-row @lg:justify-start @lg:gap-3.5 @lg:px-4 @lg:py-3.5 @lg:text-left"
+    "group flex min-h-[80px] w-full flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center transition-[background-color,border-color] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 @lg:min-h-[72px] @lg:flex-row @lg:justify-start @lg:gap-3.5 @lg:px-4 @lg:py-3.5 @lg:text-left"
   const iconBox =
-    "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px"
+    "flex size-10 shrink-0 items-center justify-center rounded-lg"
 
   const renderPatientRow = (appointment: DemoAppointment, index: number) => {
     const meta = getStatusMeta(appointment.status)
@@ -227,7 +227,7 @@ export function ConnectedDayDemo() {
           <span className="absolute inset-y-[-12px] w-px bg-border" />
           <span
             className={cn(
-              "relative mt-1.5 shrink-0 rounded-full ring-2 ring-surface transition-transform duration-150 motion-safe:group-hover:scale-125",
+              "relative mt-1.5 shrink-0 rounded-full ring-2 ring-surface",
               featured ? "size-3 bg-primary" : "size-2.5 bg-primary",
             )}
           />
@@ -255,7 +255,7 @@ export function ConnectedDayDemo() {
             <ChevronRight
               aria-hidden="true"
               className={cn(
-                "size-4 shrink-0 text-text-muted transition-transform duration-150 motion-safe:group-hover:translate-x-0.5",
+                "size-4 shrink-0 text-text-muted",
                 expanded && "rotate-90",
               )}
             />
@@ -499,7 +499,7 @@ export function ConnectedDayDemo() {
               aria-expanded={selectedId === pillAppointment.id}
               aria-label={`${pillAppointment.timeLabel}, ${pillAppointment.patient_name}, ${getStatusMeta(pillAppointment.status).label}. Practice appointment — not a real booking. Show practice patient card.`}
               className={cn(
-                "mt-1.5 flex w-full max-w-[340px] min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-2 py-1.5 text-left shadow-elev-1 transition-[background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 motion-reduce:hover:translate-y-0 pointer-coarse:min-h-11",
+                "mt-1.5 flex w-full max-w-[340px] min-w-0 flex-col items-start gap-0.5 rounded-md border-l-[3px] px-2 py-1.5 text-left shadow-elev-1 transition-[background-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 pointer-coarse:min-h-11",
                 getStatusMeta(pillAppointment.status).tone,
                 // No opacity-75 here: compounded with the sub-line's
                 // opacity-80 it dropped text below 4.5:1 in the
@@ -539,7 +539,7 @@ export function ConnectedDayDemo() {
         </ol>
 
         {selectedAppointment && (
-          <div className="mt-3 border-t border-border pt-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
+          <div className="mt-3 border-t border-border pt-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200">
             <div className="flex items-start gap-3">
               <DicebearAvatar
                 id={selectedAppointment.patient_id}
@@ -621,17 +621,19 @@ export function ConnectedDayDemo() {
           aria-label={`${completedCount} completed, ${remainingCount} remaining, ${cancelledCount} cancelled of ${totalCount} practice appointments today.`}
           className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-surface-high"
         >
-          {segments.map((segment) => (
-            <span
-              key={segment.key}
-              title={`${segment.label}: ${segment.count}`}
-              className="h-full transition-[width] duration-[400ms] ease-[var(--ease-out)] motion-reduce:transition-none"
-              style={{
-                width: `${dayFilled ? pct(segment.count) : 0}%`,
-                ...segment.style,
-              }}
-            />
-          ))}
+          <div
+            className="flex h-full w-full origin-left transition-transform duration-[240ms] ease-[var(--ease-out)] motion-reduce:transition-none"
+            style={{ transform: dayFilled ? "scaleX(1)" : "scaleX(0)" }}
+          >
+            {segments.map((segment) => (
+              <span
+                key={segment.key}
+                title={`${segment.label}: ${segment.count}`}
+                className="h-full"
+                style={{ width: `${pct(segment.count)}%`, ...segment.style }}
+              />
+            ))}
+          </div>
         </div>
 
         <dl className="mt-3 grid grid-cols-3 gap-2">

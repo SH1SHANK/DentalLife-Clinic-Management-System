@@ -4,7 +4,6 @@ import { reportRouteView, reportTelemetryEvent } from "@/shared/lib/telemetry-em
 import { maybeDisplayOnboardingSurvey } from "../api/survey.ts"
 import { isPasskeySupported, listPasskeys, useAuth } from "@/features/auth"
 import { getWorkspacePreferences } from "@/shared/lib/preferences"
-import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import {
   completeOnboarding,
   getOnboardingState,
@@ -99,17 +98,6 @@ const ANNOUNCEMENT_TITLES: Partial<Record<SceneId, string>> = {
   role: "Your workspace, by role",
   passkey: "Use your device to sign in",
   completion: "Everything you need, in one place.",
-}
-
-function ChapterFallback() {
-  return (
-    <div aria-hidden="true" className="space-y-3 py-8">
-      <Skeleton className="h-9 w-64 max-w-full" />
-      <Skeleton className="h-4 w-96 max-w-full" />
-      <Skeleton className="mt-6 h-40 w-full rounded-xl" />
-      <Skeleton className="h-24 w-full rounded-xl" />
-    </div>
-  )
 }
 
 const ONBOARDING_REPLAY_FLAG = "dentallife:onboarding-replay"
@@ -286,42 +274,28 @@ export function OnboardingPage() {
   const isPasskeyScene = currentScene === "passkey"
 
   const chapter = (() => {
-    if (!scenes || !currentScene) return <ChapterFallback />
+    if (!scenes || !currentScene) return null
     switch (currentScene) {
       case "welcome":
         return <WelcomeChapter />
       case "connected_day":
-        return (
-          <React.Suspense fallback={<ChapterFallback />}>
-            <ConnectedDayDemo />
-          </React.Suspense>
-        )
+        return <ConnectedDayDemo />
       case "role":
         return <RoleWorkspaceChapter />
       case "personalize":
-        return (
-          <React.Suspense fallback={<ChapterFallback />}>
-            <PersonalizeChapter />
-          </React.Suspense>
-        )
+        return <PersonalizeChapter />
       case "drag":
-        return (
-          <React.Suspense fallback={<ChapterFallback />}>
-            <AppointmentDragDemo />
-          </React.Suspense>
-        )
+        return <AppointmentDragDemo />
       case "passkey": {
         const passkeyUserId = mountUserId
-        if (!passkeyUserId) return <ChapterFallback />
+        if (!passkeyUserId) return null
         return (
-          <React.Suspense fallback={<ChapterFallback />}>
-            <PasskeyChapter
-              userId={passkeyUserId}
-              onAdvance={goNext}
-              settledOutcome={passkeyOutcome}
-              onSettled={handlePasskeySettled}
-            />
-          </React.Suspense>
+          <PasskeyChapter
+            userId={passkeyUserId}
+            onAdvance={goNext}
+            settledOutcome={passkeyOutcome}
+            onSettled={handlePasskeySettled}
+          />
         )
       }
       default:
@@ -347,7 +321,7 @@ export function OnboardingPage() {
       // keep their usual tour semantics there.
       onContinue={scenes && !isCompletionScene && !isPasskeyScene ? goNext : undefined}
       continueLabel={currentScene === "welcome" ? "Let's get started" : "Continue"}
-      onSkip={scenes ? handleSkip : undefined}
+      onSkip={handleSkip}
     >
       {chapter}
     </OnboardingLayout>

@@ -18,7 +18,7 @@ import {
   formatDateIN,
   formatMinutes12h,
 } from "@/shared/lib/date"
-import { useSpringValue } from "@/shared/lib/spring"
+import { useReducedMotionPreference } from "@/shared/lib/preferences"
 import { cn } from "@/shared/lib/utils"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
@@ -80,14 +80,6 @@ function initialPpm(): number {
     : DESKTOP_PPM
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  )
-}
-
 function shortInvalidLabel(reason: DragInvalidReason | null): string {
   switch (reason) {
     case "past":
@@ -145,7 +137,7 @@ export function AppointmentDragDemo() {
   const [ppm, setPpm] = React.useState(initialPpm)
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [pickerStart, setPickerStart] = React.useState(INITIAL_START)
-  const [checkScale, setCheckScaleTarget] = useSpringValue(0, "pop")
+  const reduced = useReducedMotionPreference()
 
   const movedStartRef = React.useRef(INITIAL_START)
   const dragRef = React.useRef<DemoDragState | null>(null)
@@ -314,25 +306,24 @@ export function AppointmentDragDemo() {
       setInvalidMessage(null)
       setPickerOpen(false)
       setSuccess(true)
-      setCheckScaleTarget(1)
       announce(
         `Moved to ${rangeLabel(startMinutes)}. In Calendar, this keeps the same length and checks that the new time is free.`,
       )
     },
-    [announce, setCheckScaleTarget],
+    [announce],
   )
 
   const startSnapback = React.useCallback(
     (state: DemoDragState) => {
       setDragBoth({ ...state, phase: "snapback" })
       clearSettleTimer()
-      const delay = prefersReducedMotion() ? 0 : 150
+      const delay = reduced ? 0 : 150
       settleTimerRef.current = window.setTimeout(() => {
         settleTimerRef.current = null
         if (dragRef.current?.pointerId === state.pointerId) setDragBoth(null)
       }, delay)
     },
-    [clearSettleTimer, setDragBoth],
+    [clearSettleTimer, reduced, setDragBoth],
   )
 
   const cancelDrag = React.useCallback(() => {
@@ -387,7 +378,7 @@ export function AppointmentDragDemo() {
       }
       setDragBoth({ ...state, phase: "settling" })
       clearSettleTimer()
-      const delay = prefersReducedMotion() ? 0 : 150
+      const delay = reduced ? 0 : 150
       const targetStart = state.targetStart
       settleTimerRef.current = window.setTimeout(() => {
         settleTimerRef.current = null
@@ -401,6 +392,7 @@ export function AppointmentDragDemo() {
       clearHoldTimer,
       clearSettleTimer,
       finalizeMove,
+      reduced,
       releaseDragCapture,
       setDragBoth,
       startSnapback,
@@ -708,7 +700,6 @@ export function AppointmentDragDemo() {
     setSuccess(false)
     setSelected(false)
     setInvalidMessage(null)
-    setCheckScaleTarget(0)
     announce(
       `Practice time reset to ${rangeLabel(INITIAL_START)}. Nothing real changed.`,
     )
@@ -1049,11 +1040,7 @@ export function AppointmentDragDemo() {
           <>
             <span
               aria-hidden="true"
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-text"
-              style={{
-                transform: `scale(${Math.max(0, checkScale)})`,
-                opacity: Math.min(1, Math.max(0, checkScale)),
-              }}
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-text motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
             >
               <Check className="size-5" />
             </span>
@@ -1125,7 +1112,7 @@ export function AppointmentDragDemo() {
       {pickerOpen && (
         <div
           id={`${uid}-picker`}
-          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200"
         >
           <div>
             <label

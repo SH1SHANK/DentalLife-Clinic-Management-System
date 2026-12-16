@@ -151,7 +151,7 @@ jobs:
         with:
           deno-version: "2.9.8"
       - name: Cache Deno dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/deno
           key: "${{ runner.os }}-deno-${{ hashFiles('supabase/functions/deno.lock') }}"
@@ -180,7 +180,7 @@ jobs:
         run: npm ci
       - name: Cache Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: "${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}"

@@ -6,6 +6,8 @@
 @import "tw-animate-css";
 @import "./shell.css";
 
+@custom-variant motion-safe (&:where(html[data-motion="full"] *));
+@custom-variant motion-reduce (&:where(html[data-motion="reduced"] *));
 @custom-variant dark (&:is(.dark *));
 
 /* ==========================================================
@@ -143,7 +145,6 @@
   --shadow-xs: var(--shadow-elev-1);
   --shadow-sm: var(--shadow-elev-1);
   /* ---------- Tremor Raw motion keyframes ---------- */
-  --animate-auth-drift: auth-drift 26s ease-in-out infinite alternate;
   --animate-hide: hide 110ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-down-and-fade: slideDownAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-slide-left-and-fade: slideLeftAndFade 150ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -314,22 +315,6 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-standard: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  /* Spatial/keyframe motion is removed; brief color/opacity state
-     transitions are kept gentle (60 ms) so feedback stays legible
-     (ux-motion #12) instead of being flattened to nothing. */
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 60ms !important;
-  }
 }
 
 :root,
@@ -630,17 +615,6 @@ html[data-motion="reduced"] *::after {
   --shell-ring: var(--color-primary);
 }
 
-
-/* Auth ambient drift (transform-only, compositor friendly). Paused by the
-   global reduced-motion guard and on mobile via media query below. */
-@keyframes auth-drift {
-  from { transform: translate3d(-2%, -1%, 0) scale(1); }
-  to { transform: translate3d(3%, 2%, 0) scale(1.06); }
-}
-
-@media (max-width: 1023px) {
-  .auth-ambient-drift { animation: none !important; }
-}
 
 .patient-form-scope :is(input, select):not([type="file"]):not([type="checkbox"]):not([type="radio"]) {
   height: var(--pf-control-h);

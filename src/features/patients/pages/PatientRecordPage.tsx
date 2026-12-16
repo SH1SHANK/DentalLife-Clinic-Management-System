@@ -1,3 +1,4 @@
+import { isReducedMotion } from "@/shared/lib/preferences"
 import { currentIsoTimestamp } from "@/shared/lib/date"
 import * as React from "react"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
@@ -699,7 +700,7 @@ export function PatientRecordPage() {
   React.useEffect(() => {
     recordTabRefs.current
       .get(activeTab)
-      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
+      ?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", inline: "center", block: "nearest" })
   }, [activeTab])
   const [moreSheetOpen, setMoreSheetOpen] = React.useState(false)
   const [callSheetOpen, setCallSheetOpen] = React.useState(false)
@@ -2244,28 +2245,28 @@ export function PatientRecordPage() {
                 label: "View patient information",
                 icon: ClipboardList,
                 onSelect: () =>
-                  document.getElementById("patient-info")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  document.getElementById("patient-info")?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" }),
                 href: undefined as string | undefined,
               },
               {
                 label: "View patient history",
                 icon: History,
                 onSelect: () =>
-                  document.getElementById("visits")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  document.getElementById("visits")?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" }),
                 href: undefined as string | undefined,
               },
               {
                 label: "Add treatment",
                 icon: ClipboardList,
                 onSelect: () =>
-                  document.getElementById("treatments")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  document.getElementById("treatments")?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" }),
                 href: undefined as string | undefined,
               },
               {
                 label: "Upload photo or document",
                 icon: FolderOpen,
                 onSelect: () =>
-                  document.getElementById("documents")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  document.getElementById("documents")?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" }),
                 href: undefined as string | undefined,
               },
               ...(patient.phone

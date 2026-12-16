@@ -1,3 +1,4 @@
+import { isReducedMotion } from "@/shared/lib/preferences"
 import * as React from "react"
 import {
   OPD_END_HOUR,
@@ -570,9 +571,7 @@ export function TimeGrid({
     const container = scrollContainerRef.current
     const line = nowLineRef.current
     if (!container || !line) return
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches
+    const reducedMotion = isReducedMotion()
     const containerRect = container.getBoundingClientRect()
     const lineRect = line.getBoundingClientRect()
     const top =
@@ -661,8 +660,7 @@ export function TimeGrid({
   ])
 
   const prefersReducedMotion = () =>
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    isReducedMotion()
 
   const clearHoldTimer = () => {
     if (holdTimerRef.current !== null) {

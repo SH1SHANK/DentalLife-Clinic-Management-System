@@ -1,3 +1,4 @@
+import { isReducedMotion } from "@/shared/lib/preferences"
 import * as React from "react"
 import { motion } from "motion/react"
 import { springs } from "@/shared/lib/motion"
@@ -404,7 +405,7 @@ export function ProfilePage() {
     mobileTabRefs.current
       .get(section)
       ?.scrollIntoView({
-        behavior: prefs.motion === "reduced" ? "auto" : "smooth",
+        behavior: isReducedMotion(prefs.motion) ? "auto" : "smooth",
         inline: "center",
         block: "nearest",
       })
@@ -656,10 +657,7 @@ export function ProfilePage() {
       setPickerSeeds(sampleAvatarSeeds(12, finalSeed))
       setRandomising(false)
     }
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reducedMotion = isReducedMotion()
     if (reducedMotion) {
       settle()
       return
@@ -726,7 +724,7 @@ export function ProfilePage() {
   const focusNameField = () => {
     selectSection("account")
     window.setTimeout(() => {
-      nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      nameInputRef.current?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "center" })
       nameInputRef.current?.focus()
     }, 80)
   }
@@ -766,7 +764,7 @@ export function ProfilePage() {
     typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches ? "Day" : "Week"
 
   const scrollToId = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+    document.getElementById(id)?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" })
   }
 
   return (
@@ -1757,7 +1755,7 @@ function SecurityDevicesPanel({
             size="sm"
             className="text-primary"
             onClick={() =>
-              document.getElementById("profile-passkeys-card")?.scrollIntoView({ behavior: "smooth", block: "start" })
+              document.getElementById("profile-passkeys-card")?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "start" })
             }
           >
             Manage

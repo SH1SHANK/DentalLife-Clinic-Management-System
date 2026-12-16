@@ -1,3 +1,4 @@
+import { isReducedMotion } from "@/shared/lib/preferences"
 import * as React from "react"
 import {
   AlertCircle,
@@ -352,10 +353,7 @@ export function PatientFormPage() {
   }, [isNew, record.state.status])
   const navigateToSection = React.useCallback((sectionId: string) => {
     setActiveSection(sectionId)
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reduced = isReducedMotion()
     const section = document.getElementById(sectionId)
     if (section) {
       // scroll-margin is respected by scrollIntoView in the shell's nested
@@ -375,7 +373,7 @@ export function PatientFormPage() {
   React.useEffect(() => {
     mobileTabRefs.current
       .get(activeMobileTab)
-      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
+      ?.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", inline: "center", block: "nearest" })
   }, [activeMobileTab])
   const handleCancelRequest = React.useCallback(() => {
     if (hasUnsavedChanges) {
@@ -620,7 +618,7 @@ export function PatientFormPage() {
     const domId = firstKey ? FIELD_DOM_ID[firstKey] : undefined
     const target = domId ? document.getElementById(domId) : null
     if (target) {
-      target.scrollIntoView({ behavior: "smooth", block: "center" })
+      target.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "center" })
       ;(target as HTMLElement).focus?.()
     }
   }, [form.formState.errors])

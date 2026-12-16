@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useWorkspacePreferences } from "./preferences.ts"
+import { useReducedMotionPreference } from "./preferences.ts"
 
 /**
  * Minimal spring integrator for auth micro-interactions (Pass II, D3 Motion
@@ -21,15 +21,15 @@ export interface SpringPreset {
 
 export const SPRING_PRESETS = {
   /** Pointer-following: no overshoot, no lag. */
-  follow: { stiffness: 900, damping: 50 },
+  follow: { stiffness: 900, damping: 60 },
   /** Returning controls to rest: one subtle overshoot. */
   settle: { stiffness: 280, damping: 22 },
   /** Panels and larger transitions. */
   soft: { stiffness: 260, damping: 24 },
   /** Leading edge of morphing indicators. */
-  lead: { stiffness: 620, damping: 36 },
+  lead: { stiffness: 620, damping: 50 },
   /** Trailing edge of morphing indicators (lag creates stretch). */
-  trail: { stiffness: 190, damping: 19 },
+  trail: { stiffness: 190, damping: 28 },
   /** Small success/selection feedback. */
   pop: { stiffness: 520, damping: 16 },
   /** Opacity-adjacent values and small translations. */
@@ -105,21 +105,6 @@ export function createSpring(
   }
 }
 
-function useOsReducedMotion(): boolean {
-  const [reduced, setReduced] = React.useState<boolean>(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      : false,
-  )
-  React.useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const onChange = () => setReduced(mq.matches)
-    mq.addEventListener("change", onChange)
-    return () => mq.removeEventListener("change", onChange)
-  }, [])
-  return reduced
-}
-
 /**
  * React binding: returns [value, setTarget]. Animates via rAF only while
  * unsettled; snaps immediately under reduced motion.
@@ -128,9 +113,7 @@ export function useSpringValue(
   initial: number,
   preset: SpringPresetName | SpringPreset = "settle",
 ): [number, (next: number, override?: SpringPresetName | Partial<SpringPreset>) => void] {
-  const prefs = useWorkspacePreferences()
-  const osReduced = useOsReducedMotion()
-  const reduced = prefs.motion === "reduced" || (prefs.motion === "system" && osReduced)
+  const reduced = useReducedMotionPreference()
   const [spring] = React.useState(() => createSpring(initial, preset))
   const [value, setValue] = React.useState(initial)
   const rafRef = React.useRef<number | null>(null)

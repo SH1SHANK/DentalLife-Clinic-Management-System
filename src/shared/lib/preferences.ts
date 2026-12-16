@@ -208,8 +208,7 @@ export function applyWorkspacePreferences(prefs: WorkspacePreferences): void {
   else delete root.dataset.density
   if (prefs.textSize !== "standard") root.dataset.textSize = prefs.textSize
   else delete root.dataset.textSize
-  if (prefs.motion === "reduced") root.dataset.motion = "reduced"
-  else delete root.dataset.motion
+  root.dataset.motion = isReducedMotion(prefs.motion) ? "reduced" : "full"
 }
 
 function persist(prefs: WorkspacePreferences): void {
@@ -238,6 +237,13 @@ export function initWorkspacePreferences(): WorkspacePreferences {
   applyWorkspacePreferences(current)
   if (!mediaListenerInstalled && typeof window !== "undefined" && typeof window.matchMedia === "function") {
     mediaListenerInstalled = true
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    motion.addEventListener("change", () => {
+      if (current?.motion !== "system") return
+      applyWorkspacePreferences(current)
+      current = { ...current }
+      notify()
+    })
     const mq = window.matchMedia("(prefers-color-scheme: dark)")
     mq.addEventListener("change", () => {
       if (!current) return
@@ -340,4 +346,14 @@ const SERVER_SNAPSHOT: WorkspacePreferences = {
 
 export function useWorkspacePreferences(): WorkspacePreferences {
   return React.useSyncExternalStore(subscribe, getSnapshot, () => SERVER_SNAPSHOT)
+}
+
+/** Saved choices override the OS. System changes notify the same store as theme. */
+export function isReducedMotion(choice = getWorkspacePreferences().motion): boolean {
+  return choice === "reduced" || (choice === "system" &&
+    typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+}
+
+export function useReducedMotionPreference(): boolean {
+  return isReducedMotion(useWorkspacePreferences().motion)
 }

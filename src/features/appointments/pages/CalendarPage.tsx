@@ -1,3 +1,4 @@
+import { isReducedMotion } from "@/shared/lib/preferences"
 import * as React from "react"
 import {
   addDays,
@@ -1529,9 +1530,7 @@ export function CalendarPage() {
   // Timer/scroll synchronization with the rendered grid (external DOM).
   React.useEffect(() => {
     if (!highlightedAppointmentId) return
-    const reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches
+    const reducedMotion = isReducedMotion()
     // Prefer the time-grid instance when the same appointment also
     // renders in an agenda row; scroll only its container so the page
     // itself never jumps on cross-day landings.

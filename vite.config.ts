@@ -1,3 +1,7 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { Scene } from './src/shared/ui/brand/Scene.tsx'
+import { duration, palette } from './src/shared/ui/brand/identity.ts'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
@@ -5,6 +9,23 @@ import { defineConfig, type Plugin, type UserConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { assertRegularBuildOutput } from './tests/guard/test-environment.ts'
 import { execSync } from 'node:child_process'
+
+// Generate the no-JS first paint from the same paths as the React scene.
+function inlineLaunchLogo(): Plugin {
+  return {
+    name: 'dentallife-launch-logo',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        const svg = renderToStaticMarkup(createElement(Scene, { ms: duration.hero, decorative: true }))
+        const colors = (['paper', 'tooth', 'dental', 'subtitle'] as const).map(key =>
+          `html.dark #brand-boot [fill="${palette.light[key]}"]{fill:${palette.dark[key]}}`
+        ).join('')
+        return html.replace('<!--brand-boot-->', () => svg).replace('</head>', `<style>${colors}</style></head>`)
+      },
+    },
+  }
+}
 
 function resolveBuildId(): string {
   if (process.env.VITE_APP_BUILD_ID) return process.env.VITE_APP_BUILD_ID
@@ -61,14 +82,12 @@ function pwaPlugin(): Plugin[] {
         'assets/outfit-latin-wght-normal-*.woff2',
         'index.html',
         'theme-init.js',
-        'favicon.svg',
         'favicons/*',
-        'brand-assets/*',
       ],
       globIgnores: ['assets/jszip.min-*.js', 'assets/zxcvbn-*.js', 'assets/posthog-sdk-*.js'],
       maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
     },
-    includeAssets: ['favicon.svg', 'favicons/*.png'],
+    includeAssets: ['favicons/*.png'],
     manifest: {
       id: '/',
       name: 'DentalLife',
@@ -153,7 +172,7 @@ export function createConfig(extraPlugins: Plugin[] = []): UserConfig {
         },
       },
     },
-    plugins: [react(), tailwindcss(), ...pwaPlugin(), ...extraPlugins],
+    plugins: [inlineLaunchLogo(), react(), tailwindcss(), ...pwaPlugin(), ...extraPlugins],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),

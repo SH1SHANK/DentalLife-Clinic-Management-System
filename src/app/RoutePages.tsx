@@ -1,7 +1,13 @@
+import { ResponsiveLogo } from "@/shared/ui/brand"
 import { lazy } from "react"
 import { LoadingState } from "@/shared/ui/composites/loading-state"
 
 export function PageLoading({ label = "Getting this page ready…" }: { label?: string }) {
+  if (label === "Getting your welcome tour ready…") {
+    return <div className="grid min-h-dvh place-items-center" role="status">
+      <div className="w-[min(90vw,36rem)]"><ResponsiveLogo /><span className="sr-only">{label}</span></div>
+    </div>
+  }
   return <LoadingState variant="section" label={label} className="min-h-48" />
 }
 

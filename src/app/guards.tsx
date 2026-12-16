@@ -1,3 +1,4 @@
+import { BrandLogo, ResponsiveLogo } from "@/shared/ui/brand"
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router"
 import { ErrorBoundary as ReactErrorBoundary } from "react-error-boundary"
@@ -46,34 +47,16 @@ export function FullPageLoading({ label = "Loading DentalLife…" }: { label?: s
 }
 
 /**
- * Static shell-shaped skeleton shown while the first access check is in
- * flight — a returning user's check almost always succeeds, so mirror
- * the app frame instead of a bare spinner. Decorative only.
+ * Keep the first paint stable on slow connections and when Welcome
+ * owns the only animation. The access decision remains independent.
  */
 function ShellSkeleton() {
   return (
-    <div aria-hidden="true" className="flex h-dvh">
-      <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border bg-surface p-4 md:flex">
-        <div className="flex items-center gap-3">
-          <div className="size-8 rounded-md bg-muted motion-safe:animate-pulse" />
-          <div className="h-4 w-28 rounded bg-muted motion-safe:animate-pulse" />
-        </div>
-        <div className="mt-2 flex flex-col gap-2">
-          {["w-24", "w-32", "w-20", "w-28", "w-24"].map((w) => (
-            <div key={w} className={`h-9 ${w} rounded-md bg-muted/70 motion-safe:animate-pulse`} />
-          ))}
-        </div>
+    <div role="status" className="grid min-h-dvh place-items-center">
+      <div className="w-[min(90vw,36rem)]">
+        <ResponsiveLogo />
+        <span className="sr-only">Checking your clinic access…</span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
-        <div className="h-12 rounded-lg bg-muted/70 motion-safe:animate-pulse" />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {["a", "b", "c", "d"].map((k) => (
-            <div key={k} className="h-28 rounded-xl bg-muted/60 motion-safe:animate-pulse" />
-          ))}
-        </div>
-        <div className="h-40 rounded-xl bg-muted/50 motion-safe:animate-pulse" />
-      </div>
-      <span className="sr-only" role="status">Checking your clinic access…</span>
     </div>
   )
 }
@@ -102,6 +85,7 @@ function ReauthenticationOverlay({
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
+          <BrandLogo variant="emblem" className="block size-10" />
           <DialogTitle>Your session expired</DialogTitle>
           <DialogDescription>
             Sign in again to continue where you left off. Unsaved work stays on

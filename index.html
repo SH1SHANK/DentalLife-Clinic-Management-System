@@ -2,7 +2,10 @@
 <html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicons/favicon-16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#2563eb" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>DentalLife — Clinic Management System</title>
     <meta
@@ -19,19 +22,29 @@
       content="Clinical records, patient management, and chairside scheduling for dental practices."
     />
     <meta property="og:url" content="https://dentallife-hospital-management-system.pages.dev/" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://dentallife-hospital-management-system.pages.dev/dentallife-social.png" />
+    <meta property="og:image:alt" content="DentalLife Clinic Management System" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://dentallife-hospital-management-system.pages.dev/dentallife-social.png" />
     <meta name="twitter:title" content="DentalLife — Clinic Management System" />
     <meta
       name="twitter:description"
       content="Clinical records, patient management, and chairside scheduling for dental practices."
     />
-    <style>html{background:#f3f5f7}</style>
+    <style>
+      html { background: #f3f4f6 }
+      html.dark { background: #101114 }
+      #brand-boot { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none }
+      #brand-boot > div { width: min(90vw, 36rem) }
+      @media (max-width: 533px) { #brand-boot [data-tagline] { display: none } }
+    </style>
+    <noscript><style>#brand-boot { display: none }</style></noscript>
     <link rel="preconnect" href="https://ivuxbezewdyteqzeizvx.supabase.co" />
     <script src="/theme-init.js"></script>
     <!-- Fonts are self-hosted via @fontsource-variable. -->
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="brand-boot" aria-hidden="true"><div><!--brand-boot--></div></div></div>
     <noscript>
       <main style="max-width:42rem;margin:3rem auto;padding:0 1rem;font-family:system-ui,sans-serif;color:#111827">
         <h1>DentalLife — Clinic Management System</h1>

@@ -4,6 +4,7 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "lib": ["ES2023"],
     "module": "nodenext",
+    "jsx": "react-jsx",
     "types": ["node"]
   },
   "include": ["vite.config.ts", "vite.test.config.ts"]

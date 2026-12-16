@@ -1,4 +1,5 @@
 import * as React from "react"
+import { BrandLogo } from "@/shared/ui/brand"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { currentYear } from "@/shared/lib/date"
@@ -21,20 +22,11 @@ export function PublicLayout({ children }: PublicLayoutProps) {
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             to="/"
+            aria-label="DentalLife home"
             className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-md"
           >
-            <span className="flex size-8 items-center justify-center rounded-md bg-surface p-1 shadow-xs ring-1 ring-border">
-              <img
-                src="/brand-assets/logo-no-bg.webp"
-                alt="DentalLife"
-                width={22}
-                height={22}
-                className="size-5.5 shrink-0 object-contain"
-              />
-            </span>
-            <span className="font-heading text-base font-semibold tracking-[-0.02em] text-text">
-              DentalLife
-            </span>
+            <BrandLogo decorative variant="emblem" className="size-9 min-[480px]:hidden" />
+            <BrandLogo decorative variant="compact" className="hidden w-40 min-[480px]:block" />
           </Link>
 
           <nav aria-label="Public navigation" className="flex items-center gap-2 sm:gap-3">

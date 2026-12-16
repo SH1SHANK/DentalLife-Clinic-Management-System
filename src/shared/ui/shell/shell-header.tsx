@@ -21,6 +21,7 @@ const statusToneClasses: Record<ShellStatusTone, string> = {
 }
 
 export type ShellHeaderProps = {
+  mobileLogo?: ReactNode
   title: ReactNode
   breadcrumbs?: ShellBreadcrumb[]
   titleId: string
@@ -40,6 +41,7 @@ export type ShellHeaderProps = {
 }
 
 export function ShellHeader({
+  mobileLogo,
   title,
   breadcrumbs,
   titleId,
@@ -73,6 +75,11 @@ export function ShellHeader({
           >
             <Menu aria-hidden />
           </Button>
+          {mobileLogo && !breadcrumbs?.length && !status && !headerActions && (
+            <span aria-hidden="true" className="hidden size-7 shrink-0 @min-[23rem]/app-shell:block @2xl/app-shell:hidden">
+              {mobileLogo}
+            </span>
+          )}
           {breadcrumbs && breadcrumbs.length > 0 ? (
             <nav aria-label="Breadcrumb" className="relative min-w-0 flex-1">
               <ol className="flex min-w-0 items-center gap-1.5 text-sm">

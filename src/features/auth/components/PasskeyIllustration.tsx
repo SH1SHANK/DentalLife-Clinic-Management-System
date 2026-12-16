@@ -1,20 +1,9 @@
-import { useEffect, useState } from "react"
-import { useWorkspacePreferences } from "@/shared/lib/preferences"
+import { useEffect } from "react"
 import { useSpringValue } from "@/shared/lib/spring"
 import { cn } from "@/shared/lib/utils"
 
 export type PasskeyIllustrationState = "idle" | "prompting" | "success"
 
-/**
- * Decorative passkey illustration: a phone whose screen carries concentric
- * fingerprint arcs around a key-circle core, with a small key badge at the
- * corner that becomes a drawn checkmark on success. The one authored focal
- * sequence (ux-motion): a gentle settle-in on mount, a spring-driven pulse
- * ring only while the device prompt is open, and the success check draw.
- * Reduced motion snaps every spring via useSpringValue (and stops the pulse
- * loop), so state feedback stays legible without spatial movement. All
- * fills/strokes are design tokens (CSS vars) — no hard-coded colour.
- */
 export function PasskeyIllustration({
   state,
   className,
@@ -22,46 +11,7 @@ export function PasskeyIllustration({
   state: PasskeyIllustrationState
   className?: string
 }) {
-  const prefs = useWorkspacePreferences()
-  const [osReduced, setOsReduced] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  )
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const onChange = (event: MediaQueryListEvent) => setOsReduced(event.matches)
-    mq.addEventListener?.("change", onChange)
-    return () => mq.removeEventListener?.("change", onChange)
-  }, [])
-  const reduced = prefs.motion === "reduced" || (prefs.motion === "system" && osReduced)
-
-  const [enter, setEnter] = useSpringValue(0.92, "soft")
-  const [pulse, setPulse] = useSpringValue(0, "fade")
-  const [draw, setDraw] = useSpringValue(0, "pop")
-
-  useEffect(() => {
-    setEnter(1)
-  }, [setEnter])
-
-  useEffect(() => {
-    if (state !== "prompting") {
-      setPulse(0)
-      return
-    }
-    if (reduced) {
-      setPulse(0.45)
-      return
-    }
-    let high = true
-    setPulse(0.55)
-    const timer = window.setInterval(() => {
-      high = !high
-      setPulse(high ? 0.55 : 0.18)
-    }, 850)
-    return () => window.clearInterval(timer)
-  }, [state, reduced, setPulse])
+  const [draw, setDraw] = useSpringValue(0, "follow")
 
   useEffect(() => {
     setDraw(state === "success" ? 1 : 0)
@@ -76,11 +26,6 @@ export function PasskeyIllustration({
       viewBox="0 0 240 190"
       fill="none"
       className={cn("h-40 w-auto max-w-full shrink-0", className)}
-      style={{
-        transform: `scale(${0.94 + 0.06 * enter})`,
-        opacity: enter,
-        transformOrigin: "120px 95px",
-      }}
     >
       {/* Soft layered backdrop shapes (tokens only) */}
       <circle cx="120" cy="92" r="80" style={{ fill: "var(--color-primary-soft)", opacity: 0.65 }} />
@@ -109,7 +54,7 @@ export function PasskeyIllustration({
       <rect x="112" y="22.5" width="16" height="3" rx="1.5" style={{ fill: "var(--color-primary)", opacity: 0.45 }} />
       <rect x="110" y="132" width="20" height="3.5" rx="1.75" style={{ fill: "var(--color-primary)", opacity: 0.45 }} />
 
-      {/* Pulse ring — spring-driven opacity, only while prompting */}
+      {/* Static focus ring while prompting */}
       <circle
         cx="120"
         cy="78"
@@ -119,7 +64,7 @@ export function PasskeyIllustration({
         strokeLinecap="round"
         style={{
           stroke: "var(--color-primary)",
-          opacity: state === "prompting" ? pulse : 0,
+          opacity: state === "prompting" ? 0.55 : 0,
         }}
       />
 

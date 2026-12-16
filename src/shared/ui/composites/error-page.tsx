@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/shared/ui/brand"
 import * as React from "react"
 import {
   AlertTriangle,
@@ -94,11 +95,13 @@ export function DiagnosticDetails({ context }: { context: DiagnosticContext }) {
  * recovery actions, and optional sanitized diagnostics.
  */
 export function ErrorPage({
+  standalone,
   classified,
   actions,
   diagnostic,
   className,
 }: {
+  standalone?: boolean
   classified: ClassifiedError
   actions?: React.ReactNode
   diagnostic?: DiagnosticContext
@@ -106,6 +109,7 @@ export function ErrorPage({
 }) {
   return (
     <div className={cn("animate-in fade-in duration-300 motion-reduce:animate-none", className)}>
+      {standalone && <BrandLogo variant="emblem" className="mx-auto mt-8 block size-14" />}
       <ErrorState
         icon={KIND_ICONS[classified.kind]}
         title={classified.title}

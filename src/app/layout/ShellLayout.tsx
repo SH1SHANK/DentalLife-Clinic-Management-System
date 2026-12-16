@@ -1,4 +1,5 @@
 import * as React from "react"
+import { BrandLogo } from "@/shared/ui/brand"
 import { tinykeys } from "tinykeys"
 import {
   Building2,
@@ -751,16 +752,8 @@ export function ShellLayout({
           contentKey={location.pathname}
           brand={{
             name: "DentalLife",
-            description: "Dental Clinic",
-            logo: (
-              <img
-                src="/brand-assets/logo-no-bg.webp"
-                alt="DentalLife"
-                width={32}
-                height={32}
-                className="size-8 shrink-0 rounded-md object-contain"
-              />
-            ),
+            logo: <BrandLogo variant="emblem" decorative className="size-full" />,
+            wordmark: <BrandLogo variant="compact" decorative className="w-full max-w-44" />,
           }}
           navigation={navigation}
           activeItemId={activeItemId}

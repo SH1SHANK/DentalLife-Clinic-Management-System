@@ -32,7 +32,7 @@ export type AppShellProps = Omit<
   ComponentProps<"div">,
   "title" | "children" | "ref"
 > & {
-  brand: { name: string; description?: string; logo?: ReactNode }
+  brand: { name: string; description?: string; logo?: ReactNode; wordmark?: ReactNode }
   navigation: ShellNavSection[]
   secondaryNavigation?: ShellNavItem[]
   sidebarSearch?: ReactNode | ((state: {

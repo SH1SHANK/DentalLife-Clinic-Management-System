@@ -264,6 +264,7 @@ export function AppShell({
   }
 
   const headerProps = {
+    mobileLogo: brand.logo,
     title,
     breadcrumbs,
     titleId,

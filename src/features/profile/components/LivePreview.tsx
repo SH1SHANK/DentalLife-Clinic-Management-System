@@ -1,4 +1,6 @@
+import { isReducedMotion } from "@/shared/lib/preferences"
 import * as React from "react"
+import { BrandLogo } from "@/shared/ui/brand"
 import {
   CalendarDays,
   ChevronDown,
@@ -84,7 +86,7 @@ export function LivePreview() {
   }
 
   const replay = () => {
-    const reduced = prefs.motion === "reduced"
+    const reduced = isReducedMotion(prefs.motion)
     setDialogOpen(true)
     later(() => setDialogOpen(false), reduced ? 450 : 1300)
     later(() => notifySuccess("Preview: appointment booked."), reduced ? 700 : 1700)
@@ -119,7 +121,8 @@ export function LivePreview() {
           stats, rows, command bar + bottom navigation) — no sidebar. */}
       <div className="sm:hidden">
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-          <p className="truncate text-sm font-semibold capitalize">{navSel}</p>
+          <BrandLogo variant="emblem" decorative className="size-5 shrink-0" />
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold capitalize">{navSel}</p>
           <Button type="button" size="sm" className="h-7 shrink-0 px-2 text-xs" tabIndex={-1} aria-hidden="true">
             New patient
           </Button>
@@ -236,8 +239,7 @@ export function LivePreview() {
         {/* Miniature sidebar */}
         <aside className="w-[31%] min-w-[104px] shrink-0 border-r border-border bg-surface-nav p-2">
           <div className="flex items-center gap-1.5 px-1 py-1">
-            <img src="/brand-assets/logo-no-bg.webp" alt="" width={20} height={20} className="size-5 rounded object-contain" />
-            <span className="truncate text-xs font-semibold">DentalLife</span>
+            <BrandLogo variant="compact" className="w-24 max-w-full" />
           </div>
           <nav aria-label="Preview navigation" className="mt-2 flex flex-col gap-0.5">
             {NAV_ITEMS.map((item) => {

@@ -28,6 +28,7 @@ export function AppErrorFallback({
   const diagnosticId = React.useMemo(() => reportUiError(error), [error])
   return (
     <ErrorPage
+      standalone
       classified={classified}
       diagnostic={{
         classified,
@@ -99,6 +100,7 @@ export function RouteErrorContent({ error }: { error?: unknown }) {
   const diagnosticId = React.useMemo(() => reportUiError(error), [error])
   return (
     <ErrorPage
+      standalone
       classified={classified}
       diagnostic={{
         classified,

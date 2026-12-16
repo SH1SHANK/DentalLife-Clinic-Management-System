@@ -81,13 +81,13 @@ export const SidebarContent = memo(function SidebarContent({
           linkComponent,
           {
             href: "/today",
-            "aria-label": collapsed ? `${brand.name} — go to Today` : undefined,
+            "aria-label": `${brand.name} — go to Today`,
             title: collapsed ? brand.name : undefined,
             className:
               "flex min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
             onClick: () => onSelect("today"),
           },
-          <>
+          !collapsed && brand.wordmark ? brand.wordmark : <>
             {brand.logo && (
               <span
                 aria-hidden="true"

@@ -57,6 +57,7 @@ import {
   type ShellNavSection,
 } from "@/shared/ui/shell"
 import { cn } from "@/shared/lib/utils"
+import { playSelectSound } from "@/shared/lib/ui-sounds"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { fireFirstWorkspaceAction } from "@/features/onboarding"
@@ -818,20 +819,32 @@ export function ShellLayout({
               {collapsed ? (
                 <button
                   type="button"
-                  onClick={() => setFeedbackOpen(true)}
+                  onClick={() => {
+                    playSelectSound()
+                    setFeedbackOpen(true)
+                  }}
                   aria-label="Give feedback"
                   title="Give feedback"
-                  className="mx-auto mb-2 flex size-10 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group mx-auto mb-2 flex size-10 items-center justify-center rounded-lg text-text-muted transition-[background-color,color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 motion-safe:hover:scale-105"
                 >
-                  <MessageCircleHeart aria-hidden="true" className="size-5" />
+                  <MessageCircleHeart
+                    aria-hidden="true"
+                    className="size-5 transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] motion-safe:group-hover:scale-110"
+                  />
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setFeedbackOpen(true)}
-                  className="mb-2 flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-muted transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    playSelectSound()
+                    setFeedbackOpen(true)
+                  }}
+                  className="group mb-2 flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-muted transition-[background-color,color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
                 >
-                  <MessageCircleHeart aria-hidden="true" className="size-4 shrink-0" />
+                  <MessageCircleHeart
+                    aria-hidden="true"
+                    className="size-4 shrink-0 transition-transform duration-[var(--motion-press)] ease-[var(--ease-out)] motion-safe:group-hover:scale-125"
+                  />
                   Got feedback?
                 </button>
               )}

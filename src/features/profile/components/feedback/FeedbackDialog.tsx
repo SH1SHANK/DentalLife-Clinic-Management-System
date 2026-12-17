@@ -1,7 +1,15 @@
 import * as React from "react"
-import { Star } from "lucide-react"
+import {
+  Bug,
+  CheckCircle2,
+  Lightbulb,
+  MessageCircleQuestion,
+  Sparkles,
+  Star,
+} from "lucide-react"
 import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/primitives/dialog"
 import { cn } from "@/shared/lib/utils"
+import { playSelectSound } from "@/shared/lib/ui-sounds"
 import {
   listMySupportRequests,
   submitSupportRequest,
@@ -17,23 +25,43 @@ export interface FeedbackDialogProps {
 const CATEGORY_OPTIONS: ReadonlyArray<{
   id: SupportCategory
   label: string
+  description: string
+  Icon: typeof Bug
   recentLabel: string
   placeholder: string
 }> = [
-  { id: "how_to", label: "Question", recentLabel: "Question", placeholder: "Ask away…" },
+  {
+    id: "how_to",
+    label: "Question",
+    description: "Quick help with how something works",
+    Icon: MessageCircleQuestion,
+    recentLabel: "Question",
+    placeholder: "Ask away…",
+  },
   {
     id: "feature_request",
     label: "Suggestion",
+    description: "An idea to make your day easier",
+    Icon: Lightbulb,
     recentLabel: "Suggestion",
     placeholder: "What would make your day easier?",
   },
   {
     id: "bug",
     label: "Something's wrong",
+    description: "An error or something behaving oddly",
+    Icon: Bug,
     recentLabel: "Bug report",
     placeholder: "What happened, and where? Screenshots help but aren't required.",
   },
-  { id: "other", label: "Other", recentLabel: "Other", placeholder: "Tell us more…" },
+  {
+    id: "other",
+    label: "Other",
+    description: "Anything else on your mind",
+    Icon: Sparkles,
+    recentLabel: "Other",
+    placeholder: "Tell us more…",
+  },
 ]
 
 const DEFAULT_PLACEHOLDER = "Tell us more…"
@@ -141,23 +169,57 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
         >
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium text-foreground">What&rsquo;s this about?</legend>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="What's this about?">
-              {CATEGORY_OPTIONS.map((option) => {
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="What's this about?">
+              {CATEGORY_OPTIONS.map((option, index) => {
                 const active = category === option.id
+                const Icon = option.Icon
                 return (
                   <button
                     key={option.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setCategory(option.id)}
+                    onClick={() => {
+                      setCategory(option.id)
+                      playSelectSound()
+                    }}
+                    style={{ animationDelay: `${index * 60}ms` }}
                     className={cn(
-                      "min-h-11 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "relative flex min-h-[4.25rem] items-center gap-3 rounded-2xl border p-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--motion-hover)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:[animation-fill-mode:backwards] motion-safe:hover:-translate-y-0.5",
                       active
-                        ? "border-primary bg-primary font-semibold text-on-primary"
-                        : "border-border bg-surface text-foreground hover:bg-hover-subtle",
+                        ? "border-primary bg-primary-soft shadow-sm ring-1 ring-primary"
+                        : "border-border bg-surface shadow-sm hover:border-border-standard hover:shadow",
                     )}
                   >
-                    {option.label}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-10 shrink-0 items-center justify-center rounded-full transition-colors duration-[var(--motion-hover)]",
+                        active
+                          ? "bg-primary text-on-primary"
+                          : "bg-primary-soft text-primary-hover",
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="size-5" strokeWidth={1.9} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-foreground">
+                        {option.label}
+                      </span>
+                      <span className="block text-xs leading-snug text-text-muted">
+                        {option.description}
+                      </span>
+                    </span>
+                    {active ? (
+                      <CheckCircle2
+                        aria-hidden="true"
+                        className="absolute top-2.5 right-2.5 size-5 fill-primary text-on-primary motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-50 motion-safe:duration-[var(--motion-press)]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-3 right-3 size-4 rounded-full border border-border"
+                      />
+                    )}
                   </button>
                 )
               })}

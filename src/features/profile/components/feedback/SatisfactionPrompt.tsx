@@ -3,6 +3,7 @@ import { Check } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { Textarea } from "@/shared/ui/primitives/textarea"
 import { useSpringValue } from "@/shared/lib/spring"
+import { playConfirmSound, playSelectSound, playSuccessSound } from "@/shared/lib/ui-sounds"
 import { FeedbackRating } from "./FeedbackRating"
 
 export type SatisfactionPromptPayload = {
@@ -46,12 +47,17 @@ function SuccessCheck() {
   }, [setScale])
 
   return (
-    <span
-      aria-hidden="true"
-      style={{ transform: `scale(${scale})` }}
-      className="flex size-14 items-center justify-center rounded-full bg-success-soft text-success-text"
-    >
-      <Check className="size-7" strokeWidth={2.5} />
+    <span aria-hidden="true" className="relative flex size-14 items-center justify-center">
+      <span
+        style={{ animationIterationCount: 1 }}
+        className="absolute inset-0 rounded-full bg-success-soft motion-safe:animate-ping"
+      />
+      <span
+        style={{ transform: `scale(${scale})` }}
+        className="relative flex size-14 items-center justify-center rounded-full bg-success-soft text-success-text"
+      >
+        <Check className="size-7" strokeWidth={2.5} />
+      </span>
     </span>
   )
 }
@@ -107,6 +113,7 @@ export function SatisfactionPrompt({
     }
     setHint(null)
     setError(null)
+    playConfirmSound()
     setStatus("submitting")
     try {
       await onSubmit({ rating, message: trimmed })
@@ -121,6 +128,10 @@ export function SatisfactionPrompt({
     }
   }
 
+  React.useEffect(() => {
+    if (status === "success") playSuccessSound()
+  }, [status])
+
   if (status === "success") {
     return (
       <div
@@ -133,7 +144,7 @@ export function SatisfactionPrompt({
           Your feedback goes straight to the developer. No account details are attached beyond your
           clinic sign-in.
         </p>
-        <Button type="button" onClick={onClose} className="mt-2 min-h-11">
+        <Button type="button" onClick={onClose} className="mt-2 min-h-11 rounded-full px-7">
           Done
         </Button>
       </div>
@@ -147,7 +158,10 @@ export function SatisfactionPrompt({
         {subtitle ? <p className="mt-1 text-sm text-text-muted">{subtitle}</p> : null}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div
+        style={{ animationDelay: "40ms" }}
+        className="flex flex-col gap-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards]"
+      >
         <span id={ratingLabelId} className="text-sm font-medium text-foreground">
           {ratingLabel}
         </span>
@@ -156,19 +170,32 @@ export function SatisfactionPrompt({
           onChange={(next) => {
             setRating(next)
             setHint(null)
+            playSelectSound()
           }}
         />
       </div>
 
-      {children}
+      {children ? (
+        <div
+          style={{ animationDelay: "100ms" }}
+          className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards]"
+        >
+          {children}
+        </div>
+      ) : null}
 
       {showMessage ? (
-        <div className="flex flex-col gap-1.5">
+        <div
+          style={{ animationDelay: "160ms" }}
+          className="flex flex-col gap-1.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards]"
+        >
+
           <label htmlFor={messageId} className="text-sm font-medium text-foreground">
             {messageLabel}
           </label>
           <Textarea
             id={messageId}
+            className="rounded-2xl bg-surface-low"
             value={message}
             onChange={(event) => {
               setMessage(event.target.value)
@@ -195,8 +222,17 @@ export function SatisfactionPrompt({
         </p>
       ) : null}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
+      <div
+        style={{ animationDelay: "220ms" }}
+        className="flex flex-col-reverse gap-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards] sm:flex-row sm:justify-end"
+      >
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onClose}
+          disabled={submitting}
+          className="min-h-11 rounded-full px-6"
+        >
           {cancelLabel}
         </Button>
         <Button
@@ -204,6 +240,7 @@ export function SatisfactionPrompt({
           onClick={() => void handleSubmit()}
           disabled={submitting}
           loading={submitting}
+          className="min-h-11 rounded-full px-6"
         >
           {submitLabel}
         </Button>

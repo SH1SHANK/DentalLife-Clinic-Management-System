@@ -5,6 +5,7 @@ import {
   requestUpdateReadiness,
   useCriticalOperationState,
 } from "@/shared/lib/critical-operations"
+import { playConfirmSound } from "@/shared/lib/ui-sounds"
 import { applyPwaUpdate, hasWaitingWorker, subscribePwa, type PwaState } from "./register"
 
 /**
@@ -118,7 +119,8 @@ export function UpdatePrompt() {
   }
 
   const handleReload = async () => {
-    // Visual feedback first, async work second (ux-motion #17).
+    // Visual + audio feedback first, async work second (ux-motion #17).
+    playConfirmSound()
     setUpdating(true)
     setChecking(true)
     setBlockedReason(null)
@@ -212,11 +214,14 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[var(--z-update)] mx-auto max-w-sm rounded-lg border border-(--shell-border) bg-card p-4 shadow-(--shadow-elev-6) motion-safe:animate-in fade-in slide-in-from-bottom-2 duration-[var(--motion-dialog)] min-[42rem]:bottom-6 min-[42rem]:left-auto min-[42rem]:right-6 min-[42rem]:mx-0"
+      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[var(--z-update)] mx-auto max-w-sm rounded-2xl border border-(--shell-border) bg-card p-4 shadow-(--shadow-elev-6) motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:zoom-in-95 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] min-[42rem]:bottom-6 min-[42rem]:left-auto min-[42rem]:right-6 min-[42rem]:mx-0"
     >
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover">
-          <RefreshCw aria-hidden="true" className="size-5" />
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-hover">
+          <RefreshCw
+            aria-hidden="true"
+            className={updating ? "size-5 motion-safe:animate-spin" : "size-5"}
+          />
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">A new version of DentalLife is ready</p>
@@ -243,10 +248,14 @@ export function UpdatePrompt() {
           )}
           {updating && (
             <div
-              aria-hidden="true"
-              className="mt-3 h-1 overflow-hidden rounded-full bg-primary-soft"
+              role="progressbar"
+              aria-label="Updating DentalLife"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={undefined}
+              className="mt-3 h-1.5 overflow-hidden rounded-full bg-primary-soft"
             >
-              <div className="h-full w-full motion-safe:animate-pulse bg-primary" />
+              <div className="h-full w-full origin-left rounded-full bg-primary motion-safe:animate-pulse" />
             </div>
           )}
           <div className="mt-3 flex gap-2">
@@ -256,6 +265,7 @@ export function UpdatePrompt() {
               disabled={showBusy}
               aria-describedby={showBusy ? BUSY_DESC_ID : undefined}
               onClick={() => void handleReload()}
+              className="min-h-10 rounded-full px-5"
             >
               {showBusy ? "Finish current work first" : "Update now"}
             </Button>
@@ -264,6 +274,7 @@ export function UpdatePrompt() {
               variant="ghost"
               disabled={checking || updating}
               onClick={handleDismiss}
+              className="min-h-10 rounded-full px-5"
             >
               Later
             </Button>

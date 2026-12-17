@@ -87,6 +87,7 @@ export interface TelemetryEventMap {
   support_request_submitted: {
     source: "access_request" | "in_app"
     category?: "bug" | "how_to" | "feature_request" | "other"
+    rating_bucket?: "1" | "2" | "3" | "4" | "5"
   }
   support_status_changed: {
     category: "bug" | "how_to" | "feature_request" | "other"
@@ -265,10 +266,11 @@ const TELEMETRY_EVENT_SCHEMAS: Record<TelemetryEventName, TelemetryEventSchema> 
     enums: { input_source: FILE_INPUT_SOURCES },
   },
   support_request_submitted: {
-    keys: ["source", "category"],
+    keys: ["source", "category", "rating_bucket"],
     enums: {
       source: ["access_request", "in_app"],
       category: ["bug", "how_to", "feature_request", "other"],
+      rating_bucket: ["1", "2", "3", "4", "5"],
     },
   },
   support_status_changed: {

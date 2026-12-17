@@ -63,6 +63,7 @@ export type Database = {
           created_at: string
           id: string
           message: string
+          rating: number | null
           source: string
           staff_id: string | null
           status: string
@@ -74,6 +75,7 @@ export type Database = {
           created_at?: string
           id?: string
           message: string
+          rating?: number | null
           source?: string
           staff_id?: string | null
           status?: string
@@ -84,6 +86,7 @@ export type Database = {
           created_at?: string
           id?: string
           message?: string
+          rating?: number | null
           source?: string
           staff_id?: string | null
           status?: string

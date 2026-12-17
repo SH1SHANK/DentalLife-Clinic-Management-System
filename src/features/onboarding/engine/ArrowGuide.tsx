@@ -12,9 +12,9 @@ import { useTourReducedMotion } from "./useTour.tsx"
 
 const DRAW_MS = 230
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)"
-const MIN_OFFSET = 12
+const MIN_OFFSET = 10
 const MAX_OFFSET = 44
-const MIN_VISIBLE_DISTANCE = 18
+const MIN_VISIBLE_DISTANCE = 14
 
 export interface ArrowGuidePoint {
   x: number

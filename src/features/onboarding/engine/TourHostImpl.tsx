@@ -30,7 +30,7 @@ import type { TargetRect, TourRenderBodyApi } from "./types.ts"
 
 const SPOTLIGHT_PAD = 4
 const ARROW_SPOT_CLEARANCE = 4
-const MIN_ARROW_GAP = 18
+const MIN_ARROW_GAP = 14
 
 export function AudioControls() {
   const [sfxOn, setSfxOn] = React.useState<boolean>(isOnboardingSoundEnabled)
@@ -255,7 +255,12 @@ function TourHostView() {
           showCloseButton={false}
           aria-labelledby="onboarding-welcome-title"
           aria-describedby={undefined}
-          className="max-w-md border-0 bg-transparent p-0 shadow-none"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            const target = event.currentTarget as HTMLElement | null
+            target?.focus({ preventScroll: true })
+          }}
+          className="max-w-md border-0 bg-transparent p-0 shadow-none outline-none"
         >
           <WelcomeStep
             onStart={() => {

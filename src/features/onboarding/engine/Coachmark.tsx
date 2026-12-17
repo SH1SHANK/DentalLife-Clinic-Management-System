@@ -19,7 +19,7 @@ import { toTargetRect } from "./types.ts"
  * side; instant under reduced motion.
  */
 
-const GAP = 16
+const GAP = 28
 const VIEWPORT_MARGIN = 12
 const ENTRANCE_MS = 190
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)"

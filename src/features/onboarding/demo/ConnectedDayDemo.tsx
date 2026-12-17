@@ -256,7 +256,7 @@ export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}
           <span className="block truncate text-[13px] leading-5 text-text-muted">
             <span className="tabular-nums">OP {appointment.patient_op}</span>
             {appointment.reason ? ` · ${appointment.reason}` : ""}
-            {` · ${appointment.timeLabel}–${appointment.endLabel}`}
+            {!compact ? ` · ${appointment.timeLabel}–${appointment.endLabel}` : ""}
           </span>
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -406,10 +406,17 @@ export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}
             aria-label="New patient (practice — does not register anyone)"
             className={cn(
               tileClass,
-              "border border-primary/30 bg-primary-soft/60 text-foreground hover:border-primary/50 hover:bg-primary-soft dark:border-primary/25 dark:bg-primary-soft/40",
+              compact
+                ? "border border-border bg-surface text-foreground hover:border-primary/40 hover:bg-hover-subtle"
+                : "border border-primary/30 bg-primary-soft/60 text-foreground hover:border-primary/50 hover:bg-primary-soft dark:border-primary/25 dark:bg-primary-soft/40",
             )}
           >
-            <span className={cn(iconBox, "bg-primary text-on-primary")}>
+            <span
+              className={cn(
+                iconBox,
+                compact ? "bg-primary-soft text-primary-hover" : "bg-primary text-on-primary",
+              )}
+            >
               <UserPlus aria-hidden="true" className="size-5" />
             </span>
             <span className="w-full min-w-0 text-center @md:w-auto @md:text-left">
@@ -431,6 +438,7 @@ export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}
             className={cn(
               tileClass,
               "border border-border bg-surface text-foreground hover:border-cat-violet/60 hover:bg-hover-subtle dark:hover:border-cat-violet/40",
+              compact && !stageAppointment && "border-primary/40 bg-primary-soft/45 ring-1 ring-primary/30",
               stageAppointment &&
                 "border-primary/50 bg-primary-soft/60 ring-2 ring-primary/40",
             )}
@@ -440,7 +448,7 @@ export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}
             </span>
             <span className="w-full min-w-0 text-center @md:w-auto @md:text-left">
               <span className="block max-w-full text-[13px] leading-tight font-medium">
-                New appt
+                New appointment
               </span>
               {!compact && (
                 <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">

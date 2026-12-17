@@ -24,12 +24,19 @@ command palette, personalizes theme/accent, and optionally sets up a passkey.
   `[data-onboarding-target]` elements (`querySelectorAll` picking the
   first visible candidate across desktop/mobile layouts, 3000ms cap,
   never traps).
-- `Spotlight.tsx` — full-viewport SVG `<mask>` (`rx=12`) rounded cutout
+- `Spotlight.tsx` — full-viewport SVG `<mask>` (`rx=10`) rounded cutout
   with transparent pointer-blocking frames (`z-[43]`), synchronized via
-  an interruptible 350ms ease-out rAF tween.
-- `Coachmark.tsx` / `ArrowGuide.tsx` — anchored cards (`z-[45]`,
-  viewport-aware flip + clamp, screen-reader progress announcement) and
-  drawn Bézier arrows (`z-[44]`); both instant under reduced motion.
+  an interruptible 280ms ease-out rAF tween.
+- `Coachmark.tsx` / `ArrowGuide.tsx` — content-aware anchored cards
+  (`compact` / `standard` / `rich` / `practice` widths, `z-[45]`,
+  viewport-aware flip + clamp, 3px progress track, screen-reader
+  progress announcement) and drawn Bézier arrows (`z-[44]`, anchored
+  from the card's outer edge to the spotlight's outer boundary); both
+  instant under reduced motion.
+- `audio/onboarding-score.ts` — lazy-loaded 102 BPM `Cmaj9` procedural
+  Web Audio adaptive score (vertical layering across welcome,
+  workspace, discovery, practice, reflective breakdown, and completion,
+  with beat-quantized transition accents).
 - `chapters.tsx` — narrative chapters + `resolveTourChapters`
   (role/capability filtering) + modal `WelcomeStep` arrival card.
 - `persistence.ts` — v2 marker `dentallife:onboarding:v2:<userId>`
@@ -65,16 +72,17 @@ by CSS class or visible text.
 - Exit at any point removes spotlight, coachmarks, arrows, listeners,
   and audio; the app stays fully usable even if a chapter fails.
 
-## Sound
+## Sound & Music
 
-Original synthesized palette in `src/shared/lib/ui-sounds.ts`
-(arrival signature, press, navigation tick, spotlight cue, milestone,
-completion motif — shared tonal family, master compressor, rate
-limited). **Silent by default in clinic contexts**: onboarding sound
-is opt-in via the welcome card toggle (with preview) or Profile →
-Preferences → "Onboarding sounds"; the preference persists per
-device (`dentallife:onboarding-sounds`) and applies immediately.
-General UI sounds keep their separate existing mute. Nothing is
+Original synthesized SFX palette + separate `musicBus` in
+`src/shared/lib/ui-sounds.ts` (arrival signature, press, navigation
+tick, spotlight cue, coachmark reveal, drag pickup/drop, neutral
+unavailable cue, milestone, completion motif — shared tonal family,
+master compressor, `-5 dB` music ducking, rate limited). **Silent by
+default in clinic contexts**: onboarding SFX (`dentallife:onboarding-sounds`)
+and adaptive background music (`dentallife:onboarding-music`) are
+independently opt-in via the welcome card toggles (with preview), the
+coachmark header controls, or Profile → Preferences. Nothing is
 communicated by sound alone.
 
 ## Eligibility, replay, persistence

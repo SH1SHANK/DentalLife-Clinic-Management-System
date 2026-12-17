@@ -2,21 +2,19 @@ import * as React from "react"
 import { useTourReducedMotion } from "./useTour.tsx"
 
 /**
- * Curved guide arrow from the spotlight target to the coachmark.
+ * Curved directional SVG arrow anchored cleanly from the Coachmark's
+ * facing edge to the Spotlight's outer boundary.
  *
- * A quadratic bezier whose control point is offset perpendicular to
- * the chord by `distance * 0.25` (clamped), drawn in with a WAAPI
- * stroke-dashoffset animation (line drawing, 450ms ease-out) on
- * mount. Reduced motion renders the full static path. The parent
- * (TourHost) passes fresh `from`/`to` coordinates as the target and
- * coachmark move; a resize listener re-renders in place.
+ * Draws in over 230ms (strong ease-out) while the arrowhead fades/scales
+ * in near stroke completion so the head never floats disconnected before
+ * the path arrives. Reduced motion renders the static path immediately.
  */
 
-const DRAW_MS = 450
+const DRAW_MS = 230
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)"
-const MIN_OFFSET = 16
-const MAX_OFFSET = 72
-const MIN_VISIBLE_DISTANCE = 8
+const MIN_OFFSET = 12
+const MAX_OFFSET = 44
+const MIN_VISIBLE_DISTANCE = 18
 
 export interface ArrowGuidePoint {
   x: number
@@ -43,14 +41,14 @@ function buildCurve(from: ArrowGuidePoint, to: ArrowGuidePoint): Curve {
   const dist = Math.hypot(dx, dy)
   const ux = dist > 0 ? dx / dist : 0
   const uy = dist > 0 ? dy / dist : 0
-  // Perpendicular, biased to bend upward (negative y) for a calm arc.
+  // Gentle perpendicular bend, proportional to chord distance.
   let px = -uy
   let py = ux
   if (py > 0 || (py === 0 && px < 0)) {
     px = -px
     py = -py
   }
-  const offset = Math.min(MAX_OFFSET, Math.max(MIN_OFFSET, dist * 0.25))
+  const offset = Math.min(MAX_OFFSET, Math.max(MIN_OFFSET, dist * 0.18))
   const cx = (from.x + to.x) / 2 + px * offset
   const cy = (from.y + to.y) / 2 + py * offset
 
@@ -60,8 +58,8 @@ function buildCurve(from: ArrowGuidePoint, to: ArrowGuidePoint): Curve {
   const tLen = Math.hypot(tx, ty) || 1
   const nx = tx / tLen
   const ny = ty / tLen
-  const headLen = 11
-  const headHalf = 4.5
+  const headLen = 9
+  const headHalf = 4
   const bx = to.x - nx * headLen
   const by = to.y - ny * headLen
   const arrowPoints = [
@@ -81,18 +79,16 @@ export function ArrowGuide({ from, to, visible, reduced: reducedProp }: ArrowGui
   const systemReduced = useTourReducedMotion()
   const reduced = reducedProp ?? systemReduced
   const pathRef = React.useRef<SVGPathElement | null>(null)
-  const animRef = React.useRef<Animation | null>(null)
-  const [, setResizeTick] = React.useState(0)
+  const headRef = React.useRef<SVGPolygonElement | null>(null)
+  const animsRef = React.useRef<Animation[]>([])
 
   const dist = Math.hypot(to.x - from.x, to.y - from.y)
   const show = visible && dist >= MIN_VISIBLE_DISTANCE
   const curve = React.useMemo(() => buildCurve(from, to), [from, to])
 
-  // Draw-in whenever the guide appears (per-chapter remount via
-  // parent key). Reduced motion renders the full static path, and
-  // reposition-only updates (scroll) keep the completed stroke.
   React.useEffect(() => {
     const path = pathRef.current
+    const head = headRef.current
     if (!path || !show || reduced) return
     let length = 0
     try {
@@ -101,21 +97,47 @@ export function ArrowGuide({ from, to, visible, reduced: reducedProp }: ArrowGui
       return
     }
     if (!length) return
-    animRef.current?.cancel()
+    for (const anim of animsRef.current.splice(0)) {
+      try {
+        anim.cancel()
+      } catch {
+        // Ignore already-cancelled animations.
+      }
+    }
     path.style.strokeDasharray = String(length)
-    const anim = path.animate(
+    const pathAnim = path.animate(
       [{ strokeDashoffset: String(length) }, { strokeDashoffset: "0" }],
       { duration: DRAW_MS, easing: EASE_OUT, fill: "backwards" },
     )
-    animRef.current = anim
-    anim.finished
+    animsRef.current.push(pathAnim)
+
+    if (head) {
+      const headAnim = head.animate(
+        [{ opacity: "0" }, { opacity: "1" }],
+        {
+          duration: 100,
+          delay: Math.round(DRAW_MS * 0.55),
+          easing: EASE_OUT,
+          fill: "backwards",
+        },
+      )
+      animsRef.current.push(headAnim)
+    }
+
+    pathAnim.finished
       .catch(() => undefined)
       .finally(() => {
         path.style.strokeDasharray = ""
         path.style.strokeDashoffset = ""
       })
     return () => {
-      anim.cancel()
+      for (const anim of animsRef.current.splice(0)) {
+        try {
+          anim.cancel()
+        } catch {
+          // Ignore already-cancelled animations.
+        }
+      }
       path.style.strokeDasharray = ""
       path.style.strokeDashoffset = ""
     }
@@ -124,11 +146,14 @@ export function ArrowGuide({ from, to, visible, reduced: reducedProp }: ArrowGui
   }, [show, reduced])
 
   React.useEffect(() => {
-    const onResize = () => setResizeTick((t) => t + 1)
-    window.addEventListener("resize", onResize)
     return () => {
-      window.removeEventListener("resize", onResize)
-      animRef.current?.cancel()
+      for (const anim of animsRef.current.splice(0)) {
+        try {
+          anim.cancel()
+        } catch {
+          // Ignore already-cancelled animations.
+        }
+      }
     }
   }, [])
 
@@ -146,10 +171,17 @@ export function ArrowGuide({ from, to, visible, reduced: reducedProp }: ArrowGui
         d={curve.d}
         fill="none"
         stroke="currentColor"
-        strokeWidth={2.5}
+        strokeWidth={2}
         strokeLinecap="round"
+        strokeOpacity={0.9}
       />
-      <polygon points={curve.arrowPoints} fill="currentColor" stroke="none" />
+      <polygon
+        ref={headRef}
+        points={curve.arrowPoints}
+        fill="currentColor"
+        fillOpacity={0.95}
+        stroke="none"
+      />
     </svg>
   )
 }

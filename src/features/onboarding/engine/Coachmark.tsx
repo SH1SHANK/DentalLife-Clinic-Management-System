@@ -2,28 +2,34 @@ import * as React from "react"
 import { ChevronLeft, X } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
 import { cn } from "@/shared/lib/utils"
-import type { CoachmarkPlacement, TargetRect } from "./types.ts"
+import type { CoachmarkPlacement, CoachmarkSize, TargetRect } from "./types.ts"
 import { toTargetRect } from "./types.ts"
 
 /**
- * Non-modal coachmark card anchored to the spotlight target.
+ * Non-modal coachmark card anchored to the spotlight target (or
+ * centered on a dimmed backdrop for practice / rich / completion stages).
  *
- * Positioned from `anchorRect` with a 12px gap, flipped when the
- * preferred placement would overflow the viewport (measured after
- * mount, clamped to an 8px viewport margin). Entrance is an
- * origin-aware WAAPI scale+fade (220ms) growing from the anchor
- * side; reduced motion renders it statically. With no anchor rect
- * the card centers in the viewport (bottom sheet on small screens).
+ * Content-aware widths:
+ *   - `compact`  : 312px (focused nav nudges)
+ *   - `standard` : 368px (prevents awkward 3-line single-word wraps)
+ *   - `rich`     : 540px (clinical demo, passkey, completion)
+ *   - `practice` : 640px (side-by-side desktop calendar drag)
  *
- * Not a dialog: `role="group"` labelled by the chapter title.
- * Focus moves to the card container on reveal when `autoFocusCard`
- * is set (pointer-driven navigate steps keep focus on the target).
+ * Entrance: 190ms origin-aware scale+fade (0.96 -> 1) from the anchor
+ * side; instant under reduced motion.
  */
 
-const GAP = 12
-const VIEWPORT_MARGIN = 8
-const ENTRANCE_MS = 220
+const GAP = 16
+const VIEWPORT_MARGIN = 12
+const ENTRANCE_MS = 190
 const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)"
+
+const SIZE_CLASSES: Record<CoachmarkSize, string> = {
+  compact: "w-[min(312px,calc(100vw-1.5rem))]",
+  standard: "w-[min(368px,calc(100vw-1.5rem))]",
+  rich: "w-[min(540px,calc(100vw-1.5rem))]",
+  practice: "w-[min(640px,calc(100vw-1.5rem))]",
+}
 
 interface PlacedPos {
   x: number
@@ -129,6 +135,7 @@ function computePlaced(
 export interface CoachmarkProps {
   title: string
   body: string
+  badge?: string
   hint?: string
   placement: CoachmarkPlacement
   anchorRect: TargetRect | null
@@ -138,23 +145,23 @@ export interface CoachmarkProps {
   onBack?: () => void
   onContinue?: () => void
   continueLabel?: string
-  /** Renders the primary action as a small ghost fallback instead. */
   continueVariant?: "primary" | "ghost"
   onSkip?: () => void
   onExit: () => void
-  soundToggle?: React.ReactNode
+  audioControls?: React.ReactNode
   autoFocusCard?: boolean
   reduced?: boolean
   /** Reports the placed card rect (for the arrow guide endpoint). */
   onPlace?: (rect: TargetRect | null) => void
-  /** Wider card (560px) for rich practice bodies; default 340px. */
-  wide?: boolean
+  /** Content-aware width variant. */
+  size?: CoachmarkSize
   children?: React.ReactNode
 }
 
 export function Coachmark({
   title,
   body,
+  badge,
   hint,
   placement,
   anchorRect,
@@ -167,11 +174,11 @@ export function Coachmark({
   continueVariant = "primary",
   onSkip,
   onExit,
-  soundToggle,
+  audioControls,
   autoFocusCard = false,
   reduced = false,
   onPlace,
-  wide = false,
+  size = "standard",
   children,
 }: CoachmarkProps) {
   const cardRef = React.useRef<HTMLDivElement | null>(null)
@@ -199,7 +206,6 @@ export function Coachmark({
       placedRef.current = next
       setPlaced(next)
     }
-    onPlaceRef.current?.(toTargetRect(card.getBoundingClientRect()))
   }, [placement, anchorRect])
 
   // Measure pre-paint and compute placement.
@@ -267,36 +273,48 @@ export function Coachmark({
       role="group"
       aria-labelledby={headingId}
       tabIndex={-1}
-      className={`fixed z-[45] max-h-[calc(100dvh-1rem)] ${wide ? "w-[min(560px,calc(100vw-2rem))]" : "w-[min(340px,calc(100vw-2rem))]"} overflow-y-auto rounded-xl border border-border-subtle bg-surface p-5 shadow-elev-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
+      className={cn(
+        "fixed z-[45] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-4.5 shadow-elev-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:p-5",
+        SIZE_CLASSES[size],
+      )}
       style={
         placed
           ? { left: placed.x, top: placed.y, transformOrigin: placed.origin }
           : { left: -9999, top: -9999, visibility: "hidden" }
       }
     >
-      <div className="flex items-start gap-3">
-        <h2
-          id={headingId}
-          className="min-w-0 flex-1 font-heading text-base leading-6 font-semibold tracking-[-0.015em] text-foreground"
-        >
-          {title}
-        </h2>
-        {soundToggle}
+      <div className="flex items-start gap-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <h2
+            id={headingId}
+            className="font-heading text-base leading-6 font-semibold tracking-[-0.015em] text-foreground"
+          >
+            {title}
+          </h2>
+          {badge ? (
+            <span className="inline-flex items-center rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
+              {badge}
+            </span>
+          ) : null}
+        </div>
+        {audioControls}
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           onClick={onExit}
           aria-label="Exit tour"
-          className="-mt-1 -mr-1 shrink-0"
+          className="-mt-1 -mr-1 shrink-0 text-text-muted hover:text-foreground"
         >
           <X aria-hidden="true" />
         </Button>
       </div>
 
-      <p className="mt-2 text-sm leading-6 text-text">{body}</p>
+      {body ? (
+        <p className="mt-1.5 text-sm leading-6 text-text">{body}</p>
+      ) : null}
       {hint ? (
-        <p className="mt-2 text-xs leading-5 font-medium text-primary">{hint}</p>
+        <p className="mt-1.5 text-xs leading-5 font-medium text-primary">{hint}</p>
       ) : null}
 
       {chapterCount > 0 ? (
@@ -305,10 +323,10 @@ export function Coachmark({
         </p>
       ) : null}
 
-      {children ? <div className="mt-4">{children}</div> : null}
+      {children ? <div className="mt-3.5">{children}</div> : null}
 
       {chapterCount > 0 ? (
-        <div className="mt-4 flex gap-1.5" aria-hidden="true">
+        <div className="mt-3.5 flex gap-1" aria-hidden="true">
           {Array.from({ length: chapterCount }, (_, i) => {
             const isCurrent = i === chapterIndex
             const isCompleted = !isCurrent && i < completedCount
@@ -316,10 +334,11 @@ export function Coachmark({
               <span
                 key={i}
                 className={cn(
-                  "h-1.5 flex-1 rounded-full bg-border",
-                  isCompleted && "bg-primary",
-                  isCurrent && "bg-primary/70",
-                  !reduced && "transition-[background-color] duration-[var(--motion-select)] ease-[var(--ease-out)]",
+                  "h-[3px] flex-1 rounded-full bg-border-standard/70",
+                  isCompleted && "bg-primary/65",
+                  isCurrent && "bg-primary",
+                  !reduced &&
+                    "transition-[background-color] duration-[var(--motion-select)] ease-[var(--ease-out)]",
                 )}
               />
             )
@@ -327,9 +346,15 @@ export function Coachmark({
         </div>
       ) : null}
 
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-3 flex items-center gap-1.5">
         {onBack && chapterIndex > 0 ? (
-          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            className="text-text hover:text-foreground"
+          >
             <ChevronLeft aria-hidden="true" />
             Back
           </Button>
@@ -340,7 +365,7 @@ export function Coachmark({
             variant="ghost"
             size="sm"
             onClick={onSkip}
-            className="text-text-muted"
+            className="text-text-muted hover:text-foreground"
           >
             Skip tour
           </Button>
@@ -351,7 +376,11 @@ export function Coachmark({
             variant={continueVariant === "ghost" ? "ghost" : "primary"}
             size={continueVariant === "ghost" ? "sm" : "md"}
             onClick={onContinue}
-            className={continueVariant === "ghost" ? "ml-auto text-text-muted" : "ml-auto"}
+            className={
+              continueVariant === "ghost"
+                ? "ml-auto text-text-muted hover:text-foreground"
+                : "ml-auto"
+            }
           >
             {continueLabel}
           </Button>

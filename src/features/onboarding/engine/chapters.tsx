@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, Volume2, VolumeX } from "lucide-react"
+import { Check, Music, Volume2, VolumeX } from "lucide-react"
 import { PasskeyAdoptionPanel } from "@/features/auth"
 import {
   useWorkspacePreferences,
@@ -8,21 +8,28 @@ import {
 } from "@/shared/lib/preferences"
 import { useSpringValue } from "@/shared/lib/spring"
 import {
+  isOnboardingMusicEnabled,
   isOnboardingSoundEnabled,
   playOnboardingCue,
+  setOnboardingMusicEnabled,
   setOnboardingSoundEnabled,
 } from "@/shared/lib/ui-sounds"
+import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/primitives/button"
+import {
+  startOnboardingScore,
+  stopOnboardingScore,
+  triggerScoreAccent,
+} from "../audio/onboarding-score.ts"
 import { AppointmentDragDemo } from "../demo/AppointmentDragDemo.tsx"
 import { ConnectedDayDemo } from "../demo/ConnectedDayDemo.tsx"
 import type { ChapterDef } from "./types.ts"
 
 /**
- * Tour narrative (Agent E2): chapter copy, order, capability gating and
- * the bodies the engine renders inside its coachmark. The engine owns
- * spotlighting, routing, sounds on reveal and advance/finish wiring;
- * `renderBody` receives `{ advance, userId }` (userId feeds the passkey
- * panel). "arrival" is handled by WelcomeStep, not a ChapterDef.
+ * Tour narrative: chapter copy, content-aware sizing, capability gating,
+ * and rich/practice bodies. The Coachmark owns the single unified footer
+ * (`Back` · `Skip tour` · `Continue`) so practice/clinical cards never
+ * stack duplicate Continue rows.
  */
 
 const ENTER_CLASS =
@@ -32,50 +39,17 @@ function enterDelay(ms: number): React.CSSProperties {
   return { animationDelay: `${ms}ms` }
 }
 
-/** Practice body: the drag demo is local-only (zero props, no callbacks), so the panel owns its Continue. */
-function PracticeBody({ advance }: { advance: () => void }) {
+function PracticeBody() {
   return (
-    <div className="flex flex-col gap-3">
-      <p className="inline-flex self-start items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
-        Practice — nothing here is saved
-      </p>
-      {/* The demo's own slide-era heading duplicates the coachmark title. */}
-      <div className="[&_[data-onboarding-heading]]:sr-only">
-        <AppointmentDragDemo />
-      </div>
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="primary"
-          className="h-11 min-h-11 px-5"
-          onClick={advance}
-        >
-          Continue
-        </Button>
-      </div>
-    </div>
+    <AppointmentDragDemo
+      compact
+      onMoveSuccess={() => triggerScoreAccent("drop")}
+    />
   )
 }
 
-/** Clinical journey body: isolated fictional day showing appointment -> patient -> overview. */
-function ClinicalJourneyBody({ advance }: { advance: () => void }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="[&_[data-onboarding-heading]]:sr-only">
-        <ConnectedDayDemo />
-      </div>
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="primary"
-          className="h-11 min-h-11 px-5"
-          onClick={advance}
-        >
-          Continue
-        </Button>
-      </div>
-    </div>
-  )
+function ClinicalJourneyBody() {
+  return <ConnectedDayDemo compact />
 }
 
 /** Passkey body: completed, dismissed and manage all advance the tour exactly once. */
@@ -137,51 +111,108 @@ const LANDING_LABELS: Record<LandingPage, string> = {
   calendar: "Calendar",
 }
 
-/** Completion visual: spring pop check (SatisfactionPrompt pattern) + staggered summary chips. No button — the coachmark Continue finishes. */
+/**
+ * Completion moment: animated SVG progress ring resolving around a
+ * spring-popped check emblem, crisp readiness copy, and a structured
+ * 3-column preference summary.
+ */
 function ReadyBody() {
   const prefs = useWorkspacePreferences()
   const [soundOn] = React.useState(() => isOnboardingSoundEnabled())
-  const [scale, setScale] = useSpringValue(0.6, "pop")
+  const [musicOn] = React.useState(() => isOnboardingMusicEnabled())
+  const [scale, setScale] = useSpringValue(0.72, "pop")
+  const [ringDrawn, setRingDrawn] = React.useState(false)
 
   React.useEffect(() => {
     setScale(1)
+    const raf = requestAnimationFrame(() => setRingDrawn(true))
+    return () => cancelAnimationFrame(raf)
   }, [setScale])
+
+  const audioLabel =
+    soundOn && musicOn
+      ? "SFX + Music"
+      : soundOn
+        ? "SFX on"
+        : musicOn
+          ? "Music on"
+          : "Silent"
 
   const summary: ReadonlyArray<{ term: string; value: string }> = [
     { term: "Appearance", value: THEME_LABELS[prefs.theme] },
     { term: "Landing", value: LANDING_LABELS[prefs.landingPage] },
-    { term: "Sound", value: soundOn ? "On" : "Off" },
+    { term: "Audio", value: audioLabel },
   ]
 
+  const radius = 30
+  const circumference = 2 * Math.PI * radius
+
   return (
-    <div className="flex flex-col items-center gap-4">
-      <span
-        aria-hidden="true"
-        className="relative flex size-14 items-center justify-center"
-      >
+    <div className="flex flex-col items-center gap-4 pt-1 text-center">
+      <div className="relative flex size-[72px] items-center justify-center">
         <span
-          style={{ animationIterationCount: 1 }}
-          className="absolute inset-0 rounded-full bg-success-soft motion-safe:animate-ping"
+          aria-hidden="true"
+          style={{ animationIterationCount: 1, animationFillMode: "forwards" }}
+          className="absolute inset-0 rounded-full bg-success-soft/80 motion-safe:animate-ping"
         />
-        <span
-          style={{ transform: `scale(${scale})` }}
-          className="relative flex size-14 items-center justify-center rounded-full bg-success-soft text-success-text"
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 72 72"
+          className="absolute inset-0 size-full -rotate-90 text-success-text"
         >
-          <Check className="size-7" strokeWidth={2.5} />
+          <circle
+            cx="36"
+            cy="36"
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.18}
+            strokeWidth={2.5}
+          />
+          <circle
+            cx="36"
+            cy="36"
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={ringDrawn ? 0 : circumference}
+            className="transition-[stroke-dashoffset] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none"
+          />
+        </svg>
+        <span
+          aria-hidden="true"
+          style={{ transform: `scale(${scale})` }}
+          className="relative flex size-12 items-center justify-center rounded-full bg-success-soft text-success-text"
+        >
+          <Check className="size-6" strokeWidth={2.5} />
         </span>
-      </span>
-      <div className="flex flex-wrap justify-center gap-2">
-        {summary.map((row, index) => (
-          <span
-            key={row.term}
-            style={enterDelay(80 + index * 80)}
-            className={`inline-flex items-baseline gap-1.5 rounded-full border border-border bg-surface-low px-3 py-1.5 text-xs ${ENTER_CLASS}`}
-          >
-            <span className="text-text-muted">{row.term}:</span>
-            <span className="font-medium text-foreground">{row.value}</span>
-          </span>
-        ))}
       </div>
+
+      <div style={enterDelay(90)} className={`flex flex-col gap-1 ${ENTER_CLASS}`}>
+        <p className="font-heading text-lg leading-snug font-semibold tracking-[-0.015em] text-foreground">
+          Your workspace is ready.
+        </p>
+        <p className="text-sm leading-5 text-text-muted">
+          You’re all set to manage your clinic’s day with DentalLife.
+        </p>
+      </div>
+
+      <dl
+        style={enterDelay(170)}
+        className={`grid w-full grid-cols-3 divide-x divide-border rounded-lg border border-border bg-surface-low/65 py-2.5 text-center ${ENTER_CLASS}`}
+      >
+        {summary.map((row) => (
+          <div key={row.term} className="min-w-0 px-2">
+            <dt className="text-[11px] font-medium text-text-muted">{row.term}</dt>
+            <dd className="mt-0.5 truncate text-xs font-semibold text-foreground">
+              {row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
@@ -190,60 +221,69 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
   {
     id: "workspace",
     title: "Your workspace",
-    body: "This is your day, at a glance. Appointments and quick actions live here whenever you need them.",
+    body: "Start your day here — register a patient, book an appointment, or begin a walk-in visit in one tap.",
     route: "/today",
     targetId: "dashboard.overview",
     actionKind: "info",
+    size: "standard",
   },
   {
     id: "patients",
     title: "Meet your patients",
-    body: "Every patient has a story. Open Patients to see how DentalLife keeps it together.",
+    body: "Every patient has a story. Open Patients to see how DentalLife keeps records together.",
     targetId: "navigation.patients",
     actionKind: "navigate",
     actionHint: "Select Patients",
+    size: "compact",
   },
   {
     id: "calendar",
     title: "Your day, organized",
-    body: "Let’s take a look at your day. Open the Calendar to see appointments as they unfold.",
+    body: "Open the Calendar to view your clinic’s schedule as the day unfolds.",
     targetId: "navigation.calendar",
     actionKind: "navigate",
     actionHint: "Select Calendar",
+    size: "compact",
   },
   {
     id: "practice",
     title: "Try an appointment",
-    body: "This practice calendar can’t touch real appointments. Drag the sample appointment to feel how rescheduling works.",
+    badge: "Practice",
+    body: "Reschedule a sample morning slot — nothing here is saved.",
     route: "/calendar",
     actionKind: "practice",
-    wide: true,
-    renderBody: ({ advance }) => <PracticeBody advance={advance} />,
+    size: "practice",
+    showContinue: true,
+    renderBody: () => <PracticeBody />,
   },
   {
     id: "clinical",
     title: "The clinical journey",
-    body: "Appointments, patient records, and daily overview connect automatically. Try this sample day — nothing here is saved.",
+    badge: "Practice",
+    body: "See how a booking, patient card, and daily overview connect automatically.",
     route: "/patients",
     actionKind: "practice",
-    wide: true,
-    renderBody: ({ advance }) => <ClinicalJourneyBody advance={advance} />,
+    size: "practice",
+    showContinue: true,
+    renderBody: () => <ClinicalJourneyBody />,
   },
   {
     id: "find",
     title: "Find anything",
-    body: "Search patients, jump to views, or run commands — everything is one shortcut away.",
+    body: "Search patients, jump to views, or run commands from anywhere.",
     targetId: "workspace.command-palette",
     actionKind: "palette",
-    actionHint: "Click Search (or press Ctrl/⌘ K) to try it",
+    actionHint: "Click Search (or press Ctrl/⌘ K)",
+    size: "compact",
   },
   {
     id: "personalize",
     title: "Make it yours",
-    body: "Theme, accent, text size and density — applied instantly, changeable anytime in Profile.",
+    body: "Theme and accent apply immediately across your device and can be changed anytime.",
     route: "/profile?tab=preferences",
     targetId: "settings.appearance",
     actionKind: "personalize",
+    size: "standard",
   },
   {
     id: "passkey",
@@ -252,15 +292,17 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
     route: "/profile?tab=security",
     targetId: "settings.security",
     actionKind: "passkey",
+    size: "rich",
     renderBody: ({ advance, userId }) => (
       <PasskeyBody advance={advance} userId={userId} />
     ),
   },
   {
     id: "ready",
-    title: "You’re ready",
-    body: "Your workspace is ready. You’re all set to manage your clinic’s day with DentalLife.",
+    title: "All set",
+    body: "",
     actionKind: "complete",
+    size: "rich",
     renderBody: () => <ReadyBody />,
   },
 ]
@@ -300,14 +342,17 @@ export interface WelcomeStepProps {
 }
 
 /**
- * Arrival card content (host centers it and owns Escape). Staggered
- * fade/slide-up entrances at 0/80/160/240ms; the brand mark rises
- * inside an overflow-hidden mask. The sound row previews the arrival
- * cue — enabling sound plays it automatically.
+ * Arrival card content (wrapped in Radix Dialog by TourHostImpl).
+ * Staggered entrance at 0/70/140/210ms; brand mark rises inside a subtle
+ * geometric halo. SFX and adaptive background music remain independently
+ * opt-in (clinic-silent default) with instant preview.
  */
 export function WelcomeStep({ onStart, onNotNow }: WelcomeStepProps) {
   const [soundOn, setSoundOn] = React.useState<boolean>(() =>
     isOnboardingSoundEnabled(),
+  )
+  const [musicOn, setMusicOn] = React.useState<boolean>(() =>
+    isOnboardingMusicEnabled(),
   )
 
   const handleToggleSound = () => {
@@ -317,9 +362,17 @@ export function WelcomeStep({ onStart, onNotNow }: WelcomeStepProps) {
     if (next) playOnboardingCue("arrival")
   }
 
+  const handleToggleMusic = () => {
+    const next = !musicOn
+    setOnboardingMusicEnabled(next)
+    setMusicOn(next)
+    if (next) startOnboardingScore("welcome")
+    else stopOnboardingScore(300)
+  }
+
   const handlePreview = () => {
-    if (!soundOn) return
-    playOnboardingCue("arrival")
+    if (soundOn) playOnboardingCue("arrival")
+    if (musicOn) startOnboardingScore("welcome")
   }
 
   const handleStart = () => {
@@ -328,70 +381,101 @@ export function WelcomeStep({ onStart, onNotNow }: WelcomeStepProps) {
   }
 
   return (
-    <div className="w-full max-w-md rounded-xl border border-border bg-surface px-6 py-8 text-center shadow-elev-5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] sm:px-8">
-      <div className="flex justify-center overflow-hidden">
-        <img
-          src="/brand-assets/logo-no-bg.webp"
-          alt=""
-          width={64}
-          height={64}
+    <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface px-6 py-7 text-center shadow-elev-5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] sm:px-8 sm:py-8">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent"
+      />
+
+      <div className="flex justify-center overflow-hidden py-1">
+        <div
           style={enterDelay(0)}
-          className="size-16 object-contain motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards]"
-        />
+          className="relative flex size-[76px] items-center justify-center rounded-2xl bg-primary-soft/60 ring-1 ring-primary/20 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-3 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards]"
+        >
+          <img
+            src="/brand-assets/logo-no-bg.webp"
+            alt=""
+            width={52}
+            height={52}
+            className="size-[52px] object-contain"
+          />
+        </div>
       </div>
 
-      <div style={enterDelay(80)} className={`mt-5 ${ENTER_CLASS}`}>
+      <div style={enterDelay(70)} className={`mt-4 ${ENTER_CLASS}`}>
         <h1
           id="onboarding-welcome-title"
-          className="font-heading text-3xl leading-tight font-bold tracking-[-0.02em] text-foreground sm:text-4xl"
+          className="font-heading text-2xl leading-tight font-bold tracking-[-0.02em] text-foreground sm:text-3xl"
         >
           Welcome to DentalLife.
         </h1>
-        <p className="mt-2 text-base leading-relaxed text-text-muted">
-          Your entire clinic, beautifully organized.
+        <p className="mt-1.5 text-base leading-relaxed text-text-muted">
+          Your entire clinic, organized in one calm workspace.
         </p>
       </div>
 
       <p
-        style={enterDelay(160)}
-        className={`mt-3 text-sm leading-6 text-text-muted ${ENTER_CLASS}`}
+        style={enterDelay(140)}
+        className={`mt-2.5 text-xs font-medium tracking-wide text-text-muted ${ENTER_CLASS}`}
       >
-        Let’s explore your workspace together. About 2 minutes.
+        About 2 minutes · interactive walkthrough
       </p>
 
       <div
-        style={enterDelay(240)}
-        className={`mt-6 flex flex-col gap-4 ${ENTER_CLASS}`}
+        style={enterDelay(210)}
+        className={`mt-5 flex flex-col gap-4 ${ENTER_CLASS}`}
       >
-        <div className="flex items-center justify-center gap-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-pressed={soundOn}
-            aria-label={
-              soundOn ? "Turn onboarding sounds off" : "Turn onboarding sounds on"
-            }
-            onClick={handleToggleSound}
-          >
-            {soundOn ? (
-              <Volume2 aria-hidden="true" />
-            ) : (
-              <VolumeX aria-hidden="true" />
-            )}
-          </Button>
-          <span className="text-sm text-text-muted">
-            Sound {soundOn ? "on" : "off"}
-          </span>
+        <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-low/65 px-2.5 py-1.5">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            disabled={!soundOn}
-            onClick={handlePreview}
+            aria-pressed={soundOn}
+            onClick={handleToggleSound}
+            className={cn(
+              "h-8 gap-1.5 px-2.5 text-xs",
+              soundOn ? "text-foreground" : "text-text-muted",
+            )}
           >
-            Preview
+            {soundOn ? (
+              <Volume2 aria-hidden="true" className="size-3.5 text-primary" />
+            ) : (
+              <VolumeX aria-hidden="true" className="size-3.5" />
+            )}
+            <span>Sounds {soundOn ? "on" : "off"}</span>
           </Button>
+          <span aria-hidden="true" className="h-4 w-px bg-border" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={musicOn}
+            onClick={handleToggleMusic}
+            className={cn(
+              "h-8 gap-1.5 px-2.5 text-xs",
+              musicOn ? "text-foreground" : "text-text-muted",
+            )}
+          >
+            <Music
+              aria-hidden="true"
+              className={cn("size-3.5", musicOn && "text-primary")}
+            />
+            <span>Music {musicOn ? "on" : "off"}</span>
+          </Button>
+          {(soundOn || musicOn) && (
+            <>
+              <span aria-hidden="true" className="h-4 w-px bg-border" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handlePreview}
+                className="h-8 px-2 text-xs text-primary hover:text-primary-hover"
+              >
+                Preview
+              </Button>
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2">

@@ -46,8 +46,11 @@ import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { hapticsSupported, isHapticsEnabled, setHapticsEnabled } from "@/shared/lib/haptics"
 import {
+  isOnboardingMusicEnabled,
   isOnboardingSoundEnabled,
+  setOnboardingMusicEnabled,
   setOnboardingSoundEnabled,
+  subscribeOnboardingMusic,
   subscribeOnboardingSound,
 } from "@/shared/lib/ui-sounds"
 import {
@@ -478,10 +481,18 @@ export function ProfilePage() {
   const [resetOpen, setResetOpen] = React.useState(false)
   const [hapticsOn, setHapticsOn] = React.useState(isHapticsEnabled)
   const [onboardingSoundsOn, setOnboardingSoundsOn] = React.useState(isOnboardingSoundEnabled)
+  const [onboardingMusicOn, setOnboardingMusicOn] = React.useState(isOnboardingMusicEnabled)
   React.useEffect(
     () =>
       subscribeOnboardingSound((enabled) => {
         setOnboardingSoundsOn(enabled)
+      }),
+    [],
+  )
+  React.useEffect(
+    () =>
+      subscribeOnboardingMusic((enabled) => {
+        setOnboardingMusicOn(enabled)
       }),
     [],
   )
@@ -1632,6 +1643,21 @@ export function ProfilePage() {
                       onCheckedChange={(value) => {
                         setOnboardingSoundsOn(value)
                         setOnboardingSoundEnabled(value)
+                      }}
+                    />
+                  </SettingsRow>
+                  <SettingsRow
+                    icon={Volume2}
+                    tint="slate"
+                    title="Onboarding background music"
+                    description="Adaptive instrumental score during the tour. Opt-in, silent during clinic work."
+                  >
+                    <SettingsSwitch
+                      label="Onboarding background music"
+                      checked={onboardingMusicOn}
+                      onCheckedChange={(value) => {
+                        setOnboardingMusicOn(value)
+                        setOnboardingMusicEnabled(value)
                       }}
                     />
                   </SettingsRow>

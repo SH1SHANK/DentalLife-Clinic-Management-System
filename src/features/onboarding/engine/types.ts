@@ -1,12 +1,11 @@
 import type * as React from "react"
 
 /**
- * Interactive onboarding engine contracts (v1.9.0).
+ * Interactive onboarding engine contracts (v1.9.x).
  *
- * Narrative content lives in `./chapters.tsx` (Agent E2): it exports
+ * Narrative content lives in `./chapters.tsx`: it exports
  * `TOUR_CHAPTERS: ChapterDef[]`, `resolveTourChapters(ctx)` and the
- * `WelcomeStep` component. This file is the shared vocabulary the
- * engine (provider/host) and the chapter definitions both speak.
+ * `WelcomeStep` component.
  */
 
 export type TourPhase =
@@ -35,6 +34,8 @@ export type TourStartSource = "first_run" | "replay"
 
 export type CoachmarkPlacement = "top" | "bottom" | "left" | "right"
 
+export type CoachmarkSize = "compact" | "standard" | "rich" | "practice"
+
 /**
  * API handed to a chapter's `renderBody`. `advance`/`onAdvance` are the
  * same callback (guided-action completion); `finish`/`onFinish` persist
@@ -55,25 +56,26 @@ export interface ChapterDef {
   id: string
   title: string
   body: string
+  /** Optional single pill rendered inline beside the title (e.g. "Practice"). */
+  badge?: string
   /** Route the host navigates to before revealing this chapter. */
   route?: string
   /** `data-onboarding-target` id of the element to spotlight. */
   targetId?: string
   actionKind: TourActionKind
-  /** Short imperative hint shown under the body (e.g. "Click Patients"). */
+  /** Short imperative hint shown under the body (e.g. "Select Patients"). */
   actionHint?: string
   coachmarkTitle?: string
   coachmarkBody?: string
   /** Preferred coachmark placement relative to the target. */
   placement?: CoachmarkPlacement
+  /** Content-aware width variant (compact/standard/rich/practice). */
+  size?: CoachmarkSize
+  /** Whether the Coachmark footer should show Continue for rich/practice chapters. */
+  showContinue?: boolean
   /**
-   * Wider coachmark (default 340px → 560px) for rich bodies that
-   * need room, e.g. the practice drag demo's time grid.
-   */
-  wide?: boolean
-  /**
-   * Rich body (practice / personalize / passkey / ready). Rendered
-   * inside the coachmark; receives the tour API above.
+   * Rich body (practice / clinical / passkey / ready). Rendered inside
+   * the coachmark; receives the tour API above.
    */
   renderBody?: (api: TourRenderBodyApi) => React.ReactNode
 }

@@ -14,6 +14,7 @@ import {
   parseTimeToMinutes,
 } from "@/shared/lib/date"
 import { cn } from "@/shared/lib/utils"
+import { playOnboardingCue } from "@/shared/lib/ui-sounds"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
@@ -65,7 +66,12 @@ interface StageStep {
   done: boolean
 }
 
-export function ConnectedDayDemo() {
+export interface ConnectedDayDemoProps {
+  /** Compact focused layout for the interactive onboarding coachmark. */
+  compact?: boolean
+}
+
+export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}) {
   const uid = React.useId().replace(/:/g, "")
   const [stageAppointment, setStageAppointment] = React.useState(false)
   const [stagePatient, setStagePatient] = React.useState(false)
@@ -98,6 +104,7 @@ export function ConnectedDayDemo() {
   )
 
   const handleNewAppointment = () => {
+    playOnboardingCue("tick")
     if (!stageAppointment) {
       setStageAppointment(true)
       announce(
@@ -110,6 +117,7 @@ export function ConnectedDayDemo() {
   }
 
   const handleSelectPatient = (appointment: DemoAppointment) => {
+    playOnboardingCue("tick")
     const closing = selectedId === appointment.id
     setSelectedId(closing ? null : appointment.id)
     if (!stagePatient) setStagePatient(true)
@@ -127,9 +135,11 @@ export function ConnectedDayDemo() {
     const next = !dayFilled
     setDayFilled(next)
     if (next) {
+      playOnboardingCue("milestone")
       setStageOverview(true)
       announce("Today's overview filled in. That completes the example day.")
     } else {
+      playOnboardingCue("press")
       announce("Overview bar emptied. Tap again to fill the day.")
     }
     maybeReady(stageAppointment, stagePatient, stageOverview || next)
@@ -194,10 +204,12 @@ export function ConnectedDayDemo() {
         ? "Tap “See the day fill” to complete the example day."
         : "Example day complete — in the real app, this is your Today and Calendar."
 
-  const tileClass =
-    "group flex min-h-[80px] w-full flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.97] motion-reduce:active:scale-100 @lg:min-h-[72px] @lg:flex-row @lg:justify-start @lg:gap-3.5 @lg:px-4 @lg:py-3.5 @lg:text-left"
-  const iconBox =
-    "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px"
+  const tileClass = compact
+    ? "group flex min-h-[60px] w-full flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.97] motion-reduce:active:scale-100 @md:flex-row @md:justify-start @md:gap-2.5 @md:px-3 @md:py-2 @md:text-left"
+    : "group flex min-h-[80px] w-full flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-center transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 active:scale-[0.97] motion-reduce:active:scale-100 @lg:min-h-[72px] @lg:flex-row @lg:justify-start @lg:gap-3.5 @lg:px-4 @lg:py-3.5 @lg:text-left"
+  const iconBox = compact
+    ? "flex size-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px"
+    : "flex size-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 ease-[var(--ease-out)] motion-safe:group-hover:-translate-y-px"
 
   const renderPatientRow = (appointment: DemoAppointment, index: number) => {
     const meta = getStatusMeta(appointment.status)
@@ -303,46 +315,50 @@ export function ConnectedDayDemo() {
       : undefined
 
   return (
-    <div className="@container flex flex-col gap-4">
-      <h1
-        data-onboarding-heading
-        tabIndex={-1}
-        className="font-heading text-xl leading-tight font-semibold tracking-[-0.01em] text-foreground focus:outline-none sm:text-2xl"
-      >
-        A connected day
-      </h1>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
-          {DEMO_EXAMPLE_DAY_LABEL}
-        </span>
-        <Badge variant="secondary" dot>
-          {DEMO_LABEL}
-        </Badge>
-      </div>
+    <div className={cn("@container flex flex-col", compact ? "gap-3" : "gap-4")}>
+      {!compact && (
+        <>
+          <h1
+            data-onboarding-heading
+            tabIndex={-1}
+            className="font-heading text-xl leading-tight font-semibold tracking-[-0.01em] text-foreground focus:outline-none sm:text-2xl"
+          >
+            A connected day
+          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
+              {DEMO_EXAMPLE_DAY_LABEL}
+            </span>
+            <Badge variant="secondary" dot>
+              {DEMO_LABEL}
+            </Badge>
+          </div>
 
-      {/* Greeting mini (DashboardGreeting grammar) */}
-      <div className="flex items-start gap-3.5">
-        <span
-          aria-hidden="true"
-          className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-hover"
-        >
-          <Sun aria-hidden="true" className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="font-heading text-xl leading-6 font-semibold tracking-[-0.02em] text-foreground">
-            {greetingWord(DEMO_NOW_MINUTES)},{" "}
-            <span className="font-semibold">Sample Clinician</span>.
-          </p>
-          <p className="mt-1 text-sm leading-5 text-text-muted">
-            <span className="tabular-nums">{formatDateIN(DEMO_TODAY_KEY)}</span>
-            {" · "}
-            <span className="tabular-nums">
-              {formatMinutes12h(DEMO_NOW_MINUTES)}
-            </span>{" "}
-            — your example day at a glance.
-          </p>
-        </div>
-      </div>
+          {/* Greeting mini (DashboardGreeting grammar) */}
+          <div className="flex items-start gap-3.5">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-hover"
+            >
+              <Sun aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-heading text-xl leading-6 font-semibold tracking-[-0.02em] text-foreground">
+                {greetingWord(DEMO_NOW_MINUTES)},{" "}
+                <span className="font-semibold">Sample Clinician</span>.
+              </p>
+              <p className="mt-1 text-sm leading-5 text-text-muted">
+                <span className="tabular-nums">{formatDateIN(DEMO_TODAY_KEY)}</span>
+                {" · "}
+                <span className="tabular-nums">
+                  {formatMinutes12h(DEMO_NOW_MINUTES)}
+                </span>{" "}
+                — your example day at a glance.
+              </p>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Step tracker (display only; the real controls live in the sections) */}
       <ol
@@ -396,13 +412,15 @@ export function ConnectedDayDemo() {
             <span className={cn(iconBox, "bg-primary text-on-primary")}>
               <UserPlus aria-hidden="true" className="size-5" />
             </span>
-            <span className="w-full min-w-0 text-center @lg:w-auto @lg:text-left">
-              <span className="block max-w-full text-[13px] leading-4 font-semibold text-primary-hover @lg:truncate @lg:text-sm @lg:leading-5">
+            <span className="w-full min-w-0 text-center @md:w-auto @md:text-left">
+              <span className="block max-w-full text-[13px] leading-tight font-semibold text-primary-hover @lg:text-sm">
                 New patient
               </span>
-              <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
-                Register a patient.
-              </span>
+              {!compact && (
+                <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
+                  Register a patient.
+                </span>
+              )}
             </span>
           </button>
           <button
@@ -420,14 +438,15 @@ export function ConnectedDayDemo() {
             <span className={cn(iconBox, "bg-cat-violet-soft text-cat-violet")}>
               <CalendarPlus aria-hidden="true" className="size-5" />
             </span>
-            <span className="w-full min-w-0 text-center @lg:w-auto @lg:text-left">
-              <span className="block max-w-full text-[13px] leading-4 font-medium @lg:truncate @lg:text-sm @lg:leading-5">
-                <span className="@lg:hidden">Appointment</span>
-                <span className="hidden @lg:inline">New appointment</span>
+            <span className="w-full min-w-0 text-center @md:w-auto @md:text-left">
+              <span className="block max-w-full text-[13px] leading-tight font-medium">
+                New appt
               </span>
-              <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
-                Schedule a consultation.
-              </span>
+              {!compact && (
+                <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
+                  Schedule a consultation.
+                </span>
+              )}
             </span>
           </button>
           <button
@@ -442,13 +461,15 @@ export function ConnectedDayDemo() {
             <span className={cn(iconBox, "bg-cat-teal-soft text-cat-teal")}>
               <Stethoscope aria-hidden="true" className="size-5" />
             </span>
-            <span className="w-full min-w-0 text-center @lg:w-auto @lg:text-left">
-              <span className="block max-w-full text-[13px] leading-4 font-medium @lg:truncate @lg:text-sm @lg:leading-5">
+            <span className="w-full min-w-0 text-center @md:w-auto @md:text-left">
+              <span className="block max-w-full text-[13px] leading-tight font-medium">
                 New visit
               </span>
-              <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
-                Record a walk-in or consultation.
-              </span>
+              {!compact && (
+                <span className="hidden truncate text-xs leading-4 text-text-muted @lg:block">
+                  Record a walk-in or consultation.
+                </span>
+              )}
             </span>
           </button>
         </div>
@@ -457,7 +478,10 @@ export function ConnectedDayDemo() {
       {/* Next up (NextUpTimeline grammar) */}
       <section
         aria-labelledby={`${uid}-next-up-title`}
-        className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5"
+        className={cn(
+          "min-w-0 rounded-xl border border-border bg-surface",
+          compact ? "p-3" : "p-4 sm:p-5",
+        )}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <div className="flex items-baseline gap-3">
@@ -533,13 +557,14 @@ export function ConnectedDayDemo() {
         )}
 
         <ol className="mt-2">
-          {DEMO_APPOINTMENTS.map((appointment, index) =>
-            renderPatientRow(appointment, index),
-          )}
+          {(compact
+            ? DEMO_APPOINTMENTS.filter((a) => a.status === "scheduled")
+            : DEMO_APPOINTMENTS
+          ).map((appointment, index) => renderPatientRow(appointment, index))}
         </ol>
 
         {selectedAppointment && (
-          <div className="mt-3 border-t border-border pt-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200">
+          <div className="mt-3 border-t border-border pt-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-[var(--ease-out)]">
             <div className="flex items-start gap-3">
               <DicebearAvatar
                 id={selectedAppointment.patient_id}
@@ -590,7 +615,10 @@ export function ConnectedDayDemo() {
       {/* Today's overview (TodayOverview grammar) */}
       <section
         aria-labelledby={`${uid}-overview-title`}
-        className="min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5"
+        className={cn(
+          "min-w-0 rounded-xl border border-border bg-surface",
+          compact ? "p-3" : "p-4 sm:p-5",
+        )}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2

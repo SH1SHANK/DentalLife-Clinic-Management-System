@@ -5,24 +5,24 @@ import { useTourReducedMotion } from "./useTour.tsx"
 
 /**
  * Spotlight hole over the current tour target:
- * - Visual backdrop: full-viewport SVG `<mask>` with a crisp
- *   rounded-rectangle (`rx=12`) cutout (no sharp corner artifacts).
+ * - Visual backdrop + border: single full-viewport `<svg>` with a
+ *   `<mask>` rounded-rectangle (`rx=10`) cutout and matching `<rect>`
+ *   accent border (`z-[43]`), so there is zero layout/paint churn on
+ *   HTML frames and zero sharp corner artifacts.
  * - Pointer isolation: four transparent hit-blocker slabs outside the
  *   hole block accidental clinical clicks while letting clicks inside
  *   the hole pass through to the target.
- * - Z-index layering: Spotlight (`z-[43]`) < ArrowGuide (`z-[44]`) <
- *   Coachmark (`z-[45]`), so the directional arrow draws cleanly over
- *   the dimmed backdrop.
  *
- * Rect travel between targets uses a bounded 350ms ease-out rAF tween
- * that updates the SVG cutout, hit slabs, and ring in lockstep and is
- * retargetable mid-flight.
+ * Rect travel between targets uses a bounded 280ms ease-out rAF tween
+ * tracking `goalRectRef` separately from `holeRef` so Effect 2's
+ * initial `ResizeObserver` observation never cancels the travel tween
+ * on frame 1.
  */
 
-const PAD = 6
-const CUTOUT_RADIUS = 12
-const TRAVEL_MS = 350
-const PULSE_MS = 480
+const PAD = 4
+const CUTOUT_RADIUS = 10
+const TRAVEL_MS = 280
+const PULSE_MS = 420
 const EASE_OUT_CSS = "cubic-bezier(0.16, 1, 0.3, 1)"
 
 interface HoleRect {
@@ -101,43 +101,26 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
 
   const [hole, setHole] = React.useState<HoleRect | null>(null)
   const holeRef = React.useRef<HoleRect | null>(null)
+  const goalRectRef = React.useRef<HoleRect | null>(null)
   const currentRenderedRef = React.useRef<HoleRect | null>(null)
-  const frameRefs = React.useRef<Record<FrameKey, HTMLDivElement | null>>({
-    top: null,
-    bottom: null,
-    left: null,
-    right: null,
-  })
   const cutoutRef = React.useRef<SVGRectElement | null>(null)
-  const ringRef = React.useRef<HTMLDivElement | null>(null)
+  const borderRectRef = React.useRef<SVGRectElement | null>(null)
   const pulseAnimRef = React.useRef<Animation | null>(null)
   const pulseRafRef = React.useRef<number>(0)
   const travelRafRef = React.useRef<number>(0)
 
-  const applyVisualRect = React.useCallback((r: HoleRect) => {
+  const applySvgRect = React.useCallback((r: HoleRect) => {
     currentRenderedRef.current = r
-    const cutout = cutoutRef.current
-    if (cutout) {
-      cutout.setAttribute("x", String(r.x))
-      cutout.setAttribute("y", String(r.y))
-      cutout.setAttribute("width", String(Math.max(0, r.width)))
-      cutout.setAttribute("height", String(Math.max(0, r.height)))
-    }
-    const ring = ringRef.current
-    if (ring) {
-      ring.style.left = `${r.x}px`
-      ring.style.top = `${r.y}px`
-      ring.style.width = `${r.width}px`
-      ring.style.height = `${r.height}px`
-    }
-    const frames = frameRects(r)
-    for (const key of FRAME_KEYS) {
-      const el = frameRefs.current[key]
-      if (el) {
-        el.style.left = `${frames[key].x}px`
-        el.style.top = `${frames[key].y}px`
-        el.style.width = `${frames[key].width}px`
-        el.style.height = `${frames[key].height}px`
+    const w = String(Math.max(0, r.width))
+    const h = String(Math.max(0, r.height))
+    const x = String(r.x)
+    const y = String(r.y)
+    for (const node of [cutoutRef.current, borderRectRef.current]) {
+      if (node) {
+        node.setAttribute("x", x)
+        node.setAttribute("y", y)
+        node.setAttribute("width", w)
+        node.setAttribute("height", h)
       }
     }
   }, [])
@@ -163,6 +146,7 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
 
   const commitHole = React.useCallback((next: HoleRect | null) => {
     holeRef.current = next
+    goalRectRef.current = next
     currentRenderedRef.current = next
     setHole(next)
   }, [])
@@ -184,13 +168,13 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
       if (!prev && !reduced) {
         pulseRafRef.current = requestAnimationFrame(() => {
           pulseRafRef.current = 0
-          const el = ringRef.current
+          const el = borderRectRef.current
           if (!el || reduced) return
           pulseAnimRef.current = el.animate(
             [
-              { transform: "scale(1)" },
-              { transform: "scale(1.025)" },
-              { transform: "scale(1)" },
+              { strokeOpacity: "0.4" },
+              { strokeOpacity: "1" },
+              { strokeOpacity: "0.9" },
             ],
             { duration: PULSE_MS, easing: EASE_OUT_CSS },
           )
@@ -201,13 +185,16 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
 
     const from = currentRenderedRef.current ?? prev
     cancelAnimations()
+    // Record destination immediately so ResizeObserver's initial tick
+    // sees goalRectRef === next and does not kill this travel tween.
+    goalRectRef.current = next
     const start = performance.now()
     const step = (now: number) => {
-      const elapsed = now - start
+      const elapsed = Math.max(0, now - start)
       const rawT = Math.min(1, elapsed / TRAVEL_MS)
       const eased = easeOutQuint(rawT)
       const current = lerpRect(from, next, eased)
-      applyVisualRect(current)
+      applySvgRect(current)
       if (rawT < 1) {
         travelRafRef.current = requestAnimationFrame(step)
       } else {
@@ -223,7 +210,7 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
         travelRafRef.current = 0
       }
     }
-  }, [target, visible, reduced, cancelAnimations, commitHole, applyVisualRect])
+  }, [target, visible, reduced, cancelAnimations, commitHole, applySvgRect])
 
   // Instant tracking on target resize, viewport resize, or scroll.
   React.useEffect(() => {
@@ -236,8 +223,8 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
       raf = requestAnimationFrame(() => {
         scheduled = false
         const next = inflate(target)
-        const prev = holeRef.current
-        if (prev && sameRect(prev, next)) return
+        const goal = goalRectRef.current
+        if (goal && sameRect(goal, next)) return
         cancelAnimations()
         commitHole(next)
       })
@@ -288,27 +275,30 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
           width="100%"
           height="100%"
           fill="black"
-          fillOpacity="0.48"
+          fillOpacity="0.52"
           mask={`url(#${maskId})`}
+        />
+        <rect
+          ref={borderRectRef}
+          x={hole.x}
+          y={hole.y}
+          width={Math.max(0, hole.width)}
+          height={Math.max(0, hole.height)}
+          rx={CUTOUT_RADIUS}
+          ry={CUTOUT_RADIUS}
+          fill="none"
+          stroke="var(--color-primary)"
+          strokeWidth={1.75}
+          strokeOpacity={0.9}
         />
       </svg>
       {FRAME_KEYS.map((key) => (
         <div
           key={key}
-          ref={(el) => {
-            frameRefs.current[key] = el
-          }}
-          className="pointer-events-auto absolute bg-transparent"
+          className={cn("pointer-events-auto absolute bg-transparent")}
           style={rectStyle(frames[key])}
         />
       ))}
-      <div
-        ref={ringRef}
-        className={cn(
-          "pointer-events-none absolute rounded-xl border-2 border-primary shadow-elev-3 ring-4 ring-primary/25",
-        )}
-        style={rectStyle(hole)}
-      />
     </div>
   )
 }

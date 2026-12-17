@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, Clock3, Move, TriangleAlert } from "lucide-react"
+import { Check, Clock3, GripVertical, Move, TriangleAlert } from "lucide-react"
 import { getStatusMeta } from "@/features/appointments"
 import {
   DRAG_ACTIVATION_PX,
@@ -19,6 +19,8 @@ import {
   formatMinutes12h,
 } from "@/shared/lib/date"
 import { useSpringValue } from "@/shared/lib/spring"
+import { getWorkspacePreferences } from "@/shared/lib/preferences"
+import { playOnboardingCue } from "@/shared/lib/ui-sounds"
 import { cn } from "@/shared/lib/utils"
 import { Badge } from "@/shared/ui/primitives/badge"
 import { Button } from "@/shared/ui/primitives/button"
@@ -55,32 +57,37 @@ import {
  * calling production mutations. All appointments are fictional samples.
  */
 
-const OPEN_MINUTES = DEMO_DAY_OPEN_MINUTES
-const CLOSE_MINUTES = DEMO_DAY_CLOSE_MINUTES
+const COMPACT_OPEN_MINUTES = 9 * 60 + 30
+const COMPACT_CLOSE_MINUTES = 13 * 60
 const SLOT_MINUTES = DEMO_DAY_SLOT_MINUTES
 const DURATION_MINUTES = DEMO_DAY_DURATION_MINUTES
-const GRID_MINUTES = CLOSE_MINUTES - OPEN_MINUTES
 const INITIAL_START = DEMO_DRAG_TARGET.startMinutes
-/** Desktop mirrors production PIXELS_PER_MINUTE (1.6); mobile is larger. */
 const DESKTOP_PPM = 1.6
+const COMPACT_DESKTOP_PPM = 1.38
 const MOBILE_PPM = 2.0
+const COMPACT_MOBILE_PPM = 1.6
 
 const DEMO_WEEKDAY_LABEL = new Intl.DateTimeFormat("en-IN", {
   timeZone: CLINIC_TIMEZONE,
   weekday: "long",
 }).format(new Date(`${DEMO_TODAY_KEY}T12:00:00+05:30`))
 
-function pixelsPerMinuteForWidth(width: number): number {
+function pixelsPerMinuteForWidth(width: number, compact = false): number {
+  if (compact) return width < 640 ? COMPACT_MOBILE_PPM : COMPACT_DESKTOP_PPM
   return width < 640 ? MOBILE_PPM : DESKTOP_PPM
 }
 
-function initialPpm(): number {
+function initialPpm(compact = false): number {
   return typeof window !== "undefined"
-    ? pixelsPerMinuteForWidth(window.innerWidth)
-    : DESKTOP_PPM
+    ? pixelsPerMinuteForWidth(window.innerWidth, compact)
+    : compact
+      ? COMPACT_DESKTOP_PPM
+      : DESKTOP_PPM
 }
 
 function prefersReducedMotion(): boolean {
+  if (getWorkspacePreferences().motion === "reduced") return true
+  if (getWorkspacePreferences().motion === "full") return false
   return (
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
@@ -130,7 +137,21 @@ interface DemoDragState {
   invalidMessage: string | null
 }
 
-export function AppointmentDragDemo() {
+export interface AppointmentDragDemoProps {
+  /** Compact focused layout for the interactive onboarding coachmark. */
+  compact?: boolean
+  /** Optional callback fired when a fictional appointment move succeeds. */
+  onMoveSuccess?: () => void
+}
+
+export function AppointmentDragDemo({
+  compact = false,
+  onMoveSuccess,
+}: AppointmentDragDemoProps = {}) {
+  const openMinutes = compact ? COMPACT_OPEN_MINUTES : DEMO_DAY_OPEN_MINUTES
+  const closeMinutes = compact ? COMPACT_CLOSE_MINUTES : DEMO_DAY_CLOSE_MINUTES
+  const gridMinutes = closeMinutes - openMinutes
+
   const uid = React.useId().replace(/:/g, "")
   const statusMeta = getStatusMeta("scheduled")
 
@@ -142,7 +163,7 @@ export function AppointmentDragDemo() {
   )
   const [announcement, setAnnouncement] = React.useState("")
   const [drag, setDrag] = React.useState<DemoDragState | null>(null)
-  const [ppm, setPpm] = React.useState(initialPpm)
+  const [ppm, setPpm] = React.useState(() => initialPpm(compact))
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [pickerStart, setPickerStart] = React.useState(INITIAL_START)
   const [checkScale, setCheckScaleTarget] = useSpringValue(0, "pop")
@@ -245,8 +266,8 @@ export function AppointmentDragDemo() {
         date: DEMO_TODAY_KEY,
         startMinutes,
         endMinutes: startMinutes + DURATION_MINUTES,
-        openingMinutes: OPEN_MINUTES,
-        closingMinutes: CLOSE_MINUTES,
+        openingMinutes: openMinutes,
+        closingMinutes: closeMinutes,
         minDurationMinutes: SLOT_MINUTES,
         todayStr: DEMO_TODAY_KEY,
         // Practice day is clock-independent by design: the past-rule is
@@ -255,15 +276,18 @@ export function AppointmentDragDemo() {
         dayAppointments: dayRanges(),
         excludeAppointmentId: DEMO_DRAG_TARGET_ID,
       }),
-    [dayRanges],
+    [dayRanges, openMinutes, closeMinutes],
   )
 
-  const pointerMinutesAt = React.useCallback((clientY: number): number => {
-    const column = columnRef.current
-    if (!column) return OPEN_MINUTES
-    const rect = column.getBoundingClientRect()
-    return OPEN_MINUTES + (clientY - rect.top) / ppmRef.current
-  }, [])
+  const pointerMinutesAt = React.useCallback(
+    (clientY: number): number => {
+      const column = columnRef.current
+      if (!column) return openMinutes
+      const rect = column.getBoundingClientRect()
+      return openMinutes + (clientY - rect.top) / ppmRef.current
+    },
+    [openMinutes],
+  )
 
   const computeDragTarget = React.useCallback(
     (clientY: number, grabOffsetMinutes: number) => {
@@ -271,16 +295,16 @@ export function AppointmentDragDemo() {
       const rawStart = pointerMinutes - grabOffsetMinutes
       let range: { startMinutes: number; endMinutes: number }
       if (
-        rawStart >= OPEN_MINUTES &&
-        rawStart + DURATION_MINUTES <= CLOSE_MINUTES
+        rawStart >= openMinutes &&
+        rawStart + DURATION_MINUTES <= closeMinutes
       ) {
         range = resolveMoveRange({
           pointerMinutes,
           grabOffsetMinutes,
           durationMinutes: DURATION_MINUTES,
           intervalMinutes: SLOT_MINUTES,
-          openingMinutes: OPEN_MINUTES,
-          closingMinutes: CLOSE_MINUTES,
+          openingMinutes: openMinutes,
+          closingMinutes: closeMinutes,
         })
       } else {
         // Pointer beyond the practice hours: keep the snapped (unclamped)
@@ -289,7 +313,7 @@ export function AppointmentDragDemo() {
         const start = snapMinutesToInterval(
           rawStart,
           SLOT_MINUTES,
-          OPEN_MINUTES,
+          openMinutes,
         )
         range = { startMinutes: start, endMinutes: start + DURATION_MINUTES }
       }
@@ -305,7 +329,7 @@ export function AppointmentDragDemo() {
     [pointerMinutesAt, validateCandidate],
   )
 
-  /** Local-only commit: updates demo state. No mutation, no callbacks. */
+  /** Local-only commit: updates demo state. No mutation, no production writes. */
   const finalizeMove = React.useCallback(
     (startMinutes: number) => {
       movedStartRef.current = startMinutes
@@ -315,11 +339,13 @@ export function AppointmentDragDemo() {
       setPickerOpen(false)
       setSuccess(true)
       setCheckScaleTarget(1)
+      playOnboardingCue("drop")
+      onMoveSuccess?.()
       announce(
         `Moved to ${rangeLabel(startMinutes)}. In Calendar, this keeps the same length and checks that the new time is free.`,
       )
     },
-    [announce, setCheckScaleTarget],
+    [announce, onMoveSuccess, setCheckScaleTarget],
   )
 
   const startSnapback = React.useCallback(
@@ -371,6 +397,7 @@ export function AppointmentDragDemo() {
       suppressNextClick()
       releaseDragCapture(state)
       if (!state.valid) {
+        playOnboardingCue("unavailable")
         setInvalidMessage(
           state.invalidMessage ?? "That time is not available.",
         )
@@ -418,6 +445,7 @@ export function AppointmentDragDemo() {
         // Pointer already gone; window pointerup fallback still ends it.
       }
       setDragBoth({ ...state, activated: true, phase: "active" })
+      playOnboardingCue("pickup")
       const target = computeDragTarget(state.lastY, state.grabOffsetMinutes)
       const current = dragRef.current
       if (current && target) {
@@ -476,7 +504,7 @@ export function AppointmentDragDemo() {
   // 30-minute pill stays >= 44px tall (2.0 * 30 = 60px mobile).
   React.useEffect(() => {
     const onResize = () => {
-      const next = pixelsPerMinuteForWidth(window.innerWidth)
+      const next = pixelsPerMinuteForWidth(window.innerWidth, compact)
       if (next === ppmRef.current) return
       ppmRef.current = next
       setPpm(next)
@@ -489,18 +517,18 @@ export function AppointmentDragDemo() {
     }
     window.addEventListener("resize", onResize)
     return () => window.removeEventListener("resize", onResize)
-  }, [cancelDrag, clearHoldTimer, setDragBoth])
+  }, [cancelDrag, clearHoldTimer, compact, setDragBoth])
 
   // Initial scroll: show the draggable pill near the top (production
   // TimeGrid scrolls so the current time is visible; demo anchors the pill).
   React.useEffect(() => {
     const el = scrollRef.current
-    if (!el) return
+    if (!el || compact) return
     el.scrollTop = Math.max(
       0,
-      (INITIAL_START - OPEN_MINUTES - 60) * ppmRef.current,
+      (INITIAL_START - openMinutes - 60) * ppmRef.current,
     )
-  }, [ppm])
+  }, [compact, openMinutes, ppm])
 
   // Move focus into the picker when it opens.
   React.useEffect(() => {
@@ -645,6 +673,7 @@ export function AppointmentDragDemo() {
       }
       const validation = validateCandidate(candidateStart)
       if (!validation.valid) {
+        playOnboardingCue("unavailable")
         const message =
           validation.message ?? "That time is not available."
         setInvalidMessage(message)
@@ -670,13 +699,13 @@ export function AppointmentDragDemo() {
     event.preventDefault()
     if (dragRef.current) return
     const candidate = movedStartRef.current + delta
-    if (candidate < OPEN_MINUTES) {
+    if (candidate < openMinutes) {
       announce(
-        `Already at the earliest practice time, ${formatMinutes12h(OPEN_MINUTES)}. Nothing changed.`,
+        `Already at the earliest practice time, ${formatMinutes12h(openMinutes)}. Nothing changed.`,
       )
       return
     }
-    if (candidate + DURATION_MINUTES > CLOSE_MINUTES) {
+    if (candidate + DURATION_MINUTES > closeMinutes) {
       announce(
         `Already at the latest practice time, ${rangeLabel(movedStartRef.current)}. Nothing changed.`,
       )
@@ -717,17 +746,17 @@ export function AppointmentDragDemo() {
   const pickerOptions = React.useMemo(() => {
     const options: number[] = []
     for (
-      let start = OPEN_MINUTES;
-      start + DURATION_MINUTES <= CLOSE_MINUTES;
+      let start = openMinutes;
+      start + DURATION_MINUTES <= closeMinutes;
       start += SLOT_MINUTES
     ) {
       options.push(start)
     }
     return options
-  }, [])
+  }, [openMinutes, closeMinutes])
 
   const displayStart = drag ? drag.originStart : movedStart
-  const pillTop = (displayStart - OPEN_MINUTES) * ppm
+  const pillTop = (displayStart - openMinutes) * ppm
   const pillHeight = DURATION_MINUTES * ppm
 
   // During "active" the transform is written straight to the DOM node in
@@ -750,351 +779,99 @@ export function AppointmentDragDemo() {
 
   const nowDisplayMinutes = clampMinutes(
     DEMO_NOW_MINUTES,
-    OPEN_MINUTES,
-    CLOSE_MINUTES,
+    openMinutes,
+    closeMinutes,
   )
 
   const hourMarks = React.useMemo(() => {
     const hours: number[] = []
-    for (let hour = OPEN_MINUTES / 60; hour < CLOSE_MINUTES / 60; hour++) {
+    const firstFullHour = Math.ceil(openMinutes / 60)
+    const lastHour = Math.floor(closeMinutes / 60)
+    for (let hour = firstFullHour; hour < lastHour; hour++) {
       hours.push(hour)
     }
     return hours
-  }, [])
+  }, [openMinutes, closeMinutes])
 
   const fixedMeta = statusMeta
 
-  return (
-    <div
-      className="flex flex-col gap-3"
-      // While a drag is actually active, Escape belongs to this demo
-      // (it cancels the drag); the layout checks this marker and
-      // defers instead of skipping the tour. Idle Escape skips.
-      data-onboarding-drag-active={
-        drag?.activated && drag.phase === "active" ? "true" : undefined
-      }
-    >
-      <h1
-        data-onboarding-heading
-        tabIndex={-1}
-        className="font-heading text-xl leading-tight font-semibold tracking-[-0.01em] text-foreground focus:outline-none sm:text-2xl"
-      >
-        Drag to reschedule
-      </h1>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
-          {DEMO_EXAMPLE_DAY_LABEL}
-        </span>
-        <Badge variant="secondary" dot>
-          {DEMO_LABEL}
-        </Badge>
-      </div>
-
-      <p className="text-sm leading-5 text-text-muted">
-        Drag the {DEMO_DRAG_TARGET.patientName} practice appointment to a
-        new time. Nothing real changes.
-      </p>
-
-      <div className="overflow-hidden rounded-lg border border-border bg-surface">
-        <div className="grid grid-cols-[64px_minmax(0,1fr)] border-b border-border bg-surface">
-          <div className="border-r border-border bg-surface" />
-          <div className="flex h-[58px] items-center justify-center gap-2 border-r border-border bg-primary/[0.035]">
-            <span className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
-              {DEMO_WEEKDAY_LABEL}
-            </span>
-            <span className="flex size-8 items-center justify-center rounded-full bg-primary text-section font-semibold text-on-primary tabular-nums">
-              {Number(DEMO_TODAY_KEY.split("-")[2] ?? 0)}
-            </span>
-            <span className="text-xs text-text-muted tabular-nums">
-              {formatDateIN(DEMO_TODAY_KEY)}
-            </span>
-          </div>
-        </div>
-
-        <div
-          ref={scrollRef}
-          role="region"
-          aria-label="Practice day timeline (scrollable)"
-          tabIndex={0}
-          className="calendar-time-scroll max-h-[440px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <div className="relative flex" style={{ height: GRID_MINUTES * ppm }}>
-            <div className="relative w-16 shrink-0 border-r border-border bg-surface">
-              {hourMarks.map((hour) => (
-                <div
-                  key={hour}
-                  aria-hidden="true"
-                  className="absolute inset-x-0 border-b border-border/45"
-                  style={{
-                    top: (hour * 60 - OPEN_MINUTES) * ppm,
-                    height: 60 * ppm,
-                  }}
-                >
-                  <span className="absolute top-1 right-1.5 px-0.5 text-[10px] whitespace-nowrap text-muted-foreground tabular-nums sm:text-kicker">
-                    {formatMinutes12h(hour * 60)}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div
-              ref={columnRef}
-              data-demo-date={DEMO_TODAY_KEY}
-              className="relative flex-1 bg-primary/[0.025]"
-            >
-              {pickerOptions.map((start) => (
-                <div
-                  key={start}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 border-b border-dashed border-border/40"
-                  style={{
-                    top: (start - OPEN_MINUTES) * ppm,
-                    height: SLOT_MINUTES * ppm,
-                  }}
-                />
-              ))}
-              {hourMarks.slice(1).map((hour) => (
-                <div
-                  key={hour}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 border-t border-border/55"
-                  style={{ top: (hour * 60 - OPEN_MINUTES) * ppm }}
-                />
-              ))}
-
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute right-0 left-0 z-[5] border-t-2 border-primary"
-                style={{ top: (nowDisplayMinutes - OPEN_MINUTES) * ppm }}
-              >
-                <span className="absolute -top-[5px] -left-1 size-2 rounded-full bg-primary" />
-              </div>
-
-              <span className="sr-only">
-                Practice day, {formatDateIN(DEMO_TODAY_KEY)}.{" "}
-                {DEMO_DRAG_FIXED.patientName},{" "}
-                {rangeLabel(DEMO_DRAG_FIXED.startMinutes)},{" "}
-                {DEMO_DRAG_FIXED.reason}. {DEMO_DRAG_TARGET.patientName} is
-                draggable.
-              </span>
-
-              {showOriginPlaceholder && drag && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute z-[15] rounded-md border border-dashed border-border-strong bg-muted/50"
-                  style={{
-                    top: (drag.originStart - OPEN_MINUTES) * ppm,
-                    height: pillHeight,
-                    left: "3px",
-                    right: "6px",
-                  }}
-                />
-              )}
-
-              {showDestination && drag && (
-                <div
-                  aria-hidden="true"
-                  className={cn(
-                    "pointer-events-none absolute right-1.5 left-1.5 z-20 rounded-md border border-dashed",
-                    drag.valid
-                      ? "border-primary bg-primary/10"
-                      : "border-destructive bg-destructive/10",
-                  )}
-                  style={{
-                    top: (drag.targetStart - OPEN_MINUTES) * ppm + 2,
-                    height: Math.max(18, pillHeight - 4),
-                  }}
-                >
-                  <span
-                    className={cn(
-                      "absolute top-1 left-1.5 flex flex-wrap gap-x-1 text-[10px] font-semibold tabular-nums",
-                      !drag.valid && "text-destructive",
-                    )}
-                  >
-                    {formatMinutes12h(drag.targetStart)}–
-                    {formatMinutes12h(drag.targetEnd)} ·{" "}
-                    {formatDragDuration(
-                      drag.targetEnd - drag.targetStart,
-                    )}
-                    {!drag.valid && (
-                      <span>
-                        · {shortInvalidLabel(drag.invalidReason)}
-                      </span>
-                    )}
-                  </span>
-                </div>
-              )}
-
-              <div
-                aria-hidden="true"
-                className={cn(
-                  "absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight select-none",
-                  fixedMeta.tone,
-                )}
-                style={{
-                  top: (DEMO_DRAG_FIXED.startMinutes - OPEN_MINUTES) * ppm,
-                  height: pillHeight,
-                  left: "3px",
-                  right: "6px",
-                  borderLeftColor: fixedMeta.fg,
-                  boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${fixedMeta.fg} 32%, transparent)`,
-                }}
-              >
-                <span className="flex w-full items-center gap-1.5 font-semibold">
-                  <span
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: fixedMeta.fg }}
-                  />
-                  <span className="truncate">
-                    {DEMO_DRAG_FIXED.patientName}
-                  </span>
-                </span>
-                <span className="w-full truncate text-[10px] tabular-nums opacity-80">
-                  {rangeLabel(DEMO_DRAG_FIXED.startMinutes)} · OP{" "}
-                  {DEMO_DRAG_FIXED.patientOp} · {DEMO_DRAG_FIXED.reason}
-                </span>
-              </div>
-
-              <button
-                ref={pillRef}
-                type="button"
-                data-demo-draggable={DEMO_DRAG_TARGET_ID}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerCancel}
-                onClick={handlePillClick}
-                onKeyDown={handlePillKeyDown}
-                aria-label={`${DEMO_DRAG_TARGET.patientName}, ${formatMinutes12h(displayStart)} to ${formatMinutes12h(displayStart + DURATION_MINUTES)}, Scheduled, ${DEMO_LABEL}. Drag to a new time, or use the arrow keys to move by 30 minutes.`}
-                aria-describedby={`${uid}-status`}
-                aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-                className={cn(
-                  "group absolute z-10 flex flex-col items-start overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-[background-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                  statusMeta.tone,
-                  selected && "ring-2 ring-primary ring-offset-1",
-                  drag?.activated
-                    ? "z-30 shadow-elev-3"
-                    : "cursor-grab touch-pan-y select-none",
-                  drag?.phase === "active" && "touch-none cursor-grabbing",
-                  (drag?.phase === "settling" || drag?.phase === "snapback") &&
-                    "transition-transform duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
-                  drag?.phase === "active" &&
-                    !drag.valid &&
-                    "ring-2 ring-destructive ring-offset-1",
-                )}
-                style={{
-                  top: pillTop,
-                  height: pillHeight,
-                  left: "3px",
-                  right: "6px",
-                  borderLeftColor: statusMeta.fg,
-                  boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${statusMeta.fg} 32%, transparent)`,
-                  ...(pillTransform ? { transform: pillTransform } : {}),
-                  ...(drag?.phase === "active"
-                    ? { transition: "none" }
-                    : {}),
-                }}
-              >
-                <span className="flex w-full items-center gap-1.5 font-semibold">
-                  <span
-                    aria-hidden="true"
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: statusMeta.fg }}
-                  />
-                  <span className="truncate">
-                    {DEMO_DRAG_TARGET.patientName}
-                  </span>
-                </span>
-                <span className="w-full truncate text-[10px] tabular-nums opacity-80">
-                  {rangeLabel(displayStart)} · OP {DEMO_DRAG_TARGET.patientOp}{" "}
-                  · {DEMO_DRAG_TARGET.reason}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div
-        id={`${uid}-status`}
-        className="flex min-h-[52px] items-start gap-2.5"
-      >
-        {(activeInvalidMessage ?? invalidMessage) ? (
-          <>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger-text">
-              <TriangleAlert aria-hidden="true" className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm leading-5 font-medium text-danger-text">
-                {activeInvalidMessage ?? invalidMessage}
-              </p>
-              <p className="text-xs leading-4 text-text-muted">
-                That slot stays unchanged — release back, or pick another
-                time.
-              </p>
-            </div>
-          </>
-        ) : drag?.phase === "active" ? (
-          <>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover">
-              <Move aria-hidden="true" className="size-5" />
-            </span>
-            <p className="text-sm leading-5 text-foreground tabular-nums">
-              {formatMinutes12h(drag.targetStart)}–
-              {formatMinutes12h(drag.targetEnd)} ·{" "}
-              {formatDragDuration(drag.targetEnd - drag.targetStart)}
+  const statusBlock = (
+    <div id={`${uid}-status`} className="flex min-h-[48px] items-start gap-2.5">
+      {(activeInvalidMessage ?? invalidMessage) ? (
+        <>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger-text">
+            <TriangleAlert aria-hidden="true" className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs leading-5 font-semibold text-danger-text">
+              {activeInvalidMessage ?? invalidMessage}
             </p>
-          </>
-        ) : success ? (
-          <>
-            <span
-              aria-hidden="true"
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-text"
-              style={{
-                transform: `scale(${Math.max(0, checkScale)})`,
-                opacity: Math.min(1, Math.max(0, checkScale)),
-              }}
-            >
-              <Check className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm leading-5 font-semibold text-foreground tabular-nums">
-                {rangeLabel(movedStart)}
-              </p>
-              <p className="text-sm leading-5 text-text-muted">
-                Moved. In Calendar, this keeps the same length and checks
-                that the new time is free.
-              </p>
-            </div>
-          </>
-        ) : selected ? (
-          <>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover">
-              <Move aria-hidden="true" className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm leading-5 font-medium text-foreground">
-                Drag me to a new time
-              </p>
-              <p className="text-xs leading-4 text-text-muted">
-                Or focus me and use the arrow keys, or use Move later below.
-              </p>
-            </div>
-          </>
-        ) : (
-          <>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted">
-              <Clock3 aria-hidden="true" className="size-5" />
-            </span>
-            <p className="text-sm leading-5 text-text-muted">
-              Try dragging {DEMO_DRAG_TARGET.patientName} onto{" "}
-              {DEMO_DRAG_FIXED.patientName} to see how Calendar blocks an
-              overlap.
+            <p className="text-xs leading-4 text-text-muted">
+              Slot stays unchanged — pick a free time.
             </p>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : drag?.phase === "active" ? (
+        <>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover">
+            <Move aria-hidden="true" className="size-4" />
+          </span>
+          <p className="text-xs leading-5 font-medium text-foreground tabular-nums">
+            {formatMinutes12h(drag.targetStart)}–
+            {formatMinutes12h(drag.targetEnd)} ·{" "}
+            {formatDragDuration(drag.targetEnd - drag.targetStart)}
+          </p>
+        </>
+      ) : success ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success-text"
+            style={{
+              transform: `scale(${Math.max(0, checkScale)})`,
+              opacity: Math.min(1, Math.max(0, checkScale)),
+            }}
+          >
+            <Check className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs leading-5 font-semibold text-foreground tabular-nums">
+              Moved to {rangeLabel(movedStart)}
+            </p>
+            <p className="text-xs leading-4 text-text-muted">
+              Length preserved; overlap checked automatically.
+            </p>
+          </div>
+        </>
+      ) : selected ? (
+        <>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover">
+            <Move aria-hidden="true" className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs leading-5 font-medium text-foreground">
+              Drag to a free slot
+            </p>
+            <p className="text-xs leading-4 text-text-muted">
+              Or use ↑ / ↓ arrow keys, or Move later below.
+            </p>
+          </div>
+        </>
+      ) : (
+        <>
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted">
+            <Clock3 aria-hidden="true" className="size-4" />
+          </span>
+          <p className="text-xs leading-5 text-text-muted">
+            Drag <strong className="font-medium text-foreground">{DEMO_DRAG_TARGET.patientName}</strong> to an open slot — or onto 11:00 to test overlap blocking.
+          </p>
+        </>
+      )}
+    </div>
+  )
 
+  const controlsBlock = (
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -1113,26 +890,24 @@ export function AppointmentDragDemo() {
             size="sm"
             onClick={handleReset}
           >
-            Reset practice time
+            Reset
           </Button>
         )}
-        <p className="w-full text-xs leading-4 text-text-muted sm:w-auto sm:flex-1">
-          Keyboard: focus the appointment, then use ←, →, ↑ or ↓ to move by
-          30 minutes.
-        </p>
       </div>
-
+      <p className="text-[11px] leading-4 text-text-muted">
+        Keyboard: focus appointment, then press ↑ or ↓.
+      </p>
       {pickerOpen && (
         <div
           id={`${uid}-picker`}
-          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
+          className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-[var(--ease-out)]"
         >
           <div>
             <label
               htmlFor={`${uid}-picker-select`}
-              className="text-sm font-medium text-foreground"
+              className="text-xs font-medium text-foreground"
             >
-              New practice time for {DEMO_DRAG_TARGET.patientName}
+              New time for {DEMO_DRAG_TARGET.patientName}
             </label>
             <select
               id={`${uid}-picker-select`}
@@ -1141,7 +916,7 @@ export function AppointmentDragDemo() {
               onChange={(event) =>
                 setPickerStart(Number(event.currentTarget.value))
               }
-              className="mt-1.5 h-11 w-full rounded-md border border-border-standard bg-surface px-2.5 text-sm text-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11"
+              className="mt-1 h-9 w-full rounded-md border border-border-standard bg-surface px-2 text-xs text-foreground tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11"
             >
               {pickerOptions.map((start) => (
                 <option key={start} value={start}>
@@ -1150,9 +925,9 @@ export function AppointmentDragDemo() {
               ))}
             </select>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             <Button type="button" size="sm" onClick={handleApplyPicker}>
-              Apply move
+              Apply
             </Button>
             <Button
               type="button"
@@ -1164,6 +939,287 @@ export function AppointmentDragDemo() {
             </Button>
           </div>
         </div>
+      )}
+    </div>
+  )
+
+  const calendarBlock = (
+    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+      <div className="grid grid-cols-[58px_minmax(0,1fr)] border-b border-border bg-surface">
+        <div className="border-r border-border bg-surface" />
+        <div className="flex h-10 items-center justify-center gap-2 bg-primary/[0.035]">
+          <span className="text-[11px] font-medium tracking-wide text-text-muted uppercase">
+            {DEMO_WEEKDAY_LABEL}
+          </span>
+          <span className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary tabular-nums">
+            {Number(DEMO_TODAY_KEY.split("-")[2] ?? 0)}
+          </span>
+          <span className="text-xs text-text-muted tabular-nums">
+            {formatDateIN(DEMO_TODAY_KEY)}
+          </span>
+        </div>
+      </div>
+
+      <div
+        ref={scrollRef}
+        role={compact ? undefined : "region"}
+        aria-label={compact ? undefined : "Practice day timeline"}
+        tabIndex={compact ? undefined : 0}
+        className={cn(
+          "calendar-time-scroll focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          compact ? "overflow-hidden" : "max-h-[440px] overflow-auto",
+        )}
+      >
+        <div className="relative flex" style={{ height: gridMinutes * ppm }}>
+          <div className="relative w-[58px] shrink-0 border-r border-border bg-surface">
+            {openMinutes % 60 !== 0 && (
+              <span className="absolute top-1 right-1.5 text-[10px] whitespace-nowrap text-muted-foreground tabular-nums">
+                {formatMinutes12h(openMinutes)}
+              </span>
+            )}
+            {hourMarks.map((hour) => (
+              <div
+                key={hour}
+                aria-hidden="true"
+                className="absolute inset-x-0 border-t border-border/45"
+                style={{
+                  top: (hour * 60 - openMinutes) * ppm,
+                  height: 60 * ppm,
+                }}
+              >
+                <span className="absolute top-1 right-1.5 text-[10px] whitespace-nowrap text-muted-foreground tabular-nums">
+                  {formatMinutes12h(hour * 60)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div
+            ref={columnRef}
+            data-demo-date={DEMO_TODAY_KEY}
+            className="relative flex-1 bg-primary/[0.02]"
+          >
+            {pickerOptions.map((start) => (
+              <div
+                key={start}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 border-b border-dashed border-border/40"
+                style={{
+                  top: (start - openMinutes) * ppm,
+                  height: SLOT_MINUTES * ppm,
+                }}
+              />
+            ))}
+            {hourMarks.map((hour) => (
+              <div
+                key={hour}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 border-t border-border/55"
+                style={{ top: (hour * 60 - openMinutes) * ppm }}
+              />
+            ))}
+
+            {!compact && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 left-0 z-[5] border-t-2 border-primary"
+                style={{ top: (nowDisplayMinutes - openMinutes) * ppm }}
+              >
+                <span className="absolute -top-[5px] -left-1 size-2 rounded-full bg-primary" />
+              </div>
+            )}
+
+            <span className="sr-only">
+              Practice day, {formatDateIN(DEMO_TODAY_KEY)}.{" "}
+              {DEMO_DRAG_FIXED.patientName},{" "}
+              {rangeLabel(DEMO_DRAG_FIXED.startMinutes)},{" "}
+              {DEMO_DRAG_FIXED.reason}. {DEMO_DRAG_TARGET.patientName} is
+              draggable.
+            </span>
+
+            {showOriginPlaceholder && drag && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-[15] rounded-md border border-dashed border-border-strong bg-muted/50"
+                style={{
+                  top: (drag.originStart - openMinutes) * ppm,
+                  height: pillHeight,
+                  left: "4px",
+                  right: "6px",
+                }}
+              />
+            )}
+
+            {showDestination && drag && (
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute right-1.5 left-1 z-20 rounded-md border border-dashed",
+                  drag.valid
+                    ? "border-primary bg-primary/10"
+                    : "border-destructive bg-destructive/10",
+                )}
+                style={{
+                  top: (drag.targetStart - openMinutes) * ppm + 2,
+                  height: Math.max(18, pillHeight - 4),
+                }}
+              >
+                <span
+                  className={cn(
+                    "absolute top-1 left-1.5 flex flex-wrap gap-x-1 text-[10px] font-semibold tabular-nums",
+                    !drag.valid && "text-destructive",
+                  )}
+                >
+                  {formatMinutes12h(drag.targetStart)}–
+                  {formatMinutes12h(drag.targetEnd)} ·{" "}
+                  {formatDragDuration(
+                    drag.targetEnd - drag.targetStart,
+                  )}
+                  {!drag.valid && (
+                    <span>
+                      · {shortInvalidLabel(drag.invalidReason)}
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
+
+            <div
+              aria-hidden="true"
+              className={cn(
+                "absolute z-10 flex flex-col justify-center overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight select-none",
+                fixedMeta.tone,
+              )}
+              style={{
+                top: (DEMO_DRAG_FIXED.startMinutes - openMinutes) * ppm,
+                height: pillHeight,
+                left: "4px",
+                right: "6px",
+                borderLeftColor: fixedMeta.fg,
+                boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${fixedMeta.fg} 32%, transparent)`,
+              }}
+            >
+              <span className="flex w-full items-center gap-1.5 font-semibold">
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: fixedMeta.fg }}
+                />
+                <span className="truncate">
+                  {DEMO_DRAG_FIXED.patientName}
+                </span>
+                <span className="ml-auto shrink-0 text-[10px] font-medium opacity-75">
+                  Busy
+                </span>
+              </span>
+              <span className="w-full truncate text-[10px] tabular-nums opacity-80">
+                {rangeLabel(DEMO_DRAG_FIXED.startMinutes)} · {DEMO_DRAG_FIXED.reason}
+              </span>
+            </div>
+
+            <button
+              ref={pillRef}
+              type="button"
+              data-demo-draggable={DEMO_DRAG_TARGET_ID}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerCancel}
+              onClick={handlePillClick}
+              onKeyDown={handlePillKeyDown}
+              aria-label={`${DEMO_DRAG_TARGET.patientName}, ${formatMinutes12h(displayStart)} to ${formatMinutes12h(displayStart + DURATION_MINUTES)}, Scheduled, ${DEMO_LABEL}. Drag to a new time, or use the arrow keys to move by 30 minutes.`}
+              aria-describedby={`${uid}-status`}
+              aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+              className={cn(
+                "group absolute z-10 flex flex-col justify-center overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-left text-xs leading-tight shadow-elev-1 transition-[background-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                statusMeta.tone,
+                selected && "ring-2 ring-primary ring-offset-1",
+                drag?.activated
+                  ? "z-30 shadow-elev-3"
+                  : "cursor-grab touch-pan-y select-none hover:brightness-[0.98]",
+                drag?.phase === "active" && "touch-none cursor-grabbing",
+                (drag?.phase === "settling" || drag?.phase === "snapback") &&
+                  "transition-transform duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
+                drag?.phase === "active" &&
+                  !drag.valid &&
+                  "ring-2 ring-destructive ring-offset-1",
+              )}
+              style={{
+                top: pillTop,
+                height: pillHeight,
+                left: "4px",
+                right: "6px",
+                borderLeftColor: statusMeta.fg,
+                boxShadow: `0 1px 1px rgb(39 45 53 / 0.08), inset 0 0 0 1px color-mix(in srgb, ${statusMeta.fg} 32%, transparent)`,
+                ...(pillTransform ? { transform: pillTransform } : {}),
+                ...(drag?.phase === "active"
+                  ? { transition: "none" }
+                  : {}),
+              }}
+            >
+              <span className="flex w-full items-center gap-1.5 font-semibold">
+                <GripVertical
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 opacity-60 transition-opacity group-hover:opacity-100"
+                />
+                <span className="truncate">
+                  {DEMO_DRAG_TARGET.patientName}
+                </span>
+              </span>
+              <span className="w-full truncate pl-5 text-[10px] tabular-nums opacity-80">
+                {rangeLabel(displayStart)} · {DEMO_DRAG_TARGET.reason}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <div
+      className="flex flex-col gap-3"
+      data-onboarding-drag-active={
+        drag?.activated && drag.phase === "active" ? "true" : undefined
+      }
+    >
+      {!compact && (
+        <>
+          <h1
+            data-onboarding-heading
+            tabIndex={-1}
+            className="font-heading text-xl leading-tight font-semibold tracking-[-0.01em] text-foreground focus:outline-none sm:text-2xl"
+          >
+            Drag to reschedule
+          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
+              {DEMO_EXAMPLE_DAY_LABEL}
+            </span>
+            <Badge variant="secondary" dot>
+              {DEMO_LABEL}
+            </Badge>
+          </div>
+          <p className="text-sm leading-5 text-text-muted">
+            Drag the {DEMO_DRAG_TARGET.patientName} practice appointment to a
+            new time. Nothing real changes.
+          </p>
+        </>
+      )}
+
+      {compact ? (
+        <div className="grid gap-3.5 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
+          <div className="flex flex-col gap-3">
+            {statusBlock}
+            {controlsBlock}
+          </div>
+          {calendarBlock}
+        </div>
+      ) : (
+        <>
+          {calendarBlock}
+          {statusBlock}
+          {controlsBlock}
+        </>
       )}
 
       <span aria-live="polite" className="sr-only">

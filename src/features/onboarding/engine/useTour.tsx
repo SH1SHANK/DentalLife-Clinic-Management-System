@@ -8,7 +8,14 @@ import {
 } from "@/features/auth"
 import { getWorkspacePreferences, useWorkspacePreferences } from "@/shared/lib/preferences"
 import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
-import { playOnboardingCue } from "@/shared/lib/ui-sounds"
+import { playOnboardingCue, subscribeOnboardingMusic, isOnboardingMusicEnabled } from "@/shared/lib/ui-sounds"
+import {
+  setOnboardingScoreSection,
+  startOnboardingScore,
+  stopOnboardingScore,
+  triggerScoreAccent,
+  type ScoreSection,
+} from "../audio/onboarding-score.ts"
 import { maybeDisplayOnboardingSurvey } from "../api/survey.ts"
 import { resolveTourChapters } from "./chapters.tsx"
 import {
@@ -124,6 +131,27 @@ function cue(kind: Parameters<typeof playOnboardingCue>[0]): void {
     playOnboardingCue(kind)
   } catch {
     // Sound must never break the tour.
+  }
+}
+
+function scoreSectionForChapter(chapterId: string): ScoreSection {
+  switch (chapterId) {
+    case "workspace":
+      return "workspace"
+    case "patients":
+    case "calendar":
+    case "clinical":
+      return "discover"
+    case "practice":
+      return "practice"
+    case "find":
+    case "personalize":
+    case "passkey":
+      return "breakdown"
+    case "ready":
+      return "complete"
+    default:
+      return "discover"
   }
 }
 
@@ -369,6 +397,9 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
       phaseRef.current = "completed"
       dispatch({ type: "phase", phase: "completed" })
       setTarget(null)
+      setOnboardingScoreSection("complete")
+      triggerScoreAccent("complete")
+      cue("complete")
       persist({ status: "in_progress", chapterId: chapter.id, completed: completedRef.current })
       reportTelemetryEvent("onboarding_chapter_entered", { chapter: chapter.id })
       try {
@@ -412,7 +443,13 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
 
     setTarget(el)
     revealPathRef.current = window.location.pathname
+    if (isOnboardingMusicEnabled() && document.visibilityState === "visible") {
+      startOnboardingScore(scoreSectionForChapter(chapter.id))
+    } else {
+      setOnboardingScoreSection(scoreSectionForChapter(chapter.id))
+    }
     if (el) cue("spotlight")
+    else cue("coachmark")
     reportTelemetryEvent("onboarding_chapter_entered", { chapter: chapter.id })
     setPhase("revealing")
     await nextFrame()
@@ -459,7 +496,10 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
       completed: completedRef.current,
     })
     const isFinalTransition = !next || next.actionKind === "complete"
-    if (!isFinalTransition) cue("milestone")
+    if (!isFinalTransition) {
+      cue("milestone")
+      if (chapter.actionKind === "practice") triggerScoreAccent("drop")
+    }
     setPhase("transitioning")
 
     transitionTimerRef.current = window.setTimeout(
@@ -496,11 +536,12 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
   }
 
   // --- exits / finish ---------------------------------------------------
-  const tearDown = () => {
+  const tearDown = (fadeAudioMs = 420) => {
     tokenRef.current += 1
     beginQueuedRef.current = false
     cleanupStepListeners()
     advancingRef.current = false
+    stopOnboardingScore(fadeAudioMs)
     setTarget(null)
     setCoachmarkRectState(null)
     dispatch({ type: "exit" })
@@ -567,8 +608,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
       completed: completedFinal,
     })
     reportTelemetryEvent("onboarding_completed", { landing })
-    cue("complete")
-    tearDown()
+    tearDown(750)
     navigate(targetPath, { replace: true })
   }
   const finishInternalRef = React.useRef(finishInternal)
@@ -667,6 +707,10 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
 
   const begin = () => {
     if (phaseRef.current !== "welcome") return
+    if (isOnboardingMusicEnabled()) {
+      startOnboardingScore("workspace")
+      triggerScoreAccent("start")
+    }
     if (snapshotRef.current.length === 0) {
       beginQueuedRef.current = true
       return
@@ -700,16 +744,61 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
     return () => window.removeEventListener(TOUR_START_EVENT, onTourStart)
   }, [])
 
-  // Unmount: release listeners/timers. The attempt token is NOT
-  // bumped here — a StrictMode simulated unmount would otherwise
-  // cancel the in-flight snapshot resolution with no recovery path.
+  // Unmount: release listeners/timers and fade out adaptive score.
   React.useEffect(
     () => () => {
       cleanupStepListeners()
+      stopOnboardingScore(200)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
+
+  // Sync adaptive background music with user toggle & page visibility.
+  React.useEffect(() => {
+    const syncMusic = (enabled: boolean) => {
+      const phase = phaseRef.current
+      if (!enabled || phase === "inactive" || phase === "exited") {
+        stopOnboardingScore(300)
+        return
+      }
+      if (document.visibilityState === "visible") {
+        const currentId = snapshotRef.current[indexRef.current]?.id
+        startOnboardingScore(
+          phase === "welcome"
+            ? "welcome"
+            : currentId
+              ? scoreSectionForChapter(currentId)
+              : "workspace",
+        )
+      }
+    }
+    const unsubscribe = subscribeOnboardingMusic(syncMusic)
+    const onVisibilityAudio = () => {
+      if (document.visibilityState !== "visible") {
+        stopOnboardingScore(250)
+      } else if (
+        isOnboardingMusicEnabled() &&
+        phaseRef.current !== "inactive" &&
+        phaseRef.current !== "exited" &&
+        phaseRef.current !== "paused"
+      ) {
+        const currentId = snapshotRef.current[indexRef.current]?.id
+        startOnboardingScore(
+          phaseRef.current === "welcome"
+            ? "welcome"
+            : currentId
+              ? scoreSectionForChapter(currentId)
+              : "workspace",
+        )
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibilityAudio)
+    return () => {
+      unsubscribe()
+      document.removeEventListener("visibilitychange", onVisibilityAudio)
+    }
+  }, [])
 
   // Anchor tracking: keep the coachmark/arrow anchored through
   // target resizes, scrolls, and viewport resizes.

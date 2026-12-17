@@ -1,43 +1,51 @@
 /**
- * Tiny synthesized UI sounds (no audio assets). Created lazily on
- * the first user gesture, kept very quiet, and never allowed to
- * throw or delay the interaction that triggered them.
+ * Synthesized UI & onboarding audio engine (no binary audio assets).
  *
- * General UI sounds can be disabled for good with localStorage
- * `dentallife:sounds-enabled = "0"` (unset = on, legacy behaviour).
+ * Separate buses feed one shared compressor/limiter chain:
+ *   - `sfxBus`   (gain 1.0)  -> lowpass (2400 Hz) -> compressor -> destination
+ *   - `musicBus` (gain 0.20) -> lowpass (2400 Hz) -> compressor -> destination
  *
- * Onboarding cues are separate and opt-in: localStorage
- * `dentallife:onboarding-sounds = "1"` enables them; unset/"0" is
- * off, so the clinic-silent default needs no action.
+ * `musicBus` sits ~14 dB below primary SFX cues and ducks smoothly by
+ * ~5 dB (`0.20 -> 0.11`) whenever significant SFX cues (`drop`,
+ * `milestone`, `complete`, `arrival`) play.
  *
- * One shared AudioContext feeds one chain: per-cue gains -> master
- * gain -> 1800Hz lowpass -> compressor -> destination. The master
- * gain is 1.0 so legacy per-cue gains keep their perceived loudness;
- * the lowpass warms every cue and the compressor is a conservative
- * safety limiter. Cue starts are duplicate-suppressed (same cue
- * within 90ms) and globally rate-limited (max ~6 starts/sec).
+ * Preferences (per device, clinic-silent defaults):
+ *   - `dentallife:sounds-enabled = "0"` disables general UI sounds (legacy on).
+ *   - `dentallife:onboarding-sounds = "1"` enables onboarding SFX (default off).
+ *   - `dentallife:onboarding-music = "1"` enables adaptive tour score (default off).
  */
 
 let ctx: AudioContext | null = null
-let masterGain: GainNode | null = null
+let sfxBus: GainNode | null = null
+let musicBus: GainNode | null = null
 
 const ONBOARDING_SOUNDS_KEY = "dentallife:onboarding-sounds"
 const ONBOARDING_SOUNDS_EVENT = "dentallife:onboarding-sounds-changed"
+const ONBOARDING_MUSIC_KEY = "dentallife:onboarding-music"
+const ONBOARDING_MUSIC_EVENT = "dentallife:onboarding-music-changed"
 
-const DUPLICATE_WINDOW_MS = 90
+const MUSIC_BASE_GAIN = 0.2
+const MUSIC_DUCK_GAIN = 0.11
+
+const DUPLICATE_WINDOW_MS = 85
 const RATE_WINDOW_MS = 1000
-const MAX_CUE_STARTS_PER_SECOND = 6
+const MAX_CUE_STARTS_PER_SECOND = 8
 
 const lastCueStartByKey = new Map<string, number>()
 let cueStartTimes: number[] = []
+let duckReleaseTimer: number | null = null
 
 export type OnboardingCueKind =
   | "arrival"
+  | "press"
   | "tick"
   | "spotlight"
+  | "coachmark"
+  | "pickup"
+  | "drop"
+  | "unavailable"
   | "milestone"
   | "complete"
-  | "press"
 
 function soundEnabled(): boolean {
   try {
@@ -47,7 +55,7 @@ function soundEnabled(): boolean {
   }
 }
 
-/** Onboarding sounds are opt-in and default off (clinic-silent). */
+/** Onboarding SFX are opt-in and default off (clinic-silent). */
 export function isOnboardingSoundEnabled(): boolean {
   try {
     return window.localStorage.getItem(ONBOARDING_SOUNDS_KEY) === "1"
@@ -56,12 +64,12 @@ export function isOnboardingSoundEnabled(): boolean {
   }
 }
 
-/** Persist the onboarding preference and notify subscribers. */
+/** Persist the onboarding SFX preference and notify subscribers. */
 export function setOnboardingSoundEnabled(enabled: boolean): void {
   try {
     window.localStorage.setItem(ONBOARDING_SOUNDS_KEY, enabled ? "1" : "0")
   } catch {
-    // Storage may be unavailable; still notify subscribers below.
+    // Storage unavailable; still notify subscribers below.
   }
   try {
     if (typeof window !== "undefined") {
@@ -70,14 +78,10 @@ export function setOnboardingSoundEnabled(enabled: boolean): void {
       )
     }
   } catch {
-    // Sound preference changes must never break the interaction.
+    // Preference updates must never break the interaction.
   }
 }
 
-/**
- * Subscribe to onboarding preference changes (via an internal
- * window event). Returns an unsubscribe function.
- */
 export function subscribeOnboardingSound(
   listener: (enabled: boolean) => void,
 ): () => void {
@@ -87,7 +91,7 @@ export function subscribeOnboardingSound(
       const detail = (event as CustomEvent<unknown>).detail
       listener(typeof detail === "boolean" ? detail : isOnboardingSoundEnabled())
     } catch {
-      // A subscriber must not break the setter or other subscribers.
+      // Subscriber errors must not break the emitter.
     }
   }
   try {
@@ -104,46 +108,141 @@ export function subscribeOnboardingSound(
   }
 }
 
-function context(): AudioContext | null {
+/** Adaptive background music is separately opt-in and default off. */
+export function isOnboardingMusicEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(ONBOARDING_MUSIC_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+export function setOnboardingMusicEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(ONBOARDING_MUSIC_KEY, enabled ? "1" : "0")
+  } catch {
+    // Storage unavailable; still notify subscribers below.
+  }
+  try {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent<boolean>(ONBOARDING_MUSIC_EVENT, { detail: enabled }),
+      )
+    }
+  } catch {
+    // Preference updates must never break the interaction.
+  }
+}
+
+export function subscribeOnboardingMusic(
+  listener: (enabled: boolean) => void,
+): () => void {
+  if (typeof window === "undefined") return () => undefined
+  const handler = (event: Event): void => {
+    try {
+      const detail = (event as CustomEvent<unknown>).detail
+      listener(typeof detail === "boolean" ? detail : isOnboardingMusicEnabled())
+    } catch {
+      // Subscriber errors must not break the emitter.
+    }
+  }
+  try {
+    window.addEventListener(ONBOARDING_MUSIC_EVENT, handler)
+  } catch {
+    return () => undefined
+  }
+  return () => {
+    try {
+      window.removeEventListener(ONBOARDING_MUSIC_EVENT, handler)
+    } catch {
+      // Unsubscribing must never throw.
+    }
+  }
+}
+
+function ensureEngine(): {
+  ac: AudioContext
+  sfx: GainNode
+  music: GainNode
+} | null {
   try {
     if (typeof window === "undefined") return null
-    if (!ctx) {
+    if (!ctx || !sfxBus || !musicBus) {
       const Ctor =
         window.AudioContext ??
         (window as unknown as { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext
       if (!Ctor) return null
       const created = new Ctor()
-      const master = created.createGain()
-      master.gain.value = 1.0
+      const sfx = created.createGain()
+      sfx.gain.value = 1.0
+      const music = created.createGain()
+      music.gain.value = MUSIC_BASE_GAIN
+
       const lowpass = created.createBiquadFilter()
       lowpass.type = "lowpass"
-      lowpass.frequency.value = 1800
-      lowpass.Q.value = 0.5
+      lowpass.frequency.value = 2400
+      lowpass.Q.value = 0.55
+
       const compressor = created.createDynamicsCompressor()
       compressor.threshold.value = -18
       compressor.knee.value = 18
-      compressor.ratio.value = 12
+      compressor.ratio.value = 10
       compressor.attack.value = 0.003
       compressor.release.value = 0.25
-      master.connect(lowpass)
+
+      sfx.connect(lowpass)
+      music.connect(lowpass)
       lowpass.connect(compressor)
       compressor.connect(created.destination)
+
       ctx = created
-      masterGain = master
+      sfxBus = sfx
+      musicBus = music
     }
     if (ctx.state === "suspended") void ctx.resume().catch(() => undefined)
-    return ctx
+    return { ac: ctx, sfx: sfxBus, music: musicBus }
   } catch {
     return null
   }
 }
 
-/**
- * Gate a cue start: drop the same cue repeated within 90ms and
- * drop any cue once ~6 starts have happened in the last second.
- * Returns true (and records the start) when the cue may play.
- */
+/** Expose the shared audio context & music bus for the adaptive score. */
+export function getOnboardingAudioEngine(): {
+  ac: AudioContext
+  musicBus: GainNode
+  sfxBus: GainNode
+} | null {
+  const engine = ensureEngine()
+  if (!engine) return null
+  return { ac: engine.ac, musicBus: engine.music, sfxBus: engine.sfx }
+}
+
+/** Smoothly duck background music (~5 dB) around important SFX cues. */
+export function duckOnboardingMusic(holdMs = 240): void {
+  if (!ctx || !musicBus) return
+  try {
+    const now = ctx.currentTime
+    const gain = musicBus.gain
+    gain.cancelScheduledValues(now)
+    gain.setTargetAtTime(MUSIC_DUCK_GAIN, now, 0.02)
+    if (duckReleaseTimer !== null) window.clearTimeout(duckReleaseTimer)
+    duckReleaseTimer = window.setTimeout(() => {
+      duckReleaseTimer = null
+      if (!ctx || !musicBus) return
+      try {
+        const t = ctx.currentTime
+        musicBus.gain.cancelScheduledValues(t)
+        musicBus.gain.setTargetAtTime(MUSIC_BASE_GAIN, t, 0.14)
+      } catch {
+        // Ignore ramp errors after context close.
+      }
+    }, holdMs)
+  } catch {
+    // Ducking must never throw.
+  }
+}
+
 function tryStartCue(key: string): boolean {
   const now = Date.now()
   const last = lastCueStartByKey.get(key)
@@ -161,10 +260,11 @@ function tone(
   durationMs: number,
   gain = 0.045,
   type: OscillatorType = "sine",
-  attackMs = 0,
+  attackMs = 4,
 ): void {
-  const ac = context()
-  if (!ac) return
+  const engine = ensureEngine()
+  if (!engine) return
+  const { ac, sfx } = engine
   try {
     const start = ac.currentTime + delayMs / 1000
     const end = start + durationMs / 1000
@@ -172,19 +272,15 @@ function tone(
     const g = ac.createGain()
     osc.type = type
     osc.frequency.value = freq
-    if (attackMs > 0) {
-      const attackEnd = Math.min(start + attackMs / 1000, end)
-      g.gain.setValueAtTime(0.0001, start)
-      g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), attackEnd)
-      if (attackEnd < end) {
-        g.gain.exponentialRampToValueAtTime(0.0001, end)
-      }
-    } else {
-      g.gain.setValueAtTime(gain, start)
+    const effectiveAttack = Math.max(2, attackMs)
+    const attackEnd = Math.min(start + effectiveAttack / 1000, end - 0.005)
+    g.gain.setValueAtTime(0.0001, start)
+    g.gain.exponentialRampToValueAtTime(Math.max(gain, 0.0002), Math.max(start + 0.002, attackEnd))
+    if (attackEnd < end) {
       g.gain.exponentialRampToValueAtTime(0.0001, end)
     }
     osc.connect(g)
-    g.connect(masterGain ?? ac.destination)
+    g.connect(sfx)
     osc.onended = () => {
       try {
         osc.disconnect()
@@ -200,7 +296,6 @@ function tone(
   }
 }
 
-/** Triangle body + sine fundamental at the same pitch (warm layer). */
 function warmTone(
   freq: number,
   delayMs: number,
@@ -209,22 +304,22 @@ function warmTone(
   attackMs: number,
 ): void {
   tone(freq, delayMs, durationMs, gain, "triangle", attackMs)
-  tone(freq, delayMs, durationMs, gain * 0.4, "sine", attackMs)
+  tone(freq, delayMs, durationMs, gain * 0.45, "sine", attackMs)
 }
 
 /** Soft tick for selecting a rating/chip/option. */
 export function playSelectSound(): void {
   if (!soundEnabled()) return
   if (!tryStartCue("select")) return
-  tone(620, 0, 70, 0.035)
+  tone(620, 0, 65, 0.032)
 }
 
 /** Gentle two-note confirmation for a press/submit. */
 export function playConfirmSound(): void {
   if (!soundEnabled()) return
   if (!tryStartCue("confirm")) return
-  tone(540, 0, 80, 0.04)
-  tone(720, 55, 90, 0.04)
+  tone(540, 0, 75, 0.038)
+  tone(720, 50, 90, 0.038)
 }
 
 /** Small ascending arpeggio for a completed action. */
@@ -232,14 +327,13 @@ export function playSuccessSound(): void {
   if (!soundEnabled()) return
   if (!tryStartCue("success")) return
   tone(523, 0, 110, 0.045)
-  tone(659, 70, 110, 0.045)
-  tone(784, 140, 160, 0.05)
+  tone(659, 65, 110, 0.045)
+  tone(784, 130, 160, 0.05)
 }
 
 /**
- * Onboarding cues. Separate opt-in preference (default off); a
- * no-op while disabled, and fully independent of the general
- * `dentallife:sounds-enabled` mute. Never throws.
+ * Onboarding SFX cues (C major / A minor tonal family matching the
+ * adaptive score). Opt-in and independent of general UI sounds.
  */
 export function playOnboardingCue(kind: OnboardingCueKind): void {
   if (!isOnboardingSoundEnabled()) return
@@ -247,47 +341,56 @@ export function playOnboardingCue(kind: OnboardingCueKind): void {
   try {
     switch (kind) {
       case "press":
-        // The select tick, shortened for onboarding presses.
-        tone(620, 0, 45, 0.035)
+        tone(659, 0, 40, 0.032, "sine", 2)
         break
       case "tick":
-        // Soft navigation tick.
-        tone(520, 0, 60, 0.03)
+        tone(523, 0, 55, 0.028, "triangle", 3)
+        break
+      case "coachmark":
+        tone(440, 0, 48, 0.02, "sine", 5)
         break
       case "spotlight":
-        // Delicate focus cue with its quiet delayed harmonic.
-        tone(880, 0, 90, 0.025, "sine", 30)
-        tone(1320, 20, 70, 0.01, "sine", 20)
+        tone(784, 0, 90, 0.022, "sine", 22)
+        tone(1174, 18, 70, 0.009, "sine", 16)
+        break
+      case "pickup":
+        tone(440, 0, 45, 0.025, "sine", 4)
+        tone(587, 25, 50, 0.024, "sine", 4)
+        break
+      case "drop":
+        duckOnboardingMusic(260)
+        warmTone(523, 0, 110, 0.036, 4)
+        warmTone(784, 35, 140, 0.036, 6)
+        break
+      case "unavailable":
+        tone(294, 0, 42, 0.026, "triangle", 3)
+        tone(262, 48, 52, 0.022, "triangle", 3)
         break
       case "milestone":
-        // Warm two-note resolve; the notes overlap by 60ms.
-        tone(659, 0, 140, 0.04, "triangle")
-        tone(784, 80, 140, 0.04, "triangle")
+        duckOnboardingMusic(280)
+        warmTone(659, 0, 130, 0.034, 8)
+        warmTone(784, 70, 160, 0.036, 10)
         break
-      case "arrival": {
-        // Rising warm signature (ends 860ms): layered 392->523->659
-        // with slow attacks, then a quiet 523+659+784 chord tail.
-        warmTone(392, 0, 300, 0.035, 120)
-        warmTone(523, 170, 300, 0.035, 120)
-        warmTone(659, 340, 340, 0.035, 120)
-        tone(523, 500, 360, 0.02, "sine", 120)
-        tone(659, 500, 360, 0.02, "sine", 120)
-        tone(784, 500, 360, 0.02, "sine", 120)
+      case "arrival":
+        duckOnboardingMusic(650)
+        warmTone(392, 0, 260, 0.032, 90)
+        warmTone(523, 140, 280, 0.032, 90)
+        warmTone(659, 280, 320, 0.032, 90)
+        tone(523, 400, 340, 0.018, "sine", 90)
+        tone(659, 400, 340, 0.018, "sine", 90)
+        tone(784, 400, 340, 0.018, "sine", 90)
         break
-      }
-      case "complete": {
-        // The arrival motif resolved (ends 800ms):
-        // 523->659->784->1046, then a soft final chord.
-        warmTone(523, 0, 260, 0.035, 50)
-        warmTone(659, 140, 260, 0.035, 50)
-        warmTone(784, 280, 260, 0.035, 50)
-        warmTone(1046, 420, 300, 0.035, 50)
-        tone(523, 540, 260, 0.018, "sine", 80)
-        tone(659, 540, 260, 0.018, "sine", 80)
-        tone(784, 540, 260, 0.018, "sine", 80)
-        tone(1046, 540, 260, 0.018, "sine", 80)
+      case "complete":
+        duckOnboardingMusic(800)
+        warmTone(523, 0, 240, 0.034, 35)
+        warmTone(659, 120, 240, 0.034, 35)
+        warmTone(784, 240, 240, 0.034, 35)
+        warmTone(1046, 360, 320, 0.034, 35)
+        tone(523, 460, 320, 0.018, "sine", 60)
+        tone(659, 460, 320, 0.018, "sine", 60)
+        tone(784, 460, 320, 0.018, "sine", 60)
+        tone(1046, 460, 320, 0.018, "sine", 60)
         break
-      }
     }
   } catch {
     // Sound must never break the interaction.

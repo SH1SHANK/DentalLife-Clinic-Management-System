@@ -271,6 +271,7 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
     id: "find",
     title: "Find anything",
     body: "Search patients, jump to views, or run commands from anywhere.",
+    route: "/today",
     targetId: "workspace.command-palette",
     actionKind: "palette",
     actionHint: "Click Search (or press Ctrl/⌘ K)",

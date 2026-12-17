@@ -832,7 +832,7 @@ are sessions unless stated.
 | File failures | `outcome=failed ÷ (completed+failed)` | genuine network/server failures only (validation/cancel silent by design) | Ready, labeled subset |
 | Uncertain/stale outcomes | `stale` (appointments) + `patient.save/uncertain` log absolutes | absolute only | Patient path instrumented Phase 9 |
 | LCP/INP/CLS | p75 by `release` | — | Awaiting data (0 events ever) |
-| Support volume/categories | `support_request_submitted` by `source`+`category` (access requests carry no category — report separately) | absolute | Ready; unresolved/resolution-time computed in Supabase, not PostHog (no correlation key) |
+| Support volume/categories | `support_request_submitted` by `source`+`category`+optional `rating_bucket` 1–5 from the sidebar feedback modal (access requests carry no category — report separately) | absolute | Ready; unresolved/resolution-time computed in Supabase, not PostHog (no correlation key). Sidebar "Got feedback?" (v1.8.0) writes the same private inbox with a satisfaction rating; submitters see their own recent requests + statuses in that modal. |
 | Survey satisfaction | rating distribution + response rate from survey stats | shown | 0 responses — awaiting data |
 
 ### Tracking-coverage fixes applied (Phase 9)

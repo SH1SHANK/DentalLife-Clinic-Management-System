@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  MessageCircleHeart,
   Monitor,
   Moon,
   Palette,
@@ -60,7 +61,7 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { fireFirstWorkspaceAction } from "@/features/onboarding"
 import { PatientCommandPalette } from "@/features/patients"
-import { HelpFeedbackDialog } from "@/features/profile"
+import { FeedbackDialog, HelpFeedbackDialog } from "@/features/profile"
 import type { SupportCategory } from "@/features/profile"
 import {
   reportRouteView,
@@ -592,6 +593,7 @@ export function ShellLayout({
   })
 
   const [commandOpen, setCommandOpen] = React.useState(false)
+  const [feedbackOpen, setFeedbackOpen] = React.useState(false)
   const [helpOpen, setHelpOpen] = React.useState(false)
   const [helpCategory, setHelpCategory] = React.useState<SupportCategory>("other")
   React.useEffect(() => {
@@ -812,25 +814,47 @@ export function ShellLayout({
           )}
           onHeaderSearch={headerConfig.headerSearch ? undefined : openPatientSearch}
           sidebarFooter={({ collapsed, setHoverSuspended }) => (
-            <SidebarAccountFooter
-              collapsed={collapsed}
-              setHoverSuspended={setHoverSuspended}
-              userName={userName}
-              userEmail={userEmail}
-              roleLabel={roleLabel}
-              avatarUrl={avatarUrl}
-              avatarSeed={avatarSeed}
-              userId={userId}
-              initials={accountInitials}
-              canAdmin={canManageSettings}
-              isProfileActive={location.pathname.startsWith("/profile")}
-              onSignOut={onSignOut}
-              onNavigate={(path) => navigate(path)}
-              onHelp={() => {
-                setHelpCategory("other")
-                setHelpOpen(true)
-              }}
-            />
+            <>
+              {collapsed ? (
+                <button
+                  type="button"
+                  onClick={() => setFeedbackOpen(true)}
+                  aria-label="Give feedback"
+                  title="Give feedback"
+                  className="mx-auto mb-2 flex size-10 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <MessageCircleHeart aria-hidden="true" className="size-5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setFeedbackOpen(true)}
+                  className="mb-2 flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-muted transition-colors hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <MessageCircleHeart aria-hidden="true" className="size-4 shrink-0" />
+                  Got feedback?
+                </button>
+              )}
+              <SidebarAccountFooter
+                collapsed={collapsed}
+                setHoverSuspended={setHoverSuspended}
+                userName={userName}
+                userEmail={userEmail}
+                roleLabel={roleLabel}
+                avatarUrl={avatarUrl}
+                avatarSeed={avatarSeed}
+                userId={userId}
+                initials={accountInitials}
+                canAdmin={canManageSettings}
+                isProfileActive={location.pathname.startsWith("/profile")}
+                onSignOut={onSignOut}
+                onNavigate={(path) => navigate(path)}
+                onHelp={() => {
+                  setHelpCategory("other")
+                  setHelpOpen(true)
+                }}
+              />
+            </>
           )}
         >
           <ConnectivityBanner />
@@ -979,6 +1003,23 @@ export function ShellLayout({
               type="button"
               onClick={() => {
                 setMoreOpen(false)
+                setFeedbackOpen(true)
+              }}
+              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-hover"
+              >
+                <MessageCircleHeart className="size-[18px]" />
+              </span>
+              <span className="flex-1">Give feedback</span>
+              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
                 setHelpCategory("other")
                 setHelpOpen(true)
               }}
@@ -1016,6 +1057,7 @@ export function ShellLayout({
       </Dialog>
 
       <PatientCommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
       <HelpFeedbackDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}

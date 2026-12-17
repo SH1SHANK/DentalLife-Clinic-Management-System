@@ -1,0 +1,14 @@
+# DentalLife CodeQL configuration.
+# Default query suite (security queries) is kept deliberately: broader
+# quality packs add noise this small codebase can't act on faster.
+# Exclusions keep the signal focused on shipped application code.
+name: DentalLife CodeQL
+
+paths-ignore:
+  - "docs/**"
+  - "tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "dist/**"
+  - "public/**"
+  - "supabase/migrations/**"

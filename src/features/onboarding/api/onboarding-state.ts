@@ -4,6 +4,7 @@ import {
   sanitizeOnboardingStep,
   type OnboardingState,
 } from "../model/onboarding.ts"
+import { requestTourStart } from "./tour-signal.ts"
 
 export { ONBOARDING_CUTOFF } from "../model/onboarding.ts"
 export type { OnboardingState, OnboardingStatus } from "../model/onboarding.ts"
@@ -139,14 +140,7 @@ export function resetOnboarding(
  */
 export function requestTourReplay(userId?: string | null): void {
   if (userId) resetOnboarding(userId)
-  try {
-    window.sessionStorage.setItem(
-      "dentallife:tour-start",
-      JSON.stringify({ source: "replay", at: Date.now() }),
-    )
-  } catch {
-    // Storage unavailable: the tour simply does not auto-start.
-  }
+  requestTourStart("replay")
 }
 
 /**

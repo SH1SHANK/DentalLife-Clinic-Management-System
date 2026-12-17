@@ -16,6 +16,7 @@ import {
   consumeTourStart,
   getTourState,
   saveTourState,
+  TOUR_START_EVENT,
   type TourPersistedState,
 } from "./persistence.ts"
 import { getTargetRect, waitForTarget } from "./targets.ts"
@@ -159,6 +160,7 @@ export interface TourContextValue {
   targetEl: HTMLElement | null
   anchorRect: TargetRect | null
   coachmarkRect: TargetRect | null
+  paletteOpen: boolean
   reduced: boolean
   /** Landing path derived from preferences + capabilities. */
   finishPath: string
@@ -197,6 +199,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
   const [anchorRect, setAnchorRect] = React.useState<TargetRect | null>(null)
   const [coachmarkRect, setCoachmarkRectState] =
     React.useState<TargetRect | null>(null)
+  const [paletteOpen, setPaletteOpen] = React.useState(false)
 
   // Authoritative mirrors for async continuations and listeners.
   const authRef = React.useRef({ userId: auth.userId, can: auth.can })
@@ -238,6 +241,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
       window.clearTimeout(transitionTimerRef.current)
       transitionTimerRef.current = null
     }
+    setPaletteOpen(false)
   }
 
   const computeLandingPath = (): string => {
@@ -271,7 +275,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
       )
     }
     if (chapter.actionKind === "palette") {
-      const detectPalette = () => {
+      const isPaletteOpenInDom = () => {
         const dialogs = document.querySelectorAll(
           '[role="dialog"], [data-radix-dialog-content], dialog[open]',
         )
@@ -280,21 +284,22 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
             "input[placeholder], input[type='search']",
           )
           if (input && (input.placeholder.trim() !== "" || input.type === "search")) {
-            // Guided action done: close the palette so the next
-            // chapter isn't revealed underneath it. Dispatched on
-            // the input (bubbles to the dialog's Escape handler;
-            // the tour's own Escape guard ignores field targets).
-            input.dispatchEvent(
-              new KeyboardEvent("keydown", {
-                key: "Escape",
-                code: "Escape",
-                bubbles: true,
-                cancelable: true,
-              }),
-            )
-            advanceRef.current(true)
-            return
+            return true
           }
+        }
+        return false
+      }
+      let sawOpen = isPaletteOpenInDom()
+      if (sawOpen) setPaletteOpen(true)
+      const detectPalette = () => {
+        const openNow = isPaletteOpenInDom()
+        if (openNow && !sawOpen) {
+          sawOpen = true
+          setPaletteOpen(true)
+        } else if (!openNow && sawOpen) {
+          sawOpen = false
+          setPaletteOpen(false)
+          advanceRef.current(true)
         }
       }
       const observer = new MutationObserver(detectPalette)
@@ -303,20 +308,36 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
     }
   }
 
-  const waitForPath = (path: string, timeoutMs: number): Promise<boolean> =>
+  const waitForPath = (
+    path: string,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<boolean> =>
     new Promise((resolve) => {
       if (window.location.pathname === path) {
         resolve(true)
         return
       }
+      if (signal?.aborted) {
+        resolve(false)
+        return
+      }
+      let settled = false
+      const finish = (ok: boolean) => {
+        if (settled) return
+        settled = true
+        window.clearInterval(timer)
+        signal?.removeEventListener("abort", onAbort)
+        resolve(ok)
+      }
+      const onAbort = () => finish(false)
+      signal?.addEventListener("abort", onAbort, { once: true })
       const deadline = window.performance.now() + timeoutMs
       const timer = window.setInterval(() => {
         if (window.location.pathname === path) {
-          window.clearInterval(timer)
-          resolve(true)
+          finish(true)
         } else if (window.performance.now() >= deadline) {
-          window.clearInterval(timer)
-          resolve(false)
+          finish(false)
         }
       }, 50)
     })
@@ -334,11 +355,14 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
     if (!chapter) return
     const token = ++tokenRef.current
     cleanupStepListeners()
+    const stepAbort = new AbortController()
+    stepCleanupsRef.current.push(() => stepAbort.abort())
     advancingRef.current = false
     indexRef.current = idx
     directionRef.current = direction
     dispatch({ type: "enter", index: idx, direction })
     phaseRef.current = "preparing"
+    setTarget(null)
     setCoachmarkRectState(null)
 
     if (chapter.actionKind === "complete") {
@@ -367,7 +391,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
       if (here !== chapter.route) {
         setPhase("navigating")
         navigate(chapter.route)
-        await waitForPath(routePath, 3000)
+        await waitForPath(routePath, 3000, stepAbort.signal)
         if (tokenRef.current !== token) return
       }
     }
@@ -375,8 +399,15 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
     let el: HTMLElement | null = null
     if (chapter.targetId) {
       setPhase("waiting-target")
-      el = await waitForTarget(chapter.targetId, 3000)
+      el = await waitForTarget(chapter.targetId, 3000, stepAbort.signal)
       if (tokenRef.current !== token) return
+      if (el) {
+        try {
+          el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" })
+        } catch {
+          // Ignore scrollIntoView errors on detached/unsupported elements.
+        }
+      }
     }
 
     setTarget(el)
@@ -551,13 +582,14 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
   // --- start / snapshot ---------------------------------------------------
   const start = (source: TourStartSource) => {
     const phase = phaseRef.current
-    if (phase !== "inactive" && phase !== "exited") return
+    if (phase !== "inactive" && phase !== "exited" && source !== "replay") return
     const token = ++tokenRef.current
     cleanupStepListeners()
+    setTarget(null)
+    setCoachmarkRectState(null)
     advancingRef.current = false
     dispatch({ type: "start", source })
     phaseRef.current = "welcome"
-    cue("arrival")
     if (!startedEmittedRef.current) {
       startedEmittedRef.current = true
       reportTelemetryEvent("onboarding_started", { source })
@@ -653,19 +685,19 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Persistent hosts (shell layout) stay mounted across exits: poll
-  // for a later replay flag while inactive/exited.
+  // Persistent hosts (shell layout) stay mounted across exits: listen
+  // for subsequent start/replay events (replay can also restart mid-tour).
   React.useEffect(() => {
-    const timer = window.setInterval(() => {
-      const phase = phaseRef.current
-      if (phase !== "inactive" && phase !== "exited") return
+    const onTourStart = () => {
       const source = consumeTourStart()
-      if (source) {
-        startedEmittedRef.current = false
-        startRef.current(source)
-      }
-    }, 700)
-    return () => window.clearInterval(timer)
+      if (!source) return
+      const phase = phaseRef.current
+      if (phase !== "inactive" && phase !== "exited" && source !== "replay") return
+      startedEmittedRef.current = false
+      startRef.current(source)
+    }
+    window.addEventListener(TOUR_START_EVENT, onTourStart)
+    return () => window.removeEventListener(TOUR_START_EVENT, onTourStart)
   }, [])
 
   // Unmount: release listeners/timers. The attempt token is NOT
@@ -729,6 +761,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
         if (phase === "preparing" || phase === "navigating" || phase === "waiting-target") {
           tokenRef.current += 1
           cleanupStepListeners()
+          setTarget(null)
           setPhase("paused")
         }
       } else if (phaseRef.current === "paused") {
@@ -769,6 +802,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
     targetEl,
     anchorRect,
     coachmarkRect,
+    paletteOpen,
     reduced,
     finishPath: computeLandingPath(),
     start,

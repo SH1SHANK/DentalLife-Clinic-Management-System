@@ -19,19 +19,29 @@ export function queryTourTarget(id: string): HTMLElement | null {
 
 /**
  * Visible = laid out in flow (`offsetParent != null`) or fixed
- * positioning (which reports a null offsetParent), with a non-empty
- * box.
+ * positioning (which reports a null offsetParent), not hidden via
+ * `visibility: hidden`, with at least one client rect and a non-empty
+ * bounding box.
  */
 export function isTourTargetVisible(el: HTMLElement): boolean {
+  if (el.getClientRects().length === 0) return false
   const rect = el.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return false
+  const style = window.getComputedStyle(el)
+  if (style.visibility === "hidden" || style.display === "none") return false
   if (el.offsetParent !== null) return true
-  return window.getComputedStyle(el).position === "fixed"
+  return style.position === "fixed"
 }
 
 export function findVisibleTourTarget(id: string): HTMLElement | null {
-  const el = queryTourTarget(id)
-  return el && isTourTargetVisible(el) ? el : null
+  if (typeof document === "undefined" || id.trim() === "") return null
+  const candidates = document.querySelectorAll<HTMLElement>(
+    `[data-onboarding-target=${JSON.stringify(id)}]`,
+  )
+  for (const el of candidates) {
+    if (isTourTargetVisible(el)) return el
+  }
+  return null
 }
 
 /** Viewport rect snapshot of a target element (plain copy). */

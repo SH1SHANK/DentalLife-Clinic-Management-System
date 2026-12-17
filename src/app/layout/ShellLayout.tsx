@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   ChevronDown,
   ChevronRight,
+  Compass,
   Download,
   Ellipsis,
   LayoutDashboard,
@@ -60,7 +61,7 @@ import { cn } from "@/shared/lib/utils"
 import { playSelectSound } from "@/shared/lib/ui-sounds"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
-import { fireFirstWorkspaceAction, TourHost } from "@/features/onboarding"
+import { fireFirstWorkspaceAction, requestTourReplay, TourHost } from "@/features/onboarding"
 import { PatientCommandPalette } from "@/features/patients"
 import { FeedbackDialog, HelpFeedbackDialog } from "@/features/profile"
 import type { SupportCategory } from "@/features/profile"
@@ -366,6 +367,7 @@ function SidebarAccountFooter({
   onSignOut,
   onNavigate,
   onHelp,
+  onReplayTour,
 }: {
   collapsed: boolean
   setHoverSuspended?: (suspended: boolean) => void
@@ -381,6 +383,7 @@ function SidebarAccountFooter({
   onSignOut: () => void
   onNavigate: (path: string) => void
   onHelp: () => void
+  onReplayTour: () => void
 }) {
   const [open, setOpen] = React.useState(false)
   const prefs = useWorkspacePreferences()
@@ -499,6 +502,9 @@ function SidebarAccountFooter({
         )}
         <MenuItem className="min-h-10 text-sm" onSelect={onHelp}>
           <LifeBuoy aria-hidden="true" /> Help &amp; feedback
+        </MenuItem>
+        <MenuItem className="min-h-10 text-sm" onSelect={onReplayTour}>
+          <Compass aria-hidden="true" /> Take the DentalLife tour again
         </MenuItem>
         <MenuSeparator />
         <div className="px-2 pt-1 pb-2">
@@ -747,6 +753,18 @@ export function ShellLayout({
     () => openCommandPalette("button"),
     [openCommandPalette],
   )
+  const handleReplayTour = React.useCallback(() => {
+    requestTourReplay(userId)
+    const target =
+      workspacePrefs.landingPage === "patients" &&
+      hasCapability(userRole, "patients.view")
+        ? "/patients"
+        : workspacePrefs.landingPage === "calendar" &&
+            hasCapability(userRole, "appointments.view")
+          ? "/calendar"
+          : "/today"
+    navigate(target)
+  }, [userId, workspacePrefs.landingPage, userRole, navigate])
   const contextValue = React.useMemo(
     () => ({ setConfig: setHeaderConfig, openPatientSearch }),
     [openPatientSearch],
@@ -886,6 +904,7 @@ export function ShellLayout({
                   setHelpCategory("other")
                   setHelpOpen(true)
                 }}
+                onReplayTour={handleReplayTour}
               />
             </>
           )}
@@ -1067,6 +1086,23 @@ export function ShellLayout({
               <span className="flex-1">Help &amp; feedback</span>
               <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                handleReplayTour()
+              }}
+              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted"
+              >
+                <Compass className="size-[18px]" />
+              </span>
+              <span className="flex-1">Take the DentalLife tour again</span>
+              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+            </button>
             <div className="mt-2 border-t border-border-subtle pt-2">
               <button
                 type="button"
@@ -1089,7 +1125,11 @@ export function ShellLayout({
         </DialogContent>
       </Dialog>
 
-      <PatientCommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      <PatientCommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        onReplayTour={handleReplayTour}
+      />
       <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
       <HelpFeedbackDialog
         open={helpOpen}

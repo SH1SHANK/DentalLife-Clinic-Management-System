@@ -138,7 +138,7 @@ export function ShellHeader({
           )}
         </div>
         {headerSearch && (
-          <div className="hidden min-w-0 flex-1 justify-center px-3 md:flex">
+          <div className="hidden min-w-0 flex-1 justify-center px-3 @2xl/app-shell:flex">
             {headerSearch}
           </div>
         )}

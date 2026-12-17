@@ -1274,7 +1274,10 @@ export function ProfilePage() {
             {section === "preferences" && (
               <>
                 <div className="grid gap-5 lg:grid-cols-12">
-                  <div className="flex h-full flex-col gap-5 lg:col-span-7">
+                  <div
+                    className="flex h-full flex-col gap-5 lg:col-span-7"
+                    data-onboarding-target="settings.appearance"
+                  >
                     <SettingsGroup title="Theme" description="Applies immediately and is remembered on this device.">
                       <div className="py-3">
                         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
@@ -1363,7 +1366,7 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <div id="pref-display" className="scroll-mt-24" data-onboarding-target="settings.appearance">
+                <div id="pref-display" className="scroll-mt-24">
                   <SettingsGroup
                     title="Display & accessibility"
                     description="Density, text size and motion for this device."

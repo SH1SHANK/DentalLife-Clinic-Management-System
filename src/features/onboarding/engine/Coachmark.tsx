@@ -202,15 +202,21 @@ export function Coachmark({
     onPlaceRef.current?.(toTargetRect(card.getBoundingClientRect()))
   }, [placement, anchorRect])
 
-  // Measure pre-paint, place, then run the entrance once.
+  // Measure pre-paint and compute placement.
   React.useLayoutEffect(() => {
     measureAndPlace()
+  }, [measureAndPlace])
+
+  // Once placed (visible on screen), report rect, run entrance once,
+  // and focus the card if requested.
+  React.useLayoutEffect(() => {
     const card = cardRef.current
-    if (card && !enteredRef.current) {
+    if (!card || !placed) return
+    onPlaceRef.current?.(toTargetRect(card.getBoundingClientRect()))
+    if (!enteredRef.current) {
       enteredRef.current = true
       if (!reduced) {
-        const current = placedRef.current
-        card.style.transformOrigin = current?.origin ?? originFor(placement)
+        card.style.transformOrigin = placed.origin
         animRef.current?.cancel()
         animRef.current = card.animate(
           [
@@ -224,7 +230,7 @@ export function Coachmark({
         card.focus({ preventScroll: true })
       }
     }
-  }, [measureAndPlace, reduced, placement, autoFocusCard])
+  }, [placed, reduced, autoFocusCard])
 
   // Re-place on anchor movement / viewport changes / card resize.
   React.useEffect(() => {
@@ -259,7 +265,6 @@ export function Coachmark({
     <div
       ref={cardRef}
       role="group"
-      aria-label={title}
       aria-labelledby={headingId}
       tabIndex={-1}
       className={`fixed z-[45] max-h-[calc(100dvh-1rem)] ${wide ? "w-[min(560px,calc(100vw-2rem))]" : "w-[min(340px,calc(100vw-2rem))]"} overflow-y-auto rounded-xl border border-border-subtle bg-surface p-5 shadow-elev-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
@@ -292,6 +297,12 @@ export function Coachmark({
       <p className="mt-2 text-sm leading-6 text-text">{body}</p>
       {hint ? (
         <p className="mt-2 text-xs leading-5 font-medium text-primary">{hint}</p>
+      ) : null}
+
+      {chapterCount > 0 ? (
+        <p className="sr-only" aria-live="polite">
+          {`Step ${chapterIndex + 1} of ${chapterCount}: ${title}.${hint ? ` ${hint}` : ""}`}
+        </p>
       ) : null}
 
       {children ? <div className="mt-4">{children}</div> : null}

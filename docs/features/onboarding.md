@@ -1,30 +1,40 @@
 # Interactive onboarding — "Your first day at DentalLife"
 
 The first-run experience is an action-driven tour **inside the real
-application** (no slide deck): an arrival welcome card, then spotlight
+application** (no slide deck): an arrival welcome dialog, then spotlight
 coachmarks anchored to real controls as the user navigates Dashboard →
-Patients → Calendar, practices on an isolated drag demo, opens the
-command palette, personalizes, and optionally sets up a passkey.
+Patients → Calendar, practices on isolated in-memory demos, explores the
+command palette, personalizes theme/accent, and optionally sets up a passkey.
 
 ## Architecture (`src/features/onboarding/engine/`)
 
 - `types.ts` — chapter definitions and the tour phase union
   (`welcome → preparing → navigating → waiting-target → revealing →
-  awaiting-action → transitioning → completed/exited`).
+  awaiting-action → transitioning → paused → completed/exited`).
+- `TourHost.tsx` / `TourHostImpl.tsx` — `TourHost` is a tiny
+  lazy-loading shell gate (`React.lazy` + `ErrorBoundary` fallback `null`)
+  that keeps the engine, chapters, and practice demos out of the
+  returning-user bundle until a start/replay flag or `dentallife:tour-start`
+  event triggers `TourHostImpl`.
 - `useTour.tsx` — `TourProvider` + reducer state machine with
-  attempt-token cancellation; route synchronization, action detection
-  (route change, target click, palette-open observer), replay/resume.
-- `targets.ts` — bounded `waitForTarget(id)` for
-  `[data-onboarding-target]` elements (3000ms cap, never traps).
-- `Spotlight.tsx` — SVG-frame dimming with a spring-traveling ring;
-  dimmed areas block clicks, the hole passes them through.
-- `Coachmark.tsx` / `ArrowGuide.tsx` — anchored cards (viewport-aware
-  flip + clamp) and drawn Bézier arrows; both instant under
-  reduced motion.
+  attempt-token cancellation; route synchronization, scroll-into-view on
+  target arrival, action detection (route change, target click, command
+  palette open → close exploration), replay/resume.
+- `targets.ts` — bounded `waitForTarget(id)` for visible
+  `[data-onboarding-target]` elements (`querySelectorAll` picking the
+  first visible candidate across desktop/mobile layouts, 3000ms cap,
+  never traps).
+- `Spotlight.tsx` — full-viewport SVG `<mask>` (`rx=12`) rounded cutout
+  with transparent pointer-blocking frames (`z-[43]`), synchronized via
+  an interruptible 350ms ease-out rAF tween.
+- `Coachmark.tsx` / `ArrowGuide.tsx` — anchored cards (`z-[45]`,
+  viewport-aware flip + clamp, screen-reader progress announcement) and
+  drawn Bézier arrows (`z-[44]`); both instant under reduced motion.
 - `chapters.tsx` — narrative chapters + `resolveTourChapters`
-  (role/capability filtering) + `WelcomeStep` arrival card.
+  (role/capability filtering) + modal `WelcomeStep` arrival card.
 - `persistence.ts` — v2 marker `dentallife:onboarding:v2:<userId>`
-  (sanitized, memory fallback) and the one-shot tour-start flag.
+  (sanitized, memory fallback) and the one-shot tour-start flag +
+  `dentallife:tour-start` synchronous event.
 
 Chapters: `workspace → patients → calendar → practice → clinical →
 find → personalize → passkey (eligible only) → ready`. Progress
@@ -38,16 +48,18 @@ Stable anchors are stamped only where needed:
 `navigation.dashboard|patients|calendar|profile`,
 `workspace.command-palette`, `dashboard.overview`, `patients.search`,
 `patients.create`, `calendar.view-switcher`,
-`calendar.create-appointment`, `settings.appearance`,
-`settings.security`. Register-by-attribute only — never by CSS class
-or visible text.
+`calendar.create-appointment`, `settings.appearance` (Theme + Accent
+colour column), `settings.security`. Register-by-attribute only — never
+by CSS class or visible text.
 
 ## Safety
 
 - Exploration chapters only navigate/inspect real UI.
-- Mutating workflows are taught via the isolated in-memory demos
-  (`demo/`) behind a visible "Practice" badge — no production writes,
-  no fake records, nothing persisted.
+- Mutating workflows (`practice` drag scheduling and `clinical`
+  connected-day walkthrough) run via the isolated in-memory demos
+  (`demo/AppointmentDragDemo.tsx`, `demo/ConnectedDayDemo.tsx`) behind
+  a visible "Practice" badge — no production writes, no fake records,
+  nothing persisted.
 - Passkey setup reuses the shipped adoption panel, voluntary and
   user-initiated only.
 - Exit at any point removes spotlight, coachmarks, arrows, listeners,
@@ -71,12 +83,14 @@ communicated by sound alone.
   `joined_at` ≥ 2026-12-15) **and** neither v1-done nor v2
   done/skipped; existing users are never forced through again.
 - Resume: v2 `in_progress` resumes at the saved chapter.
-- Replay: Profile → Appearance & preferences ("Replay the first-run
-  tour on this device") restarts with `source: replay` telemetry;
-  account settings, passkeys, and preferences are untouched.
-- The `/welcome` route now just starts the tour in-app and redirects
-  to the landing page (deep links and return-to are never hijacked —
-  the gate only fires from landing surfaces, as before).
+- Replay: accessible from Profile → Appearance & preferences, the
+  account menu, Help & feedback, the Command Palette (`Ctrl/⌘ K`), and
+  the mobile More sheet ("Take the DentalLife tour again"); restarts
+  with `source: replay` telemetry while leaving account settings,
+  passkeys, and preferences untouched.
+- The `/welcome` route arms the tour-start flag and redirects to the
+  landing page (deep links and return-to are never hijacked — the gate
+  only fires from landing surfaces, as before).
 
 ## Analytics
 

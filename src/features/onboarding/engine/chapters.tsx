@@ -14,6 +14,7 @@ import {
 } from "@/shared/lib/ui-sounds"
 import { Button } from "@/shared/ui/primitives/button"
 import { AppointmentDragDemo } from "../demo/AppointmentDragDemo.tsx"
+import { ConnectedDayDemo } from "../demo/ConnectedDayDemo.tsx"
 import type { ChapterDef } from "./types.ts"
 
 /**
@@ -41,6 +42,27 @@ function PracticeBody({ advance }: { advance: () => void }) {
       {/* The demo's own slide-era heading duplicates the coachmark title. */}
       <div className="[&_[data-onboarding-heading]]:sr-only">
         <AppointmentDragDemo />
+      </div>
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="primary"
+          className="h-11 min-h-11 px-5"
+          onClick={advance}
+        >
+          Continue
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Clinical journey body: isolated fictional day showing appointment -> patient -> overview. */
+function ClinicalJourneyBody({ advance }: { advance: () => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="[&_[data-onboarding-heading]]:sr-only">
+        <ConnectedDayDemo />
       </div>
       <div className="flex justify-end">
         <Button
@@ -177,19 +199,17 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
     id: "patients",
     title: "Meet your patients",
     body: "Every patient has a story. Open Patients to see how DentalLife keeps it together.",
-    route: "/patients",
     targetId: "navigation.patients",
     actionKind: "navigate",
-    actionHint: "Click Patients in the sidebar",
+    actionHint: "Select Patients",
   },
   {
     id: "calendar",
     title: "Your day, organized",
     body: "Let’s take a look at your day. Open the Calendar to see appointments as they unfold.",
-    route: "/calendar",
     targetId: "navigation.calendar",
     actionKind: "navigate",
-    actionHint: "Click Calendar",
+    actionHint: "Select Calendar",
   },
   {
     id: "practice",
@@ -203,10 +223,11 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
   {
     id: "clinical",
     title: "The clinical journey",
-    body: "Visits and treatments live inside each patient record. Starting a visit is one click from an appointment — and nothing is saved until you choose to.",
+    body: "Appointments, patient records, and daily overview connect automatically. Try this sample day — nothing here is saved.",
     route: "/patients",
-    targetId: "patients.create",
-    actionKind: "info",
+    actionKind: "practice",
+    wide: true,
+    renderBody: ({ advance }) => <ClinicalJourneyBody advance={advance} />,
   },
   {
     id: "find",
@@ -214,7 +235,7 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
     body: "Search patients, jump to views, or run commands — everything is one shortcut away.",
     targetId: "workspace.command-palette",
     actionKind: "palette",
-    actionHint: "Click the search box (or press Ctrl/⌘ K)",
+    actionHint: "Click Search (or press Ctrl/⌘ K) to try it",
   },
   {
     id: "personalize",
@@ -302,7 +323,7 @@ export function WelcomeStep({ onStart, onNotNow }: WelcomeStepProps) {
   }
 
   const handleStart = () => {
-    if (soundOn) playOnboardingCue("arrival")
+    if (soundOn) playOnboardingCue("press")
     onStart()
   }
 
@@ -320,7 +341,10 @@ export function WelcomeStep({ onStart, onNotNow }: WelcomeStepProps) {
       </div>
 
       <div style={enterDelay(80)} className={`mt-5 ${ENTER_CLASS}`}>
-        <h1 className="font-heading text-3xl leading-tight font-bold tracking-[-0.02em] text-foreground sm:text-4xl">
+        <h1
+          id="onboarding-welcome-title"
+          className="font-heading text-3xl leading-tight font-bold tracking-[-0.02em] text-foreground sm:text-4xl"
+        >
           Welcome to DentalLife.
         </h1>
         <p className="mt-2 text-base leading-relaxed text-text-muted">

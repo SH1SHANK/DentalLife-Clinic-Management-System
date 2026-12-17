@@ -3,6 +3,7 @@ import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import {
   CalendarDays,
   CalendarPlus,
+  Compass,
   LayoutDashboard,
   Pencil,
   Phone,
@@ -61,9 +62,10 @@ interface QuickPatientResult {
 interface PatientCommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onReplayTour?: () => void
 }
 
-type PaletteAction = "toggle-sidebar" | "focus-directory-search"
+type PaletteAction = "toggle-sidebar" | "focus-directory-search" | "replay-tour"
 
 interface PaletteCommand {
   id: string
@@ -104,6 +106,14 @@ const PALETTE_COMMANDS: PaletteCommand[] = [
     group: "actions",
     action: "toggle-sidebar",
     shortcut: "\\",
+  },
+  {
+    id: "replay-tour",
+    label: "Take the DentalLife tour again",
+    keywords: "onboarding tour walkthrough guide tutorial replay help",
+    icon: Compass,
+    group: "actions",
+    action: "replay-tour",
   },
   {
     id: "nav-today",
@@ -235,6 +245,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 export function PatientCommandPalette({
   open,
   onOpenChange,
+  onReplayTour,
 }: PatientCommandPaletteProps) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -500,6 +511,8 @@ export function PatientCommandPalette({
       window.setTimeout(() => {
         document.getElementById("patients-search-input")?.focus()
       }, 50)
+    } else if (action === "replay-tour") {
+      onReplayTour?.()
     }
   }
 

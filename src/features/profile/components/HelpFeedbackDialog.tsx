@@ -1,5 +1,9 @@
 import * as React from "react"
-import { CheckCircle2, LifeBuoy } from "lucide-react"
+import { CheckCircle2, Compass, LifeBuoy } from "lucide-react"
+import { useNavigate } from "react-router"
+import { useAuth } from "@/features/auth"
+import { requestTourReplay } from "@/features/onboarding"
+import { getWorkspacePreferences } from "@/shared/lib/preferences"
 import { Button } from "@/shared/ui/primitives/button"
 import {
   Dialog,
@@ -40,6 +44,8 @@ export function HelpFeedbackDialog({
   onOpenChange,
   initialCategory,
 }: HelpFeedbackDialogProps) {
+  const navigate = useNavigate()
+  const { userId, can } = useAuth()
   const [category, setCategory] =
     React.useState<SupportCategory>(initialCategory ?? "other")
   const [message, setMessage] = React.useState("")
@@ -153,6 +159,31 @@ export function HelpFeedbackDialog({
                 {error}
               </p>
             ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-low px-3 py-2.5">
+              <span className="text-xs text-text-muted">
+                Want a quick walkthrough of DentalLife?
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onOpenChange(false)
+                  requestTourReplay(userId)
+                  const prefs = getWorkspacePreferences()
+                  const target =
+                    prefs.landingPage === "patients" && can("patients.view")
+                      ? "/patients"
+                      : prefs.landingPage === "calendar" && can("appointments.view")
+                        ? "/calendar"
+                        : "/today"
+                  navigate(target)
+                }}
+              >
+                <Compass aria-hidden="true" />
+                Take the DentalLife tour again
+              </Button>
+            </div>
           </>
         )}
 

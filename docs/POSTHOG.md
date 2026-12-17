@@ -998,6 +998,15 @@ eligible-only `passkey` chapter automatically; step-numbered
 series must be read with the variant caveat (step 5 = passkey scene
 for eligible users only).
 
+### v1.9.0 follow-up (interactive onboarding reconciliation)
+
+Dashboard `Onboarding & Activation` (2511171) annotated at
+`2026-12-17T00:00:00Z` (annotation `695339`) and text tile `17590691`
+updated to document the v1.9.0 cutover: `onboarding_chapter_entered`,
+`onboarding_guided_action_completed`, and `onboarding_exited` added,
+`first_run` vs `replay` distinguished on `onboarding_started`, and
+chapter-grouped reporting preferred across the numeric step boundary.
+
 ## Owner-only remaining steps
 
 - Restart the coding agent once so the `posthog` MCP server loads,

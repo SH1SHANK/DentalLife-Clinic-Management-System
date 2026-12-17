@@ -58,6 +58,7 @@ function writeWelcomeTourStart(): void {
       TOUR_START_STORAGE_KEY,
       JSON.stringify({ source, at: Date.now() }),
     )
+    window.dispatchEvent(new CustomEvent(TOUR_START_STORAGE_KEY))
   } catch {
     // Storage unavailable: the tour simply does not auto-start.
   }

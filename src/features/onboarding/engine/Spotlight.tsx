@@ -4,22 +4,26 @@ import { getTargetRect } from "./targets.ts"
 import { useTourReducedMotion } from "./useTour.tsx"
 
 /**
- * Spotlight hole over the current tour target: four dim frames block
- * clicks everywhere outside the hole (the hole itself passes clicks
- * through to the target), plus a primary ring around the hole.
+ * Spotlight hole over the current tour target:
+ * - Visual backdrop: full-viewport SVG `<mask>` with a crisp
+ *   rounded-rectangle (`rx=12`) cutout (no sharp corner artifacts).
+ * - Pointer isolation: four transparent hit-blocker slabs outside the
+ *   hole block accidental clinical clicks while letting clicks inside
+ *   the hole pass through to the target.
+ * - Z-index layering: Spotlight (`z-[43]`) < ArrowGuide (`z-[44]`) <
+ *   Coachmark (`z-[45]`), so the directional arrow draws cleanly over
+ *   the dimmed backdrop.
  *
- * Rect travel between targets is a WAAPI animation on the frame/ring
- * elements (350ms, strong ease-out), retargetable mid-flight: an
- * interrupt captures the ring's current animated box as the new
- * start. Tracking updates (scroll/resize/target resize) reposition
- * instantly. Reduced motion (workspace preference or OS media query)
- * jumps instantly and skips the one-shot reveal pulse.
+ * Rect travel between targets uses a bounded 350ms ease-out rAF tween
+ * that updates the SVG cutout, hit slabs, and ring in lockstep and is
+ * retargetable mid-flight.
  */
 
 const PAD = 6
+const CUTOUT_RADIUS = 12
 const TRAVEL_MS = 350
-const PULSE_MS = 500
-const EASE_OUT = "cubic-bezier(0.16, 1, 0.3, 1)"
+const PULSE_MS = 480
+const EASE_OUT_CSS = "cubic-bezier(0.16, 1, 0.3, 1)"
 
 interface HoleRect {
   x: number
@@ -47,7 +51,20 @@ function sameRect(a: HoleRect, b: HoleRect): boolean {
   )
 }
 
-/** Frame geometries (top/bottom/left/right slabs) around a hole. */
+function easeOutQuint(t: number): number {
+  const inv = 1 - t
+  return 1 - inv * inv * inv * inv * inv
+}
+
+function lerpRect(a: HoleRect, b: HoleRect, t: number): HoleRect {
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    width: a.width + (b.width - a.width) * t,
+    height: a.height + (b.height - a.height) * t,
+  }
+}
+
 function frameRects(hole: HoleRect): Record<"top" | "bottom" | "left" | "right", HoleRect> {
   const vw = window.innerWidth
   const vh = window.innerHeight
@@ -80,39 +97,80 @@ const FRAME_KEYS: readonly FrameKey[] = ["top", "bottom", "left", "right"]
 export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightProps) {
   const systemReduced = useTourReducedMotion()
   const reduced = reducedProp ?? systemReduced
+  const maskId = React.useId().replace(/:/g, "")
 
   const [hole, setHole] = React.useState<HoleRect | null>(null)
   const holeRef = React.useRef<HoleRect | null>(null)
+  const currentRenderedRef = React.useRef<HoleRect | null>(null)
   const frameRefs = React.useRef<Record<FrameKey, HTMLDivElement | null>>({
     top: null,
     bottom: null,
     left: null,
     right: null,
   })
+  const cutoutRef = React.useRef<SVGRectElement | null>(null)
   const ringRef = React.useRef<HTMLDivElement | null>(null)
-  const animationsRef = React.useRef<Animation[]>([])
-  const pulsingRef = React.useRef(false)
+  const pulseAnimRef = React.useRef<Animation | null>(null)
+  const pulseRafRef = React.useRef<number>(0)
+  const travelRafRef = React.useRef<number>(0)
+
+  const applyVisualRect = React.useCallback((r: HoleRect) => {
+    currentRenderedRef.current = r
+    const cutout = cutoutRef.current
+    if (cutout) {
+      cutout.setAttribute("x", String(r.x))
+      cutout.setAttribute("y", String(r.y))
+      cutout.setAttribute("width", String(Math.max(0, r.width)))
+      cutout.setAttribute("height", String(Math.max(0, r.height)))
+    }
+    const ring = ringRef.current
+    if (ring) {
+      ring.style.left = `${r.x}px`
+      ring.style.top = `${r.y}px`
+      ring.style.width = `${r.width}px`
+      ring.style.height = `${r.height}px`
+    }
+    const frames = frameRects(r)
+    for (const key of FRAME_KEYS) {
+      const el = frameRefs.current[key]
+      if (el) {
+        el.style.left = `${frames[key].x}px`
+        el.style.top = `${frames[key].y}px`
+        el.style.width = `${frames[key].width}px`
+        el.style.height = `${frames[key].height}px`
+      }
+    }
+  }, [])
 
   const cancelAnimations = React.useCallback(() => {
-    for (const anim of animationsRef.current.splice(0)) {
+    if (pulseRafRef.current) {
+      cancelAnimationFrame(pulseRafRef.current)
+      pulseRafRef.current = 0
+    }
+    if (travelRafRef.current) {
+      cancelAnimationFrame(travelRafRef.current)
+      travelRafRef.current = 0
+    }
+    if (pulseAnimRef.current) {
       try {
-        anim.cancel()
+        pulseAnimRef.current.cancel()
       } catch {
-        // Already finished/cancelled animations are harmless.
+        // Already cancelled/finished.
       }
+      pulseAnimRef.current = null
     }
   }, [])
 
   const commitHole = React.useCallback((next: HoleRect | null) => {
     holeRef.current = next
+    currentRenderedRef.current = next
     setHole(next)
   }, [])
 
-  // Retarget / reveal / hide whenever the target or visibility changes.
+  // Retarget / reveal / hide whenever target or visibility changes.
   React.useEffect(() => {
     if (!visible || !target) {
       cancelAnimations()
-      pulsingRef.current = false
       if (holeRef.current !== null) commitHole(null)
       return
     }
@@ -124,96 +182,50 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
       cancelAnimations()
       commitHole(next)
       if (!prev && !reduced) {
-        // One-shot pulse on first reveal of this mounting.
-        pulsingRef.current = true
-        const ring = ringRef.current
-        // Ring mounts with the committed hole; pulse next frame.
-        requestAnimationFrame(() => {
-          const el = ringRef.current ?? ring
+        pulseRafRef.current = requestAnimationFrame(() => {
+          pulseRafRef.current = 0
+          const el = ringRef.current
           if (!el || reduced) return
-          const anim = el.animate(
+          pulseAnimRef.current = el.animate(
             [
               { transform: "scale(1)" },
-              { transform: "scale(1.03)" },
+              { transform: "scale(1.025)" },
               { transform: "scale(1)" },
             ],
-            { duration: PULSE_MS, easing: EASE_OUT },
+            { duration: PULSE_MS, easing: EASE_OUT_CSS },
           )
-          animationsRef.current.push(anim)
-          anim.finished
-            .catch(() => undefined)
-            .finally(() => {
-              pulsingRef.current = false
-            })
         })
       }
       return
     }
 
-    // Interruptible travel: if a previous animation is in flight,
-    // its start is wherever the ring currently is on screen.
-    let from = prev
-    const ring = ringRef.current
-    if (ring && animationsRef.current.length > 0) {
-      const box = ring.getBoundingClientRect()
-      from = { x: box.x, y: box.y, width: box.width, height: box.height }
-    }
+    const from = currentRenderedRef.current ?? prev
     cancelAnimations()
-
-    const fromFrames = frameRects(from)
-    const toFrames = frameRects(next)
-    const keyframe = (a: HoleRect, b: HoleRect) => [
-      { left: `${a.x}px`, top: `${a.y}px`, width: `${a.width}px`, height: `${a.height}px` },
-      { left: `${b.x}px`, top: `${b.y}px`, width: `${b.width}px`, height: `${b.height}px` },
-    ]
-    const created: Animation[] = []
-    for (const key of FRAME_KEYS) {
-      const el = frameRefs.current[key]
-      if (el) {
-        created.push(
-          el.animate(keyframe(fromFrames[key], toFrames[key]), {
-            duration: TRAVEL_MS,
-            easing: EASE_OUT,
-            fill: "both",
-          }),
-        )
+    const start = performance.now()
+    const step = (now: number) => {
+      const elapsed = now - start
+      const rawT = Math.min(1, elapsed / TRAVEL_MS)
+      const eased = easeOutQuint(rawT)
+      const current = lerpRect(from, next, eased)
+      applyVisualRect(current)
+      if (rawT < 1) {
+        travelRafRef.current = requestAnimationFrame(step)
+      } else {
+        travelRafRef.current = 0
+        commitHole(next)
       }
     }
-    if (ring) {
-      created.push(
-        ring.animate(keyframe(from, next), {
-          duration: TRAVEL_MS,
-          easing: EASE_OUT,
-          fill: "both",
-        }),
-      )
-    }
-    animationsRef.current = created
-    // The committed hole stays at `prev` until the travel finishes;
-    // WAAPI fill overrides the inline geometry in the meantime.
-    const ringAnim = created[created.length - 1]
-    let committed = false
-    const commit = () => {
-      if (committed) return
-      committed = true
-      cancelAnimations()
-      commitHole(next)
-    }
-    if (ringAnim) {
-      ringAnim.finished
-        .then(commit)
-        .catch(() => {
-          // Cancelled by a retarget/hide: the newer effect owns state.
-        })
-    } else {
-      commit()
-    }
-    return () => {
-      committed = true
-    }
-  }, [target, visible, reduced, cancelAnimations, commitHole])
+    travelRafRef.current = requestAnimationFrame(step)
 
-  // Instant tracking: target resize, viewport resize, any scroll.
+    return () => {
+      if (travelRafRef.current) {
+        cancelAnimationFrame(travelRafRef.current)
+        travelRafRef.current = 0
+      }
+    }
+  }, [target, visible, reduced, cancelAnimations, commitHole, applyVisualRect])
+
+  // Instant tracking on target resize, viewport resize, or scroll.
   React.useEffect(() => {
     if (!visible || !target) return
     let raf = 0
@@ -243,21 +255,50 @@ export function Spotlight({ target, visible, reduced: reducedProp }: SpotlightPr
     }
   }, [target, visible, cancelAnimations, commitHole])
 
-  // Unmount: cancel every WAAPI animation we started.
   React.useEffect(() => cancelAnimations, [cancelAnimations])
 
   if (!hole) return null
   const frames = frameRects(hole)
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[45]">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[43]">
+      <svg
+        className="pointer-events-none fixed inset-0 h-full w-full"
+        width="100%"
+        height="100%"
+      >
+        <defs>
+          <mask id={maskId}>
+            <rect x="0" y="0" width="100%" height="100%" fill="white" />
+            <rect
+              ref={cutoutRef}
+              x={hole.x}
+              y={hole.y}
+              width={Math.max(0, hole.width)}
+              height={Math.max(0, hole.height)}
+              rx={CUTOUT_RADIUS}
+              ry={CUTOUT_RADIUS}
+              fill="black"
+            />
+          </mask>
+        </defs>
+        <rect
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          fill="black"
+          fillOpacity="0.48"
+          mask={`url(#${maskId})`}
+        />
+      </svg>
       {FRAME_KEYS.map((key) => (
         <div
           key={key}
           ref={(el) => {
             frameRefs.current[key] = el
           }}
-          className="pointer-events-auto absolute bg-black/50"
+          className="pointer-events-auto absolute bg-transparent"
           style={rectStyle(frames[key])}
         />
       ))}

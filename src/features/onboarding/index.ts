@@ -34,4 +34,3 @@ export type {
   ChapterDef,
   TourPhase,
 } from "./engine/types.ts"
-export { TOUR_CHAPTERS, resolveTourChapters, WelcomeStep } from "./engine/chapters.tsx"

@@ -247,9 +247,13 @@ export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}
         <DicebearAvatar
           id={appointment.patient_id}
           name={appointment.patient_name}
-          className={cn("shrink-0", featured ? "size-11" : "size-9")}
+          className={cn(
+            "shrink-0",
+            compact && "hidden @sm:block",
+            featured ? "size-11" : "size-9",
+          )}
         />
-        <span className="min-w-0 flex-1">
+        <span className={cn("flex-1", compact ? "min-w-[105px]" : "min-w-0")}>
           <span className="block truncate text-sm leading-5 font-medium text-foreground">
             {appointment.patient_name}
           </span>
@@ -276,7 +280,8 @@ export function ConnectedDayDemo({ compact = false }: ConnectedDayDemoProps = {}
       </>
     )
     const rowClass = cn(
-      "flex w-full flex-wrap items-center gap-x-2.5 gap-y-2 rounded-xl px-2.5 py-3 text-left transition-colors duration-150 @lg:flex-nowrap @lg:gap-3.5 @lg:px-3",
+      "flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl px-2 text-left transition-colors duration-150 @lg:flex-nowrap @lg:gap-3.5 @lg:px-3",
+      compact ? "py-2" : "py-3",
       featured
         ? "bg-primary-soft/70 ring-1 ring-primary/25"
         : "hover:bg-hover-subtle",

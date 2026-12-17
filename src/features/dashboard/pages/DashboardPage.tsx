@@ -376,7 +376,7 @@ export function DashboardPage() {
   return (
     <div className="@container">
       <div className="flex w-full flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 @lg:gap-5">
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-3.5" data-onboarding-target="dashboard.overview">
         <MinuteTick>
           {(tickNow) => (
         <DashboardGreeting

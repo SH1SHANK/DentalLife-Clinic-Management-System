@@ -60,7 +60,7 @@ import { cn } from "@/shared/lib/utils"
 import { playSelectSound } from "@/shared/lib/ui-sounds"
 import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
-import { fireFirstWorkspaceAction } from "@/features/onboarding"
+import { fireFirstWorkspaceAction, TourHost } from "@/features/onboarding"
 import { PatientCommandPalette } from "@/features/patients"
 import { FeedbackDialog, HelpFeedbackDialog } from "@/features/profile"
 import type { SupportCategory } from "@/features/profile"
@@ -132,11 +132,30 @@ function writeStoredSidebarCollapsed(collapsed: boolean): void {
   }
 }
 
+/**
+ * Onboarding spotlight targets for the sidebar registry items, keyed
+ * by nav id. The sidebar renderer (shell-sidebar) is shared chrome
+ * and cannot know onboarding ids, so the mapping lives here: nav
+ * items arrive through this link component carrying `data-nav-id`,
+ * and the tour target attribute is stamped onto the rendered anchor.
+ * Non-nav links (e.g. the brand block) carry no `data-nav-id` and
+ * get no target.
+ */
+const ONBOARDING_NAV_TARGETS: Record<string, string> = {
+  today: "navigation.dashboard",
+  patients: "navigation.patients",
+  calendar: "navigation.calendar",
+  profile: "navigation.profile",
+}
+
 const ShellRouterLink = React.forwardRef<
   HTMLAnchorElement,
   React.ComponentPropsWithoutRef<"a"> & { href?: string }
 >(function ShellRouterLink({ href = "/", ...props }, ref) {
-  return <Link ref={ref} to={href} {...props} />
+  const navId = (props as Record<string, unknown>)["data-nav-id"]
+  const onboardingTarget =
+    typeof navId === "string" ? ONBOARDING_NAV_TARGETS[navId] : undefined
+  return <Link ref={ref} to={href} {...props} data-onboarding-target={onboardingTarget} />
 })
 
 interface ShellLayoutProps {
@@ -801,6 +820,7 @@ export function ShellLayout({
             <button
               type="button"
               onClick={openPatientSearch}
+              data-onboarding-target="workspace.command-palette"
               aria-label="Search patients, appointments, or commands"
               className="flex h-9 w-full max-w-[620px] items-center gap-2.5 rounded-lg border border-border bg-surface-low/60 px-3.5 text-left text-sm text-text-muted transition-colors hover:border-border-strong hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -1076,6 +1096,7 @@ export function ShellLayout({
         onOpenChange={setHelpOpen}
         initialCategory={helpCategory}
       />
+      <TourHost />
     </ShellHeaderProvider>
   )
 }
@@ -1148,6 +1169,7 @@ function MobileBottomNav({
               <button
                 key="search"
                 type="button"
+                data-onboarding-target="workspace.command-palette"
                 onClick={() => {
                   haptic("selection")
                   onSearch()
@@ -1184,6 +1206,7 @@ function MobileBottomNav({
               <button
                 key="more"
                 type="button"
+                data-onboarding-target="navigation.profile"
                 onClick={() => {
                   haptic("selection")
                   onMore()
@@ -1200,6 +1223,7 @@ function MobileBottomNav({
             <Link
               key={entry.id}
               to={entry.kind === "link" ? entry.href : "/today"}
+              data-onboarding-target={ONBOARDING_NAV_TARGETS[entry.id]}
               aria-current={entry.active ? "page" : undefined}
               onClick={() => haptic("selection")}
               className={itemClass(entry.active)}

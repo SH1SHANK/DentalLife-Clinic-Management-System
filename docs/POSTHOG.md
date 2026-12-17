@@ -279,8 +279,11 @@ poisoned payloads):
 | --- | --- | --- | --- |
 | `$pageview` (manual, normalized) | frontend | `route_template`, `route_class` (public/workspace) | web analytics |
 | `onboarding_started` | frontend | `source` (first_run/replay) | activation |
-| `onboarding_step_completed` | frontend | `step` 0–4, `chapter` enum | activation |
-| `onboarding_skipped` | frontend | `at_step` 0–5 | activation |
+| `onboarding_chapter_entered` | frontend (interactive tour v1.9.0) | `chapter` enum | activation |
+| `onboarding_step_completed` | frontend | `step` 0–8, `chapter` enum (legacy + interactive ids; step semantics changed at v1.9.0 — prefer chapter grouping) | activation |
+| `onboarding_guided_action_completed` | frontend (v1.9.0) | `chapter`, `action` enum | activation |
+| `onboarding_skipped` | frontend | `at_step` 0–9 | activation |
+| `onboarding_exited` | frontend (v1.9.0) | `chapter`, `reason` (skip/not_now/exit) | activation |
 | `onboarding_completed` | frontend | `landing` enum | activation |
 | `first_workspace_action_completed` | frontend | `action` enum; fires once per user after tour completion | activation |
 | `calendar_view_changed` | frontend | `view` enum (user switches only) | workflow |

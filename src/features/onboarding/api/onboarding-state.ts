@@ -125,6 +125,31 @@ export function resetOnboarding(
 }
 
 /**
+ * Replay entry point for the interactive tour: re-arm the legacy v1
+ * marker (so the gate's eligibility re-reads stay consistent) and
+ * write a replay-sourced tour-start flag. Navigation to the user's
+ * landing path is the caller's job.
+ *
+ * The flag write mirrors the canonical writer in
+ * `../engine/persistence.ts` (`requestTourStart`): this api module
+ * cannot import the engine (the engine imports `getOnboardingState`
+ * from here), so the `{ source, at }` sessionStorage payload is
+ * written directly. TourHost clears the v2 marker itself when it
+ * consumes a replay flag.
+ */
+export function requestTourReplay(userId?: string | null): void {
+  if (userId) resetOnboarding(userId)
+  try {
+    window.sessionStorage.setItem(
+      "dentallife:tour-start",
+      JSON.stringify({ source: "replay", at: Date.now() }),
+    )
+  } catch {
+    // Storage unavailable: the tour simply does not auto-start.
+  }
+}
+
+/**
  * Record, in tab-scoped session storage, that this user just accepted a
  * clinic invitation. Set by InviteAcceptPage at its navigate-to-Today
  * point; consumed (and cleared) by the onboarding gate on read.

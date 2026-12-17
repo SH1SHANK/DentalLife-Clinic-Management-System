@@ -23,6 +23,7 @@ import {
   TriangleAlert,
   UserRound,
   Vibrate,
+  Volume2,
 } from "lucide-react"
 import { useNavigate, useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
@@ -44,6 +45,11 @@ import {
 import { Skeleton } from "@/shared/ui/primitives/skeleton"
 import { Spinner } from "@/shared/ui/primitives/spinner"
 import { hapticsSupported, isHapticsEnabled, setHapticsEnabled } from "@/shared/lib/haptics"
+import {
+  isOnboardingSoundEnabled,
+  setOnboardingSoundEnabled,
+  subscribeOnboardingSound,
+} from "@/shared/lib/ui-sounds"
 import {
   PATIENT_DIRECTORY_COLUMNS,
   isDarkTheme,
@@ -100,7 +106,7 @@ import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
-import { resetOnboarding } from "@/features/onboarding"
+import { requestTourReplay } from "@/features/onboarding"
 import { safeErrorMessage } from "@/shared/lib/errors"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
@@ -471,6 +477,14 @@ export function ProfilePage() {
   }, [shortcutsOpen])
   const [resetOpen, setResetOpen] = React.useState(false)
   const [hapticsOn, setHapticsOn] = React.useState(isHapticsEnabled)
+  const [onboardingSoundsOn, setOnboardingSoundsOn] = React.useState(isOnboardingSoundEnabled)
+  React.useEffect(
+    () =>
+      subscribeOnboardingSound((enabled) => {
+        setOnboardingSoundsOn(enabled)
+      }),
+    [],
+  )
   const [pickerSeeds, setPickerSeeds] = React.useState<string[]>([])
   const [pickerSelected, setPickerSelected] = React.useState<string | null>(null)
   const [savingDicebear, setSavingDicebear] = React.useState(false)
@@ -700,16 +714,20 @@ export function ProfilePage() {
     notifySuccess("Preferences restored to defaults.")
   }
 
-  // Replay re-arms only the onboarding marker; workspace prefs are untouched.
+  // Replay re-arms the tour in-app: reset the v1 marker and write a
+  // replay-sourced tour-start flag (TourHost consumes it), then land
+  // on the user's landing path. Workspace prefs are untouched; the
+  // legacy replay session flag is no longer used.
   const handleReplayOnboarding = () => {
     if (!userId) return
-    try {
-      window.sessionStorage.setItem("dentallife:onboarding-replay", "1")
-    } catch {
-      // Storage unavailable: replay attribution falls back to first_run.
-    }
-    resetOnboarding(userId)
-    navigate("/welcome")
+    requestTourReplay(userId)
+    const target =
+      prefs.landingPage === "patients" && can("patients.view")
+        ? "/patients"
+        : prefs.landingPage === "calendar" && can("appointments.view")
+          ? "/calendar"
+          : "/today"
+    navigate(target)
   }
 
   const handleResetAppearance = () => {
@@ -1345,7 +1363,7 @@ export function ProfilePage() {
                   </div>
                 </div>
 
-                <div id="pref-display" className="scroll-mt-24">
+                <div id="pref-display" className="scroll-mt-24" data-onboarding-target="settings.appearance">
                   <SettingsGroup
                     title="Display & accessibility"
                     description="Density, text size and motion for this device."
@@ -1600,6 +1618,21 @@ export function ProfilePage() {
                     />
                   </SettingsRow>
                   <SettingsRow
+                    icon={Volume2}
+                    tint="slate"
+                    title="Onboarding sounds"
+                    description="Soft sounds while the DentalLife tour guides you. Off by default."
+                  >
+                    <SettingsSwitch
+                      label="Onboarding sounds"
+                      checked={onboardingSoundsOn}
+                      onCheckedChange={(value) => {
+                        setOnboardingSoundsOn(value)
+                        setOnboardingSoundEnabled(value)
+                      }}
+                    />
+                  </SettingsRow>
+                  <SettingsRow
                     icon={Keyboard}
                     tint="slate"
                     title="Keyboard shortcuts"
@@ -1733,6 +1766,7 @@ function SecurityDevicesPanel({
 
   return (
     <>
+      <div data-onboarding-target="settings.security">
       <SettingsGroup title="Sign-in methods" description="How you sign in to DentalLife.">
         <SettingsRow icon={KeyRound} tint="emerald" title="Email & password" description={profile.email}>
           <Badge variant="success">Active</Badge>
@@ -1769,6 +1803,7 @@ function SecurityDevicesPanel({
           </SettingsRow>
         )}
       </SettingsGroup>
+      </div>
 
       <SettingsGroup title="Email & password" description="Sensitive changes ask you to confirm first.">
         <SettingsRow icon={Mail} tint="blue" title="Email address" description={profile.email}>

@@ -1848,7 +1848,12 @@ export function CalendarPage() {
   useShellHeader({
     title: "Calendar",
     headerActions: (
-      <Button variant="primary" size="md" onClick={() => openCreate()}>
+      <Button
+        variant="primary"
+        size="md"
+        data-onboarding-target="calendar.create-appointment"
+        onClick={() => openCreate()}
+      >
         <Plus aria-hidden="true" />
         New appointment
       </Button>
@@ -2097,6 +2102,7 @@ export function CalendarPage() {
             }}
             variant="outline"
             aria-label="Calendar view"
+            data-onboarding-target="calendar.view-switcher"
             className="order-first flex-1 rounded-md border border-border bg-background sm:order-none sm:flex-none"
           >
             {(["day", "week", "month", "agenda"] as const).map((mode) => (

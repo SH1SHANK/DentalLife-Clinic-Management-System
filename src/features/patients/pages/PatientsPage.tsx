@@ -830,7 +830,7 @@ export function PatientsPage() {
   // The one directory search, rendered into the application header slot.
   // Inline JSX (not a component) so keystrokes never remount the input.
   const renderSearchInput = (variant: "header" | "mobile") => (
-    <div className="relative w-full">
+    <div className="relative w-full" data-onboarding-target="patients.search">
       <Search
         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
         aria-hidden="true"
@@ -880,7 +880,12 @@ export function PatientsPage() {
     () => ({
       title: "Patients",
       headerActions: (
-        <Button variant="primary" size="md" onClick={() => navigate("/patients/new")}>
+        <Button
+          variant="primary"
+          size="md"
+          data-onboarding-target="patients.create"
+          onClick={() => navigate("/patients/new")}
+        >
           <Plus aria-hidden="true" />
           <span>New Patient</span>
         </Button>

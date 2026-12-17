@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from "react"
-import { createBrowserRouter, Navigate, type RouteObject } from "react-router"
+import { lazy, Suspense, useEffect, type ReactNode } from "react"
+import { createBrowserRouter, Navigate, useNavigate, type RouteObject } from "react-router"
 import { useAuth, type Capability } from "@/features/auth"
 import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { ErrorBoundary, RouteErrorFallback } from "./ErrorBoundary"
@@ -24,10 +24,61 @@ const AppLayout = lazy(() =>
   import("./layout/AppLayout").then(({ AppLayout }) => ({ default: AppLayout }))
 )
 
-const OnboardingPage = lazy(() =>
-  import("@/features/onboarding").then(({ OnboardingPage }) => ({ default: OnboardingPage }))
-)
+/**
+ * `/welcome` is no longer a page: the interactive tour runs in-app
+ * over the real workspace (TourHost in the shell). Landing here arms
+ * the tour-start flag (replay when the legacy replay session flag is
+ * present, else first_run) and replaces to the user's landing path.
+ */
+const TOUR_START_STORAGE_KEY = "dentallife:tour-start"
+const ONBOARDING_REPLAY_STORAGE_KEY = "dentallife:onboarding-replay"
 
+function writeWelcomeTourStart(): void {
+  try {
+    // A fresh flag (e.g. a StrictMode double-effect) keeps its source.
+    const existing = window.sessionStorage.getItem(TOUR_START_STORAGE_KEY)
+    if (existing) {
+      try {
+        const parsed: unknown = JSON.parse(existing)
+        const at =
+          parsed && typeof parsed === "object"
+            ? (parsed as { at?: unknown }).at
+            : null
+        if (typeof at === "number" && Date.now() - at < 60_000) return
+      } catch {
+        // Malformed existing flag: overwrite below.
+      }
+    }
+    let source: "first_run" | "replay" = "first_run"
+    if (window.sessionStorage.getItem(ONBOARDING_REPLAY_STORAGE_KEY) !== null) {
+      source = "replay"
+      window.sessionStorage.removeItem(ONBOARDING_REPLAY_STORAGE_KEY)
+    }
+    window.sessionStorage.setItem(
+      TOUR_START_STORAGE_KEY,
+      JSON.stringify({ source, at: Date.now() }),
+    )
+  } catch {
+    // Storage unavailable: the tour simply does not auto-start.
+  }
+}
+
+function WelcomeTourStartRedirect() {
+  const navigate = useNavigate()
+  const { can } = useAuth()
+  const prefs = useWorkspacePreferences()
+  const target =
+    prefs.landingPage === "patients" && can("patients.view")
+      ? "/patients"
+      : prefs.landingPage === "calendar" && can("appointments.view")
+        ? "/calendar"
+        : "/today"
+  useEffect(() => {
+    writeWelcomeTourStart()
+    navigate(target, { replace: true })
+  }, [navigate, target])
+  return null
+}
 
 /** Post-sign-in landing: the user's workspace preference, capability-gated. */
 function LandingRedirect() {
@@ -69,10 +120,12 @@ const routes: RouteObject[] = [
       {
         element: <RequireAuthentication />,
         children: [
-          // First-run welcome tour: OUTSIDE the AppLayout shell, any
-          // ready (authenticated, active-member) user, no capability
-          // guard beyond RequireAuthentication itself.
-          { path: "/welcome", element: page(<OnboardingPage />, "Getting your welcome tour ready…") },
+          // Tour entry shim: OUTSIDE the AppLayout shell (the tour itself
+          // runs in the shell via TourHost), any ready (authenticated,
+          // active-member) user, no capability guard beyond
+          // RequireAuthentication itself. Arms the tour-start flag and
+          // replaces to the user's landing path.
+          { path: "/welcome", element: <WelcomeTourStartRedirect /> },
           {
             element: (
               <ErrorBoundary>

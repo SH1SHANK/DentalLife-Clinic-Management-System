@@ -23,13 +23,23 @@ export interface FoundationSyntheticCheckProps {
   source: "phase1-verification"
 }
 
-export type OnboardingChapterName =
-  | "welcome"
-  | "connected_day"
-  | "role"
-  | "personalize"
-  | "drag"
-  | "passkey"
+const ONBOARDING_CHAPTERS = [
+  "welcome",
+  "connected_day",
+  "role",
+  "personalize",
+  "drag",
+  "passkey",
+  "workspace",
+  "patients",
+  "calendar",
+  "practice",
+  "clinical",
+  "find",
+  "ready",
+] as const
+
+export type OnboardingChapterName = (typeof ONBOARDING_CHAPTERS)[number]
 
 export interface TelemetryEventMap {
   foundation_synthetic_check: FoundationSyntheticCheckProps
@@ -40,6 +50,15 @@ export interface TelemetryEventMap {
   }
   onboarding_skipped: { at_step: number }
   onboarding_completed: { landing: "today" | "patients" | "calendar" }
+  onboarding_chapter_entered: { chapter: OnboardingChapterName }
+  onboarding_guided_action_completed: {
+    chapter: OnboardingChapterName
+    action: "navigate" | "click" | "practice" | "palette" | "personalize" | "passkey"
+  }
+  onboarding_exited: {
+    chapter: OnboardingChapterName
+    reason: "skip" | "not_now" | "exit"
+  }
   first_workspace_action_completed: {
     action: "book" | "reschedule" | "visit" | "palette"
   }
@@ -163,25 +182,36 @@ const TELEMETRY_EVENT_SCHEMAS: Record<TelemetryEventName, TelemetryEventSchema> 
   onboarding_step_completed: {
     keys: ["step", "chapter"],
     enums: {
-      chapter: [
-        "welcome",
-        "connected_day",
-        "role",
-        "personalize",
-        "drag",
-        "passkey",
-      ],
+      chapter: ONBOARDING_CHAPTERS,
     },
-    numbers: { step: { min: 0, max: 5 } },
+    numbers: { step: { min: 0, max: 8 } },
   },
   onboarding_skipped: {
     keys: ["at_step"],
     enums: {},
-    numbers: { at_step: { min: 0, max: 6 } },
+    numbers: { at_step: { min: 0, max: 9 } },
   },
   onboarding_completed: {
     keys: ["landing"],
     enums: { landing: ["today", "patients", "calendar"] },
+  },
+  onboarding_chapter_entered: {
+    keys: ["chapter"],
+    enums: { chapter: ONBOARDING_CHAPTERS },
+  },
+  onboarding_guided_action_completed: {
+    keys: ["chapter", "action"],
+    enums: {
+      chapter: ONBOARDING_CHAPTERS,
+      action: ["navigate", "click", "practice", "palette", "personalize", "passkey"],
+    },
+  },
+  onboarding_exited: {
+    keys: ["chapter", "reason"],
+    enums: {
+      chapter: ONBOARDING_CHAPTERS,
+      reason: ["skip", "not_now", "exit"],
+    },
   },
   first_workspace_action_completed: {
     keys: ["action"],

@@ -1,7 +1,8 @@
 import * as React from "react"
-import { Navigate, useLocation } from "react-router"
+import { useLocation, useNavigate } from "react-router"
 import { useAuth } from "@/features/auth"
 import { getCriticalOperationState, useCriticalOperationState } from "@/shared/lib/critical-operations"
+import { getWorkspacePreferences } from "@/shared/lib/preferences"
 import {
   consumeOnboardingJustAccepted,
   peekOnboardingJustAccepted,
@@ -9,28 +10,45 @@ import {
   getOnboardingState,
   isAutoEligibleForOnboarding,
 } from "../api/onboarding-state.ts"
+import { isTourCompleted, requestTourStart } from "../engine/persistence.ts"
 import { ONBOARDING_LANDING_PATHS } from "../model/onboarding.ts"
 
 const LANDING_PATHS: ReadonlySet<string> = new Set(ONBOARDING_LANDING_PATHS)
+
+/**
+ * v2 tour completion check (done/skipped), keeping the legacy "done"
+ * marker as an OR inside the engine check. Fail-open to the legacy
+ * eligibility path if the check itself throws (storage errors).
+ */
+function safelyIsTourCompleted(userId: string): boolean {
+  try {
+    return isTourCompleted(userId)
+  } catch {
+    return false
+  }
+}
 
 /**
  * First-run tour gate, rendered by `RequireAuthentication` in its
  * `ready` branch only (blocked / recovery / signed_out / suspended
  * never reach it).
  *
- * Redirects an auto-eligible, not-done user to `/welcome` — but only
- * from exact landing surfaces, so deep links never redirect and
- * `/welcome` itself cannot loop. A browser back/forward (popstate)
- * arrival at a landing surface latches suppression for this mount so
- * Back from /welcome is not instantly re-trapped. Evaluation is
- * deferred while any
- * critical operation is active in this tab, and skipped for the whole
- * sign-in episode (`skipThisMount`, latched by the guard) when a
- * post-sign-in return-to navigation was pending, so the tour never
- * fights that navigation.
+ * Starts the interactive tour for an auto-eligible, not-done user —
+ * but only from exact landing surfaces, so deep links never trigger
+ * it. Starting means writing the tour-start flag (TourHost, mounted
+ * in the shell, consumes it and runs over the real workspace) and
+ * replacing to the user's capability-aware landing path — the user
+ * never leaves the app for `/welcome`. A browser back/forward
+ * (popstate) arrival at a landing surface latches suppression for
+ * this mount so Back is not instantly re-trapped. Evaluation is
+ * deferred while any critical operation is active in this tab, and
+ * skipped for the whole sign-in episode (`skipThisMount`, latched by
+ * the guard) when a post-sign-in return-to navigation was pending,
+ * so the tour never fights that navigation.
  */
 export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: boolean }) {
-  const { userId } = useAuth()
+  const { userId, can } = useAuth()
+  const navigate = useNavigate()
   const { pathname } = useLocation()
   const criticalOps = useCriticalOperationState()
   const isLandingSurface = LANDING_PATHS.has(pathname)
@@ -89,10 +107,15 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
       // (StrictMode double-effect in development, unmount) cannot
       // eat it before the surviving run reads it.
       const justAccepted = peekOnboardingJustAccepted(userId)
+      // v2 completion (done/skipped) suppresses auto-start exactly
+      // like the legacy marker; isTourCompleted already ORs the
+      // legacy check in. Read before the fetch so a completed user
+      // also skips it below.
+      const tourCompleted = safelyIsTourCompleted(userId)
       // M1: a `done` marker can never be eligible again — skip the
       // joined_at fetch entirely (the flag above is still consumed).
       const joinedAt =
-        justAccepted || state?.status === "done"
+        justAccepted || state?.status === "done" || tourCompleted
           ? null
           : await getJoinedAt(userId).catch(() => null)
       if (cancelled || popstateLatchedRef.current) return
@@ -100,7 +123,9 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
       // consume the flag (fires at most once, also when `done`).
       evaluatedForRef.current = userId
       if (justAccepted) consumeOnboardingJustAccepted(userId)
-      const eligible = isAutoEligibleForOnboarding({ state, justAccepted, joinedAt })
+      const eligible =
+        !tourCompleted &&
+        isAutoEligibleForOnboarding({ state, justAccepted, joinedAt })
       setDecision(eligible ? "redirect" : "none")
     })()
     return () => {
@@ -108,9 +133,23 @@ export function OnboardingGate({ skipThisMount = false }: { skipThisMount?: bool
     }
   }, [userId, skipLatched, popstateLatched, isLandingSurface, criticalOps.localCount])
 
-  if (decision !== "redirect" || !isLandingSurface || skipLatched || popstateLatched) return null
-  // Re-read synchronously: a tour completed since the decision (Skip on
-  // /welcome writes `done` before navigating back) must not bounce.
-  if (userId && getOnboardingState(userId)?.status === "done") return null
-  return <Navigate to="/welcome" replace />
+  // Apply the decision: signal TourHost via the tour-start flag and
+  // replace to the user's landing path (capability-aware, mirroring
+  // the router's LandingRedirect). Re-read synchronously first: a
+  // tour completed since the decision must not bounce or re-signal.
+  React.useEffect(() => {
+    if (decision !== "redirect" || !userId || !isLandingSurface || skipLatched || popstateLatched) return
+    if (getOnboardingState(userId)?.status === "done" || safelyIsTourCompleted(userId)) return
+    requestTourStart("first_run")
+    const prefs = getWorkspacePreferences()
+    const target =
+      prefs.landingPage === "patients" && can("patients.view")
+        ? "/patients"
+        : prefs.landingPage === "calendar" && can("appointments.view")
+          ? "/calendar"
+          : "/today"
+    navigate(target, { replace: true })
+  }, [decision, userId, isLandingSurface, skipLatched, popstateLatched, navigate, can])
+
+  return null
 }

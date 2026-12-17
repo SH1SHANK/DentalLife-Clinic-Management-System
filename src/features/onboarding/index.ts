@@ -1,4 +1,3 @@
-export { OnboardingPage } from "./pages/OnboardingPage.tsx"
 export { OnboardingGate } from "./components/OnboardingGate.tsx"
 export {
   ONBOARDING_CUTOFF,
@@ -10,6 +9,8 @@ export {
   isAutoEligibleForOnboarding,
   markOnboardingJustAccepted,
   onboardingStorageKey,
+  requestTourReplay,
+  requestTourReplay as startTourReplay,
   resetOnboarding,
   sanitizeOnboardingState,
   setOnboardingState,
@@ -24,3 +25,13 @@ export {
   fireFirstWorkspaceAction,
   type FirstWorkspaceAction,
 } from "./api/first-workspace-action.ts"
+export { TourHost } from "./engine/TourHost.tsx"
+export {
+  TOUR_START_FLAG_KEY,
+  isTourCompleted,
+} from "./engine/persistence.ts"
+export type {
+  ChapterDef,
+  TourPhase,
+} from "./engine/types.ts"
+export { TOUR_CHAPTERS, resolveTourChapters, WelcomeStep } from "./engine/chapters.tsx"

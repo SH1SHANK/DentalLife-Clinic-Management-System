@@ -47,7 +47,7 @@ export function MenuContent({
 }
 
 const menuItemClassName =
-  "relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-md px-2.5 text-xs leading-none text-(--shell-text-muted) outline-none transition-[color,scale] duration-150 ease-[cubic-bezier(0.25,1,0.5,1)] active:scale-[0.97] active:duration-75 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:text-(--shell-foreground) [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+  "relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-md px-2.5 text-[13px] font-medium leading-none text-(--shell-foreground) outline-none transition-[color,scale] duration-150 ease-[cubic-bezier(0.25,1,0.5,1)] active:scale-[0.97] active:duration-75 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-(--shell-menu-highlight) [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-muted data-[highlighted]:[&_svg]:text-(--shell-foreground)"
 
 function useHighlightOnFocus(
   onFocus?: (event: FocusEvent<HTMLDivElement>) => void,

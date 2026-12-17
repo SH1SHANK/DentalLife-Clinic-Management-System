@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
+  Clock3,
   Ellipsis,
   Eye,
   Flag,
@@ -386,16 +387,18 @@ export function AppointmentOverflowMenu({
   nowMs,
   onRequestCancel,
   triggerClassName,
+  onOpenChange,
 }: {
   appointment: CalendarAppointment
   caps: AppointmentActionCaps
   nowMs?: number
   onRequestCancel: () => void
   triggerClassName?: string
+  onOpenChange?: (open: boolean) => void
 }) {
   const label = `More actions for ${appointment.patient_name}`
   return (
-    <Menu>
+    <Menu onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
         <button
           type="button"
@@ -462,6 +465,7 @@ export function AppointmentHoverCard({
   placement?: "above" | "below"
 }) {
   const resolvedNow = nowMs ?? currentEpochMs()
+  const [menuOpen, setMenuOpen] = React.useState(false)
   const status = getStatusMeta(appointment.status)
   const { startMinutes, endMinutes } = appointmentRangeMinutes(appointment)
   const duration = formatDragDuration(endMinutes - startMinutes)
@@ -493,16 +497,21 @@ export function AppointmentHoverCard({
 
   return (
     <div
+      style={{ visibility: menuOpen ? "hidden" : undefined }}
       className={cn(
-        "pointer-events-none absolute left-0 z-30 w-56 max-w-[calc(100vw-2rem)] invisible opacity-0 transition-[opacity,visibility] duration-150 ease-[var(--ease-out)] group-hover:visible group-hover:opacity-100 group-hover:delay-300 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:delay-0 motion-reduce:transition-none",
+        "pointer-events-none absolute left-0 z-30 w-56 max-w-[calc(100vw-2rem)] invisible translate-y-1 scale-[0.98] opacity-0 transition-[opacity,visibility,transform] duration-200 ease-[var(--ease-out)] group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:delay-300 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-focus-within:delay-0 motion-reduce:transition-none",
+        menuOpen && "opacity-0",
         placement === "below" ? "top-full" : "bottom-full",
         alignEnd && "right-0 left-auto",
       )}
     >
       {placement === "below" && bridge}
-      <div className="rounded-lg border border-border bg-surface p-3 shadow-elev-3">
-        <p className="truncate text-sm font-semibold">{appointment.patient_name}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
+      <div className="rounded-2xl border border-border bg-surface p-3.5 shadow-elev-3">
+        <p className="truncate text-[15px] leading-snug font-semibold text-foreground">
+          {appointment.patient_name}
+        </p>
+        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
+          <Clock3 aria-hidden="true" className="size-3.5 shrink-0" />
           <span>
             {appointment.timeLabel}–{appointment.endLabel}
           </span>
@@ -543,7 +552,7 @@ export function AppointmentHoverCard({
                 asChild
                 variant="primary"
                 size="sm"
-                className="pointer-events-auto min-w-0 whitespace-normal"
+                className="pointer-events-auto min-h-9 min-w-0 whitespace-normal rounded-full px-4"
               >
                 <Link
                   to={primary.href}
@@ -559,7 +568,7 @@ export function AppointmentHoverCard({
                 type="button"
                 variant="primary"
                 size="sm"
-                className="pointer-events-auto min-w-0 whitespace-normal"
+                className="pointer-events-auto min-h-9 min-w-0 whitespace-normal rounded-full px-4"
                 disabled={primary.disabled}
                 onPointerDown={stopPointerDown}
                 onClick={(event) => {
@@ -579,7 +588,7 @@ export function AppointmentHoverCard({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="pointer-events-auto ml-auto"
+              className="pointer-events-auto ml-auto rounded-full"
               disabled={editAction.disabled}
               onPointerDown={stopPointerDown}
               onClick={(event) => {
@@ -597,7 +606,7 @@ export function AppointmentHoverCard({
               asChild
               variant="ghost"
               size="icon-sm"
-              className={cn("pointer-events-auto", !editAction && "ml-auto")}
+              className={cn("pointer-events-auto rounded-full", !editAction && "ml-auto")}
             >
               <Link
                 to={patientAction.href}
@@ -614,8 +623,9 @@ export function AppointmentHoverCard({
             caps={caps}
             nowMs={resolvedNow}
             onRequestCancel={onRequestCancel}
+            onOpenChange={setMenuOpen}
             triggerClassName={cn(
-              "pointer-events-auto size-8 shrink-0 pointer-coarse:size-11",
+              "pointer-events-auto size-8 shrink-0 rounded-full pointer-coarse:size-11",
               !editAction && !patientAction && !primary && "ml-auto",
               !editAction && !patientAction && primary && "ml-auto",
             )}

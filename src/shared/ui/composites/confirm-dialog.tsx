@@ -104,7 +104,7 @@ export function ConfirmDialog({
               }
             }}
             className={cn(
-              "app-shell-layer pointer-events-auto flex w-full max-w-sm flex-col gap-5 rounded-lg border border-(--shell-border) bg-card p-5 text-foreground shadow-(--shadow-elev-5) outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)] max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom-4",
+              "app-shell-layer pointer-events-auto flex w-full max-w-md flex-col gap-5 rounded-2xl border border-(--shell-border) bg-card p-5 text-foreground shadow-(--shadow-elev-5) outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-[var(--motion-dialog)] ease-[var(--ease-out)] data-[state=closed]:duration-[var(--motion-dialog-exit)] data-[state=closed]:ease-[var(--ease-exit)] max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom-4",
               isDark && "dark",
             )}
           >
@@ -123,9 +123,15 @@ export function ConfirmDialog({
               )}
             </div>
             {children}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <AlertDialogPrimitive.Cancel asChild>
-                <Button ref={cancelButtonRef} variant="secondary" size="md" className="h-9 px-3" disabled={pending}>
+                <Button
+                  ref={cancelButtonRef}
+                  variant="secondary"
+                  size="md"
+                  className="h-auto min-h-10 flex-1 px-4 whitespace-normal leading-snug sm:flex-none"
+                  disabled={pending}
+                >
                   {cancelLabel}
                 </Button>
               </AlertDialogPrimitive.Cancel>
@@ -134,7 +140,7 @@ export function ConfirmDialog({
                   ref={confirmButtonRef}
                   variant={tone === "danger" ? "danger" : "primary"}
                   size="md"
-                  className="h-9 px-4"
+                  className="h-auto min-h-10 flex-1 px-4 whitespace-normal leading-snug sm:flex-none"
                   disabled={confirmDisabled || pending}
                   loading={pending}
                   onClick={handleConfirm}

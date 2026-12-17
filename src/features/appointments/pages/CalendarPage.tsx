@@ -16,6 +16,7 @@ import {
 } from "@/shared/lib/date"
 import { currentDate, currentEpochMs } from "@/shared/lib/date"
 import {
+  ArrowRight,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -2555,9 +2556,27 @@ export function CalendarPage() {
         }}
         title="Reschedule and notify patient?"
         description={
-          pendingDragConfirm
-            ? `${pendingDragConfirm.appointment.patient_name} will receive an updated invitation. ${format(localDate(pendingDragConfirm.appointment.date), "EEE, MMM d")} ${pendingDragConfirm.appointment.timeLabel}–${pendingDragConfirm.appointment.endLabel} → ${format(localDate(pendingDragConfirm.date), "EEE, MMM d")} ${formatTime12h(pendingDragConfirm.startTime24)}–${formatTime12h(pendingDragConfirm.endTime24)}.`
-            : undefined
+          pendingDragConfirm ? (
+            <span className="block">
+              <span className="block">
+                {pendingDragConfirm.appointment.patient_name} will receive an updated
+                invitation.
+              </span>
+              <span className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] tabular-nums">
+                <span className="text-text-muted line-through decoration-destructive/50">
+                  {format(localDate(pendingDragConfirm.appointment.date), "EEE, MMM d")} ·{" "}
+                  {pendingDragConfirm.appointment.timeLabel}–
+                  {pendingDragConfirm.appointment.endLabel}
+                </span>
+                <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                <span className="font-semibold text-foreground">
+                  {format(localDate(pendingDragConfirm.date), "EEE, MMM d")} ·{" "}
+                  {formatTime12h(pendingDragConfirm.startTime24)}–
+                  {formatTime12h(pendingDragConfirm.endTime24)}
+                </span>
+              </span>
+            </span>
+          ) : undefined
         }
         confirmLabel="Reschedule and send updated invitation"
         cancelLabel="Keep original time"

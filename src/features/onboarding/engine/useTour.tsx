@@ -212,6 +212,9 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
   const tokenRef = React.useRef(0)
   const advancingRef = React.useRef(false)
   const startedEmittedRef = React.useRef(false)
+  // A Start click that lands before the eligibility snapshot resolves
+  // (passkey listing is async) is queued, not dropped.
+  const beginQueuedRef = React.useRef(false)
   const startIndexRef = React.useRef(0)
   const revealPathRef = React.useRef<string | null>(null)
   const targetRef = React.useRef<HTMLElement | null>(null)
@@ -464,6 +467,7 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
   // --- exits / finish ---------------------------------------------------
   const tearDown = () => {
     tokenRef.current += 1
+    beginQueuedRef.current = false
     cleanupStepListeners()
     advancingRef.current = false
     setTarget(null)
@@ -618,6 +622,12 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
         chapterId: chapters[startIndex]?.id ?? null,
         completed: seed,
       })
+      if (beginQueuedRef.current) {
+        beginQueuedRef.current = false
+        if (phaseRef.current === "welcome") {
+          void enterRef.current(startIndexRef.current, "forward")
+        }
+      }
     })()
   }
   const startRef = React.useRef(start)
@@ -625,7 +635,10 @@ export function TourProvider({ chapters: chaptersProp, children }: TourProviderP
 
   const begin = () => {
     if (phaseRef.current !== "welcome") return
-    if (snapshotRef.current.length === 0) return
+    if (snapshotRef.current.length === 0) {
+      beginQueuedRef.current = true
+      return
+    }
     void enterRef.current(startIndexRef.current, "forward")
   }
 

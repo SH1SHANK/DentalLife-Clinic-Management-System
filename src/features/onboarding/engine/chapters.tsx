@@ -38,7 +38,10 @@ function PracticeBody({ advance }: { advance: () => void }) {
       <p className="inline-flex self-start items-center rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary-hover ring-1 ring-primary/25 ring-inset">
         Practice — nothing here is saved
       </p>
-      <AppointmentDragDemo />
+      {/* The demo's own slide-era heading duplicates the coachmark title. */}
+      <div className="[&_[data-onboarding-heading]]:sr-only">
+        <AppointmentDragDemo />
+      </div>
       <div className="flex justify-end">
         <Button
           type="button"
@@ -166,6 +169,7 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
     id: "workspace",
     title: "Your workspace",
     body: "This is your day, at a glance. Appointments and quick actions live here whenever you need them.",
+    route: "/today",
     targetId: "dashboard.overview",
     actionKind: "info",
   },
@@ -193,6 +197,7 @@ export const TOUR_CHAPTERS: ChapterDef[] = [
     body: "This practice calendar can’t touch real appointments. Drag the sample appointment to feel how rescheduling works.",
     route: "/calendar",
     actionKind: "practice",
+    wide: true,
     renderBody: ({ advance }) => <PracticeBody advance={advance} />,
   },
   {

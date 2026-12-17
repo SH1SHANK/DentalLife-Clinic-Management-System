@@ -147,6 +147,8 @@ export interface CoachmarkProps {
   reduced?: boolean
   /** Reports the placed card rect (for the arrow guide endpoint). */
   onPlace?: (rect: TargetRect | null) => void
+  /** Wider card (560px) for rich practice bodies; default 340px. */
+  wide?: boolean
   children?: React.ReactNode
 }
 
@@ -169,6 +171,7 @@ export function Coachmark({
   autoFocusCard = false,
   reduced = false,
   onPlace,
+  wide = false,
   children,
 }: CoachmarkProps) {
   const cardRef = React.useRef<HTMLDivElement | null>(null)
@@ -259,7 +262,7 @@ export function Coachmark({
       aria-label={title}
       aria-labelledby={headingId}
       tabIndex={-1}
-      className="fixed z-[45] max-h-[calc(100dvh-1rem)] w-[min(340px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-border-subtle bg-surface p-5 shadow-elev-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className={`fixed z-[45] max-h-[calc(100dvh-1rem)] ${wide ? "w-[min(560px,calc(100vw-2rem))]" : "w-[min(340px,calc(100vw-2rem))]"} overflow-y-auto rounded-xl border border-border-subtle bg-surface p-5 shadow-elev-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
       style={
         placed
           ? { left: placed.x, top: placed.y, transformOrigin: placed.origin }

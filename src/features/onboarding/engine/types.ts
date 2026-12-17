@@ -67,6 +67,11 @@ export interface ChapterDef {
   /** Preferred coachmark placement relative to the target. */
   placement?: CoachmarkPlacement
   /**
+   * Wider coachmark (default 340px → 560px) for rich bodies that
+   * need room, e.g. the practice drag demo's time grid.
+   */
+  wide?: boolean
+  /**
    * Rich body (practice / personalize / passkey / ready). Rendered
    * inside the coachmark; receives the tour API above.
    */

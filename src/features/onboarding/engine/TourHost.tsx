@@ -225,6 +225,7 @@ function TourHostView() {
         onExit={() => tour.exitResume()}
         soundToggle={<SoundToggle />}
         autoFocusCard={chapter.actionKind !== "navigate"}
+        wide={chapter.wide}
         reduced={reduced}
         onPlace={tour.setCoachmarkRect}
       >

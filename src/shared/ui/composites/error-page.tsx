@@ -1,7 +1,11 @@
 import * as React from "react"
 import { LifeBuoy } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
-import { AnimatedErrorIcon } from "@/shared/ui/composites/animated-error-icons"
+import {
+  AnimatedErrorIcon,
+  AnimatedIconImage,
+  ERROR_ICON_ASSETS,
+} from "@/shared/ui/composites/animated-error-icons"
 import { CopyFeedbackButton } from "@/shared/ui/composites/copy-feedback-button"
 import {
   buildDiagnosticReport,
@@ -211,12 +215,16 @@ export function ErrorPage({
           <span
             aria-hidden="true"
             className={cn(
-              "absolute inset-2.5 flex items-center justify-center rounded-full shadow-sm ring-1",
-              theme.soft,
-              theme.ring,
+              "absolute inset-2.5 flex items-center justify-center overflow-hidden rounded-[27%] bg-white shadow-sm ring-1 ring-border",
             )}
           >
-            <AnimatedErrorIcon kind={classified.kind} className={cn("size-[72px]", theme.text)} />
+            <AnimatedIconImage
+              name={ERROR_ICON_ASSETS[classified.kind]}
+              className="size-full object-cover"
+              fallback={
+                <AnimatedErrorIcon kind={classified.kind} className={cn("size-[72px]", theme.text)} />
+              }
+            />
           </span>
         </div>
 

@@ -38,5 +38,7 @@ from the URL immediately.
   back in the app when the flag lifts and the page reloads.
 - Motion is CSS-only (`.err-*` loops in
   `src/shared/styles/index.css`), gated to
-  `prefers-reduced-motion: no-preference`; the scene is static for
-  reduced-motion users.
+  `prefers-reduced-motion: no-preference`; the animated icons
+  (Flaticon WebPs in `public/animated-icons/`, see its
+  `CREDITS.md`) swap to `-static` twins for reduced-motion users,
+  with hand-drawn SVG scenes as load-error fallbacks.

@@ -1,6 +1,9 @@
 import { Clock3, Plus, RefreshCw, ShieldCheck, Sparkles, Wrench } from "lucide-react"
 import { Button } from "@/shared/ui/primitives/button"
-import { AnimatedGear } from "@/shared/ui/composites/animated-error-icons"
+import {
+  AnimatedGear,
+  AnimatedIconImage,
+} from "@/shared/ui/composites/animated-error-icons"
 import { maintenanceMessage } from "./maintenance"
 import { cn } from "@/shared/lib/utils"
 
@@ -14,11 +17,11 @@ function enterDelay(ms: number): React.CSSProperties {
 /**
  * Developer-triggered maintenance holding page (see ./maintenance.ts
  * for the switch: build-time `VITE_MAINTENANCE_MODE` plus per-device
- * preview/bypass overrides). Original animated SVG scene — gear,
- * rocking wrench, floating clinical plus marks — in brand tokens.
- * All loops are CSS `.err-*` classes gated to no-preference motion,
- * so reduced-motion visitors see the static scene. Nothing here
- * reads app state; it renders signed-out and self-contained.
+ * preview/bypass overrides). Hero is the Flaticon animated icon
+ * (`public/animated-icons/maintenance.webp`, static twin under
+ * reduced motion, SVG gear fallback) over drifting brand blobs
+ * with a rocking wrench badge. Nothing here reads app state; it
+ * renders signed-out and self-contained.
  */
 export function MaintenancePage() {
   const message = maintenanceMessage()
@@ -57,7 +60,16 @@ export function MaintenancePage() {
               aria-hidden="true"
               className="err-drift absolute inset-0 rounded-[42%_58%_55%_45%/48%_44%_56%_52%] border border-border-subtle/60 bg-gradient-to-br from-primary-soft via-cat-violet-soft to-warning-soft"
             />
-            <AnimatedGear className="absolute top-1/2 left-1/2 size-44 -translate-x-1/2 -translate-y-1/2 text-primary drop-shadow-sm sm:size-52" />
+            <span
+              aria-hidden="true"
+              className="absolute top-1/2 left-1/2 size-48 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[2rem] bg-white shadow-elev-4 ring-1 ring-border sm:size-56"
+            >
+              <AnimatedIconImage
+                name="maintenance"
+                className="size-full object-cover"
+                fallback={<AnimatedGear className="size-full p-8 text-primary" />}
+              />
+            </span>
             <span
               aria-hidden="true"
               className="err-rock absolute right-3 bottom-7 flex size-16 items-center justify-center rounded-full bg-warning-soft text-warning-text shadow-elev-3 ring-1 ring-warning/30 sm:right-8"
@@ -167,7 +179,15 @@ export function MaintenancePage() {
       </main>
 
       <footer className="relative px-5 pb-5 text-center text-xs text-text-muted sm:px-8">
-        Thank you for your patience — DentalLife Clinic
+        Thank you for your patience — DentalLife Clinic · Animated icons by{" "}
+        <a
+          href="https://www.flaticon.com"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium underline-offset-2 hover:underline"
+        >
+          Flaticon
+        </a>
       </footer>
     </div>
   )

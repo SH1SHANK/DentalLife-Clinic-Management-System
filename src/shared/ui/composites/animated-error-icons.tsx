@@ -1,5 +1,71 @@
+import * as React from "react"
 import type { ErrorKind } from "@/shared/lib/error-kind"
+import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { cn } from "@/shared/lib/utils"
+
+/** Flaticon animated-icon asset base name per error kind (public/animated-icons/). */
+export const ERROR_ICON_ASSETS: Record<ErrorKind, string> = {
+  invalid_request: "error",
+  unauthorized: "session",
+  forbidden: "locked",
+  not_found: "not-found",
+  conflict: "error",
+  rate_limited: "timer",
+  server: "server",
+  unavailable: "network",
+  network: "network",
+  offline: "offline",
+  session_expired: "session",
+  failed_import: "error",
+  render: "error",
+}
+
+function useIconReducedMotion(): boolean {
+  const prefs = useWorkspacePreferences()
+  const [osReduced, setOsReduced] = React.useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  )
+  React.useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const onChange = () => setOsReduced(mq.matches)
+    mq.addEventListener("change", onChange)
+    return () => mq.removeEventListener("change", onChange)
+  }, [])
+  return prefs.motion === "reduced" || (prefs.motion === "system" && osReduced)
+}
+
+/**
+ * Flaticon animated WebP (`public/animated-icons/<name>.webp`) with
+ * its `-static` twin under reduced motion. `fallback` renders when
+ * the asset fails to load (callers pass the SVG scene). Decorative:
+ * `alt=""` always — the adjacent heading carries the meaning.
+ */
+export function AnimatedIconImage({
+  name,
+  className,
+  fallback,
+}: {
+  name: string
+  className?: string
+  fallback?: React.ReactNode
+}) {
+  const reduced = useIconReducedMotion()
+  const [failed, setFailed] = React.useState(false)
+  if (failed && fallback) return <>{fallback}</>
+  return (
+    <img
+      src={`/animated-icons/${name}${reduced ? "-static" : ""}.webp`}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      decoding="async"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  )
+}
 
 /**
  * Original animated SVG scenes for the error family (64×64, stroke

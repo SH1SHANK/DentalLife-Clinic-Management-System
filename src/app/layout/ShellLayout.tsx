@@ -46,6 +46,7 @@ import { loadTeamDirectory, teamKeys, teamPolicy } from "@/features/team"
 import { useQuery } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { Button } from "@/shared/ui/primitives/button"
+import { Kbd } from "@/shared/ui/primitives/kbd"
 import { motion } from "motion/react"
 import { springs } from "@/shared/lib/motion"
 import { ConnectivityBanner } from "../ConnectivityBanner"
@@ -216,9 +217,9 @@ function QuickActionItem({
       </span>
       {label}
       {shortcut && (
-        <kbd className="ml-auto rounded border border-border bg-surface-low px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted">
+        <Kbd className="ml-auto border border-border-subtle bg-surface text-[11px] shadow-[0_1px_0_0_var(--color-border-subtle)]">
           {shortcut}
-        </kbd>
+        </Kbd>
       )}
     </MenuItem>
   )
@@ -438,7 +439,7 @@ function SidebarAccountFooter({
           )}
           {!collapsed && (
             <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 leading-tight">
-              <span className="max-w-full truncate text-sm font-medium leading-tight text-(--shell-foreground)">
+              <span className="max-w-full truncate text-sm font-semibold leading-tight tracking-[-0.005em] text-(--shell-foreground)">
                 {displayName}
               </span>
               <span className="max-w-full truncate text-xs text-(--shell-text-muted)">{roleLabel}</span>
@@ -793,9 +794,9 @@ export function ShellLayout({
               <img
                 src="/brand-assets/logo-no-bg.webp"
                 alt="DentalLife"
-                width={32}
-                height={32}
-                className="size-8 shrink-0 rounded-md object-contain"
+                width={36}
+                height={36}
+                className="size-9 shrink-0 rounded-[10px] object-contain"
               />
             ),
           }}
@@ -837,15 +838,20 @@ export function ShellLayout({
               onClick={openPatientSearch}
               data-onboarding-target="workspace.command-palette"
               aria-label="Search patients, appointments, or commands"
-              className="flex h-9 w-full max-w-[620px] items-center gap-2.5 rounded-lg border border-border bg-surface-low/60 px-3.5 text-left text-sm text-text-muted transition-colors hover:border-border-strong hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-keyshortcuts="Meta+K Control+K"
+              className="group flex h-10 w-full max-w-[620px] items-center gap-2.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-left shadow-elev-1 transition-[border-color,background-color,box-shadow,transform] duration-[var(--motion-hover)] ease-[var(--ease-out)] hover:border-border-strong hover:shadow-elev-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.995] motion-reduce:active:scale-100"
             >
-              <Search className="size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">
+              <Search
+                className="size-[18px] shrink-0 text-text-muted transition-colors duration-150 group-hover:text-primary-hover"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1 truncate text-sm text-text-muted">
                 Search patients, appointments, or commands…
               </span>
-              <kbd className="hidden shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted sm:inline-block">
+              <Kbd className="hidden shrink-0 border border-border-subtle bg-surface text-[11px] shadow-[0_1px_0_0_var(--color-border-subtle),0_1px_2px_rgb(17_24_39/0.06)] sm:inline-flex">
                 {shortcutLabel}
-              </kbd>
+              </Kbd>
             </button>
           )}
           onHeaderSearch={headerConfig.headerSearch ? undefined : openPatientSearch}
@@ -1149,7 +1155,7 @@ function MobileBottomNav({
 
   const itemClass = (active: boolean) =>
     cn(
-      "flex h-16 flex-col items-center justify-center gap-1 px-1 text-[11px] leading-3 font-medium outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
+      "flex h-16 flex-col items-center justify-center gap-1 px-1 text-xs leading-4 font-medium tracking-[0.01em] outline-none transition-[color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] active:scale-[0.97] active:duration-[var(--motion-ack)] motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--shell-ring)",
       active
         ? "text-(--shell-accent)"
         : "text-(--shell-text-muted) hover:text-(--shell-foreground)",

@@ -2004,10 +2004,10 @@ export function CalendarPage() {
 
         <div className="flex basis-full flex-wrap items-center gap-2 sm:ml-auto sm:basis-auto">
           {searchOpen ? (
-            <div className="relative w-56">
+            <div className="group relative w-56">
               <ListFilter
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+                className="pointer-events-none absolute left-3 top-1/2 size-[17px] -translate-y-1/2 text-text-muted transition-colors duration-150 group-focus-within:text-primary-hover"
               />
               <Input
                 autoFocus
@@ -2021,7 +2021,7 @@ export function CalendarPage() {
                 }}
                 placeholder="Search this period…"
                 aria-label="Search appointments in this period by patient, OP number, reason or status"
-                className="h-9 pl-9 pr-8"
+                className="h-9 rounded-lg bg-surface pl-9 pr-8 shadow-elev-1"
               />
               {search && (
                 <span className="absolute -bottom-5 left-1 text-[11px] whitespace-nowrap text-text-muted tabular-nums" aria-live="polite">

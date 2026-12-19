@@ -209,10 +209,11 @@ export function TeamDirectory({
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-4 py-3">
-        <div className="relative w-full max-w-xs flex-1">
+        <div className="group relative w-full max-w-xs flex-1">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
+            strokeWidth={2.2}
+            className="pointer-events-none absolute top-1/2 left-3 size-[17px] -translate-y-1/2 text-text-muted transition-colors duration-150 group-focus-within:text-primary-hover"
           />
           <Input
             type="search"
@@ -220,7 +221,7 @@ export function TeamDirectory({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name or email…"
             aria-label="Search team members by name, email or designation"
-            className="h-9 pl-9"
+            className="h-9 rounded-lg bg-surface pl-9 shadow-elev-1"
           />
         </div>
         <Button

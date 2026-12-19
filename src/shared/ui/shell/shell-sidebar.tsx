@@ -102,11 +102,11 @@ export const SidebarContent = memo(function SidebarContent({
                 collapsed && "sr-only",
               )}
             >
-              <span className="block truncate font-heading text-[15px] font-semibold leading-tight text-foreground">
+              <span className="block truncate font-heading text-[15px] font-semibold leading-tight tracking-[-0.01em] text-foreground">
                 {brand.name}
               </span>
               {brand.description && (
-                <span className="block truncate text-xs leading-tight text-text-muted">
+                <span className="block truncate text-[11px] font-medium leading-tight tracking-[0.02em] text-text-muted">
                   {brand.description}
                 </span>
               )}
@@ -229,7 +229,7 @@ function NavSection({
       {title && (
         <span
           id={titleId}
-          className="block px-0.5 py-1.5 text-[11px] font-semibold leading-none text-(--shell-text-muted)"
+          className="block px-1 py-1.5 text-[11px] font-semibold uppercase leading-none tracking-[0.1em] text-(--shell-text-muted)"
         >
           <span className={collapsed ? "sr-only" : undefined}>{title}</span>
         </span>
@@ -284,7 +284,7 @@ function NavItem({
       if (event.pointerType !== "touch") highlight?.show(event.currentTarget)
     },
     className: cn(
-      "group relative flex h-10 w-full cursor-pointer select-none items-center gap-2.5 rounded-md px-3 text-sm font-medium leading-none outline-none",
+      "group relative flex h-10 w-full cursor-pointer select-none items-center gap-3 rounded-md px-3 text-sm font-medium leading-none tracking-[-0.005em] outline-none",
       "transition-[color,background-color] duration-150 hover:bg-(--shell-hover) hover:text-(--shell-foreground) active:scale-[0.98] active:duration-100 focus-visible:ring-2 focus-visible:ring-ring",
       collapsed && "mx-auto w-10 justify-center px-0",
       isActive ? "font-semibold text-(--shell-accent)" : "text-(--shell-text-muted)",
@@ -309,8 +309,9 @@ function NavItem({
       {Icon ? (
         <Icon
           aria-hidden
+          strokeWidth={isActive ? 2.3 : 1.9}
           className={cn(
-            "relative size-[18px] shrink-0 transition-colors",
+            "relative size-[18px] shrink-0 transition-[color,transform] duration-150 ease-[var(--ease-out)] motion-safe:group-hover:scale-105 motion-reduce:group-hover:scale-100",
             isActive
               ? "text-(--shell-accent)"
               : "text-(--shell-text-muted) group-hover:text-(--shell-foreground)",

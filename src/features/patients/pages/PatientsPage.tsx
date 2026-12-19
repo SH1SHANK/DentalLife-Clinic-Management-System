@@ -830,9 +830,10 @@ export function PatientsPage() {
   // The one directory search, rendered into the application header slot.
   // Inline JSX (not a component) so keystrokes never remount the input.
   const renderSearchInput = (variant: "header" | "mobile") => (
-    <div className="relative w-full" data-onboarding-target="patients.search">
+    <div className="group relative w-full" data-onboarding-target="patients.search">
       <Search
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted"
+        className="pointer-events-none absolute top-1/2 left-3 size-[17px] -translate-y-1/2 text-text-muted transition-colors duration-150 group-focus-within:text-primary-hover"
+        strokeWidth={2.2}
         aria-hidden="true"
       />
       <Input
@@ -851,7 +852,7 @@ export function PatientsPage() {
         }}
         placeholder="Search name, OP or phone…"
         aria-label="Search patients by name, OP number or phone"
-        className="h-9 pr-9 pl-9"
+        className="h-9 rounded-lg bg-surface pl-9 pr-9 shadow-elev-1"
       />
       {dir.query ? (
         <button

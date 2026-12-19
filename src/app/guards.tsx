@@ -439,7 +439,7 @@ export function NotFoundPage() {
   const { can } = useAuth()
   const classified = classifyError({ status: 404 })
   return (
-    <div className="flex min-h-64 items-center justify-center">
+    <div className="py-2 sm:py-4">
       <ErrorPage
         classified={classified}
         diagnostic={{ classified, route: window.location.pathname }}

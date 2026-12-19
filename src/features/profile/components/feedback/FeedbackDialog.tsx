@@ -29,6 +29,11 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
   Icon: typeof Bug
   recentLabel: string
   placeholder: string
+  /** Colourway (token classes): resting disc, active disc, selected card, check badge. */
+  discClass: string
+  discActiveClass: string
+  selectedClass: string
+  checkClass: string
 }> = [
   {
     id: "how_to",
@@ -37,6 +42,10 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
     Icon: MessageCircleQuestion,
     recentLabel: "Question",
     placeholder: "Ask away…",
+    discClass: "bg-primary-soft text-primary-hover",
+    discActiveClass: "bg-primary text-on-primary",
+    selectedClass: "border-primary bg-primary-soft ring-primary",
+    checkClass: "fill-primary text-on-primary",
   },
   {
     id: "feature_request",
@@ -45,6 +54,10 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
     Icon: Lightbulb,
     recentLabel: "Suggestion",
     placeholder: "What would make your day easier?",
+    discClass: "bg-warning-soft text-warning-text",
+    discActiveClass: "bg-warning text-white",
+    selectedClass: "border-warning bg-warning-soft/60 ring-warning",
+    checkClass: "fill-warning text-white",
   },
   {
     id: "bug",
@@ -53,6 +66,10 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
     Icon: Bug,
     recentLabel: "Bug report",
     placeholder: "What happened, and where? Screenshots help but aren't required.",
+    discClass: "bg-danger-soft text-danger-text",
+    discActiveClass: "bg-danger text-white",
+    selectedClass: "border-danger bg-danger-soft/60 ring-danger",
+    checkClass: "fill-danger text-white",
   },
   {
     id: "other",
@@ -61,6 +78,10 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
     Icon: Sparkles,
     recentLabel: "Other",
     placeholder: "Tell us more…",
+    discClass: "bg-cat-violet-soft text-cat-violet",
+    discActiveClass: "bg-brand-tertiary text-white",
+    selectedClass: "border-brand-tertiary bg-cat-violet-soft/60 ring-brand-tertiary",
+    checkClass: "fill-brand-tertiary text-white",
   },
 ]
 
@@ -82,6 +103,17 @@ function statusLabel(status: string): string {
       return "Resolved"
     default:
       return status
+  }
+}
+
+function statusPillClass(status: string): string {
+  switch (status) {
+    case "acknowledged":
+      return "bg-warning-soft text-warning-text"
+    case "resolved":
+      return "bg-success-soft text-success-text"
+    default:
+      return "bg-primary-soft text-primary-hover"
   }
 }
 
@@ -116,7 +148,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
     listMySupportRequests()
       .then((rows) => {
         if (cancelled) return
-        setRecent(rows.slice(0, 5))
+        setRecent(rows.slice(0, 3))
         setRecentLoading(false)
       })
       .catch(() => {
@@ -136,7 +168,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent mobileSheet aria-describedby={undefined} className="sm:max-w-lg">
+      <DialogContent mobileSheet aria-describedby={undefined} className="p-5 sm:max-w-md">
         <DialogTitle className="sr-only">Give feedback</DialogTitle>
 
         <SatisfactionPrompt
@@ -182,24 +214,22 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
                       setCategory(option.id)
                       playSelectSound()
                     }}
-                    style={{ animationDelay: `${index * 60}ms` }}
+                    style={{ animationDelay: `${index * 55}ms` }}
                     className={cn(
-                      "relative flex min-h-[4.25rem] items-center gap-3 rounded-2xl border p-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--motion-hover)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:[animation-fill-mode:backwards] motion-safe:hover:-translate-y-0.5",
+                      "relative flex min-h-16 items-center gap-2.5 rounded-xl border p-3 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--motion-hover)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:[animation-fill-mode:backwards] motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.98] motion-reduce:active:scale-100",
                       active
-                        ? "border-primary bg-primary-soft shadow-sm ring-1 ring-primary"
+                        ? cn("shadow-sm ring-1", option.selectedClass)
                         : "border-border bg-surface shadow-sm hover:border-border-standard hover:shadow",
                     )}
                   >
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "flex size-10 shrink-0 items-center justify-center rounded-full transition-colors duration-[var(--motion-hover)]",
-                        active
-                          ? "bg-primary text-on-primary"
-                          : "bg-primary-soft text-primary-hover",
+                        "flex size-9 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)]",
+                        active ? cn(option.discActiveClass, "scale-110") : option.discClass,
                       )}
                     >
-                      <Icon aria-hidden="true" className="size-5" strokeWidth={1.9} />
+                      <Icon aria-hidden="true" className="size-[18px]" strokeWidth={1.9} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-foreground">
@@ -212,12 +242,15 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
                     {active ? (
                       <CheckCircle2
                         aria-hidden="true"
-                        className="absolute top-2.5 right-2.5 size-5 fill-primary text-on-primary motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-50 motion-safe:duration-[var(--motion-press)]"
+                        className={cn(
+                          "absolute top-2 right-2 size-5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-50 motion-safe:duration-[var(--motion-press)]",
+                          option.checkClass,
+                        )}
                       />
                     ) : (
                       <span
                         aria-hidden="true"
-                        className="absolute top-3 right-3 size-4 rounded-full border border-border"
+                        className="absolute top-2.5 right-2.5 size-4 rounded-full border border-border"
                       />
                     )}
                   </button>
@@ -230,7 +263,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
         {showRecent ? (
           <section
             aria-label="Your recent feedback"
-            className="flex flex-col gap-2 border-t border-border-subtle pt-4"
+            className="flex flex-col gap-1.5 border-t border-border-subtle pt-3"
           >
             <h3 className="text-sm font-semibold text-foreground">Your recent feedback</h3>
             {recentLoading ? (
@@ -248,11 +281,12 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
                 </span>
               </>
             ) : (
-              <ul className="flex flex-col gap-1">
-                {recent.map((request) => (
+              <ul className="flex flex-col gap-0.5">
+                {recent.map((request, index) => (
                   <li
                     key={request.id}
-                    className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5"
+                    style={{ animationDelay: `${index * 45}ms` }}
+                    className="flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-hover)] motion-safe:ease-[var(--ease-out)] motion-safe:[animation-fill-mode:backwards]"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">
@@ -280,7 +314,12 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
                         ))}
                       </span>
                     ) : null}
-                    <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary-hover">
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                        statusPillClass(request.status),
+                      )}
+                    >
                       {statusLabel(request.status)}
                     </span>
                   </li>

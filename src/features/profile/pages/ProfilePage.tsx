@@ -13,7 +13,6 @@ import {
   MonitorSmartphone,
   Palette,
   Pencil,
-  Compass,
   RotateCcw,
   ChevronDown,
   Dices,
@@ -25,7 +24,7 @@ import {
   Vibrate,
   Volume2,
 } from "lucide-react"
-import { useNavigate, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 import { notifyError, notifySuccess } from "@/shared/lib/toast"
 import { useShellHeader } from "@/shared/ui/shell"
 import { Alert, AlertDescription } from "@/shared/ui/primitives/alert"
@@ -109,7 +108,6 @@ import { reportTelemetryEvent } from "@/shared/lib/telemetry-emit"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ANONYMOUS_IDENTITY } from "@/shared/lib/query-identity"
 import { trackCriticalOperation } from "@/shared/lib/critical-operations"
-import { requestTourReplay } from "@/features/onboarding"
 import { safeErrorMessage } from "@/shared/lib/errors"
 import { formatKolkataDateTime as formatKolkataDate } from "@/shared/lib/date"
 import { formatRoleLabel as roleLabel } from "@/shared/lib/clinic-role"
@@ -335,8 +333,7 @@ function ThemePreviewMock({ mode }: { mode: ThemeMode }) {
 }
 
 export function ProfilePage() {
-  const { state: authState, can, refreshAccess, userId } = useAuth()
-  const navigate = useNavigate()
+  const { state: authState, can, refreshAccess } = useAuth()
   const prefs = useWorkspacePreferences()
   const identity = React.useMemo(
     () =>
@@ -723,22 +720,6 @@ export function ProfilePage() {
     setHapticsEnabled(true)
     setHapticsOn(true)
     notifySuccess("Preferences restored to defaults.")
-  }
-
-  // Replay re-arms the tour in-app: reset the v1 marker and write a
-  // replay-sourced tour-start flag (TourHost consumes it), then land
-  // on the user's landing path. Workspace prefs are untouched; the
-  // legacy replay session flag is no longer used.
-  const handleReplayOnboarding = () => {
-    if (!userId) return
-    requestTourReplay(userId)
-    const target =
-      prefs.landingPage === "patients" && can("patients.view")
-        ? "/patients"
-        : prefs.landingPage === "calendar" && can("appointments.view")
-          ? "/calendar"
-          : "/today"
-    navigate(target)
   }
 
   const handleResetAppearance = () => {
@@ -1680,16 +1661,6 @@ export function ProfilePage() {
                   >
                     <Button type="button" variant="outline" size="sm" onClick={() => setResetOpen(true)}>
                       Restore defaults
-                    </Button>
-                  </SettingsRow>
-                  <SettingsRow
-                    icon={Compass}
-                    tint="slate"
-                    title="DentalLife tour"
-                    description="Replay the first-run tour on this device. Your preferences stay unchanged."
-                  >
-                    <Button type="button" variant="outline" size="sm" onClick={handleReplayOnboarding}>
-                      Take the DentalLife tour again
                     </Button>
                   </SettingsRow>
                 </SettingsGroup>

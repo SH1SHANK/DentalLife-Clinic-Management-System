@@ -27,28 +27,30 @@ export function AppErrorFallback({
   const message = error instanceof Error ? error.message : undefined
   const diagnosticId = React.useMemo(() => reportUiError(error), [error])
   return (
-    <ErrorPage
-      classified={classified}
-      diagnostic={{
-        classified,
-        message,
-        route: typeof window !== "undefined" ? window.location.pathname : undefined,
-        diagnosticId: diagnosticId || undefined,
-      }}
-      actions={
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
-          {onReset ? (
-            <Button type="button" variant="outline" onClick={onReset}>
-              Try again
+    <div className="grid min-h-dvh place-items-center bg-background px-4 py-10">
+      <ErrorPage
+        classified={classified}
+        diagnostic={{
+          classified,
+          message,
+          route: typeof window !== "undefined" ? window.location.pathname : undefined,
+          diagnosticId: diagnosticId || undefined,
+        }}
+        actions={
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {onReset ? (
+              <Button type="button" variant="outline" onClick={onReset}>
+                Try again
+              </Button>
+            ) : null}
+            <Button type="button" onClick={onReload}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Reload page
             </Button>
-          ) : null}
-          <Button type="button" onClick={onReload}>
-            <RefreshCw className="size-4" aria-hidden="true" />
-            Reload page
-          </Button>
-        </div>
-      }
-    />
+          </div>
+        }
+      />
+    </div>
   )
 }
 
@@ -98,24 +100,26 @@ export function RouteErrorContent({ error }: { error?: unknown }) {
   const message = error instanceof Error ? error.message : undefined
   const diagnosticId = React.useMemo(() => reportUiError(error), [error])
   return (
-    <ErrorPage
-      classified={classified}
-      diagnostic={{
-        classified,
-        message,
-        route: typeof window !== "undefined" ? window.location.pathname : undefined,
-        diagnosticId: diagnosticId || undefined,
-      }}
-      actions={
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <Button type="button" asChild>
-            <Link to="/today">Go to overview</Link>
-          </Button>
-          <Button type="button" variant="outline" onClick={() => window.location.reload()}>
-            Reload page
-          </Button>
-        </div>
-      }
-    />
+    <div className="grid min-h-dvh place-items-center bg-background px-4 py-10">
+      <ErrorPage
+        classified={classified}
+        diagnostic={{
+          classified,
+          message,
+          route: typeof window !== "undefined" ? window.location.pathname : undefined,
+          diagnosticId: diagnosticId || undefined,
+        }}
+        actions={
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <Button type="button" asChild>
+              <Link to="/today">Go to overview</Link>
+            </Button>
+            <Button type="button" variant="outline" onClick={() => window.location.reload()}>
+              Reload page
+            </Button>
+          </div>
+        }
+      />
+    </div>
   )
 }

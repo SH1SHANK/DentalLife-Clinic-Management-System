@@ -136,7 +136,7 @@ export function SatisfactionPrompt({
     return (
       <div
         role="status"
-        className="flex flex-col items-center gap-3 py-4 text-center motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]"
+        className="flex flex-col items-center gap-2.5 py-2 text-center motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]"
       >
         <SuccessCheck />
         <h2 className="text-base font-semibold text-foreground">Thank you — that helps.</h2>
@@ -152,10 +152,10 @@ export function SatisfactionPrompt({
   }
 
   return (
-    <div className="flex flex-col gap-5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]">
+    <div className="flex flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]">
       <div>
         <h2 className="text-base font-semibold text-foreground">{title}</h2>
-        {subtitle ? <p className="mt-1 text-sm text-text-muted">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-0.5 text-sm leading-snug text-text-muted">{subtitle}</p> : null}
       </div>
 
       <div
@@ -202,7 +202,7 @@ export function SatisfactionPrompt({
               setHint(null)
             }}
             placeholder={messagePlaceholder}
-            rows={4}
+            rows={3}
             maxLength={2000}
           />
           <p className="text-xs text-text-muted">

@@ -6,6 +6,15 @@ import { cn } from "@/shared/lib/utils"
 const RATING_ICONS = [Frown, Annoyed, Meh, Smile, Laugh] as const
 const DEFAULT_LABELS = ["Terrible", "Poor", "Okay", "Good", "Great"] as const
 
+/** Selected-face colourways, worst → best (cream-to-emerald ramp on tokens). */
+const RATING_SELECTED_THEMES = [
+  "bg-danger-soft text-danger-text ring-danger",
+  "bg-warning-soft text-warning-text ring-warning",
+  "bg-primary-soft text-primary-hover ring-primary",
+  "bg-cat-teal-soft text-cat-teal ring-cat-teal",
+  "bg-success-soft text-success-text ring-success",
+] as const
+
 export interface FeedbackRatingProps {
   value: number | null
   onChange: (value: number) => void
@@ -53,7 +62,7 @@ function RatingFace({
       className={cn(
         "flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 duration-[var(--motion-hover)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1",
         selected
-          ? "bg-primary-soft text-primary-hover ring-2 ring-primary shadow-sm"
+          ? cn("ring-2 shadow-sm", RATING_SELECTED_THEMES[index])
           : "text-text-muted hover:bg-hover-subtle hover:text-foreground",
       )}
     >

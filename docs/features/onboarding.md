@@ -91,11 +91,10 @@ communicated by sound alone.
   `joined_at` ≥ 2026-12-15) **and** neither v1-done nor v2
   done/skipped; existing users are never forced through again.
 - Resume: v2 `in_progress` resumes at the saved chapter.
-- Replay: accessible from Profile → Appearance & preferences, the
-  account menu, Help & feedback, the Command Palette (`Ctrl/⌘ K`), and
-  the mobile More sheet ("Take the DentalLife tour again"); restarts
-  with `source: replay` telemetry while leaving account settings,
-  passkeys, and preferences untouched.
+- Replay: no in-profile buttons by design — reachable via the
+  Command Palette (`Ctrl/⌘ K`) tour command and the `/welcome`
+  route; restarts with `source: replay` telemetry while leaving
+  account settings, passkeys, and preferences untouched.
 - The `/welcome` route arms the tour-start flag and redirects to the
   landing page (deep links and return-to are never hijacked — the gate
   only fires from landing surfaces, as before).

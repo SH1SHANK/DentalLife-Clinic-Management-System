@@ -50,8 +50,8 @@ export function ErrorState({
       aria-live="assertive"
       className={cn("flex w-full items-center justify-center bg-background p-6", className)}
     >
-      <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center shadow-sm">
-        <div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-elev-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-[var(--motion-dialog)] motion-safe:ease-[var(--ease-out)]">
+        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-gradient-to-br from-destructive/15 to-warning-soft text-destructive ring-1 ring-destructive/20 motion-safe:animate-pulse motion-reduce:animate-none">
           {icon ?? <AlertTriangle className="size-5" aria-hidden="true" />}
         </div>
         <h1 className="font-heading text-lg font-semibold text-foreground">{title}</h1>

@@ -9,6 +9,8 @@ import { initInstallCapture } from "@/shared/pwa/install"
 import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { UpdatePrompt } from "@/shared/pwa/UpdatePrompt"
 import { QueryProvider } from "./QueryProvider"
+import { isMaintenanceActive } from "./maintenance"
+import { MaintenancePage } from "./MaintenancePage"
 
 const Toaster = lazy(() =>
   import("@/shared/ui/primitives/sonner").then(({ Toaster }) => ({ default: Toaster }))
@@ -20,6 +22,21 @@ export function App() {
     initInstallCapture()
     initPwa()
   }, [])
+
+  // Developer-triggered maintenance (build flag + per-device
+  // override; see ./maintenance.ts). Rendered before auth/router
+  // providers so the holding page works signed-out and cannot be
+  // navigated around. PWA init above still runs (update prompts
+  // stay correct when maintenance lifts).
+  if (isMaintenanceActive()) {
+    return (
+      <MotionConfig reducedMotion={prefs.motion === "reduced" ? "always" : prefs.motion === "full" ? "never" : "user"}>
+        <ErrorBoundary>
+          <MaintenancePage />
+        </ErrorBoundary>
+      </MotionConfig>
+    )
+  }
 
   return (
     <MotionConfig reducedMotion={prefs.motion === "reduced" ? "always" : prefs.motion === "full" ? "never" : "user"}>

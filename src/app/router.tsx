@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, useNavigate, type RouteObject } from "re
 import { useAuth, type Capability } from "@/features/auth"
 import { useWorkspacePreferences } from "@/shared/lib/preferences"
 import { ErrorBoundary, RouteErrorFallback } from "./ErrorBoundary"
+import { MaintenancePage } from "./MaintenancePage"
 import { FullPageLoading, NotFoundPage, RequireAuthentication, RequireCapability } from "./guards"
 import { showcaseRoute } from "./showcase/showcase-route"
 import {
@@ -115,6 +116,7 @@ const routes: RouteObject[] = [
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/home", element: <Navigate to="/" replace /> },
+      { path: "/maintenance", element: <MaintenancePage /> },
       { path: "/privacy", element: <PrivacyPage /> },
       { path: "/terms", element: <TermsPage /> },
       { path: "/invite/accept", element: page(<InviteAcceptPage />, "Checking your invitation…") },

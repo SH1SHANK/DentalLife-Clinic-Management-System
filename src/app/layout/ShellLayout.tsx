@@ -6,11 +6,9 @@ import {
   CalendarPlus,
   ChevronDown,
   ChevronRight,
-  Compass,
   Download,
   Ellipsis,
   LayoutDashboard,
-  LifeBuoy,
   LogOut,
   MessageCircleHeart,
   Monitor,
@@ -366,8 +364,6 @@ function SidebarAccountFooter({
   isProfileActive,
   onSignOut,
   onNavigate,
-  onHelp,
-  onReplayTour,
 }: {
   collapsed: boolean
   setHoverSuspended?: (suspended: boolean) => void
@@ -382,8 +378,6 @@ function SidebarAccountFooter({
   isProfileActive: boolean
   onSignOut: () => void
   onNavigate: (path: string) => void
-  onHelp: () => void
-  onReplayTour: () => void
 }) {
   const [open, setOpen] = React.useState(false)
   const prefs = useWorkspacePreferences()
@@ -500,12 +494,6 @@ function SidebarAccountFooter({
             <Building2 aria-hidden="true" /> Clinic administration
           </MenuItem>
         )}
-        <MenuItem className="min-h-10 text-sm" onSelect={onHelp}>
-          <LifeBuoy aria-hidden="true" /> Help &amp; feedback
-        </MenuItem>
-        <MenuItem className="min-h-10 text-sm" onSelect={onReplayTour}>
-          <Compass aria-hidden="true" /> Take the DentalLife tour again
-        </MenuItem>
         <MenuSeparator />
         <div className="px-2 pt-1 pb-2">
           <p className="pb-1.5 text-[11px] font-semibold tracking-wide text-(--shell-text-subtle) uppercase">
@@ -900,11 +888,6 @@ export function ShellLayout({
                 isProfileActive={location.pathname.startsWith("/profile")}
                 onSignOut={onSignOut}
                 onNavigate={(path) => navigate(path)}
-                onHelp={() => {
-                  setHelpCategory("other")
-                  setHelpOpen(true)
-                }}
-                onReplayTour={handleReplayTour}
               />
             </>
           )}
@@ -1066,41 +1049,6 @@ export function ShellLayout({
                 <MessageCircleHeart className="size-[18px]" />
               </span>
               <span className="flex-1">Give feedback</span>
-              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false)
-                setHelpCategory("other")
-                setHelpOpen(true)
-              }}
-              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted"
-              >
-                <LifeBuoy className="size-[18px]" />
-              </span>
-              <span className="flex-1">Help &amp; feedback</span>
-              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false)
-                handleReplayTour()
-              }}
-              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-low text-text-muted"
-              >
-                <Compass className="size-[18px]" />
-              </span>
-              <span className="flex-1">Take the DentalLife tour again</span>
               <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
             </button>
             <div className="mt-2 border-t border-border-subtle pt-2">

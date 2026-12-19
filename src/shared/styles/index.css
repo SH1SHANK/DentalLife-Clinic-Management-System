@@ -638,6 +638,70 @@ html[data-motion="reduced"] *::after {
   to { transform: translate3d(3%, 2%, 0) scale(1.06); }
 }
 
+/* Maintenance / error-page ambient motion (transform+opacity only).
+   Every loop is gated behind no-preference; the global reduced-motion
+   guard above also neutralizes them. SVG groups get fill-box origins
+   so rotations pivot on their own bounds. */
+@media (prefers-reduced-motion: no-preference) {
+  .err-spin-slow { animation: err-spin-slow 16s linear infinite; }
+  .err-spin-rev { animation: err-spin-slow 7s linear infinite reverse; }
+  .err-rock { animation: err-rock 2.6s ease-in-out infinite; }
+  .err-float { animation: err-float 5s ease-in-out infinite alternate; }
+  .err-wobble { animation: err-wobble 3.4s ease-in-out infinite; }
+  .err-arc-pulse { animation: err-arc-pulse 2.2s ease-in-out infinite; }
+  .err-sand { animation: err-sand 2.4s ease-in-out infinite; }
+  .err-bounce-soft { animation: err-bounce-soft 1.8s ease-in-out infinite; }
+  .err-nudge-x { animation: err-nudge-x 1.8s ease-in-out infinite; }
+  .err-drift { animation: err-drift 18s ease-in-out infinite alternate; }
+  .err-shimmer { animation: err-shimmer 2.2s ease-in-out infinite; }
+}
+.err-spin-slow, .err-spin-rev, .err-rock, .err-float, .err-wobble,
+.err-arc-pulse, .err-sand, .err-bounce-soft, .err-nudge-x {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes err-spin-slow {
+  to { transform: rotate(360deg); }
+}
+@keyframes err-rock {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes err-float {
+  from { transform: translateY(2px); }
+  to { transform: translateY(-4px); }
+}
+@keyframes err-wobble {
+  0%, 100% { transform: rotate(-9deg); }
+  50% { transform: rotate(11deg); }
+}
+@keyframes err-arc-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes err-sand {
+  0% { transform: translateY(-4px); opacity: 0; }
+  25% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translateY(6px); opacity: 0; }
+}
+@keyframes err-bounce-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes err-nudge-x {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(3px); }
+}
+@keyframes err-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(3%, 2%, 0) scale(1.08); }
+}
+@keyframes err-shimmer {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(320%); }
+}
+
 @media (max-width: 1023px) {
   .auth-ambient-drift { animation: none !important; }
 }

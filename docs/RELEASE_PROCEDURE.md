@@ -103,6 +103,15 @@ deployments are prohibited.
    previous deployment as the rollback target until the new release is
    accepted.
 
+## Maintenance mode (developer trigger)
+
+Hold all users at the maintenance page by building with
+`VITE_MAINTENANCE_MODE=true` (optionally
+`VITE_MAINTENANCE_MESSAGE="…"`), then redeploy. Unset both and
+redeploy to reopen. Per-device preview/bypass:
+`?maintenance=on|off|default` (stored on that device only).
+See [features/maintenance.md](features/maintenance.md).
+
 ## Rollback
 
 - Frontend: Cloudflare Pages dashboard → previous successful deployment →

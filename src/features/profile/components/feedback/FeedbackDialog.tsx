@@ -20,6 +20,13 @@ import { SatisfactionPrompt } from "./SatisfactionPrompt"
 export interface FeedbackDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /**
+   * Category preselected when the dialog opens (e.g. "bug" from an
+   * error page's Get-help action). Null/omitted starts unselected.
+   * This is the single feedback modal — every entry point (sidebar,
+   * mobile More, error pages) routes here.
+   */
+  initialCategory?: SupportCategory | null
 }
 
 const CATEGORY_OPTIONS: ReadonlyArray<{
@@ -129,7 +136,7 @@ function formatDate(createdAt: string): string {
  * no auto-close timer, no forced flow. Recent submissions are read back
  * (own requests only) so staff can see where their feedback landed.
  */
-export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
+export function FeedbackDialog({ open, onOpenChange, initialCategory }: FeedbackDialogProps) {
   const [category, setCategory] = React.useState<SupportCategory | null>(null)
   const [recent, setRecent] = React.useState<RecentRequest[]>([])
   const [recentLoading, setRecentLoading] = React.useState(false)
@@ -140,7 +147,11 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
   React.useEffect(() => {
     if (!open) return
     setSession((count) => count + 1)
-    setCategory(null)
+    setCategory(
+      initialCategory && CATEGORY_OPTIONS.some((option) => option.id === initialCategory)
+        ? initialCategory
+        : null,
+    )
     setSubmitted(false)
     setRecent([])
     setRecentLoading(true)
@@ -161,7 +172,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
     return () => {
       cancelled = true
     }
-  }, [open])
+  }, [open, initialCategory])
 
   const selectedOption = CATEGORY_OPTIONS.find((option) => option.id === category)
   const showRecent = open && !submitted && (recentLoading || recent.length > 0)

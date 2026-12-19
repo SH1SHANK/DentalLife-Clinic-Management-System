@@ -8,7 +8,6 @@ export type {
   SatisfactionPromptPayload,
   SatisfactionPromptProps,
 } from "./components/feedback/SatisfactionPrompt.tsx"
-export { HelpFeedbackDialog } from "./components/HelpFeedbackDialog.tsx"
 export type { SupportCategory } from "./api/support.ts"
 export { profileKeys, profilePolicy } from "./api/query-keys.ts"
 export type { UserProfileRecord } from "./api/profile.ts"

@@ -61,7 +61,7 @@ import { isSupabaseConfigured } from "@/shared/config/env"
 import { hasCapability } from "@/features/auth"
 import { fireFirstWorkspaceAction, requestTourReplay, TourHost } from "@/features/onboarding"
 import { PatientCommandPalette } from "@/features/patients"
-import { FeedbackDialog, HelpFeedbackDialog } from "@/features/profile"
+import { FeedbackDialog } from "@/features/profile"
 import type { SupportCategory } from "@/features/profile"
 import {
   reportRouteView,
@@ -608,17 +608,26 @@ export function ShellLayout({
 
   const [commandOpen, setCommandOpen] = React.useState(false)
   const [feedbackOpen, setFeedbackOpen] = React.useState(false)
-  const [helpOpen, setHelpOpen] = React.useState(false)
-  const [helpCategory, setHelpCategory] = React.useState<SupportCategory>("other")
+  // Single unified feedback modal: every entry point routes here.
+  // Error-page "Get help" preselects a category via this state.
+  const [feedbackInitialCategory, setFeedbackInitialCategory] =
+    React.useState<SupportCategory | null>(null)
+  const openFeedback = React.useCallback((category?: SupportCategory | null) => {
+    setFeedbackInitialCategory(category ?? null)
+    setFeedbackOpen(true)
+  }, [])
+  const handleFeedbackOpenChange = React.useCallback((open: boolean) => {
+    setFeedbackOpen(open)
+    if (!open) setFeedbackInitialCategory(null)
+  }, [])
   React.useEffect(() => {
     const onOpenHelp = (event: Event) => {
       const detail = (event as CustomEvent<{ category?: SupportCategory }>).detail
-      setHelpCategory(detail?.category ?? "other")
-      setHelpOpen(true)
+      openFeedback(detail?.category ?? null)
     }
     window.addEventListener("dentallife:open-help", onOpenHelp)
     return () => window.removeEventListener("dentallife:open-help", onOpenHelp)
-  }, [])
+  }, [openFeedback])
   const commandOpenRef = React.useRef(false)
   React.useEffect(() => {
     commandOpenRef.current = commandOpen
@@ -847,7 +856,7 @@ export function ShellLayout({
                   type="button"
                   onClick={() => {
                     playSelectSound()
-                    setFeedbackOpen(true)
+                    openFeedback()
                   }}
                   aria-label="Give feedback"
                   title="Give feedback"
@@ -863,7 +872,7 @@ export function ShellLayout({
                   type="button"
                   onClick={() => {
                     playSelectSound()
-                    setFeedbackOpen(true)
+                    openFeedback()
                   }}
                   className="group mb-2 flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-muted transition-[background-color,color,transform] duration-[var(--motion-press)] ease-[var(--ease-out)] hover:bg-hover-subtle hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
                 >
@@ -1038,7 +1047,7 @@ export function ShellLayout({
               type="button"
               onClick={() => {
                 setMoreOpen(false)
-                setFeedbackOpen(true)
+                openFeedback()
               }}
               className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-base font-medium outline-none transition-colors duration-150 hover:bg-hover-subtle focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
             >
@@ -1078,11 +1087,10 @@ export function ShellLayout({
         onOpenChange={setCommandOpen}
         onReplayTour={handleReplayTour}
       />
-      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
-      <HelpFeedbackDialog
-        open={helpOpen}
-        onOpenChange={setHelpOpen}
-        initialCategory={helpCategory}
+      <FeedbackDialog
+        open={feedbackOpen}
+        onOpenChange={handleFeedbackOpenChange}
+        initialCategory={feedbackInitialCategory}
       />
       <TourHost />
     </ShellHeaderProvider>

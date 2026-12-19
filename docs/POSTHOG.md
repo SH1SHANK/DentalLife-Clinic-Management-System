@@ -457,9 +457,9 @@ this clinic's scale.
 Two separate systems, deliberately never mixed:
 
 **Private support inbox (Supabase, canonical).** Authenticated
-staff submit from the in-app Help & feedback dialog (sidebar
-account menu, mobile More sheet, or the Get help button on error
-screens, which preselects the bug category). Rows land in
+staff submit from the single unified in-app feedback dialog
+(sidebar "Got feedback?", mobile More sheet, or the Get help
+button on error screens, which preselects the bug category). Rows land in
 `public.support_requests` (insert-only RLS for active staff
 filing as themselves; no select/update/delete policies for app
 clients). The message is free text and lives **only** there —

@@ -10,7 +10,6 @@ export {
   markOnboardingJustAccepted,
   onboardingStorageKey,
   requestTourReplay,
-  requestTourReplay as startTourReplay,
   resetOnboarding,
   sanitizeOnboardingState,
   setOnboardingState,

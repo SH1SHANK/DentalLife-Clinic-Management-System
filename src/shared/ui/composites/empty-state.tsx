@@ -7,7 +7,7 @@ import { cn } from "@/shared/lib/utils"
  * actions — in two sizes: "compact" for in-page sections (dashed surface)
  * and "full" for whole-view empties (centered, roomier). Callers own the
  * permission gating of actions: only pass actions the viewer may use.
- * Never use for loading or error states (see LoadingState / ErrorState).
+ * Never use for loading or error states (see LoadingState / ErrorPage).
  */
 export function EmptyState({
   icon,

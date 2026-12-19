@@ -48,6 +48,7 @@ import {
   ClinicalQuickActions,
   DashboardGreeting,
   DashboardSkeleton,
+  EmptySchedule,
   NextUpTimeline,
   RecentPatients,
   TodayOverview,
@@ -367,6 +368,32 @@ export function DashboardPage() {
     }
   }, [detailsAppt, load, retryingInvitation, statusSaving])
 
+  // Adaptive composition: when the schedule is completely clear
+  // (nothing today, nothing in the next 7 days), Next Up + Upcoming
+  // collapse into one combined empty state, and the overview/recent
+  // cards only render when they carry distinct information.
+  const scheduleTotallyEmpty = Boolean(
+    derived &&
+      derived.total === 0 &&
+      !derived.nextFuture &&
+      derived.upcomingGroups.length === 0,
+  )
+  const daySettledNoFuture = Boolean(
+    derived &&
+      derived.total > 0 &&
+      derived.remaining === 0 &&
+      !derived.nextFuture &&
+      derived.upcomingGroups.length === 0,
+  )
+  const noPatientsYet = Boolean(
+    snapshot && snapshot.recentRegistrations.length === 0,
+  )
+  const hideUpcoming = Boolean(
+    derived &&
+      ((derived.featuredFutureId && derived.upcomingGroups.length === 0) ||
+        daySettledNoFuture),
+  )
+
   const userId = authState.status === "ready" ? authState.userId : null
   const fullName =
     authState.status === "ready" ? authState.access.fullName : null
@@ -437,6 +464,16 @@ export function DashboardPage() {
             */}
             <div className="flex flex-col gap-4 @lg:grid @lg:grid-cols-[13fr_7fr] @lg:gap-5">
               <div className="contents @lg:flex @lg:min-w-0 @lg:flex-col @lg:gap-5">
+                {scheduleTotallyEmpty ? (
+                  <EmptySchedule
+                    hasPatients={!noPatientsYet}
+                    canManagePatients={canManagePatients}
+                    canBookAppointments={canBookAppointments}
+                    onNewAppointment={openNewAppointment}
+                    className={cn(ENTRANCE, "[animation-delay:80ms] order-1")}
+                  />
+                ) : (
+                  <>
                 <MinuteTick>
                   {(tickNow) => (
                 <NextUpTimeline
@@ -455,38 +492,44 @@ export function DashboardPage() {
                   )}
                 </MinuteTick>
                 {/* When Next Up already features the only future
-                    appointment, its compact agenda footer replaces this
+                    appointment (or the day is settled with nothing
+                    ahead), its compact agenda footer replaces this
                     card entirely; the card returns when more exist. */}
-                {!(
-                  derived.featuredFutureId &&
-                  derived.upcomingGroups.length === 0
-                ) && (
+                {!hideUpcoming && (
                   <UpcomingAppointments
                     groups={derived.upcomingGroups}
                     hasFeaturedFuture={derived.featuredFutureId !== null}
                     hasMoreUpcoming={derived.hasMoreUpcoming}
-                    canBookAppointments={canBookAppointments}
                     onSelect={setDetailsAppt}
-                    onNewAppointment={openNewAppointment}
                     className={cn(ENTRANCE, "[animation-delay:120ms] order-3")}
                   />
                 )}
+                  </>
+                )}
               </div>
               <div className="contents @lg:flex @lg:min-w-0 @lg:flex-col @lg:gap-5">
-                <TodayOverview
-                  derived={derived}
-                  visitAppointmentIds={snapshot.visitAppointmentIds}
-                  canManagePatients={canManagePatients}
-                  canBookAppointments={canBookAppointments}
-                  onRecordVisit={setConsultationAppt}
-                  onBookAgain={bookAgainFor}
-                  className={cn(ENTRANCE, "[animation-delay:80ms] order-2")}
-                />
-                <RecentPatients
-                  patients={snapshot.recentRegistrations}
-                  canManagePatients={canManagePatients}
-                  className={cn(ENTRANCE, "[animation-delay:120ms] order-4")}
-                />
+                {/* Overview only repeats the empty-schedule message when
+                    the schedule is totally clear — hide it there. */}
+                {!scheduleTotallyEmpty && (
+                  <TodayOverview
+                    derived={derived}
+                    visitAppointmentIds={snapshot.visitAppointmentIds}
+                    canManagePatients={canManagePatients}
+                    canBookAppointments={canBookAppointments}
+                    onRecordVisit={setConsultationAppt}
+                    onBookAgain={bookAgainFor}
+                    className={cn(ENTRANCE, "[animation-delay:80ms] order-2")}
+                  />
+                )}
+                {/* Brand-new clinic: the combined empty state already
+                    carries the register-first-patient action. */}
+                {!(scheduleTotallyEmpty && noPatientsYet) && (
+                  <RecentPatients
+                    patients={snapshot.recentRegistrations}
+                    canManagePatients={canManagePatients}
+                    className={cn(ENTRANCE, "[animation-delay:120ms] order-4")}
+                  />
+                )}
               </div>
             </div>
           </>

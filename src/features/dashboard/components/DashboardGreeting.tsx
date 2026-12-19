@@ -46,26 +46,6 @@ const GREETING_ICONS: Record<
   },
 }
 
-function briefingDotTone(category: string): string {
-  if (category === "overdue" || category === "documentation-outstanding") {
-    return "bg-warning ring-warning/20"
-  }
-  if (
-    category === "scheduled-now" ||
-    category === "approaching" ||
-    category === "busy-day" ||
-    category === "one-remaining" ||
-    category === "multiple-remaining" ||
-    category === "first-later"
-  ) {
-    return "bg-primary ring-primary/15"
-  }
-  if (category === "clear-schedule" || category === "all-completed") {
-    return "bg-success ring-success/15"
-  }
-  return "bg-border-strong ring-border-subtle"
-}
-
 function formatUpdatedAt(dataUpdatedAt: number): string {
   const date = new Date(dataUpdatedAt)
   const minutes = parseTimeToMinutes(
@@ -209,15 +189,8 @@ export function DashboardGreeting({
                 )}
                 .
               </h1>
-              <p className="mt-1 flex items-start gap-2 text-sm leading-5 text-foreground/80">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "mt-[7px] size-1.5 shrink-0 rounded-full ring-[3px]",
-                    briefingDotTone(greeting.category),
-                  )}
-                />
-                <span className="line-clamp-2 max-w-xl [text-wrap:pretty]">{greeting.briefing}</span>
+              <p className="mt-1 line-clamp-2 max-w-xl text-sm leading-5 text-foreground/80 [text-wrap:pretty]">
+                {greeting.briefing}
               </p>
             </div>
           </div>
@@ -225,8 +198,8 @@ export function DashboardGreeting({
           <div aria-hidden="true" className="flex items-start gap-3">
             <Skeleton className="mt-0.5 hidden size-10 shrink-0 rounded-xl sm:block" />
             <div className="space-y-2">
-              <Skeleton className="h-7 w-56 max-w-full" />
-              <Skeleton className="h-4 w-80 max-w-full" />
+              <Skeleton className="h-8 w-64 max-w-full" />
+              <Skeleton className="h-4 w-72 max-w-full sm:w-96" />
             </div>
           </div>
         ) : (
@@ -292,7 +265,7 @@ export function DashboardGreeting({
               className={cn(
                 "size-1.5 shrink-0 rounded-full",
                 isFetching
-                  ? "bg-primary motion-safe:animate-pulse"
+                  ? "bg-primary"
                   : refreshFailed
                     ? "bg-warning"
                     : dataUpdatedAt > 0

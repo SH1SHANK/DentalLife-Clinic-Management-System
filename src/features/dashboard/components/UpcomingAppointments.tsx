@@ -1,6 +1,5 @@
 import { Link } from "react-router"
-import { ArrowRight, CalendarPlus, ChevronRight } from "lucide-react"
-import { Button } from "@/shared/ui/primitives/button"
+import { ArrowRight, ChevronRight } from "lucide-react"
 import { DicebearAvatar } from "@/shared/ui/primitives/dicebear-avatar"
 import { cn } from "@/shared/lib/utils"
 import type { NormalizedAppointment } from "@/features/appointments"
@@ -11,18 +10,14 @@ export function UpcomingAppointments({
   groups,
   hasFeaturedFuture,
   hasMoreUpcoming,
-  canBookAppointments,
   onSelect,
-  onNewAppointment,
   className,
 }: {
   groups: UpcomingGroup[]
   /** Next Up already features the next future appointment. */
   hasFeaturedFuture: boolean
   hasMoreUpcoming: boolean
-  canBookAppointments: boolean
   onSelect: (appt: NormalizedAppointment) => void
-  onNewAppointment: () => void
   className?: string
 }) {
   return (
@@ -49,24 +44,14 @@ export function UpcomingAppointments({
       />
 
       {groups.length === 0 ? (
-        <div className="mt-3">
-          <p className="text-sm text-text-muted">
-            {hasFeaturedFuture
-              ? "No additional appointments in the next 7 days."
-              : "No appointments scheduled in the next 7 days."}
-          </p>
-          {!hasFeaturedFuture && canBookAppointments && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="mt-3"
-              onClick={onNewAppointment}
-            >
-              <CalendarPlus aria-hidden="true" /> Schedule appointment
-            </Button>
-          )}
-        </div>
+        /* Quiet one-liner: the booking action lives in quick actions
+           above, and fully-empty schedules collapse into the single
+           EmptySchedule card instead of reaching this branch. */
+        <p className="mt-3 text-sm text-text-muted">
+          {hasFeaturedFuture
+            ? "No additional appointments in the next 7 days."
+            : "No appointments scheduled in the next 7 days."}
+        </p>
       ) : (
         <>
           {groups.map((group) => {

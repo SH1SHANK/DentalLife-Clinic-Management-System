@@ -129,7 +129,7 @@ export function DashboardSkeleton() {
           <div className={`${cardClass} order-4`}>
             <HeadingSkeleton titleWidth="w-36" metaWidth="w-24" />
             <div className="mt-1 divide-y divide-border">
-              {[0, 1, 2].map((row) => (
+              {[0, 1, 2, 3, 4].map((row) => (
                 <div key={row} className="flex items-center gap-3 px-1 py-2">
                   <Skeleton className="size-9 shrink-0 rounded-full" />
                   <div className="min-w-0 flex-1">

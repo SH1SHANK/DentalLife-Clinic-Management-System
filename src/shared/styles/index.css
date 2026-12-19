@@ -702,6 +702,35 @@ html[data-motion="reduced"] *::after {
   to { transform: translateX(320%); }
 }
 
+/* Data-skeleton shimmer: a single soft sweep (foreground at 8% over
+   the low surface) instead of a whole-block pulse. Static under
+   reduced motion. Used by the Skeleton primitive everywhere. */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-surface-low);
+}
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--color-foreground) 8%, transparent),
+    transparent
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-shimmer::after {
+    animation: skeleton-shimmer 1.6s ease-in-out infinite;
+  }
+}
+@keyframes skeleton-shimmer {
+  to { transform: translateX(100%); }
+}
+
 @media (max-width: 1023px) {
   .auth-ambient-drift { animation: none !important; }
 }
